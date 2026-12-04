@@ -5,7 +5,7 @@
  * Regenerate with:  npm run grammy
  * Source: Wikidata (award received → Grammy Award and all category subclasses).
  *
- * 1345 winners.
+ * 1356 winners.
  */
 
 export const GRAMMY_ARTISTS: string[] = [
@@ -131,6 +131,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Bill Putnam",
   "Bill Withers",
   "Billie Eilish",
+  "Billie Eillish",
   "Billie Holiday",
   "Billy Childs",
   "Billy Eckstine",
@@ -144,6 +145,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Black Eyed Peas",
   "Black Pumas",
   "Blood, Sweat & Tears",
+  "Bloodshy & Avant",
   "Blues Traveler",
   "Blur",
   "Bo Diddley",
@@ -176,6 +178,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Brandy Norwood",
   "Branford Marsalis",
   "Brenda Lee",
+  "Brian Ahern",
   "Brian Soko",
   "Brian Wilson",
   "Britney Spears",
@@ -194,6 +197,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Burning Spear",
   "Burt Bacharach",
   "Busta Rhymes",
+  "Ca7riel & Paco Amoroso",
   "Cab Calloway",
   "Cachao",
   "Café Tacvba",
@@ -423,8 +427,10 @@ export const GRAMMY_ARTISTS: string[] = [
   "Fall Out Boy",
   "Fantastic Negrito",
   "Fatboy Slim",
+  "Fatman Scoop",
   "Fats Domino",
   "Fats Waller",
+  "Federico Vindver",
   "Femi Kuti",
   "Fergie",
   "Finneas",
@@ -553,6 +559,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Hex Hector",
   "High on Fire",
   "Hildur Guðnadóttir",
+  "Hillary Clinton",
   "Hillsong Worship",
   "Hiromi Uehara",
   "Hoagy Carmichael",
@@ -561,6 +568,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Howard Ashman",
   "Howard Shore",
   "Huey Lewis and the News",
+  "Hugh Jackman",
   "Humberto Gatico",
   "Ian Cuttler",
   "Ibrahim Ferrer",
@@ -656,6 +664,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Joe Simon",
   "Joe Williams",
   "Joel Dorn",
+  "Joey Calveiro",
   "John Adams",
   "John Barry",
   "John Beasley",
@@ -831,6 +840,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Marc Anthony",
   "Marc Cohn",
   "Maren Morris",
+  "Maria Callas",
   "Maria Meneghini Callas",
   "Maria Schneider",
   "Mariachi los Camperos",
@@ -904,6 +914,7 @@ export const GRAMMY_ARTISTS: string[] = [
   "Mike Post",
   "Mikhail Gorbachev",
   "Miles Davis",
+  "Miley",
   "Miley Cyrus",
   "Milli Vanilli",
   "Milt Gabler",
