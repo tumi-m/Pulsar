@@ -26,7 +26,9 @@
     "motion:cards": "tsx scripts/motion/build-cards.tsx",
     "motion:svg": "svgo --config svgo.config.mjs -r -f public",
     "motion:lottie": "tsx scripts/motion/build-lottie.ts",
-    "motion:explainers": "npm --prefix explainers run build"
+    "motion:explainers": "npm --prefix explainers run build",
+    "ai:probe": "tsx scripts/ai/probe-tools.ts",
+    "quests:daily": "tsx agent/quests.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",

@@ -49,6 +49,24 @@ export interface PulsarEventMap {
   "pulsar-retake-quiz": undefined;
   /** Theme changed. */
   "pulsar-theme-change": string;
+
+  /* ── quest signals (lib/quests) ─────────────────────────────────
+     Facts about what the listener did, emitted where they happen. The quest
+     engine is the only consumer today; anything else may listen. */
+  /** The player counted a listen: a preview has genuinely played for a while. */
+  "pulsar-listen-counted": Release;
+  /** A record was added to a crate (not on removal). */
+  "pulsar-crate-added": Release;
+  /** A record was favourited (not on un-favouriting). */
+  "pulsar-favorited": Release;
+  /** A song's sample breakdown was shown. */
+  "pulsar-samples-viewed": { artist: string; title: string };
+  /** A crate was exported: a playlist on a service, a CSV, or a share card. */
+  "pulsar-export-done": { provider: string; count: number };
+  /** Open the quests panel. */
+  "pulsar-open-quests": undefined;
+  /** A quest was completed. */
+  "pulsar-quest-complete": { questId: string; title: string };
 }
 
 export type PulsarEventName = keyof PulsarEventMap;
@@ -92,7 +110,11 @@ export function on<K extends PulsarEventName>(
    that reached a live listener clears it. */
 
 /** Channels a key presses to open a panel that may not be listening yet. */
-export type PulsarRequestName = "pulsar-ai-activate" | "pulsar-open-samples" | "pulsar-open-crate";
+export type PulsarRequestName =
+  | "pulsar-ai-activate"
+  | "pulsar-open-samples"
+  | "pulsar-open-crate"
+  | "pulsar-open-quests";
 
 /**
  * A waiting press older than this is dropped rather than replayed: the panel
