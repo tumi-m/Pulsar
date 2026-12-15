@@ -53,6 +53,33 @@ additive export is fine if a component truly needs it — say so).
   quest badge card, `POST /api/card` kind `quest`) — optional if time is short;
   say so.
 
+## Motion
+Animation is part of the deliverable, not polish for later. Every beat below
+has a reduced-motion form (final state, opacity at most), uses the tokens in
+`lib/motion.ts` (`EASE`, `DUR`, `SPRING`, `SPRING_SOFT`, `fadeUp`, `pop`,
+`staggerParent`, `sheet`), and loads GSAP / Anime.js only through
+`lib/gsapLoader.ts` / `lib/animeLoader.ts` when the panel opens or the beat
+fires: never in the home page's first load. Content is never hidden waiting
+for a library: if it's late, the beat is skipped.
+
+| Moment | Animation | Tool |
+|---|---|---|
+| Tracker appears | slides up from behind the dock and settles with a small overshoot; its LCD wakes digit by digit | Motion (`SPRING`), CSS |
+| Step done, anywhere in the app | the tracker's LED flashes lcd-green, its counter rolls to the new number like a tape counter, and a one-line marquee ("✓ Crated Untrue") scrolls across the LCD for ~2 s | Motion |
+| Panel opens | the J-card slides out of its cassette case (sheet on phone, side panel on desktop), then the steps deal in down the tracklist | Motion `sheet()` + `staggerParent()` |
+| Step LED lights | glow bloom on the LED, and a hand-drawn tick draws itself through the step's number | Anime.js (`svg.createDrawable`) |
+| Counted step advances | a thin tape-pack bar under the step winds forward to the new count | Motion |
+| Go pressed | the key depresses (CSS `:active`), the panel steps aside so the app shows what Go opened | CSS, Motion |
+| Hint arrives | the hint types onto a strip of label tape under the step | GSAP ScrambleText (Space Mono) |
+| Digging up a quest | the cassette `TapeLoader` plays while record sleeves flip past like a crate being dug; the line under it changes every few seconds ("Checking the liner notes…") | dotLottie, GSAP timeline |
+| New quest arrives | its J-card drops into the slot, the title prints letter by letter, the steps deal in | Motion `SPRING_SOFT`, GSAP ScrambleText |
+| Quest complete | a "DUBBED" rubber stamp lands on the J-card (scale 1.4 → 1, slight rotation, overshoot), then the badge flies from the card onto the shelf as a shared-element transition | Motion (`pop`, `layoutId`) |
+| Badge shelf | the newest spine gets one light sweep across it; spines tilt slightly on hover (pointer devices only) | CSS, Motion |
+| Abandon quest | the J-card slides back into its case and the list closes the gap | Motion `layout` |
+
+Timing: no beat longer than ~1.2 s except the generation loop. Nothing loops
+forever while the panel is closed.
+
 ## Format
 Responsive: 390×844 touch and 1280×800. The tracker and panel together add at
 most ~3 kB to the home page's First Load JS (316 kB today): the panel is
@@ -87,6 +114,10 @@ app (`app/globals.css` `.jcard`, `components/PhysicalMedia.tsx`).
       the step (LED lights, tracker pulses) without reopening the panel.
 - [ ] A personal quest can be generated, shows progress and can be abandoned.
 - [ ] Completing a quest shows the stamp and moves the badge to the shelf.
+- [ ] Every beat in the Motion table is implemented and was looked at
+      mid-flight (slowed-down or fake-clock screenshots), not only at rest.
+- [ ] GSAP and Anime.js arrive only when the panel opens or a beat fires;
+      the home page's first load is unchanged by them.
 - [ ] Reduced motion shows final states; no console errors at 390×844 (touch)
       and 1280×800; Escape/back close the panel; focus returns to the opener.
 - [ ] Home First Load JS grows by ≤ 3 kB; an e2e spec covers: daily quest
