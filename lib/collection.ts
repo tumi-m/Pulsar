@@ -12,6 +12,7 @@
  */
 
 import type { Release } from "./types";
+import { emit } from "./events";
 
 const FAV_KEY = "pulsar_favorites_v1";
 const PLAY_KEY = "pulsar_playlist_v1"; // legacy single playlist (migrated once)
@@ -34,12 +35,14 @@ function read(key: string): Release[] {
   }
 }
 
-function write(key: string, list: Release[]): void {
+/** True when the write landed — the quest signals below only report real saves. */
+function write(key: string, list: Release[]): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(list));
     window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    return true;
   } catch {
-    /* noop */
+    return false;
   }
 }
 
@@ -59,7 +62,10 @@ export function toggleFavorite(release: Release): boolean {
     return false;
   }
   list.unshift(release);
-  write(FAV_KEY, list);
+  // The listener's own act, so the quest engine hears it. Every favourite
+  // added anywhere comes through here; the sign-in merge writes storage
+  // directly and, rightly, doesn't.
+  if (write(FAV_KEY, list)) emit("pulsar-favorited", release);
   return true;
 }
 
@@ -99,12 +105,13 @@ function readCrates(): Crate[] {
   return [{ id: "default", name: "My Crate", releases: [] }];
 }
 
-function writeCrates(crates: Crate[]): void {
+function writeCrates(crates: Crate[]): boolean {
   try {
     localStorage.setItem(CRATES_KEY, JSON.stringify(crates));
     window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    return true;
   } catch {
-    /* noop */
+    return false;
   }
 }
 
@@ -159,7 +166,12 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
     return false;
   }
   crate.releases.unshift(release);
-  writeCrates(crates);
+  // Every user-initiated crate add funnels through here — the picker, a new
+  // crate's first record, the one-tap add and the Selector's "crate all" (via
+  // togglePlaylist) — so this is the one place it's announced, once per add.
+  // The sign-in merge (mergeCollections → SyncBridge) bypasses it on purpose:
+  // records arriving from another device aren't the listener acting now.
+  if (writeCrates(crates)) emit("pulsar-crate-added", release);
   return true;
 }
 

@@ -5,6 +5,7 @@ import { motion, useIsPresent, useReducedMotion } from "motion/react";
 import { Copy, Download, ChevronDown, Share2, Loader2 } from "lucide-react";
 import { PLATFORMS } from "./platforms";
 import { providerConfigured, providerMissing } from "@/lib/dsp";
+import { emit } from "@/lib/events";
 import type { CardSourceRecord } from "@/lib/cards/client";
 
 /**
@@ -109,6 +110,9 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
       const list = records ?? cards.crateRecordsFromStorage(crateName, count);
       if (!list?.length) throw new cards.CardError("This crate has no records to put on a card.");
       const outcome = await cards.shareCrateCard(crateName, list, ctl.signal);
+      // Shared or saved is an export (quests count it); backing out of the
+      // share sheet is not.
+      if (outcome !== "cancelled") emit("pulsar-export-done", { provider: "share-card", count: list.length });
       setCard(
         outcome === "cancelled"
           ? { state: "idle", msg: "" }

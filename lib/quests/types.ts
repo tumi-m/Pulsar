@@ -120,7 +120,9 @@ export type QuestStepKind = QuestStep["kind"];
 
 export interface Quest {
   version: typeof QUEST_SCHEMA_VERSION;
-  /** Stable id: "daily-2026-12-15" for dailies, "p-<random>" for personal ones. */
+  /** Stable id: "daily-<day>-<content hash>" for dailies (lib/quests/agent
+   *  dailyQuestId, so two instances that wrote different dailies for the same
+   *  day don't share progress), "p-<random>" for personal ones. */
   id: string;
   kind: "daily" | "personal";
   /** Who wrote it: the agent, or the deterministic template fallback. */

@@ -34,6 +34,7 @@ import { MiniPlayer } from "./player/MiniPlayer";
 import { SampleGraph } from "./SampleGraph";
 import { relatedSongs } from "@/lib/samples-graph";
 import { parseCredits, type Credit } from "@/lib/credits";
+import { emit } from "@/lib/events";
 import type { Release } from "@/lib/types";
 
 export type RelationRole = "samples" | "sampledBy" | "covers" | "coveredBy" | "remixOf" | "remixedBy";
@@ -808,6 +809,13 @@ export function SamplePage({
     return () => {
       cancelled = true;
     };
+  }, [subjArtist, subjTitle]);
+
+  // Tell the quest engine this song's breakdown is on screen: once when it
+  // opens and once per song navigated to, keyed on the song itself so a
+  // re-render (the video lookup landing, a card flipping) isn't another view.
+  useEffect(() => {
+    if (subjArtist && subjTitle) emit("pulsar-samples-viewed", { artist: subjArtist, title: subjTitle });
   }, [subjArtist, subjTitle]);
 
   if (!subject) return null;

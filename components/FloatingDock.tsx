@@ -39,7 +39,7 @@ import {
 } from "@/lib/dsp";
 import { readPending } from "@/lib/dsp/shared";
 import { playSfx } from "@/lib/sfx";
-import { onRequest, request } from "@/lib/events";
+import { emit, onRequest, request } from "@/lib/events";
 // The recap video sheet: its frame is light and drawn at once; Remotion's
 // Player and the composition inside it are fetched the first time Video is
 // pressed (or hovered), and a failed fetch is a retryable message in the
@@ -136,7 +136,10 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
   // didn't — keyed on the cards themselves, so every path that shows one
   // (a direct build, a resumed sign-in, Try again) sounds the same.
   useEffect(() => {
-    if (built) playSfx("success");
+    if (!built) return;
+    playSfx("success");
+    // Same key, same reason: one quest signal per playlist that landed.
+    emit("pulsar-export-done", { provider: built.provider, count: built.addedReleases });
   }, [built]);
   useEffect(() => {
     if (buildError) playSfx("error");
@@ -337,6 +340,9 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
       ...list.map((r) => [esc(r.clean_title || r.title), esc(r.artist), esc(r.clean_title || r.title)].join(",")),
     ].join("\n");
     download(`${name}.csv`, rows, "text/csv");
+    // Both CSV routes (the sheet's CSV key and a service's fallback) end here,
+    // so a CSV counts as an export once. An empty crate exports nothing.
+    if (list.length) emit("pulsar-export-done", { provider: "csv", count: list.length });
   };
 
   const copyList = async () => {

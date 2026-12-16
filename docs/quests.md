@@ -32,7 +32,8 @@ engine listens to. `lib/ai/config.ts` is the only place that reads
 | `lib/quests/progress.ts` | both | `startProgress()`, `applyQuestEvent()`, `isQuestComplete()`, `stepProgressText()` | pure reducer |
 | `lib/quests/validate.ts` | server | `validateQuestDraft()`, `QuestDraft` | checks a model draft against tool evidence + the catalogue; returns a `Quest` or errors |
 | `lib/quests/templates.ts` | server | `templateQuest()` | deterministic fallback quest from the catalogue + sample graph, seeded by day/taste |
-| `lib/quests/tools.ts` | server | `QUEST_TOOLS` (ToolSpec[]), `Evidence` | read-only catalogue / sample-graph tools + `submit_quest` |
+| `lib/quests/evidence.ts` | server | `Evidence` | what this run's tools returned; the validator's source of truth |
+| `lib/quests/tools.ts` | server | `makeQuestTools()` → ToolSpec[] | read-only catalogue / sample-graph tools + `submit_quest`, built per run |
 | `lib/quests/agent.ts` | server | `generateQuest({ kind, taste, day })`, `questHint()` | the quest master; runs the fallback chain |
 | `lib/quests/daily-store.ts` | server | `readDailyQuest(day)`, `writeDailyQuest(quest)` | Supabase `daily_quests`, no-op without Supabase |
 | `app/api/quests/daily` | server | `GET` → `DailyQuestResponse` | cached per UTC day |

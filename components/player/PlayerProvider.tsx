@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { Release } from "@/lib/types";
 import { currentUserId, recordListen } from "@/lib/sync";
+import { emit } from "@/lib/events";
 
 /**
  * Global preview player — the shared audio surface behind the
@@ -28,7 +29,9 @@ interface PlayerCtx {
   /** Last playback error surfaced to the UI (null when healthy). */
   error: string | null;
   play: (release: Release) => void;
-  playDirect: (display: Release, previewUrl: string) => void;
+  /** `record`: the release a track display belongs to, so its listen counts
+   *  for that record's quests (see PendingListen). */
+  playDirect: (display: Release, previewUrl: string, record?: Release) => void;
   toggle: () => void;
   toggleShuffle: () => void;
   stop: () => void;
@@ -120,12 +123,47 @@ export function useTransport(): TransportCtx {
 }
 
 /** Seconds of real playback before a preview counts as a listen. */
-const LISTEN_AFTER_S = 5;
+export const LISTEN_AFTER_S = 5;
+
+/**
+ * A listen waiting to be counted: what is playing, and the record it counts
+ * for on the quest bus.
+ *
+ * They differ for an album track. A tracklist row plays the album with the
+ * TRACK's title and a `${albumId}#${n}` id (ReleaseDetail), which to the quest
+ * engine is a record of its own: three tracks of one album would be "three
+ * records", and none of them the album. So a track counts for quests as its
+ * record when the caller names it, and not at all when it doesn't. The listen
+ * history still gets the track itself.
+ */
+export interface PendingListen {
+  played: Release;
+  record: Release | null;
+}
+
+/** ReleaseDetail's track displays; NowPlayingBar strips the same suffix. */
+const isTrackDisplay = (r: Release) => r.id.includes("#");
+
+/**
+ * The listen a playback tick completes, if any: the pending one, once
+ * LISTEN_AFTER_S of it has really played. It is TAKEN — the ref is cleared —
+ * so one play counts once however many ticks follow (and a looping preview
+ * coming round again isn't a second listen). Every listener's counted listen
+ * goes on the bus for the quest engine; only signed-in ones also reach the
+ * taste history (see onTime), which is what this returns.
+ */
+export function takeCountedListen(pending: { current: PendingListen | null }, seconds: number): Release | null {
+  const listen = pending.current;
+  if (!listen || !(seconds >= LISTEN_AFTER_S)) return null;
+  pending.current = null;
+  if (listen.record) emit("pulsar-listen-counted", listen.record);
+  return listen.played;
+}
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   /** A track whose listen will be logged once it has genuinely played. */
-  const pendingListenRef = useRef<Release | null>(null);
+  const pendingListenRef = useRef<PendingListen | null>(null);
   const [current, setCurrent] = useState<Release | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -277,13 +315,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audioRef.current = audio;
 
     const onTime = () => {
-      // Log a listen (signed-in users only; it feeds the taste engine) once a
-      // few seconds have really played. It used to be logged as soon as the
-      // source was assigned — before play() had even been attempted — so
-      // blocked, dead and immediately-skipped previews all counted as taste.
-      const pending = pendingListenRef.current;
-      if (pending && (audio.currentTime || 0) >= LISTEN_AFTER_S) {
-        pendingListenRef.current = null;
+      // Count a listen once a few seconds have really played: for everyone on
+      // the bus (quests), and in the listen history for signed-in users (it
+      // feeds the taste engine). It used to be logged as soon as the source
+      // was assigned — before play() had even been attempted — so blocked,
+      // dead and immediately-skipped previews all counted as taste.
+      const pending = takeCountedListen(pendingListenRef, audio.currentTime || 0);
+      if (pending) {
         currentUserId()
           .then((uid) => {
             if (uid) void recordListen(uid, pending);
@@ -400,7 +438,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         primeTokenRef.current++;
         setHasAudio(true);
         // The listen is logged once playback has actually run (see onTime).
-        pendingListenRef.current = release;
+        pendingListenRef.current = { played: release, record: release };
         // Make sure the priming play() has finished before we start the real
         // one — two concurrent play() calls on the same element make Safari
         // reject both. A bare 140ms sleep used to stand in for this and lost
@@ -436,7 +474,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   // Play a specific, already-resolved preview URL (e.g. an album track).
   const playDirect = useCallback(
-    (display: Release, previewUrl: string) => {
+    (display: Release, previewUrl: string, record?: Release) => {
       const audio = audioRef.current;
       if (!audio) return;
       // Supersede guard: an async play() flow in flight (play()'s fetch →
@@ -451,7 +489,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.src = previewUrl;
       audio.load();
       primeTokenRef.current++;
-      pendingListenRef.current = display;
+      pendingListenRef.current = {
+        played: display,
+        record: record ?? (isTrackDisplay(display) ? null : display),
+      };
       // playDirect is called with an already-resolved URL, so there's no fetch
       // in the way — but the element may still never have been primed if this
       // is the listener's first interaction with audio.

@@ -10,6 +10,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { PlayerProvider } from "@/components/player/PlayerProvider";
 import { NowPlayingBar } from "@/components/player/NowPlayingBar";
 import { SyncBridge } from "@/components/SyncBridge";
+import { QuestEngine } from "@/components/quests/QuestEngine";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -118,6 +119,9 @@ export default function RootLayout({
 
           {/* Cross-device collection sync (inert unless signed in) */}
           <SyncBridge />
+
+          {/* Quest progress from what the listener does, on every route */}
+          <QuestEngine />
         </PlayerProvider>
       </body>
     </html>

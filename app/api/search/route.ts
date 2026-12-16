@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchReleases } from "@/lib/supabase";
+import { labelFor } from "@/lib/labels";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,11 @@ export async function GET(req: NextRequest) {
   if (!q.trim()) return NextResponse.json({ releases: [], count: 0 });
 
   try {
-    const releases = await searchReleases(q, 60);
+    // DB rows have no label column; the catalogue's label map fills it so a
+    // record found by search still counts toward a label quest.
+    const releases = (await searchReleases(q, 60)).map((r) =>
+      r.label ? r : { ...r, label: labelFor(r.artist, r.title) }
+    );
     return NextResponse.json(
       { releases, count: releases.length },
       {

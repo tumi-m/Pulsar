@@ -55,3 +55,20 @@ jobs:
           OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
           OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
           OLLAMA_MODEL: ${{ secrets.OLLAMA_MODEL }}
+
+      # Writes today's and tomorrow's daily quest (supabase/migrations/0005).
+      # Runs even if the ingest failed — the two are independent — and skips
+      # itself cleanly when no model is configured.
+      - name: Write daily quests
+        if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' }}
+        run: npm run quests:daily
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # The quest master: DeepSeek-V4.1-Flash-1214 on Ollama Cloud by
+          # default (lib/ai/config.ts). Unset, the job skips and the site
+          # serves template quests.
+          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          OLLAMA_MODEL: ${{ secrets.OLLAMA_MODEL }}

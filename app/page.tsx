@@ -21,7 +21,9 @@ const key = (r: Release) => `${norm(r.artist)}::${norm(r.title)}`;
 
 /** Merge sources newest-first, removing duplicates (first occurrence wins).
  *  Chart data (popularity) from a dropped duplicate is backfilled onto the
- *  kept copy so "Most Streamed" works even when the DB copy wins. */
+ *  kept copy so "Most Streamed" works even when the DB copy wins. So is the
+ *  record label: only catalogue copies carry one (lib/labels), and a quest
+ *  that asks for "3 records on Warp" could never tick on a DB copy without it. */
 function mergeReleases(...sources: Release[][]): Release[] {
   const byKey = new Map<string, Release>();
   const out: Release[] = [];
@@ -32,8 +34,9 @@ function mergeReleases(...sources: Release[][]): Release[] {
       if (!existing) {
         byKey.set(k, r);
         out.push(r);
-      } else if ((r.popularity ?? -1) > (existing.popularity ?? -1)) {
-        existing.popularity = r.popularity;
+      } else {
+        if ((r.popularity ?? -1) > (existing.popularity ?? -1)) existing.popularity = r.popularity;
+        if (!existing.label && r.label) existing.label = r.label;
       }
     }
   }

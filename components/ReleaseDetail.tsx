@@ -152,7 +152,7 @@ function TrackRow({
       <button
         onClick={() => {
           if (isThis) player.toggle();
-          else if (track.previewUrl) player.playDirect(trackDisplay, track.previewUrl);
+          else if (track.previewUrl) player.playDirect(trackDisplay, track.previewUrl, release);
         }}
         disabled={!track.previewUrl}
         aria-label={playingThis ? "Pause" : "Play track"}
