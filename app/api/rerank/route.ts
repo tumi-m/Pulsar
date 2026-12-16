@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { aiConfig, aiConfigured } from "@/lib/ai/config";
+import { chatJSON, jsonObject } from "@/lib/ai/ollama";
 
 export const runtime = "nodejs";
 
@@ -23,11 +25,9 @@ export const runtime = "nodejs";
  * Failure is always non-fatal: any error, timeout, or malformed answer returns
  * `order: null` and the caller keeps the scorer's ranking. A slow model must
  * never mean no recommendations.
+ *
+ * The model, and where it lives, comes from lib/ai/config.ts.
  */
-
-const BASE_URL = (process.env.OLLAMA_BASE_URL ?? "").replace(/\/$/, "");
-const MODEL = process.env.OLLAMA_MODEL ?? "deepseek-v4-flash:0731-cloud";
-const API_KEY = process.env.OLLAMA_API_KEY;
 
 /** Enough to reorder meaningfully without an unwieldy prompt. */
 const MAX_CANDIDATES = 40;
@@ -64,16 +64,23 @@ genuine mismatches rather than burying them. You may leave an index out of both
 lists if you are unsure; those keep their original position. Never invent an
 index that was not given to you.`;
 
+/** As it arrives: the caller's, so nothing in it is trusted to be its declared type. */
 interface Body {
-  prompt?: string;
-  candidates?: RerankCandidate[];
+  prompt?: unknown;
+  candidates?: unknown;
 }
 
 export async function POST(req: NextRequest) {
-  const body = (await req.json().catch(() => ({}))) as Body;
-  const prompt = (body.prompt ?? "").trim().slice(0, 500);
-  const candidates = Array.isArray(body.candidates)
-    ? body.candidates.slice(0, MAX_CANDIDATES)
+  // `null`, a non-string prompt or a null candidate must degrade like any
+  // other bad request — passthrough — not throw into a 500.
+  const body = ((await req.json().catch(() => null)) ?? {}) as Body;
+  const prompt = (typeof body.prompt === "string" ? body.prompt : "").trim().slice(0, 500);
+  // A non-object candidate becomes an empty one rather than being dropped:
+  // the answer is indexes into the caller's list, so positions can't shift.
+  const candidates: RerankCandidate[] = Array.isArray(body.candidates)
+    ? body.candidates
+        .slice(0, MAX_CANDIDATES)
+        .map((c) => (typeof c === "object" && c !== null ? c : {}) as RerankCandidate)
     : [];
 
   const passthrough = (reason: string) =>
@@ -83,7 +90,8 @@ export async function POST(req: NextRequest) {
     );
 
   if (!prompt || candidates.length === 0) return passthrough("empty");
-  if (!BASE_URL || !API_KEY) return passthrough("no-model");
+  const cfg = aiConfig();
+  if (!aiConfigured(cfg)) return passthrough("no-model");
 
   // Every call here is a paid model request, and this was the only such route
   // without a per-IP ceiling (ask, agent and apple-token all have one) — an
@@ -115,35 +123,24 @@ export async function POST(req: NextRequest) {
     .join("\n");
 
   try {
-    const res = await fetch(`${BASE_URL}/api/chat`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        stream: false,
-        format: "json",
-        // Low temperature: this is a judgement, not a creative task, and it
-        // should be stable enough that the same request twice looks the same.
-        options: { temperature: 0.2 },
-        messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content: `Request: ${prompt}\n\nCandidates:\n${list}` },
-        ],
-      }),
+    const out = await chatJSON({
+      system: SYSTEM,
+      user: `Request: ${prompt}\n\nCandidates:\n${list}`,
+      format: "json",
+      // Low temperature: this is a judgement, not a creative task, and it
+      // should be stable enough that the same request twice looks the same.
+      temperature: 0.2,
       // Generous but bounded. Past this the scorer's order is served instead —
       // a slower answer is worse than a good-enough instant one.
-      signal: AbortSignal.timeout(12_000),
+      timeoutMs: 12_000,
+      config: cfg,
     });
-    if (!res.ok) return passthrough(`model-${res.status}`);
-
-    const data = await res.json();
-    const raw: string = data?.message?.content ?? "";
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (!match) return passthrough("unparseable");
-    const parsed = JSON.parse(match[0]);
+    if (!out.ok) {
+      if (out.reason === "http") return passthrough(`model-${out.status}`);
+      return passthrough(out.reason === "parse" ? "unparseable" : "unreachable");
+    }
+    const parsed = jsonObject(out.data);
+    if (!parsed) return passthrough("unparseable");
 
     // Validate hard: only in-range integers, de-duplicated. A hallucinated
     // index would silently reorder to the wrong record.
@@ -169,7 +166,7 @@ export async function POST(req: NextRequest) {
     if (ranked.length === 0) return passthrough("empty-order");
 
     return NextResponse.json(
-      { order: ranked, drop: [...dropSet], model: MODEL, reason: "ok" },
+      { order: ranked, drop: [...dropSet], model: cfg.model, reason: "ok" },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch {
