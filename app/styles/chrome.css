@@ -1,0 +1,4 @@
+/* ─── chrome.css — chrome: navbar hide and show ───
+   Owner: W2-G (chrome). docs/redesign.md §4.4, §7.1 W2-G.
+   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
+   globals.css. Created empty by W1-1; only its owner writes here. */

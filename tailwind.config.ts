@@ -64,17 +64,43 @@ const config: Config = {
           "repeating-linear-gradient(90deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 3px), " +
           "linear-gradient(180deg, #2a323b 0%, #1a2027 55%, #151b21 100%)",
       },
-      /* `ease-[cubic-bezier(0.22,1,0.36,1)]` emitted NO CSS: tailwindcss-animate
+      /* The motion scale (lib/motion.ts DUR / EASE / SPRING_CSS), read from the
+         custom properties in app/globals.css so reduced motion can zero them
+         in one place. `ease-out` and `ease-in` deliberately replace Tailwind's
+         defaults: there is one "out" in this app, and it is EASE.out.
+
+         `ease-[cubic-bezier(0.22,1,0.36,1)]` emitted NO CSS: tailwindcss-animate
          also registers ease-*, the arbitrary value is ambiguous, and Tailwind
          drops it. Three layout transitions ran on the default curve instead.
-         A named token is unambiguous; it is lib/motion.ts EASE.out. */
+         A named token is unambiguous; `settle` is kept as EASE.out's old name. */
+      transitionDuration: {
+        instant: "var(--dur-instant)",
+        fast: "var(--dur-fast)",
+        base: "var(--dur-base)",
+        slow: "var(--dur-slow)",
+        /* Pair with ease-spring: the spring's own settle time. */
+        spring: "var(--spring-ms)",
+      },
       transitionTimingFunction: {
+        out: "var(--ease-out)",
+        in: "var(--ease-in)",
+        inout: "var(--ease-inout)",
+        spring: "var(--spring)",
         settle: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
+      /* The layering ladder (app/globals.css --z-*). Use these, not z-[57]. */
+      zIndex: {
+        content: "10",
+        chrome: "40",
+        player: "50",
+        panel: "60",
+        modal: "70",
+        toast: "80",
+        flight: "90",
       },
       animation: {
         "float": "float 6s ease-in-out infinite",
         "float-slow": "float 10s ease-in-out infinite",
-        "pulse-glow": "pulseGlow 3s ease-in-out infinite",
         "drift": "drift 20s linear infinite",
         "spin-slow": "spin 20s linear infinite",
         "gravity-drop": "gravityDrop 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards",
@@ -85,10 +111,6 @@ const config: Config = {
         float: {
           "0%, 100%": { transform: "translateY(0px)" },
           "50%": { transform: "translateY(-20px)" },
-        },
-        pulseGlow: {
-          "0%, 100%": { opacity: "0.6", transform: "scale(1)" },
-          "50%": { opacity: "1", transform: "scale(1.05)" },
         },
         drift: {
           "0%": { transform: "translateX(0) translateY(0)" },

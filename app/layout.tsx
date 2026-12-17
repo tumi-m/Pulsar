@@ -1,11 +1,19 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Space_Mono } from "next/font/google";
 import "./globals.css";
+/* One partial per surface, one owner each (docs/redesign.md §4.1). After
+   globals.css so they can build on its tokens and components layer. */
+import "./styles/ambient.css";
+import "./styles/grid.css";
+import "./styles/tiles.css";
+import "./styles/album.css";
+import "./styles/player.css";
+import "./styles/chrome.css";
+import "./styles/dock.css";
+import "./styles/search.css";
 import { Navbar } from "@/components/Navbar";
-import { ParticleField } from "@/components/ParticleField";
-import { FloatingObjects } from "@/components/FloatingObjects";
-import { Bubbles } from "@/components/Bubbles";
-import { ThemedBackground } from "@/components/ThemedBackground";
+import { Ambient } from "@/components/Ambient";
+import { MotionRoot } from "@/components/MotionRoot";
 import { Sidebar } from "@/components/Sidebar";
 import { PlayerProvider } from "@/components/player/PlayerProvider";
 import { NowPlayingBar } from "@/components/player/NowPlayingBar";
@@ -86,42 +94,37 @@ export default function RootLayout({
       <body className="noise-overlay vignette bg-deck min-h-screen">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[90] focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-black"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-flight focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-black"
         >
           Skip to content
         </a>
-        {/* Themed nebula background (reacts to the chosen theme) */}
-        <ThemedBackground />
-
-        {/* Particle field */}
-        <ParticleField />
-
-        {/* Immersive drifting physical-media silhouettes */}
-        <FloatingObjects />
-
-        {/* Quiet ambient bubbles drifting upward */}
-        <Bubbles />
+        {/* The calm stage: the theme's gradient, a static glow and star dots.
+            Static, no canvas, no loop; nothing on /experience. */}
+        <Ambient />
 
         <PlayerProvider>
-          {/* Navigation */}
-          <Navbar />
+          {/* Reduced-motion backstop (MotionConfig) and the busy flags */}
+          <MotionRoot>
+            {/* Navigation */}
+            <Navbar />
 
-          {/* Left hub — crates, format, theme, taste */}
-          <Sidebar />
+            {/* Left hub — crates, format, theme, taste */}
+            <Sidebar />
 
-          {/* Page content */}
-          <main id="main" className="relative z-10">
-            {children}
-          </main>
+            {/* Page content */}
+            <main id="main" className="relative z-content">
+              {children}
+            </main>
 
-          {/* Persistent now-playing transport */}
-          <NowPlayingBar />
+            {/* Persistent now-playing transport */}
+            <NowPlayingBar />
 
-          {/* Cross-device collection sync (inert unless signed in) */}
-          <SyncBridge />
+            {/* Cross-device collection sync (inert unless signed in) */}
+            <SyncBridge />
 
-          {/* Quest progress from what the listener does, on every route */}
-          <QuestEngine />
+            {/* Quest progress from what the listener does, on every route */}
+            <QuestEngine />
+          </MotionRoot>
         </PlayerProvider>
       </body>
     </html>

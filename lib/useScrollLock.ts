@@ -13,11 +13,32 @@ import { useEffect } from "react";
  *   grid on the other half must stay scrollable, so we leave native scroll be.
  * - Uses the iOS-safe `position: fixed` technique and restores the exact scroll
  *   position on release.
+ * - Marks the lock on `<html>` as `data-scroll-locked` (docs/redesign.md §6).
+ *   Pinning the body and restoring the offset both move the page, and neither
+ *   is the visitor scrolling: the busy flags (`lib/busy.ts`) and the navbar's
+ *   hide-on-scroll read this attribute and ignore that movement. So it is set
+ *   BEFORE the body is pinned, and removed one animation frame AFTER the
+ *   restore — the restore's scroll event is dispatched in that next frame,
+ *   before its rAF callbacks, so it still sees the lock.
  */
+const LOCKED = "data-scroll-locked";
+
 let locks = 0;
 let savedY = 0;
+/** The pending "remove the attribute" frame after a release. */
+let unmarkFrame = 0;
+
+function cancelUnmark() {
+  if (unmarkFrame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(unmarkFrame);
+  unmarkFrame = 0;
+}
 
 function apply() {
+  const html = document.documentElement;
+  // A release's pending un-mark must not fire under this new lock.
+  cancelUnmark();
+  // Mark first: pinning the body below already changes the scroll position.
+  if (!html.hasAttribute(LOCKED)) html.setAttribute(LOCKED, "");
   savedY = window.scrollY;
   const b = document.body;
   b.style.position = "fixed";
@@ -45,6 +66,15 @@ function release() {
   html.style.scrollBehavior = "auto";
   window.scrollTo(0, savedY);
   html.style.scrollBehavior = previous;
+
+  // Keep the mark through the frame that delivers the restore's scroll event.
+  cancelUnmark();
+  const unmark = () => {
+    unmarkFrame = 0;
+    if (locks === 0) html.removeAttribute(LOCKED);
+  };
+  if (typeof requestAnimationFrame === "function") unmarkFrame = requestAnimationFrame(unmark);
+  else unmark();
 }
 
 export function useScrollLock(active: boolean) {
@@ -54,7 +84,12 @@ export function useScrollLock(active: boolean) {
     if (window.matchMedia("(min-width: 1024px)").matches) return;
     if (locks === 0) apply();
     locks++;
+    let released = false;
     return () => {
+      // Every unmount path runs this once; a second call must not steal
+      // another overlay's lock.
+      if (released) return;
+      released = true;
       locks = Math.max(0, locks - 1);
       if (locks === 0) release();
     };

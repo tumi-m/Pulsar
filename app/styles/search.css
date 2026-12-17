@@ -1,0 +1,4 @@
+/* ─── search.css — search: one home per breakpoint ───
+   Owner: W3-A (search). docs/redesign.md §4.4, §7.1 W3-A.
+   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
+   globals.css. Created empty by W1-1; only its owner writes here. */

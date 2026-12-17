@@ -1,0 +1,4 @@
+/* ─── dock.css — crate key, toasts, flight ───
+   Owner: W2-H (crate, dock, flight, toasts). docs/redesign.md §4.7, §7.1 W2-H.
+   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
+   globals.css. Created empty by W1-1; only its owner writes here. */

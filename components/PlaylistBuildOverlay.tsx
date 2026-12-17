@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
+import { useReducedMotion } from "@/lib/motion";
 import type { Release } from "@/lib/types";
 import { Artwork } from "./Artwork";
 

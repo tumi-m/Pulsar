@@ -1,0 +1,4 @@
+/* ─── player.css — the transport: key tray, mode lamp, LCD flash ───
+   Owner: W2-D (transport UI). docs/redesign.md §5.4, §5.7, §7.1 W2-D.
+   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
+   globals.css. Created empty by W1-1; only its owner writes here. */

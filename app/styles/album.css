@@ -1,0 +1,4 @@
+/* ─── album.css — the album sheet: Visualise CTA loops ───
+   Owner: W2-C (album sheet). docs/redesign.md §4.6, §7.1 W2-C.
+   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
+   globals.css. Created empty by W1-1; only its owner writes here. */

@@ -114,15 +114,36 @@
   --border-hairline: 1px solid rgba(255, 255, 255, 0.1);
   --border-hairline-strong: 1px solid rgba(255, 255, 255, 0.16);
 
-  /* Layering scale — higher wins. Keep new surfaces inside this ladder. */
-  --z-bg: 0;          /* themed background, particles */
+  /* Layering scale — higher wins. Keep new surfaces inside this ladder. The
+     same values are Tailwind's z-content … z-flight (tailwind.config.ts);
+     test/motion.test.ts keeps the two in step. */
+  --z-bg: 0;          /* the calm stage (<Ambient/>) */
   --z-content: 10;    /* main grid / page content */
-  --z-nav: 40;        /* navbar, sidebar */
-  --z-player: 50;     /* now-playing bar, floating dock */
-  --z-sheet: 57;      /* explorer panels, sample page */
-  --z-modal: 70;      /* modals, export sheet */
+  --z-chrome: 40;     /* navbar, search band, sticky headers */
+  --z-player: 50;     /* now-playing bar, floating crate key */
+  --z-panel: 60;      /* side panels and bottom sheets */
+  --z-modal: 70;      /* modals, cover-bar sheets, export */
   --z-toast: 80;      /* toasts */
+  --z-flight: 90;     /* the flyToCrate ghost — above everything it flies over */
   --z-noise: 1000;    /* film grain (non-interactive) */
+
+  /* ── Motion: one scale, shared by CSS and lib/motion.ts ─────
+     DUR and EASE as custom properties, so CSS-driven motion (transitions,
+     WAAPI, keyframes) runs on the same scale as Motion's. Tailwind maps
+     duration-instant/fast/base/slow and ease-out/in/inout/spring to these.
+     test/motion.test.ts asserts every value here equals its lib/motion twin. */
+  --dur-instant: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 280ms;
+  --dur-slow: 440ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);   /* entering */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);        /* leaving */
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1); /* between two states */
+  /* SPRING (stiffness 480, damping 42) simulated to rest and sampled as
+     linear(): lib/motion.ts SPRING_CSS. Regenerate with springLinear(SPRING)
+     if SPRING ever changes — the test fails until you do. */
+  --spring: linear(0, 0.0211, 0.0735, 0.1443, 0.2245, 0.3076, 0.3893, 0.467, 0.5389, 0.6042, 0.6626, 0.7142, 0.7593, 0.7983, 0.8319, 0.8605, 0.8848, 0.9052, 0.9223, 0.9366, 0.9485, 0.9583, 0.9664, 0.973, 0.9784, 0.9828, 0.9864, 0.9892, 0.9915, 0.9934, 0.9949, 0.996, 0.9969, 0.9977, 0.9982, 0.9987, 0.999, 0.9993, 0.9995, 0.9996, 1);
+  --spring-ms: 402ms;
 
   /* Live height of the now-playing transport, set by NowPlayingBar from a
      ResizeObserver; 0 when nothing is loaded. Anything that floats above the
@@ -130,6 +151,69 @@
      guesses (72, 76, 96, 200px), and when the status line showed they were
      all wrong: the search strip sat 27px underneath the bar, half buried. */
   --player-h: 0px;
+}
+
+/* Reduced motion keeps the destination and drops the path: everything that
+   travels on fast/base/slow or the spring arrives at once. `instant` is kept —
+   it is the opacity step the reduced forms use, and a state change (a key
+   going down) is not travel. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --spring-ms: 0ms;
+  }
+}
+
+/* ─── Press and ride: the shared hardware behaviours ─────────
+   Touch-safe press feedback is CSS :active, never Motion's whileTap (it
+   misroutes touch clicks here; see test/e2e/touch.spec.ts) and never a hover
+   scale. Two looks only:
+
+   .press-key      transport and hardware keys: the key goes 1 px down into
+                   its well and takes the keyed (pressed) shadow.
+   .press-surface  rows and list items: a 6% white wash while held.
+
+   .press-key moves with the individual `translate` property rather than
+   Tailwind's translate-y-px (which writes `transform`), so it composes with
+   whatever owns `transform` on the same element — .ride-bar below, or a
+   Motion animation — instead of wiping it. A key that rides the bar would
+   otherwise drop by the bar's height the moment it is pressed.
+
+   .ride-bar       anything stacked above the now-playing bar (the crate key,
+                   toasts, the phone search dock) glides up with it as
+                   --player-h changes. Put it on a wrapper Motion does not
+                   animate: Motion's inline transform replaces this one. */
+@layer components {
+  .press-key {
+    @apply active:shadow-keyed;
+    transition-property: translate, box-shadow;
+    transition-duration: var(--dur-instant);
+    transition-timing-function: var(--ease-out);
+  }
+  .press-key:active {
+    translate: 0 1px;
+  }
+
+  .press-surface {
+    transition: background-color var(--dur-instant) var(--ease-out);
+  }
+  .press-surface:active {
+    background-color: rgb(255 255 255 / 0.06);
+  }
+
+  .ride-bar {
+    transform: translateY(calc(-1 * var(--player-h, 0px)));
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  /* Both on one element: keep both transitions (a later class's
+     `transition` would otherwise replace the other's). */
+  .ride-bar.press-key {
+    transition-property: transform, translate, box-shadow;
+    transition-duration: var(--dur-base), var(--dur-instant), var(--dur-instant);
+    transition-timing-function: var(--ease-out);
+  }
 }
 
 /* ─── Focus visibility ─────────────────────────── */
@@ -289,36 +373,25 @@ body {
 .glow-pink  { text-shadow: 0 0 20px rgba(226, 59, 46, 0.8); }
 .glow-violet { text-shadow: 0 0 20px rgba(242, 102, 44, 0.8); }
 
-/* ─── Floating tiles (featured) ─────────────── */
-@keyframes tileFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-/* Only float when the device isn't touch/reduced-motion — avoids permanent
-   compositor layers on phones. `will-change` is intentionally omitted. */
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .tile-float {
-    animation: tileFloat 7s ease-in-out infinite;
-  }
-}
+/* ─── Search field bezel ─────────────────────────────────────
+   The panning highlight (rainbowPan) is gone: nothing moves that the user
+   didn't move. The bezel itself stays, static, so the field keeps its lit
+   edge until the search row is rebuilt (W3-A: static, lit on :focus-within,
+   in search.css). The class name is kept: it is referenced from the search
+   markup.
 
-/* ─── Search field: light travelling across a metal face ─────
-   This was a six-stop rainbow, which belonged to no palette at all and read
-   as a novelty next to everything around it. It is now the same motion —
-   a band panning left to right — but the band is a highlight crossing
-   brushed aluminium, catching the yellow and orange of the keys on its way.
-   The class name is kept: it is referenced from the search markup. */
-@keyframes rainbowPan {
-  0%   { background-position: 0% 50%; }
-  100% { background-position: 300% 50%; }
-}
+   It holds the old pan's rest frame: the band is 300% wide and parked at
+   its left end, so the ring shows only the first third — brushed aluminium
+   going grey → white → a touch of key yellow. Without the 300% the whole
+   band shows at once (yellow, orange and blue round the edge), which is the
+   six-stop rainbow an earlier pass removed for belonging to no palette. */
 .search-rainbow {
   background-image: linear-gradient(
     90deg,
     #8b949d, #e7ebee, #ffce0a, #f2662c, #4e86c7, #8b949d
   );
   background-size: 300% 100%;
-  animation: rainbowPan 8s linear infinite;
+  background-position: 0% 50%;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4);
 }
 
@@ -345,43 +418,28 @@ body {
   }
 }
 
-/* ─── Ambient background bubbles (subtle) ────── */
-@keyframes bubbleRise {
-  0%   { transform: translate3d(0, 0, 0) scale(0.85); opacity: 0; }
-  12%  { opacity: 1; }
-  85%  { opacity: 1; }
-  100% { transform: translate3d(var(--drift, 0px), -118vh, 0) scale(1.08); opacity: 0; }
-}
-.pulsar-bubble {
-  animation-name: bubbleRise;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-  filter: blur(0.4px);
-  opacity: 0;
-  will-change: transform;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pulsar-bubble { display: none; }
-}
+/* ─── Surfaces: opaque deck, not glass ───────────
+   These were the backdrop-filter recipes (blur 8–22px plus saturate). A
+   backdrop blur re-rasterises everything behind it on every frame that
+   anything behind it moves, and the app stacked several over a scrolling
+   grid. The names are kept so existing markup still gets a surface, but the
+   surface is now the deck itself at 95%: opaque enough to read on, with no
+   filter. An inline `background` on the element still wins over this.
 
-/* ─── Glassmorphism — one canonical recipe, reused everywhere ─── */
-/* The app used to inline `backdropFilter: blur() saturate()` in a dozen
-   places with slightly different values. These utilities are the single
-   source of truth; use the class instead of an inline style. */
-.glass {
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
-  backdrop-filter: blur(12px) saturate(150%);
-}
-.glass-sm {
-  -webkit-backdrop-filter: blur(8px) saturate(140%);
-  backdrop-filter: blur(8px) saturate(140%);
-}
+   Interim, until their owners move them onto the deck: every current user
+   sets an inline translucent background, so for them this rule paints
+   nothing, and losing the blur left them see-through rather than opaque —
+   the dock's crate and heart keys (W2-H, rgba(24,24,34,.78)), the album
+   title bar and visual toggle (W2-C, white at 8–10%), the Visualizer's bar
+   (W2-D) and VisualCanvas's toggle (rgba(10,10,18,.66)). It is not forced
+   with !important: the dock's active key is white through the same inline
+   style, and would go dark under its dark icon. */
+.glass,
+.glass-sm,
 .glass-lg {
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
+  background-color: rgb(var(--deck-900-rgb) / 0.95);
 }
 
-/* ─── Artwork loading sheen ──────────────────── */
 /* ─── J-card: the cover a record gets when it has no cover ─────────
    Drawn as a cassette rather than as an error: a graphite shell, a J-card
    label with the maker's colour stripe, and a tape window with two reels.
@@ -554,32 +612,6 @@ body {
   .jcard-label { justify-content: center; align-items: center; padding: 16% 0 0; }
   .jcard-initial { display: block; }
   .jcard-window { flex-basis: 24cqh; }
-}
-
-@keyframes artSheen {
-  0%   { transform: translateX(-120%); }
-  100% { transform: translateX(220%); }
-}
-.art-sheen {
-  background: linear-gradient(
-    100deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.06) 45%,
-    rgba(242, 102, 44, 0.10) 55%,
-    transparent 80%
-  );
-  animation: artSheen 1.8s ease-in-out infinite;
-  will-change: transform;
-}
-
-/* ─── Selector room aurora (AI chat backdrop) ── */
-@keyframes auroraDrift {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.55; }
-  50%      { transform: translate3d(-6%, 4%, 0) scale(1.12); opacity: 0.8; }
-}
-.aurora-blob {
-  animation: auroraDrift 9s ease-in-out infinite;
-  will-change: transform, opacity;
 }
 
 /* ─── Ready lamp ─────────────────────────────

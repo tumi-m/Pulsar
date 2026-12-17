@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
+import { StrictMode } from "react";
 
 /**
  * Overlays that don't move focus are invisible to anyone not using a mouse.
@@ -61,6 +62,7 @@ beforeEach(() => {
   setViewport(false);
   makeVisible();
   document.body.innerHTML = "";
+  document.documentElement.removeAttribute("data-overlay");
   vi.useRealTimers();
 });
 
@@ -223,5 +225,136 @@ describe("changing content re-enters focus without bouncing out", () => {
     // captured during the intermediate step.
     rerender(<Panelled step="chat" open={false} />);
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+/**
+ * `html[data-overlay]` (docs/redesign.md §4.1, §6, §7.1 W1-3): while any
+ * overlay is open, CSS pauses loops and fades the docked chrome with no React
+ * render. It is a ref count across every open dialog, and it must clear on
+ * every path that closes one — a flag left behind would keep the search and
+ * the crate key faded out for the rest of the visit.
+ */
+describe("useDialog ref-counts html[data-overlay]", () => {
+  const overlay = () => document.documentElement.hasAttribute("data-overlay");
+
+  it("is set while a dialog is open and cleared when it closes", async () => {
+    const useDialog = await loadHook();
+    const { rerender } = render(<Panel open={false} useDialog={useDialog} />);
+    expect(overlay()).toBe(false);
+    rerender(<Panel open useDialog={useDialog} />);
+    expect(overlay()).toBe(true);
+    rerender(<Panel open={false} useDialog={useDialog} />);
+    expect(overlay()).toBe(false);
+  });
+
+  it("stays set until the last of several stacked dialogs closes", async () => {
+    const useDialog = await loadHook();
+    const a = render(<Panel open useDialog={useDialog} />);
+    const b = render(<Panel open useDialog={useDialog} />);
+    const c = render(<Panel open useDialog={useDialog} />);
+    expect(overlay()).toBe(true);
+    b.rerender(<Panel open={false} useDialog={useDialog} />);
+    expect(overlay()).toBe(true);
+    a.unmount();
+    expect(overlay()).toBe(true);
+    c.unmount();
+    expect(overlay()).toBe(false);
+  });
+
+  it("is cleared when an open dialog unmounts without closing first", async () => {
+    const useDialog = await loadHook();
+    const { unmount } = render(<Panel open useDialog={useDialog} />);
+    expect(overlay()).toBe(true);
+    unmount();
+    expect(overlay()).toBe(false);
+  });
+
+  it("is cleared when an open dialog's parent unmounts it", async () => {
+    const useDialog = await loadHook();
+    function Host({ show }: { show: boolean }) {
+      return show ? <Panel open useDialog={useDialog} /> : null;
+    }
+    const { rerender } = render(<Host show />);
+    expect(overlay()).toBe(true);
+    rerender(<Host show={false} />);
+    expect(overlay()).toBe(false);
+  });
+
+  it("counts a dialog whose panel never attached a ref", async () => {
+    // CrateVideoFrame and friends pass `open` before their content mounts;
+    // the overlay is open as far as the page is concerned.
+    const useDialog = await loadHook();
+    function Bare({ open }: { open: boolean }) {
+      useDialog<HTMLDivElement>(open);
+      return null;
+    }
+    const { rerender } = render(<Bare open />);
+    expect(overlay()).toBe(true);
+    rerender(<Bare open={false} />);
+    expect(overlay()).toBe(false);
+  });
+
+  it("counts non-modal desktop panels too", async () => {
+    setViewport(true);
+    const useDialog = await loadHook();
+    const { unmount } = render(<Panel open useDialog={useDialog} modal={false} />);
+    expect(overlay()).toBe(true);
+    unmount();
+    expect(overlay()).toBe(false);
+  });
+
+  it("does not flicker when the panel swaps content (focusKey) or modality", async () => {
+    const useDialog = await loadHook();
+    function Swapping({ step, modal }: { step: string; modal: boolean }) {
+      const ref = useDialog<HTMLDivElement>(true, { modal, focusKey: step });
+      return (
+        <div ref={ref} role="dialog">
+          <button>{step}</button>
+        </div>
+      );
+    }
+    const { rerender, unmount } = render(<Swapping step="choose" modal />);
+    const html = document.documentElement;
+    const observer = new MutationObserver(() => {});
+    observer.observe(html, { attributes: true, attributeFilter: ["data-overlay"] });
+    rerender(<Swapping step="chat" modal />);
+    rerender(<Swapping step="chat" modal={false} />);
+    expect(observer.takeRecords()).toHaveLength(0);
+    expect(overlay()).toBe(true);
+    unmount();
+    observer.disconnect();
+    expect(overlay()).toBe(false);
+  });
+
+  it("writes the attribute only on the first open and the last close", async () => {
+    const useDialog = await loadHook();
+    const html = document.documentElement;
+    const observer = new MutationObserver(() => {});
+    observer.observe(html, { attributes: true, attributeFilter: ["data-overlay"] });
+    const a = render(<Panel open useDialog={useDialog} />);
+    const b = render(<Panel open useDialog={useDialog} />);
+    b.unmount();
+    a.unmount();
+    expect(observer.takeRecords()).toHaveLength(2); // set once, removed once
+    observer.disconnect();
+  });
+
+  it("survives StrictMode's mount → unmount → mount with one count", async () => {
+    const useDialog = await loadHook();
+    const { rerender, unmount } = render(
+      <StrictMode>
+        <Panel open useDialog={useDialog} />
+      </StrictMode>
+    );
+    expect(overlay()).toBe(true);
+    rerender(
+      <StrictMode>
+        <Panel open={false} useDialog={useDialog} />
+      </StrictMode>
+    );
+    expect(overlay()).toBe(false);
+    unmount();
+    expect(overlay()).toBe(false);
   });
 });

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, act } from "@testing-library/react";
+import { render, act, cleanup } from "@testing-library/react";
 import { useEffect } from "react";
-import { PlayerProvider, usePlayer } from "@/components/player/PlayerProvider";
+import { PlayerProvider, usePlayer, usePlayerActions, type QueueInit } from "@/components/player/PlayerProvider";
+import { _resetPreviewCache, cachePreview, getCachedPreview } from "@/lib/previewCache";
+import { on } from "@/lib/events";
 import type { Release } from "@/lib/types";
 
 /**
@@ -71,8 +73,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup(); // unmount while the media stubs are still in place
   (window as unknown as { Audio: unknown }).Audio = RealAudio;
   vi.restoreAllMocks();
+  vi.useRealTimers();
+  _resetPreviewCache();
 });
 
 type Player = ReturnType<typeof usePlayer>;
@@ -183,5 +188,576 @@ describe("playback progress doesn't re-render every usePlayer() consumer", () =>
       });
     }
     expect(rendered.mock.calls.length).toBe(before);
+  });
+});
+
+/* ── next / previous (docs/redesign.md §5) ─────────────────────────── */
+
+const mk = (id: string): Release => ({ ...release, id, artist: `Artist ${id}`, title: `T ${id}` });
+const urlOf = (id: string) => `https://audio.example/${id}.m4a`;
+
+/** Lookups answered from a table: id → preview URL, or null for "no preview". */
+function lookups(table: Record<string, string | null>) {
+  const asked: string[] = [];
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const title = new URL(String(input), "http://x").searchParams.get("title") ?? "";
+    const id = title.replace(/^T /, "");
+    asked.push(id);
+    const previewUrl = id in table ? table[id] : urlOf(id);
+    return new Response(JSON.stringify({ previewUrl }), { status: 200 });
+  });
+  return { asked, spy };
+}
+
+/** Every play() succeeds (no autoplay block) and reports like a browser. */
+function playsSucceed() {
+  return vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+    Object.defineProperty(this, "paused", { value: false, configurable: true });
+    this.dispatchEvent(new Event("play"));
+    return Promise.resolve();
+  });
+}
+
+/** A movable playhead on the provider's element. */
+function playhead(at: number) {
+  let t = at;
+  Object.defineProperty(audio!, "currentTime", {
+    get: () => t,
+    set: (v: number) => {
+      t = v;
+    },
+    configurable: true,
+  });
+  return { get: () => t, set: (v: number) => (t = v) };
+}
+
+/** Mount with the grid's list registered as the context provider (and, optionally, a taste pool). */
+async function mountWithGrid(grid: QueueInit | null, pool?: (cur: Release | null) => Release | null) {
+  const ref: { current: Player | null } = { current: null };
+  function Grid() {
+    const a = usePlayerActions();
+    useEffect(() => {
+      if (!grid) return;
+      a.setContextProvider(() => grid);
+      if (pool) a.setShufflePool(pool);
+      return () => {
+        a.setContextProvider(null);
+        if (pool) a.setShufflePool(null);
+      };
+    }, [a]);
+    return null;
+  }
+  render(
+    <PlayerProvider>
+      <Grid />
+      <Capture into={ref} />
+    </PlayerProvider>
+  );
+  await act(async () => {});
+  return ref;
+}
+
+describe("the audio unlock's silent prime", () => {
+  it("doesn't flip `playing`, so the first tap anywhere re-renders nothing", async () => {
+    playsSucceed();
+    const rendered = vi.fn();
+    function Tile() {
+      usePlayer();
+      rendered();
+      return null;
+    }
+    const ref: { current: Player | null } = { current: null };
+    render(
+      <PlayerProvider>
+        <Tile />
+        <Capture into={ref} />
+      </PlayerProvider>
+    );
+    await act(async () => {});
+    const before = rendered.mock.calls.length;
+    await act(async () => {
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
+    await flush();
+    // The prime really ran: silent clip in, played, paused and cleared.
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    expect(audio!.getAttribute("src")).toBeNull();
+    expect(ref.current!.playing).toBe(false);
+    expect(rendered.mock.calls.length).toBe(before);
+  });
+});
+
+describe("the preview cache", () => {
+  it("a cache hit assigns src and calls audio.play() synchronously, with no lookup", async () => {
+    const playSpy = playsSucceed();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    cachePreview("r1", PREVIEW);
+    const player = await mount();
+    const calls = playSpy.mock.calls.length;
+    act(() => {
+      player.current!.play(release);
+      // Still inside the gesture's task: nothing has been awaited.
+      expect(audio!.getAttribute("src")).toBe(PREVIEW);
+      expect(playSpy.mock.calls.length).toBe(calls + 1);
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    await flush();
+    expect(player.current!.playing).toBe(true);
+  });
+
+  it("every resolved lookup fills it", async () => {
+    playsSucceed();
+    lookups({});
+    const player = await mount();
+    await act(async () => player.current!.play(mk("x")));
+    await flush();
+    expect(getCachedPreview("x")).toBe(urlOf("x"));
+  });
+
+  it("while a track plays, the lookup for up-next is prefetched", async () => {
+    playsSucceed();
+    const { asked } = lookups({});
+    const player = await mount();
+    const items = [mk("p0"), mk("p1"), mk("p2")];
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    await flush();
+    expect(asked).toEqual(["p0", "p1"]);
+    expect(getCachedPreview("p1")).toBe(urlOf("p1"));
+  });
+});
+
+describe("a superseded lookup", () => {
+  it("is aborted: the last press wins", async () => {
+    const signals: AbortSignal[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((_u, init) => {
+      signals.push(init!.signal!);
+      return new Promise<Response>(() => {});
+    });
+    const player = await mount();
+    await act(async () => void player.current!.play(mk("a")));
+    await act(async () => void player.current!.play(mk("b")));
+    expect(signals).toHaveLength(2);
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
+    expect(player.current!.current?.id).toBe("b");
+    // stop() aborts the one left.
+    await act(async () => player.current!.stop());
+    expect(signals[1].aborted).toBe(true);
+  });
+});
+
+describe("previous", () => {
+  const items = [mk("c0"), mk("c1"), mk("c2")];
+  const crate: QueueInit = { source: "crate", label: "CRATE", items };
+  beforeEach(() => {
+    playsSucceed();
+    for (const x of items) cachePreview(x.id, urlOf(x.id));
+  });
+
+  it("at 3.5 s seeks to 0 and stays on the record", async () => {
+    const player = await mount();
+    await act(async () => player.current!.playFrom(crate, 1));
+    const head = playhead(3.5);
+    await act(async () => player.current!.previous());
+    expect(head.get()).toBe(0);
+    expect(player.current!.current?.id).toBe("c1");
+    expect(player.current!.lastMove).toBe("restart");
+  });
+
+  it("within 3 s goes back a record; at the head of the list it restarts", async () => {
+    const player = await mount();
+    await act(async () => player.current!.playFrom(crate, 1));
+    playhead(3.0);
+    await act(async () => player.current!.previous());
+    expect(player.current!.current?.id).toBe("c0");
+    expect(player.current!.lastMove).toBe("prev");
+    expect(player.current!.queue).toMatchObject({ pos: 1, len: 3, canPrev: true, canNext: true });
+    await act(async () => player.current!.previous());
+    expect(player.current!.current?.id).toBe("c0");
+    expect(player.current!.lastMove).toBe("restart");
+  });
+});
+
+describe("next", () => {
+  beforeEach(() => {
+    playsSucceed();
+  });
+
+  it("play(r) on a grid record adopts the grid's list; ⏭ plays the next one and announces the skip", async () => {
+    lookups({});
+    const grid = [mk("g0"), mk("g1"), mk("g2")];
+    const player = await mountWithGrid({ source: "grid", label: "LATEST", items: grid });
+    const skips: unknown[] = [];
+    const off = on("pulsar-track-skip", (d) => skips.push(d));
+    await act(async () => player.current!.play(grid[1]));
+    await flush();
+    expect(player.current!.queue).toMatchObject({ source: "grid", label: "LATEST", pos: 2, len: 3, upNext: grid[2] });
+    const seq = player.current!.moveSeq;
+    act(() => player.current!.next());
+    // Optimistic: current, lastMove and moveSeq change on the press.
+    expect(player.current!.current?.id).toBe("g2");
+    expect(player.current!.lastMove).toBe("next");
+    expect(player.current!.moveSeq).toBe(seq + 1);
+    await flush();
+    expect(skips).toEqual([{ from: grid[1], to: grid[2], dir: 1, source: "grid" }]);
+    expect(player.current!.queue).toMatchObject({ canNext: false, upNext: null });
+    // At the end ⏭ does nothing.
+    await act(async () => player.current!.next());
+    expect(player.current!.current?.id).toBe("g2");
+    off();
+  });
+
+  it("a record outside every list plays as a single: nothing next, ⏮ restarts", async () => {
+    lookups({});
+    const player = await mountWithGrid({ source: "grid", label: "LATEST", items: [mk("g0")] });
+    await act(async () => player.current!.play(mk("elsewhere")));
+    await flush();
+    expect(player.current!.queue).toMatchObject({ source: "single", pos: 1, len: 1, canNext: false, canPrev: true });
+  });
+
+  it("an album playFrom continues into the grid after its last track", async () => {
+    lookups({});
+    const grid = [mk("g0"), mk("alb"), mk("g2")];
+    const player = await mountWithGrid({ source: "grid", label: "LATEST", items: grid });
+    const tracks = [{ ...grid[1], id: "alb#1", title: "One" }, { ...grid[1], id: "alb#2", title: "Two" }];
+    await act(async () =>
+      player.current!.playFrom({ source: "album", label: "Album", items: tracks, urls: [urlOf("1"), urlOf("2")] }, 1)
+    );
+    expect(audio!.getAttribute("src")).toBe(urlOf("2"));
+    expect(player.current!.queue).toMatchObject({ source: "album", upNext: grid[2], canNext: true });
+    await act(async () => player.current!.next());
+    await flush();
+    expect(player.current!.current?.id).toBe("g2");
+    expect(player.current!.queue).toMatchObject({ source: "grid", pos: 3 });
+  });
+
+  it("Shift+N / Shift+P skip; typing, repeats, modifiers and bare keys don't", async () => {
+    const items = [mk("k0"), mk("k1"), mk("k2")];
+    for (const x of items) cachePreview(x.id, urlOf(x.id));
+    const player = await mount();
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    const key = (init: KeyboardEventInit, target: EventTarget = document.body) =>
+      act(async () => {
+        target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+      });
+    await key({ key: "N", shiftKey: true });
+    expect(player.current!.current?.id).toBe("k1");
+    await key({ key: "n" });
+    await key({ key: "N", shiftKey: true, repeat: true });
+    await key({ key: "N", shiftKey: true, ctrlKey: true });
+    await key({ key: " " });
+    await key({ key: "ArrowRight" });
+    expect(player.current!.current?.id).toBe("k1");
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    await key({ key: "N", shiftKey: true }, input);
+    expect(player.current!.current?.id).toBe("k1");
+    input.remove();
+    await key({ key: "P", shiftKey: true });
+    expect(player.current!.current?.id).toBe("k0");
+    // No Media Session in jsdom: the media keys are handled here.
+    await key({ key: "MediaTrackNext" });
+    expect(player.current!.current?.id).toBe("k1");
+  });
+});
+
+describe("the end of a preview", () => {
+  const items = [mk("e0"), mk("e1")];
+  beforeEach(() => {
+    playsSucceed();
+    for (const x of items) cachePreview(x.id, urlOf(x.id));
+  });
+  const end = () => act(async () => void audio!.dispatchEvent(new Event("ended")));
+
+  it("LOOP: the element loops and `ended` never advances", async () => {
+    const player = await mount();
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    expect(player.current!.mode).toBe("loop");
+    expect(audio!.loop).toBe(true);
+    await end();
+    expect(player.current!.current?.id).toBe("e0");
+  });
+
+  it("CONT ('Play crate'): advances on `ended`, and stops at the end of the list with ⏭ unlit", async () => {
+    const player = await mount();
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items, mode: "cont" }, 0));
+    expect(player.current!.mode).toBe("cont");
+    expect(audio!.loop).toBe(false);
+    await end();
+    expect(player.current!.current?.id).toBe("e1");
+    expect(player.current!.lastMove).toBe("auto");
+    await end();
+    expect(player.current!.current?.id).toBe("e1");
+    expect(player.current!.playing).toBe(false);
+    expect(player.current!.queue?.canNext).toBe(false);
+    // CONT lasts: a later plain play keeps it.
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    expect(player.current!.mode).toBe("cont");
+  });
+
+  it("shuffle turns looping off and advances too", async () => {
+    const player = await mount();
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    await act(async () => player.current!.toggleShuffle());
+    expect(audio!.loop).toBe(false);
+    await end();
+    expect(player.current!.current?.id).toBe("e1");
+  });
+});
+
+describe("shuffle: history and the forward stack", () => {
+  it("previous returns to the record before; next goes back to where you were", async () => {
+    playsSucceed();
+    const items = Array.from({ length: 6 }, (_, i) => mk(`s${i}`));
+    for (const x of items) cachePreview(x.id, urlOf(x.id));
+    const player = await mount();
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    await act(async () => player.current!.toggleShuffle());
+    const order: string[] = [player.current!.current!.id];
+    for (let i = 0; i < 3; i++) {
+      await act(async () => player.current!.next());
+      order.push(player.current!.current!.id);
+    }
+    expect(new Set(order).size).toBe(4);
+    expect(order[0]).toBe("s0");
+    await act(async () => player.current!.previous());
+    expect(player.current!.current!.id).toBe(order[2]);
+    await act(async () => player.current!.previous());
+    expect(player.current!.current!.id).toBe(order[1]);
+    expect(player.current!.queue?.upNext?.id).toBe(order[2]);
+    await act(async () => player.current!.next());
+    expect(player.current!.current!.id).toBe(order[2]);
+    await act(async () => player.current!.next());
+    expect(player.current!.current!.id).toBe(order[3]);
+    // A jump clears the forward stack. (Jump to a record not yet played: a tap
+    // on the record that is playing is a pause, not a jump, and keeps it.)
+    await act(async () => player.current!.previous());
+    expect(player.current!.queue?.upNext?.id).toBe(order[3]);
+    const unplayed = items.find((x) => !order.includes(x.id))!;
+    await act(async () => player.current!.play(unplayed));
+    expect(player.current!.current!.id).toBe(unplayed.id);
+    expect(player.current!.queue?.upNext?.id).not.toBe(order[3]);
+  });
+});
+
+describe("shuffle: going back restores the queue the record played in", () => {
+  beforeEach(() => {
+    playsSucceed();
+  });
+
+  it("a taste-pool pick from outside a filtered grid, then ⏮: the grid's list is back, and with shuffle off ⏭ resumes it", async () => {
+    const jazz = Array.from({ length: 6 }, (_, i) => mk(`j${i}`));
+    const outside = mk("x1"); // ranked for you, but not in the filtered list
+    for (const x of [...jazz, outside]) cachePreview(x.id, urlOf(x.id));
+    const player = await mountWithGrid({ source: "grid", label: "JAZZ", items: jazz }, () => outside);
+    await act(async () => player.current!.play(jazz[2]));
+    await act(async () => player.current!.toggleShuffle());
+    await flush();
+    await act(async () => player.current!.next());
+    expect(player.current!.current?.id).toBe("x1");
+    expect(player.current!.queue).toMatchObject({ source: "single", len: 1 });
+
+    await act(async () => player.current!.previous());
+    expect(player.current!.current?.id).toBe("j2");
+    expect(player.current!.queue).toMatchObject({ source: "grid", label: "JAZZ", pos: 3, len: 6 });
+
+    await act(async () => player.current!.toggleShuffle());
+    expect(player.current!.queue).toMatchObject({ canNext: true, upNext: jazz[3] });
+    await act(async () => player.current!.next());
+    expect(player.current!.current?.id).toBe("j3");
+  });
+
+  it("a crate record, a grid tap, then ⏮: the crate's queue comes back; ⏭ returns to the grid's", async () => {
+    const crate = [mk("c0"), mk("c1"), mk("c2")];
+    const grid = Array.from({ length: 5 }, (_, i) => mk(`g${i}`));
+    for (const x of [...crate, ...grid]) cachePreview(x.id, urlOf(x.id));
+    const player = await mountWithGrid({ source: "grid", label: "LATEST", items: grid });
+    const skips: { source: string }[] = [];
+    const off = on("pulsar-track-skip", (d) => skips.push(d));
+    await act(async () => player.current!.playFrom({ source: "crate", label: "SUMMER", items: crate }, 0));
+    await act(async () => player.current!.toggleShuffle());
+    await act(async () => player.current!.play(grid[4]));
+    expect(player.current!.queue).toMatchObject({ source: "grid", label: "LATEST", pos: 5 });
+
+    await act(async () => player.current!.previous());
+    expect(player.current!.current?.id).toBe("c0");
+    expect(player.current!.queue).toMatchObject({ source: "crate", label: "SUMMER", pos: 1, len: 3 });
+    expect(skips.at(-1)).toMatchObject({ dir: -1, source: "crate" });
+
+    await act(async () => player.current!.next());
+    expect(player.current!.current?.id).toBe("g4");
+    expect(player.current!.queue).toMatchObject({ source: "grid", label: "LATEST", pos: 5 });
+    expect(skips.at(-1)).toMatchObject({ dir: 1, source: "grid" });
+    off();
+  });
+});
+
+describe("⏭ while the up-next prefetch is still in flight", () => {
+  /** Lookups that hold g1's answer until released. */
+  function heldLookups() {
+    const asked: string[] = [];
+    const held: (() => void)[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const id = (new URL(String(input), "http://x").searchParams.get("title") ?? "").replace(/^T /, "");
+      asked.push(id);
+      if (id === "g1") await new Promise<void>((r) => held.push(r));
+      return new Response(JSON.stringify({ previewUrl: urlOf(id) }), { status: 200 });
+    });
+    return { asked, release: () => held.forEach((r) => r()) };
+  }
+  const grid = [mk("g0"), mk("g1"), mk("g2"), mk("g3")];
+
+  it("joins it: one lookup for the record, and the skip plays its answer", async () => {
+    playsSucceed();
+    const { asked, release } = heldLookups();
+    const player = await mountWithGrid({ source: "grid", label: "LATEST", items: grid });
+    await act(async () => player.current!.play(grid[0]));
+    await flush();
+    expect(asked).toEqual(["g0", "g1"]); // g1's prefetch is out, and held
+    await act(async () => player.current!.next());
+    expect(player.current!.current?.id).toBe("g1");
+    await act(async () => release());
+    await flush();
+    expect(asked.filter((id) => id === "g1")).toHaveLength(1);
+    expect(audio!.getAttribute("src")).toBe(urlOf("g1"));
+    expect(player.current!.playing).toBe(true);
+  });
+
+  it("a newer press still supersedes the joined lookup", async () => {
+    playsSucceed();
+    const { release } = heldLookups();
+    const player = await mountWithGrid({ source: "grid", label: "LATEST", items: grid });
+    await act(async () => player.current!.play(grid[0]));
+    await flush();
+    await act(async () => player.current!.next()); // joins g1's prefetch
+    await act(async () => player.current!.next()); // g2: its own lookup
+    await flush();
+    expect(player.current!.current?.id).toBe("g2");
+    await act(async () => release());
+    await flush();
+    expect(player.current!.current?.id).toBe("g2");
+    expect(audio!.getAttribute("src")).toBe(urlOf("g2"));
+  });
+});
+
+/** Let lookups resolve under fake timers (flush() would wait on a faked setTimeout). */
+const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+
+describe("records with no preview", () => {
+  it("next passes over them after 400 ms with a note, at most 3 in a row, then stops with the error", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    playsSucceed();
+    const items = Array.from({ length: 7 }, (_, i) => mk(`m${i}`));
+    lookups({ m1: null, m2: null, m4: null, m5: null, m6: null });
+    const player = await mount();
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    await settle();
+    // m1 and m2 have none: two skips, landing on m3.
+    await act(async () => player.current!.next());
+    await settle();
+    expect(player.current!.current?.id).toBe("m1");
+    expect(player.current!.skipNote).toBe("No preview — skipped 1");
+    expect(player.current!.error).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(400)));
+    expect(player.current!.current?.id).toBe("m2");
+    expect(player.current!.skipNote).toBe("No preview — skipped 2");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(400)));
+    expect(player.current!.current?.id).toBe("m3");
+    expect(player.current!.hasAudio).toBe(true);
+    // A fresh press starts a new run: m4, m5, m6 have none — three skips, then it stops on m6.
+    await act(async () => player.current!.next());
+    await settle();
+    expect(player.current!.current?.id).toBe("m4");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(400)));
+    expect(player.current!.current?.id).toBe("m5");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(400)));
+    expect(player.current!.current?.id).toBe("m6");
+    expect(player.current!.skipNote).toBe("No preview — skipped 3");
+    // m6 is the end of the list: nothing to skip to, so the normal error and Retry.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(400)));
+    expect(player.current!.current?.id).toBe("m6");
+    expect(player.current!.error).toBe("No preview available");
+  });
+
+  it("the cap: a fourth record in a row with no preview stops there", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    playsSucceed();
+    const items = Array.from({ length: 7 }, (_, i) => mk(`n${i}`));
+    lookups({ n1: null, n2: null, n3: null, n4: null });
+    const player = await mount();
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    await settle();
+    await act(async () => player.current!.next());
+    await settle();
+    for (let i = 0; i < 3; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(400)));
+    expect(player.current!.current?.id).toBe("n4");
+    expect(player.current!.error).toBe("No preview available");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+    expect(player.current!.current?.id).toBe("n4");
+  });
+
+  it("a tap never auto-skips", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    playsSucceed();
+    lookups({ t1: null });
+    const player = await mountWithGrid({ source: "grid", label: "LATEST", items: [mk("t0"), mk("t1"), mk("t2")] });
+    await act(async () => player.current!.play(mk("t1")));
+    await settle();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    expect(player.current!.current?.id).toBe("t1");
+    expect(player.current!.error).toBe("No preview available");
+    expect(player.current!.skipNote).toBeNull();
+  });
+});
+
+describe("stop()", () => {
+  it("clears the queue with the track", async () => {
+    playsSucceed();
+    cachePreview("z0", urlOf("z0"));
+    const player = await mount();
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items: [mk("z0"), mk("z1")] }, 0));
+    expect(player.current!.queue).not.toBeNull();
+    await act(async () => player.current!.stop());
+    expect(player.current!.queue).toBeNull();
+    expect(player.current!.current).toBeNull();
+    expect(player.current!.lastMove).toBeNull();
+  });
+});
+
+describe("a consumer that re-registers its shuffle picker on every player change", () => {
+  it("(today's ReleaseGrid) doesn't loop: the null → fn flip in one commit changes nothing", async () => {
+    playsSucceed();
+    lookups({});
+    let renders = 0;
+    function LegacyGrid() {
+      const player = usePlayer();
+      renders++;
+      useEffect(() => {
+        player.setNextProvider(() => mk("pick"));
+        return () => player.setNextProvider(null);
+      }, [player]);
+      return null;
+    }
+    const ref: { current: Player | null } = { current: null };
+    render(
+      <PlayerProvider>
+        <LegacyGrid />
+        <Capture into={ref} />
+      </PlayerProvider>
+    );
+    await act(async () => {});
+    await act(async () => ref.current!.play(mk("solo")));
+    await flush();
+    await act(async () => ref.current!.toggleShuffle());
+    await flush();
+    await flush();
+    const settled = renders;
+    expect(ref.current!.queue?.canNext).toBe(true); // shuffle on a single: the picker is next
+    await flush();
+    expect(renders).toBe(settled);
+    expect(renders).toBeLessThan(20);
+    // And ⏭ plays the pick.
+    await act(async () => ref.current!.next());
+    expect(ref.current!.current?.id).toBe("pick");
   });
 });

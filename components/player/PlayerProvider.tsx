@@ -7,20 +7,104 @@ import {
   useState,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
 } from "react";
 import type { Release } from "@/lib/types";
 import { currentUserId, recordListen } from "@/lib/sync";
 import { emit } from "@/lib/events";
+import {
+  AUTO_SKIP_DELAY_MS,
+  SINGLE_LABEL,
+  advanceOnEnd,
+  baseId,
+  indexOfId,
+  loopAudio,
+  makeQueue,
+  moveTo,
+  planNext,
+  planPrevious,
+  pushCapped,
+  queueInfo,
+  recordFor,
+  restoreQueue,
+  sameInfo,
+  shouldAutoSkip,
+  urlAt,
+  withShuffle,
+  type Entry,
+  type Move,
+  type PlayMode,
+  type Queue,
+  type QueueInfo,
+  type QueueInit,
+  type QueueSource,
+} from "@/lib/queue";
+import { publishTrack } from "@/lib/playerStore";
+import type { SessionActions } from "@/lib/mediaSession";
+import { cachePreview, getCachedPreview, pendingPreview, prefetchPreview, previewLookupUrl } from "@/lib/previewCache";
+
+/** lib/mediaSession, loaded the first time something plays — the home page doesn't pay for it. */
+type MediaSessionModule = typeof import("@/lib/mediaSession");
+let mediaSessionModule: MediaSessionModule | null = null;
+const loadMediaSession = (): Promise<MediaSessionModule> =>
+  import("@/lib/mediaSession").then((m) => (mediaSessionModule = m));
+/** Media Session present: it routes the media keys itself (see the keyboard listener). */
+const hasMediaSession = () => typeof navigator !== "undefined" && "mediaSession" in navigator;
+
+export type { PlayMode, QueueInfo, QueueInit, QueueSource };
 
 /**
  * Global preview player — the shared audio surface behind the
  * Now-Playing bar (Apple/Spotify/Tidal-style). Any tile can start a 30s
  * preview inline while the user keeps browsing. One <audio> element;
  * the Now-Playing bar and quick-play buttons all read this context.
+ *
+ * Next/previous (docs/redesign.md §5): the queue, the history and the forward
+ * stack live in refs and follow lib/queue's rules; what the UI needs of them is
+ * mirrored into PlayerState as `queue` (QueueInfo). Actions read refs only, so
+ * the actions object keeps one identity for the whole visit, and the hot path
+ * a tile needs (is this record playing?) goes through lib/playerStore by id.
  */
 
-interface PlayerCtx {
+export interface PlayOptions {
+  queue?: QueueInit;
+  index?: number;
+}
+
+export interface PlayerActions {
+  play(r: Release, o?: PlayOptions): void;
+  /**
+   * Play an already-resolved preview URL. The third argument is either the
+   * queue options of §5.1, or — the tracklist's original call — the record a
+   * track display counts for on the quest bus (see PendingListen).
+   */
+  playDirect(display: Release, url: string, o?: PlayOptions | Release): void;
+  playFrom(q: QueueInit, index: number): void;
+  next(): void;
+  previous(): void;
+  toggle(): void;
+  stop(): void;
+  seek(f: number): void;
+  toggleShuffle(): void;
+  setMode(m: PlayMode): void;
+  /** ReleaseGrid: the grid list, adopted by a plain play(r) of one of its records. */
+  setContextProvider(fn: (() => QueueInit | null) | null): void;
+  /** Today's taste picker, used by next() in shuffle on the grid, search or a single. */
+  setShufflePool(fn: ((cur: Release | null) => Release | null) | null): void;
+  /** @deprecated alias of setShufflePool, kept one release. */
+  setNextProvider: PlayerActions["setShufflePool"];
+  /** Build the analyser graph (desktop only) — called from the visualiser's
+   *  open gesture so audio reactivity is available without touching mobile
+   *  playback reliability. */
+  ensureGraph(): AnalyserNode | null;
+  /** Shared Web Audio analyser (created on the first gesture-driven play).
+   *  The visualizer reads this so it reliably tracks the already-playing
+   *  audio — critical on iOS/Safari where autoplay is blocked. */
+  getAnalyser(): AnalyserNode | null;
+}
+
+export interface PlayerState {
   current: Release | null;
   playing: boolean;
   loading: boolean;
@@ -28,25 +112,13 @@ interface PlayerCtx {
   shuffle: boolean;
   /** Last playback error surfaced to the UI (null when healthy). */
   error: string | null;
-  play: (release: Release) => void;
-  /** `record`: the release a track display belongs to, so its listen counts
-   *  for that record's quests (see PendingListen). */
-  playDirect: (display: Release, previewUrl: string, record?: Release) => void;
-  toggle: () => void;
-  toggleShuffle: () => void;
-  stop: () => void;
-  seek: (fraction: number) => void;
-  /** ReleaseGrid registers a picker that returns the next taste-ranked
-   *  release to play when a preview ends in shuffle mode. */
-  setNextProvider: (fn: ((current: Release | null) => Release | null) | null) => void;
-  /** Build the analyser graph (desktop only) — called from the visualiser's
-   *  open gesture so audio reactivity is available without touching mobile
-   *  playback reliability. */
-  ensureGraph: () => AnalyserNode | null;
-  /** Shared Web Audio analyser (created on the first gesture-driven play).
-   *  The visualizer reads this so it reliably tracks the already-playing
-   *  audio — critical on iOS/Safari where autoplay is blocked. */
-  getAnalyser: () => AnalyserNode | null;
+  mode: PlayMode;
+  queue: QueueInfo | null;
+  /** What moved `current` last, for the title swap and the LCD flash; `moveSeq` counts moves. */
+  lastMove: Move | null;
+  moveSeq: number;
+  /** "No preview — skipped N" while next/previous passes over records with no preview. */
+  skipNote: string | null;
 }
 
 /**
@@ -106,13 +178,33 @@ function describePlayFailure(audio: HTMLAudioElement, err: unknown): string {
   return name ? `Playback failed (${name})` : "Playback failed — tap play to retry";
 }
 
-const Ctx = createContext<PlayerCtx | null>(null);
+/** Actions: one identity for the whole visit. */
+const Ctx = createContext<PlayerActions | null>(null);
+/** State: memoised; changes on play, pause, skip, error — never on a tick. */
+const StateCtx = createContext<PlayerState | null>(null);
 const Transport = createContext<TransportCtx | null>(null);
 
-export function usePlayer(): PlayerCtx {
+/** The stable actions. Tiles and rows use this (plus lib/playerStore), never the state. */
+export function usePlayerActions(): PlayerActions {
   const ctx = useContext(Ctx);
-  if (!ctx) throw new Error("usePlayer must be used within PlayerProvider");
+  if (!ctx) throw new Error("usePlayerActions must be used within PlayerProvider");
   return ctx;
+}
+
+/** The player's state — the bar, MiniPlayer, Visualizer and row lists only. */
+export function usePlayerState(): PlayerState {
+  const ctx = useContext(StateCtx);
+  if (!ctx) throw new Error("usePlayerState must be used within PlayerProvider");
+  return ctx;
+}
+
+/** Compatibility: actions and state merged, so unchanged call sites keep working. */
+export function usePlayer(): PlayerActions & PlayerState {
+  const actions = useContext(Ctx);
+  const state = useContext(StateCtx);
+  const merged = useMemo(() => (actions && state ? { ...actions, ...state } : null), [actions, state]);
+  if (!merged) throw new Error("usePlayer must be used within PlayerProvider");
+  return merged;
 }
 
 /** Hot transport values (progress/elapsed/duration) — transport bars only. */
@@ -141,9 +233,6 @@ export interface PendingListen {
   record: Release | null;
 }
 
-/** ReleaseDetail's track displays; NowPlayingBar strips the same suffix. */
-const isTrackDisplay = (r: Release) => r.id.includes("#");
-
 /**
  * The listen a playback tick completes, if any: the pending one, once
  * LISTEN_AFTER_S of it has really played. It is TAKEN — the ref is cleared —
@@ -160,31 +249,109 @@ export function takeCountedListen(pending: { current: PendingListen | null }, se
   return listen.played;
 }
 
+/** How long "No preview — skipped N" stays up once the skipping stops. */
+const SKIP_NOTE_MS = 4000;
+/** A preview lookup shorter than this never shows its tile as loading (see the store publish). */
+const LOADING_GRACE_MS = 150;
+
+/** Keys typed into these are text, never transport shortcuts. */
+function isEditable(t: EventTarget | null): boolean {
+  return (
+    typeof Element !== "undefined" &&
+    t instanceof Element &&
+    Boolean(t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
+  );
+}
+
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   /** A track whose listen will be logged once it has genuinely played. */
   const pendingListenRef = useRef<PendingListen | null>(null);
-  const [current, setCurrent] = useState<Release | null>(null);
+  const [current, setCurrentState] = useState<Release | null>(null);
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [hasAudio, setHasAudio] = useState(false);
+  const [hasAudio, setHasAudioState] = useState(false);
   const [shuffle, setShuffle] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setModeState] = useState<PlayMode>("loop");
+  const [queue, setQueueInfo] = useState<QueueInfo | null>(null);
+  const [lastMove, setLastMove] = useState<Move | null>(null);
+  const [moveSeq, setMoveSeq] = useState(0);
+  const [skipNote, setSkipNote] = useState<string | null>(null);
+  /** The record a press just started, until the element answers (play, a failure). Tiles only. */
+  const [starting, setStarting] = useState<string | null>(null);
+  /** When the lookup in flight started, for the tile's loading grace. */
+  const loadingSinceRef = useRef<{ id: string | null; at: number } | null>(null);
   const reqIdRef = useRef(0);
   const ctxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const shuffleRef = useRef(false);
+  const modeRef = useRef<PlayMode>("loop");
+  // Written by the actions as they act (not mirrored from state in an effect),
+  // so a second press in the same frame already sees the first one's result.
   const currentRef = useRef<Release | null>(null);
-  const nextProviderRef = useRef<((current: Release | null) => Release | null) | null>(null);
-  const playRef = useRef<((release: Release) => void) | null>(null);
+  const hasAudioRef = useRef(false);
+  /** The record the current display counts for, and the URL it plays from once known. */
+  const recordRef = useRef<Release | null>(null);
+  const urlRef = useRef<string | null>(null);
+  /** The queue, history (last 50 started) and forward stack (§5.2). */
+  const queueRef = useRef<Queue | null>(null);
+  const historyRef = useRef<Entry[]>([]);
+  const forwardRef = useRef<Entry[]>([]);
+  const infoRef = useRef<QueueInfo | null>(null);
+  const contextRef = useRef<(() => QueueInit | null) | null>(null);
+  const poolRef = useRef<((current: Release | null) => Release | null) | null>(null);
+  /** The preview lookup in flight; a newer press aborts it. */
+  const abortRef = useRef<AbortController | null>(null);
+  /** What started the current record, and how many records with no preview were passed over in a row. */
+  const moveRef = useRef<Move | null>(null);
+  const skipsRef = useRef(0);
+  const skipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** next()/previous() for the audio listeners and the auto-skip timer, which outlive a render. */
+  const stepRef = useRef<(dir: 1 | -1, move: Move) => boolean>(() => false);
 
-  useEffect(() => {
-    currentRef.current = current;
-  }, [current]);
+  const setCurrent = useCallback((r: Release | null) => {
+    currentRef.current = r;
+    setCurrentState(r);
+  }, []);
+
+  const setHasAudio = useCallback((v: boolean) => {
+    hasAudioRef.current = v;
+    setHasAudioState(v);
+  }, []);
+
+  /** Re-derive QueueInfo from the refs; state only changes when something visible did. */
+  const syncInfo = useCallback(() => {
+    const info = queueInfo(queueRef.current, {
+      shuffle: shuffleRef.current,
+      forward: forwardRef.current,
+      pool: Boolean(poolRef.current),
+    });
+    if (sameInfo(info, infoRef.current)) return;
+    infoRef.current = info;
+    setQueueInfo(info);
+  }, []);
+
+  const markMove = useCallback((m: Move) => {
+    moveRef.current = m;
+    setLastMove(m);
+    setMoveSeq((n) => n + 1);
+  }, []);
+
+  /** A press by the listener ends any run of auto-skips. */
+  const resetSkips = useCallback(() => {
+    skipsRef.current = 0;
+    if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+    if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
+    skipTimerRef.current = null;
+    noteTimerRef.current = null;
+    setSkipNote(null);
+  }, []);
 
   // Build the Web Audio graph once, on a user gesture. iOS requires the
   // AudioContext be created/resumed inside a gesture, so this is called
@@ -314,6 +481,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audio.setAttribute("webkit-playsinline", "");
     audioRef.current = audio;
 
+    // The unlock's silent prime plays and pauses the element. Those events are
+    // not the listener's music: letting them flip `playing` re-rendered every
+    // tile five times on the first click anywhere on the page.
+    const priming = () => {
+      const src = audio.getAttribute("src");
+      return !src || src === SILENT_WAV;
+    };
+
     const onTime = () => {
       // Count a listen once a few seconds have really played: for everyone on
       // the bus (quests), and in the listen history for signed-in users (it
@@ -337,19 +512,35 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const onEnd = () => {
       setPlaying(false);
       setProgress(0);
-      // Shuffle mode: jump to the next release ranked higher for the user.
-      if (shuffleRef.current && nextProviderRef.current) {
-        const next = nextProviderRef.current(currentRef.current);
-        if (next) playRef.current?.(next);
+      // Shuffle or CONT: advance (§5.2). With nothing next it simply stops at
+      // the end; in LOOP the element loops and never gets here. A new run of
+      // auto-skips starts from zero.
+      if (advanceOnEnd(modeRef.current, shuffleRef.current)) {
+        skipsRef.current = 0;
+        stepRef.current(1, "auto");
       }
     };
     const onPlay = () => {
+      if (priming()) return;
       setPlaying(true);
+      setStarting(null);
       // Whatever started it, a playing track has no business sitting under a
       // "didn't load — retry" line.
       setError(null);
+      mediaSessionModule?.setMediaPosition(audio);
     };
-    const onPause = () => setPlaying(false);
+    const onPause = () => {
+      if (priming()) return;
+      setPlaying(false);
+      // A pause of the loaded track ends a start; the lookup's own pause of
+      // the outgoing one (nothing loaded yet) doesn't.
+      if (hasAudioRef.current) setStarting(null);
+      mediaSessionModule?.setMediaPosition(audio);
+    };
+    // Lock-screen position: on these events only, never on timeupdate.
+    const onPosition = () => {
+      if (!priming()) mediaSessionModule?.setMediaPosition(audio);
+    };
     // Surface load/decode failures instead of failing silently. The audio
     // element's `error` event fires when the (proxied) MP3 502s or is
     // truncated — a top cause of "sometimes music doesn't play".
@@ -358,6 +549,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setError("Couldn’t load this preview");
       setHasAudio(false);
       setPlaying(false);
+      setStarting(null);
       setLoading(false);
     };
 
@@ -366,6 +558,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
     audio.addEventListener("error", onError);
+    audio.addEventListener("loadedmetadata", onPosition);
+    audio.addEventListener("seeked", onPosition);
+    audio.addEventListener("ratechange", onPosition);
     return () => {
       audio.pause();
       audio.removeEventListener("timeupdate", onTime);
@@ -373,72 +568,129 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("error", onError);
+      audio.removeEventListener("loadedmetadata", onPosition);
+      audio.removeEventListener("seeked", onPosition);
+      audio.removeEventListener("ratechange", onPosition);
     };
-  }, []);
+  }, [setHasAudio]);
 
-  const play = useCallback(
-    async (release: Release) => {
+  /**
+   * Play a specific, already-resolved preview URL — playDirect's body, now
+   * also next()/previous() whenever the URL is known (album tracks, the
+   * preview cache): src is assigned and play() called synchronously, inside
+   * the gesture or Media Session handler that asked, which iOS allows.
+   */
+  const playUrl = useCallback(
+    (display: Release, previewUrl: string, record: Release | null) => {
       const audio = audioRef.current;
       if (!audio) return;
-      // NOTE: we deliberately do NOT route through Web Audio here. Playback is
-      // the plain <audio> element so it's reliable on mobile Chrome/Safari (a
-      // suspended AudioContext would otherwise play silently). The analyser
-      // graph is built lazily, on desktop, only when the visualiser opens.
-      if (ctxRef.current?.state === "suspended") ctxRef.current.resume().catch(() => {});
+      // Supersede guard: an async play() flow in flight (play()'s fetch →
+      // prime → play chain) must not clobber this direct assignment. Bumping
+      // the shared request id invalidates any stale continuation, and the
+      // lookup itself is aborted.
+      const reqId = ++reqIdRef.current;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setCurrent(display);
+      setStarting(display.id);
+      recordRef.current = record;
+      urlRef.current = previewUrl;
+      setLoading(false);
+      setHasAudio(true);
+      setProgress(0);
+      setElapsed(0);
+      setError(null);
+      audio.src = previewUrl;
+      audio.load();
+      primeTokenRef.current++;
+      pendingListenRef.current = { played: display, record };
+      // playDirect is called with an already-resolved URL, so there's no fetch
+      // in the way — but the element may still never have been primed if this
+      // is the listener's first interaction with audio.
+      audio.play().catch(async () => {
+        // Superseded by a newer press (its new src aborted this play): leave
+        // the element to that one.
+        if (reqId !== reqIdRef.current) return;
+        await unlockAudio();
+        await audio.play().catch((err) => {
+          if (reqId !== reqIdRef.current) return;
+          setError(describePlayFailure(audio, err));
+          setPlaying(false);
+          setStarting(null);
+        });
+      });
+    },
+    [setCurrent, setHasAudio, unlockAudio]
+  );
 
-      // Prime the element NOW, synchronously, while we still hold the user
-      // activation from the tap that called this. Everything below awaits a
-      // network round-trip for the preview URL, and by the time that resolves
-      // the activation is spent — which is precisely why playback was being
-      // blocked. The document-level listener usually gets here first, but this
-      // covers the case where it didn't, or where its attempt failed.
-      const unlocking = unlockedRef.current ? null : unlockAudio();
+  /**
+   * A next/previous landed on a record with no preview: keep going the same
+   * way after a beat, at most MAX_AUTO_SKIPS times in a row. Returns false
+   * when it won't (a tap, or the cap reached) so the caller shows the error.
+   */
+  const autoSkip = useCallback((reqId: number): boolean => {
+    const move = moveRef.current;
+    if (!shouldAutoSkip(move, skipsRef.current)) return false;
+    skipsRef.current += 1;
+    setSkipNote(`No preview — skipped ${skipsRef.current}`);
+    if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
+    noteTimerRef.current = null;
+    const dir = move === "prev" ? -1 : 1;
+    skipTimerRef.current = setTimeout(() => {
+      skipTimerRef.current = null;
+      if (reqId !== reqIdRef.current) return; // something else was pressed
+      const moved = stepRef.current(dir, dir === 1 ? "next" : "prev");
+      if (!moved) setError("No preview available");
+      noteTimerRef.current = setTimeout(() => setSkipNote(null), SKIP_NOTE_MS);
+    }, AUTO_SKIP_DELAY_MS);
+    return true;
+  }, []);
 
-      // Same track → just toggle. Track displays carry a unique id
-      // (`${albumId}#${trackNumber}`), so id equality is exact identity —
-      // an album play after a track play correctly switches instead of
-      // collapsing into a pause toggle.
-      if (current?.id === release.id && hasAudio) {
-        if (audio.paused) {
-          // This is also where the Retry button lands. It used to swallow the
-          // rejection, so a failed retry changed nothing on screen, and a
-          // successful one left the error pinned under a playing track.
-          audio.play().then(
-            () => setError(null),
-            (err) => {
-              setError(describePlayFailure(audio, err));
-              setPlaying(false);
-            }
-          );
-        } else audio.pause();
-        return;
-      }
-
+  /** Look the preview up, then play it: play()'s original fetch → prime → play chain. */
+  const lookup = useCallback(
+    async (release: Release, record: Release | null, unlocking: Promise<void> | null) => {
+      const audio = audioRef.current;
+      if (!audio) return;
       const reqId = ++reqIdRef.current;
       setCurrent(release);
+      setStarting(release.id);
+      recordRef.current = record;
+      urlRef.current = null;
       setLoading(true);
       setHasAudio(false);
       setProgress(0);
+      setElapsed(0);
       setError(null);
       audio.pause();
+      // Rapid presses: the newest lookup wins, and the ones it replaces stop.
+      abortRef.current?.abort();
+      const ctl = new AbortController();
+      abortRef.current = ctl;
 
       try {
-        const res = await fetch(
-          `/api/preview?artist=${encodeURIComponent(release.artist)}&title=${encodeURIComponent(release.title)}`
-        );
-        if (reqId !== reqIdRef.current) return; // superseded
-        if (!res.ok) throw new Error("no preview");
-        const data = await res.json();
+        // The up-next prefetch for this very record may still be in flight (⏭
+        // pressed before it landed): join it rather than ask a second time.
+        const joined = pendingPreview(release.id);
+        let previewUrl: string | null | undefined;
+        if (joined) previewUrl = await joined;
+        else {
+          const res = await fetch(previewLookupUrl(release), { signal: ctl.signal });
+          if (reqId !== reqIdRef.current) return; // superseded
+          if (!res.ok) throw new Error("no preview");
+          previewUrl = (await res.json()).previewUrl;
+        }
         if (reqId !== reqIdRef.current) return;
-        if (!data.previewUrl) throw new Error("no preview");
-        audio.src = data.previewUrl;
+        if (!previewUrl) throw new Error("no preview");
+        cachePreview(release.id, previewUrl);
+        audio.src = previewUrl;
         audio.load();
         // A prime started before this fetch is still pending; stop its teardown
         // from clearing what we just assigned.
         primeTokenRef.current++;
+        urlRef.current = previewUrl;
         setHasAudio(true);
         // The listen is logged once playback has actually run (see onTime).
-        pendingListenRef.current = { played: release, record: release };
+        pendingListenRef.current = { played: release, record };
         // Make sure the priming play() has finished before we start the real
         // one — two concurrent play() calls on the same element make Safari
         // reject both. A bare 140ms sleep used to stand in for this and lost
@@ -456,6 +708,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             if (reqId === reqIdRef.current) {
               setError(describePlayFailure(audio, err));
               setPlaying(false);
+              setStarting(null);
             }
           });
         }
@@ -463,58 +716,296 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (reqId === reqIdRef.current) {
           setHasAudio(false);
           setPlaying(false);
-          setError("No preview available");
+          setStarting(null);
+          if (!autoSkip(reqId)) setError("No preview available");
         }
       } finally {
         if (reqId === reqIdRef.current) setLoading(false);
       }
     },
-    [current, hasAudio, unlockAudio]
+    [autoSkip, setCurrent, setHasAudio]
+  );
+
+  /** Start an entry: synchronously when its URL is known (queue or cache), else via the lookup. */
+  const load = useCallback(
+    (t: Entry) => {
+      const known = t.url ?? getCachedPreview(t.release.id);
+      if (known) playUrl(t.release, known, t.record);
+      else void lookup(t.release, t.record, unlockedRef.current ? null : unlockAudio());
+    },
+    [lookup, playUrl, unlockAudio]
+  );
+
+  /**
+   * play(r) with no explicit queue picks its source (§5.1), first match wins:
+   * the current record keeps its queue; the grid's list adopts it; the current
+   * queue moves its cursor; otherwise a single.
+   */
+  const adopt = useCallback((release: Release): Queue => {
+    const q = queueRef.current;
+    if (q && currentRef.current?.id === release.id) return q;
+    const ctx = contextRef.current?.() ?? null;
+    if (ctx) {
+      const i = indexOfId(ctx.items, release.id);
+      if (i >= 0) return makeQueue(ctx, i, shuffleRef.current);
+    }
+    if (q) {
+      const i = indexOfId(q.items, release.id);
+      if (i >= 0) return moveTo(q, i);
+    }
+    return makeQueue({ source: "single", label: SINGLE_LABEL, items: [release] }, 0, shuffleRef.current);
+  }, []);
+
+  const setMode = useCallback(
+    (m: PlayMode) => {
+      modeRef.current = m;
+      setModeState(m);
+      const audio = audioRef.current;
+      if (audio) audio.loop = loopAudio(m, shuffleRef.current);
+      syncInfo();
+    },
+    [syncInfo]
+  );
+
+  /**
+   * A play that isn't next/previous (a "jump"): install the queue — explicit,
+   * or adopted — record the outgoing track in history and clear the forward
+   * stack. Returns the queue.
+   */
+  const beginJump = useCallback(
+    (release: Release, o?: PlayOptions): Queue => {
+      let q: Queue | null = null;
+      if (o?.queue) {
+        if (o.queue.mode) setMode(o.queue.mode);
+        const i = o.index ?? indexOfId(o.queue.items, release.id);
+        if (i >= 0 && o.queue.items[i]?.id === release.id) q = makeQueue(o.queue, i, shuffleRef.current);
+      }
+      q ??= adopt(release);
+      const cur = currentRef.current;
+      if (cur && cur.id !== release.id) {
+        historyRef.current = pushCapped(historyRef.current, {
+          release: cur,
+          url: urlRef.current,
+          record: recordRef.current,
+          queue: queueRef.current,
+        });
+      }
+      forwardRef.current = [];
+      resetSkips();
+      queueRef.current = q;
+      markMove("jump");
+      return q;
+    },
+    [adopt, markMove, resetSkips, setMode]
+  );
+
+  /** ⏭ / auto-advance. Returns whether it moved. */
+  const advance = useCallback(
+    (move: Move): boolean => {
+      const q = queueRef.current;
+      const cur = currentRef.current;
+      if (!q || !cur) return false;
+      const c = { shuffle: shuffleRef.current, forward: forwardRef.current.length, pool: Boolean(poolRef.current) };
+      let plan = planNext(q, c);
+      let target: Entry | null = null;
+      if (plan?.kind === "forward") {
+        const f = forwardRef.current;
+        target = f[f.length - 1];
+        forwardRef.current = f.slice(0, -1);
+        // The queue it played in comes back with it, wherever that was.
+        queueRef.current = restoreQueue(target, q, shuffleRef.current);
+      } else if (plan?.kind === "pool") {
+        const pick = poolRef.current?.(cur) ?? null;
+        if (pick) {
+          const nq = adopt(pick);
+          queueRef.current = nq;
+          target = { release: pick, url: null, record: recordFor(pick, nq) };
+        } else {
+          plan = planNext(q, { ...c, pool: false });
+        }
+      }
+      if (!target && plan && (plan.kind === "order" || plan.kind === "list" || plan.kind === "parent")) {
+        const nq = plan.queue;
+        const item = nq.items[nq.index];
+        queueRef.current = nq;
+        target = { release: item, url: urlAt(nq, nq.index) ?? null, record: recordFor(item, nq) };
+      }
+      if (!target) return false;
+      historyRef.current = pushCapped(historyRef.current, {
+        release: cur,
+        url: urlRef.current,
+        record: recordRef.current,
+        queue: q,
+      });
+      markMove(move);
+      load(target);
+      syncInfo();
+      emit("pulsar-track-skip", { from: cur, to: target.release, dir: 1, source: queueRef.current!.source });
+      return true;
+    },
+    [adopt, load, markMove, syncInfo]
+  );
+
+  /** ⏮. Returns whether it moved to another record (a restart is not a move). */
+  const back = useCallback((): boolean => {
+    const q = queueRef.current;
+    const cur = currentRef.current;
+    const audio = audioRef.current;
+    if (!q || !cur || !audio) return false;
+    // Read from the element at press time — but only when it holds THIS
+    // record: during a lookup (or after a miss) it still has the previous
+    // record's src and position, which must not turn ⏮ into a restart.
+    const loaded = hasAudioRef.current && urlRef.current !== null;
+    const plan = planPrevious(q, {
+      currentTime: loaded ? audio.currentTime || 0 : 0,
+      shuffle: shuffleRef.current,
+      history: historyRef.current.length,
+    });
+    if (plan.kind === "restart") {
+      if (loaded) audio.currentTime = 0;
+      setProgress(0);
+      setElapsed(0);
+      markMove("restart");
+      return false;
+    }
+    const outgoing: Entry = { release: cur, url: urlRef.current, record: recordRef.current, queue: q };
+    let target: Entry;
+    if (plan.kind === "history") {
+      const h = historyRef.current;
+      target = h[h.length - 1];
+      historyRef.current = h.slice(0, -1);
+      forwardRef.current = pushCapped(forwardRef.current, outgoing);
+      // Back into the queue it played in: a crate record after a grid tap, a
+      // grid record after a taste-pool pick from outside the list.
+      queueRef.current = restoreQueue(target, q, shuffleRef.current);
+    } else {
+      const nq = plan.queue;
+      const item = nq.items[nq.index];
+      historyRef.current = pushCapped(historyRef.current, outgoing);
+      queueRef.current = nq;
+      target = { release: item, url: urlAt(nq, nq.index) ?? null, record: recordFor(item, nq) };
+    }
+    markMove("prev");
+    load(target);
+    syncInfo();
+    emit("pulsar-track-skip", { from: cur, to: target.release, dir: -1, source: queueRef.current!.source });
+    return true;
+  }, [load, markMove, syncInfo]);
+
+  useEffect(() => {
+    stepRef.current = (dir, move) => (dir === 1 ? advance(move) : back());
+  }, [advance, back]);
+
+  const play = useCallback(
+    async (release: Release, o?: PlayOptions) => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      // NOTE: we deliberately do NOT route through Web Audio here. Playback is
+      // the plain <audio> element so it's reliable on mobile Chrome/Safari (a
+      // suspended AudioContext would otherwise play silently). The analyser
+      // graph is built lazily, on desktop, only when the visualiser opens.
+      if (ctxRef.current?.state === "suspended") ctxRef.current.resume().catch(() => {});
+
+      // Same track → just toggle (and keep its queue). Track displays carry a
+      // unique id (`${albumId}#${trackNumber}`), so id equality is exact
+      // identity — an album play after a track play correctly switches instead
+      // of collapsing into a pause toggle. An explicit queue is always a fresh
+      // start.
+      const sameTrack = !o?.queue && currentRef.current?.id === release.id && hasAudioRef.current;
+
+      let record: Release | null = null;
+      if (!sameTrack) {
+        const q = beginJump(release, o);
+        record = recordFor(release, q);
+        // A known URL (an album track's, or a cached lookup) plays right here,
+        // synchronously, inside the gesture.
+        const queued = q.items[q.index]?.id === release.id ? urlAt(q, q.index) : undefined;
+        const known = typeof queued === "string" ? queued : getCachedPreview(release.id);
+        syncInfo();
+        if (known) {
+          playUrl(release, known, record);
+          return;
+        }
+      }
+
+      // Prime the element NOW, synchronously, while we still hold the user
+      // activation from the tap that called this. Everything below awaits a
+      // network round-trip for the preview URL, and by the time that resolves
+      // the activation is spent — which is precisely why playback was being
+      // blocked. The document-level listener usually gets here first, but this
+      // covers the case where it didn't, or where its attempt failed.
+      const unlocking = unlockedRef.current ? null : unlockAudio();
+
+      if (sameTrack) {
+        if (audio.paused) {
+          // This is also where the Retry button lands. It used to swallow the
+          // rejection, so a failed retry changed nothing on screen, and a
+          // successful one left the error pinned under a playing track.
+          audio.play().then(
+            () => setError(null),
+            (err) => {
+              setError(describePlayFailure(audio, err));
+              setPlaying(false);
+            }
+          );
+        } else audio.pause();
+        return;
+      }
+
+      await lookup(release, record, unlocking);
+    },
+    [beginJump, lookup, playUrl, syncInfo, unlockAudio]
   );
 
   // Play a specific, already-resolved preview URL (e.g. an album track).
   const playDirect = useCallback(
-    (display: Release, previewUrl: string, record?: Release) => {
-      const audio = audioRef.current;
-      if (!audio) return;
-      // Supersede guard: an async play() flow in flight (play()'s fetch →
-      // prime → play chain) must not clobber this direct assignment. Bumping
-      // the shared request id invalidates any stale continuation.
-      reqIdRef.current++;
-      setCurrent(display);
-      setLoading(false);
-      setHasAudio(true);
-      setProgress(0);
-      setError(null);
-      audio.src = previewUrl;
-      audio.load();
-      primeTokenRef.current++;
-      pendingListenRef.current = {
-        played: display,
-        record: record ?? (isTrackDisplay(display) ? null : display),
-      };
-      // playDirect is called with an already-resolved URL, so there's no fetch
-      // in the way — but the element may still never have been primed if this
-      // is the listener's first interaction with audio.
-      audio.play().catch(async () => {
-        await unlockAudio();
-        await audio.play().catch((err) => {
-          setError(describePlayFailure(audio, err));
-          setPlaying(false);
-        });
-      });
+    (display: Release, previewUrl: string, o?: PlayOptions | Release) => {
+      if (!audioRef.current) return;
+      // The tracklist's original call names the record as the third argument.
+      const named = o && "id" in o ? (o as Release) : null;
+      const q = beginJump(display, named ? undefined : (o as PlayOptions | undefined));
+      playUrl(display, previewUrl, named ?? recordFor(display, q));
+      syncInfo();
     },
-    [unlockAudio]
+    [beginJump, playUrl, syncInfo]
   );
 
-  // Keep a stable ref to play() so the audio "ended" handler can advance.
-  useEffect(() => {
-    playRef.current = play;
-  }, [play]);
+  /**
+   * Play a list from `index`: an album, a crate, the Selector's results, a
+   * sample chain, a quest. An album with no parent continues into the grid's
+   * list after it, when the grid has it.
+   */
+  const playFrom = useCallback(
+    (init: QueueInit, index: number) => {
+      if (!audioRef.current) return;
+      const item = init.items[index];
+      if (!item) return;
+      let q = init;
+      if (init.source === "album" && !init.parent) {
+        const ctx = contextRef.current?.() ?? null;
+        const at = ctx ? indexOfId(ctx.items, baseId(item.id)) : -1;
+        if (ctx && at >= 0) q = { ...init, parent: { source: ctx.source, label: ctx.label, items: ctx.items, index: at } };
+      }
+      const queued = q.urls?.[index];
+      if (typeof queued === "string") playDirect(item, queued, { queue: q, index });
+      else void play(item, { queue: q, index });
+    },
+    [play, playDirect]
+  );
+
+  const next = useCallback(() => {
+    resetSkips();
+    advance("next");
+  }, [advance, resetSkips]);
+
+  const previous = useCallback(() => {
+    resetSkips();
+    back();
+  }, [back, resetSkips]);
 
   const toggle = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !hasAudio) return;
+    if (!audio || !hasAudioRef.current) return;
     if (ctxRef.current?.state === "suspended") ctxRef.current.resume().catch(() => {});
     if (!audio.paused) {
       audio.pause();
@@ -535,25 +1026,37 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       );
     });
-  }, [hasAudio, unlockAudio]);
+  }, [hasAudioRef, unlockAudio]);
 
-  // Shuffle: when ON, previews stop looping so "ended" can advance to the
-  // next taste-ranked track; when OFF, previews loop as before.
+  // Shuffle: when ON, previews stop looping so "ended" can advance; a bounded
+  // list gets a fixed permutation (current first). Turning it OFF resumes the
+  // list at the cursor.
   const toggleShuffle = useCallback(() => {
-    setShuffle((on) => {
-      const next = !on;
-      shuffleRef.current = next;
-      const audio = audioRef.current;
-      if (audio) audio.loop = !next;
-      return next;
-    });
+    const on = !shuffleRef.current;
+    shuffleRef.current = on;
+    setShuffle(on);
+    const audio = audioRef.current;
+    if (audio) audio.loop = loopAudio(modeRef.current, on);
+    if (queueRef.current) queueRef.current = withShuffle(queueRef.current, on);
+    forwardRef.current = [];
+    syncInfo();
+  }, [syncInfo]);
+
+  const setContextProvider = useCallback((fn: (() => QueueInit | null) | null) => {
+    contextRef.current = fn;
   }, []);
 
-  const setNextProvider = useCallback(
+  const setShufflePool = useCallback(
     (fn: ((current: Release | null) => Release | null) | null) => {
-      nextProviderRef.current = fn;
+      const had = Boolean(poolRef.current);
+      poolRef.current = fn;
+      // Only whether one exists is visible (⏭ in a grid shuffle). Deferred:
+      // a consumer that re-registers in an effect (cleanup null, then fn, in
+      // one commit) must see no change — syncing each step would publish a
+      // fresh QueueInfo, re-render it, and re-run its effect forever.
+      if (had !== Boolean(fn)) queueMicrotask(syncInfo);
     },
-    []
+    [syncInfo]
   );
 
   const stop = useCallback(() => {
@@ -564,6 +1067,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     reqIdRef.current++;
     primeTokenRef.current++;
     pendingListenRef.current = null;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    resetSkips();
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
@@ -572,11 +1078,23 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.load();
     }
     setCurrent(null);
+    setStarting(null);
+    recordRef.current = null;
+    urlRef.current = null;
     setPlaying(false);
+    setLoading(false);
     setHasAudio(false);
     setProgress(0);
     setError(null);
-  }, []);
+    // The queue, history, forward stack and Media Session go with it.
+    queueRef.current = null;
+    historyRef.current = [];
+    forwardRef.current = [];
+    moveRef.current = null;
+    setLastMove(null);
+    syncInfo();
+    mediaSessionModule?.clearMediaSession();
+  }, [resetSkips, setCurrent, setHasAudio, syncInfo]);
 
   const seek = useCallback((fraction: number) => {
     const audio = audioRef.current;
@@ -585,7 +1103,149 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Tiles read "is this one playing?" from the per-id store, published once
+  // the change is committed and before paint, so the tile ring and the bar
+  // change in the same frame.
+  //
+  // A tile shows the press, not the plumbing. The record a press just started
+  // reads as playing until the element answers (the outgoing track's pause, the
+  // gap before `play` fires), and a preview lookup shows as loading only once
+  // it outlasts LOADING_GRACE_MS. Most land well inside it, so a skip — even
+  // one that has to look its preview up — re-renders the old tile and the new
+  // one, once each (§3), and a slow one still gets its spinner.
+  useLayoutEffect(() => {
+    const id = current?.id ?? null;
+    const on = playing || (id !== null && starting === id);
+    if (!loading) {
+      loadingSinceRef.current = null;
+      publishTrack({ id, playing: on, loading: false });
+      return;
+    }
+    const now = performance.now();
+    let since = loadingSinceRef.current;
+    if (!since || since.id !== id) since = loadingSinceRef.current = { id, at: now };
+    const left = LOADING_GRACE_MS - (now - since.at);
+    publishTrack({ id, playing: on, loading: left <= 0 });
+    if (left <= 0) return;
+    const t = setTimeout(() => publishTrack({ id, playing: on, loading: true }), left);
+    return () => clearTimeout(t);
+  }, [current, playing, loading, starting]);
+  useLayoutEffect(() => () => publishTrack({ id: null, playing: false, loading: false }), []);
+
+  // Media Session: the lock screen and media keys drive the same actions.
+  const sessionActions = useMemo<SessionActions>(
+    () => ({
+      play: () => {
+        const audio = audioRef.current;
+        if (!audio) return;
+        if (!hasAudioRef.current) {
+          if (currentRef.current) void play(currentRef.current);
+        } else if (audio.paused) toggle();
+      },
+      pause: () => {
+        const audio = audioRef.current;
+        if (audio && !audio.paused) audio.pause();
+      },
+      stop,
+      seekTo: (s: number) => {
+        const audio = audioRef.current;
+        if (audio && audio.getAttribute("src")) audio.currentTime = Math.max(0, s);
+      },
+      next,
+      previous,
+    }),
+    [next, play, previous, stop, toggle]
+  );
+  useEffect(() => {
+    if (!current && !mediaSessionModule) return; // nothing has played yet: don't load it
+    let live = true;
+    const state = { current, playing, queue, record: recordRef.current };
+    void loadMediaSession()
+      .then((ms) => {
+        if (!live) return; // a newer state is syncing
+        ms.syncMediaSession(state, sessionActions);
+        const audio = audioRef.current;
+        if (audio && audio.getAttribute("src") && current) ms.setMediaPosition(audio);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [current, playing, queue, sessionActions]);
+
+  // Keyboard (§5.6): Shift+N / Shift+P, and the media keys only where Media
+  // Session is missing (it already routes them, and twice would skip two).
+  // Never Space, K or the arrows; never while typing.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!currentRef.current || isEditable(e.target)) return;
+      const k = e.key;
+      let act: (() => void) | null = null;
+      if (e.shiftKey && (k === "N" || k === "n")) act = next;
+      else if (e.shiftKey && (k === "P" || k === "p")) act = previous;
+      else if (!hasMediaSession()) {
+        if (k === "MediaTrackNext") act = next;
+        else if (k === "MediaTrackPrevious") act = previous;
+        else if (k === "MediaPlayPause") act = toggle;
+      }
+      if (!act) return;
+      e.preventDefault();
+      act();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [next, previous, toggle]);
+
+  // While a real track plays, look up what ⏭ will play, so the skip can start
+  // synchronously (iOS lock screen). Skipped under Save-Data, and when the URL
+  // is already known.
+  useEffect(() => {
+    const up = queue?.upNext;
+    if (!playing || !up) return;
+    const q = queueRef.current;
+    const i = q ? indexOfId(q.items, up.id) : -1;
+    if (q && i >= 0 && typeof urlAt(q, i) === "string") return;
+    if (forwardRef.current.some((e) => e.release.id === up.id && e.url)) return;
+    void prefetchPreview(up);
+  }, [playing, queue]);
+
+  // Timers outlive nothing.
+  useEffect(
+    () => () => {
+      if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+      if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
+      abortRef.current?.abort();
+    },
+    []
+  );
+
   const transportValue = { progress, elapsed, duration };
+
+  // Identity-stable: every action reads refs, so this object is built once.
+  const actions = useMemo<PlayerActions>(
+    () => ({
+      play: (r, o) => void play(r, o),
+      playDirect,
+      playFrom,
+      next,
+      previous,
+      toggle,
+      stop,
+      seek,
+      toggleShuffle,
+      setMode,
+      setContextProvider,
+      setShufflePool,
+      setNextProvider: setShufflePool,
+      ensureGraph,
+      getAnalyser,
+    }),
+    [
+      play, playDirect, playFrom, next, previous, toggle, stop, seek, toggleShuffle, setMode,
+      setContextProvider, setShufflePool, ensureGraph, getAnalyser,
+    ]
+  );
 
   // Memoised on what it actually contains. It was an object literal, rebuilt
   // on every render — and this provider re-renders four times a second during
@@ -593,20 +1253,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   // includes every tile in the grid (memo() can't stop a context update),
   // re-rendered with it. The Transport context split exists to prevent exactly
   // that; the fresh literal defeated it.
-  const value = useMemo(
-    () => ({
-      current, playing, loading, hasAudio, shuffle, error,
-      play, playDirect, toggle, toggleShuffle, stop, seek, setNextProvider, ensureGraph, getAnalyser,
-    }),
-    [
-      current, playing, loading, hasAudio, shuffle, error,
-      play, playDirect, toggle, toggleShuffle, stop, seek, setNextProvider, ensureGraph, getAnalyser,
-    ]
+  const state = useMemo<PlayerState>(
+    () => ({ current, playing, loading, hasAudio, shuffle, error, mode, queue, lastMove, moveSeq, skipNote }),
+    [current, playing, loading, hasAudio, shuffle, error, mode, queue, lastMove, moveSeq, skipNote]
   );
 
   return (
-    <Ctx.Provider value={value}>
-      <Transport.Provider value={transportValue}>{children}</Transport.Provider>
+    <Ctx.Provider value={actions}>
+      <StateCtx.Provider value={state}>
+        <Transport.Provider value={transportValue}>{children}</Transport.Provider>
+      </StateCtx.Provider>
     </Ctx.Provider>
   );
 }

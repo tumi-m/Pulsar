@@ -27,10 +27,39 @@ import { useEffect, useRef } from "react";
  *
  * Stacking is handled: the tracklist opens over a release, which opens over the
  * grid. Only the topmost trap listens, so the one underneath doesn't fight it.
+ *
+ * While any overlay is open, `<html>` carries `data-overlay` (docs/redesign.md
+ * §4.1, §6). CSS keys off it with no React render: ambient loops pause, the
+ * docked search and the crate key fade, toasts move to the top so they never
+ * sit on a sheet's footer. It is ref-counted across every open dialog, modal
+ * or not, and each open dialog's count is given back exactly once on whatever
+ * path closes it: `open` turning false, unmount, or a StrictMode remount.
  */
 
 /** Innermost open dialog last. Only its trap is live. */
 const stack: HTMLElement[] = [];
+
+const OVERLAY = "data-overlay";
+/** How many dialogs are open right now. `data-overlay` is set while > 0. */
+let overlays = 0;
+
+/**
+ * Count one overlay as open. Returns its release, which is safe to call more
+ * than once. The attribute is written only on 0 → 1 and 1 → 0, so stacking a
+ * second panel doesn't invalidate every `html[data-overlay]` rule again.
+ */
+function holdOverlay(): () => void {
+  const root = document.documentElement;
+  overlays += 1;
+  if (!root.hasAttribute(OVERLAY)) root.setAttribute(OVERLAY, "");
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    overlays = Math.max(0, overlays - 1);
+    if (overlays === 0) root.removeAttribute(OVERLAY);
+  };
+}
 
 const FOCUSABLE = [
   "a[href]",
@@ -82,7 +111,11 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>(
     if (!open || typeof document === "undefined") return;
     const panel = ref.current;
     openerRef.current = document.activeElement as HTMLElement | null;
+    // Keyed on `open` alone, like the opener: a `focusKey` or `modal` change
+    // is the same overlay, and mustn't flicker the flag off and on.
+    const releaseOverlay = holdOverlay();
     return () => {
+      releaseOverlay();
       const opener = openerRef.current;
       openerRef.current = null;
       // Only take focus back if it is still inside the panel that's closing —

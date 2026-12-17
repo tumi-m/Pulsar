@@ -85,10 +85,160 @@ export const DUR = {
   ambient: 8,
 } as const;
 
-/** The one spring. Used by every sheet, panel and popover. */
-export const SPRING = { type: "spring", stiffness: 480, damping: 42 } as const;
+/**
+ * SPRING's curve with Motion's own rest thresholds, for unitless values
+ * (opacity, scale). Motion picks "granular" thresholds (0.005 / 0.01 per s)
+ * for any animation whose travel is under 5, but only when neither threshold
+ * is given: an explicit `restDelta: 0.5` on a scale of 0.97 → 1 (a travel of
+ * 0.03) is "at rest" on its first frame, so the dialog snaps, and an opacity
+ * 0 → 1 stops at about 0.49 and jumps. SPRING and SPRING_SOFT route those
+ * channels here, so a caller never has to know.
+ */
+export const SPRING_UNITLESS = { type: "spring", stiffness: 480, damping: 42 } as const;
+/** SPRING_SOFT's curve with Motion's own rest thresholds. See SPRING_UNITLESS. */
+export const SPRING_SOFT_UNITLESS = { type: "spring", stiffness: 260, damping: 30 } as const;
+
+/**
+ * The one spring. Used by every sheet, panel and popover.
+ *
+ * `restDelta` / `restSpeed` are in the animated value's own units: px for a
+ * `y`, `x` or drag, and Motion's 0–100 progress for a whole-`transform`
+ * string such as "translateX(100%)". Motion's defaults let a spring keep
+ * writing sub-pixel transforms for a long tail after it looks settled — a
+ * panel "creeping" the last half pixel, every frame a style write. Half a
+ * pixel at under 8 px/s is invisible, so it stops there.
+ *
+ * Those thresholds would snap a unitless value (see SPRING_UNITLESS), so the
+ * unitless channels carry per-value transitions — Motion reads
+ * `transition[key]` before the base — with the same curve and Motion's
+ * granular thresholds. They are complete transitions, not overrides: spreading
+ * `{ ...SPRING, delay }` delays the px channels only, so a delayed caller sets
+ * the delay on those keys too.
+ */
+export const SPRING = {
+  type: "spring",
+  stiffness: 480,
+  damping: 42,
+  restDelta: 0.5,
+  restSpeed: 8,
+  opacity: SPRING_UNITLESS,
+  scale: SPRING_UNITLESS,
+  scaleX: SPRING_UNITLESS,
+  scaleY: SPRING_UNITLESS,
+  pathLength: SPRING_UNITLESS,
+} as const;
 /** Softer spring for things that should feel weighty (large panels). */
-export const SPRING_SOFT = { type: "spring", stiffness: 260, damping: 30 } as const;
+export const SPRING_SOFT = {
+  type: "spring",
+  stiffness: 260,
+  damping: 30,
+  restDelta: 0.5,
+  restSpeed: 8,
+  opacity: SPRING_SOFT_UNITLESS,
+  scale: SPRING_SOFT_UNITLESS,
+  scaleX: SPRING_SOFT_UNITLESS,
+  scaleY: SPRING_SOFT_UNITLESS,
+  pathLength: SPRING_SOFT_UNITLESS,
+} as const;
+
+/* ── springs as CSS ──────────────────────────────────────────────
+   CSS-driven motion (the grid's album push, `.hero-inner`, WAAPI FLIP) has to
+   move on the same curve as Motion's panels, or a panel and the grid it pushes
+   visibly disagree. CSS has no spring, but `linear()` can carry any curve as
+   sampled points, so the spring is simulated once here and handed to CSS as
+   `--spring` / `--spring-ms` (app/globals.css; a test keeps them equal). */
+
+export interface SpringConfig {
+  stiffness: number;
+  damping: number;
+  /** Defaults to 1, as in Motion. */
+  mass?: number;
+  /** Initial velocity in progress-units per second. Defaults to 0. */
+  velocity?: number;
+}
+
+export interface SpringCurve {
+  /** Time until the spring is at rest, in whole milliseconds. */
+  ms: number;
+  /** A CSS `linear(…)` easing that traces the spring over `ms`. */
+  easing: string;
+}
+
+/** Positions more precise than this are below a pixel on any screen. */
+const round4 = (n: number) => {
+  const r = Math.round(n * 10000) / 10000;
+  return Object.is(r, -0) ? "0" : String(r);
+};
+
+/**
+ * Simulate a damped spring from 0 to 1 and return it as a CSS easing.
+ *
+ * Pure and deterministic: RK4 at 1 ms steps (the curves here have ω·dt ≈ 0.02,
+ * far inside RK4's accurate range), stopping when |x−1| < 0.001 and
+ * |v| < 0.01 /s — Motion's own "granular" rest thresholds for a 0–1 value. The
+ * curve is then resampled at `samples` equal time steps, so the result has
+ * `samples + 1` points, starting at exactly 0 and ending at exactly 1.
+ * Overshoot, if the spring has any, is preserved: `linear()` accepts values
+ * outside 0–1.
+ */
+export function springLinear(cfg: SpringConfig, samples = 40): SpringCurve {
+  const k = cfg.stiffness;
+  const c = cfg.damping;
+  const m = cfg.mass ?? 1;
+  const steps = Math.max(1, Math.floor(samples));
+  const dt = 1 / 1000;
+  const MAX_MS = 10_000; // a spring that hasn't rested in 10 s is a bug, not a curve
+  const acc = (x: number, v: number) => (-k * (x - 1) - c * v) / m;
+
+  let x = 0;
+  let v = cfg.velocity ?? 0;
+  const xs: number[] = [0];
+  let t = 0;
+  while (t < MAX_MS) {
+    const k1x = v;
+    const k1v = acc(x, v);
+    const k2x = v + (k1v * dt) / 2;
+    const k2v = acc(x + (k1x * dt) / 2, v + (k1v * dt) / 2);
+    const k3x = v + (k2v * dt) / 2;
+    const k3v = acc(x + (k2x * dt) / 2, v + (k2v * dt) / 2);
+    const k4x = v + k3v * dt;
+    const k4v = acc(x + k3x * dt, v + k3v * dt);
+    x += (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
+    v += (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+    t += 1;
+    xs.push(x);
+    if (Math.abs(x - 1) < 0.001 && Math.abs(v) < 0.01) break;
+  }
+
+  const points: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    if (i === 0) {
+      points.push("0");
+      continue;
+    }
+    if (i === steps) {
+      points.push("1");
+      continue;
+    }
+    // Resample the 1 ms trajectory at an exact fraction of the duration.
+    const at = (i / steps) * t;
+    const lo = Math.floor(at);
+    const hi = Math.min(lo + 1, xs.length - 1);
+    const f = at - lo;
+    points.push(round4(xs[lo] + (xs[hi] - xs[lo]) * f));
+  }
+  return { ms: t, easing: `linear(${points.join(", ")})` };
+}
+
+/* `@__PURE__` lets the minifier drop a curve (and springLinear with it) from
+   any bundle that never reads it: a top-level call otherwise always ships,
+   because the minifier can't prove it has no side effects. The home page
+   pays nothing for these until something on it uses them. */
+
+/** SPRING as CSS: about 400 ms and no visible overshoot. `--spring` / `--spring-ms`. */
+export const SPRING_CSS: SpringCurve = /* @__PURE__ */ springLinear(SPRING);
+/** SPRING_SOFT as CSS, for CSS-driven motion that should match a soft panel. */
+export const SPRING_SOFT_CSS: SpringCurve = /* @__PURE__ */ springLinear(SPRING_SOFT);
 
 /* ── variants ────────────────────────────────────────────────────
    Each factory takes `reduced` and returns variants that simply don't move
@@ -166,6 +316,49 @@ export function sheet(reduced: Reduced, isMobile: boolean) {
         exit: { opacity: 0, y: 12, scale: 0.97 },
         transition: SPRING,
       };
+}
+
+/** Which way a swap travels: 1 = next, -1 = previous, 0 = a jump (in place). */
+export type SwapDir = -1 | 0 | 1;
+
+const isSwapDir = (d: unknown): d is SwapDir => d === -1 || d === 0 || d === 1;
+
+/** How far a swapped title travels. Enough to read as direction, not as a slide. */
+const SWAP_SHIFT = 12;
+
+/**
+ * The now-playing title swap (`AnimatePresence mode="popLayout"`, keyed by the
+ * track). Next: the old title leaves to the left (−12 px) as the new one
+ * arrives from the right (+12 px); previous mirrors it; a jump or an
+ * auto-advance (`dir` 0) crossfades in place. Leaving uses DUR.fast / EASE.in,
+ * arriving DUR.base / EASE.out. Reduced: an opacity change at DUR.instant.
+ *
+ * `hidden` and `exit` are resolvers that prefer Motion's `custom` value when it
+ * is a direction. Pass the live direction as `custom` on AnimatePresence (and
+ * the child): an exiting element keeps the variants it was last rendered with,
+ * so without `custom` a title that arrived on a "next" would leave the wrong
+ * way when the following press is "previous". Without `custom`, `dir` is used.
+ */
+export function swap(reduced: Reduced, dir: SwapDir): Variants {
+  if (reduced) {
+    return {
+      hidden: { opacity: 0 },
+      show: { opacity: 1, transition: { duration: DUR.instant } },
+      exit: { opacity: 0, transition: { duration: DUR.instant } },
+    };
+  }
+  const pick = (custom: unknown): SwapDir => (isSwapDir(custom) ? custom : dir);
+  // `+ 0` folds −0 into 0, so a jump reads as x: 0 rather than x: -0.
+  const offset = (d: SwapDir) => d * SWAP_SHIFT + 0;
+  return {
+    hidden: (custom: unknown) => ({ opacity: 0, x: offset(pick(custom)) }),
+    show: { opacity: 1, x: 0, transition: { duration: DUR.base, ease: EASE.out } },
+    exit: (custom: unknown) => ({
+      opacity: 0,
+      x: offset(-pick(custom) as SwapDir),
+      transition: { duration: DUR.fast, ease: EASE.in },
+    }),
+  };
 }
 
 /**

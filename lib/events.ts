@@ -13,6 +13,7 @@
 import type { Release } from "./types";
 import type { MediaFormat } from "./format";
 import type { ShowType } from "./settings";
+import type { QueueSource } from "./queue";
 
 export interface PulsarEventMap {
   /** Collection (favorites/crates) changed in localStorage. No payload. */
@@ -49,6 +50,12 @@ export interface PulsarEventMap {
   "pulsar-retake-quiz": undefined;
   /** Theme changed. */
   "pulsar-theme-change": string;
+
+  /* ── transport (PlayerProvider) ───────────────────────────────── */
+  /** next()/previous() moved to another record. dir: 1 = next, -1 = previous. */
+  "pulsar-track-skip": { from: Release | null; to: Release | null; dir: 1 | -1; source: QueueSource };
+  /** The bar's "Show in grid": scroll that tile into view and pulse it. */
+  "pulsar-show-in-grid": { id: string };
 
   /* ── quest signals (lib/quests) ─────────────────────────────────
      Facts about what the listener did, emitted where they happen. The quest
