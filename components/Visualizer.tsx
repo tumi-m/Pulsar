@@ -6,14 +6,27 @@ import { motion, AnimatePresence, useDragControls, useMotionValue } from "motion
 import { X, Play, Pause, ChevronLeft, ChevronRight, Move, Download, Share2 } from "lucide-react";
 import type { Release } from "@/lib/types";
 import type { ClipTake } from "@/lib/clipRecorder";
-import { DUR, EASE, useReducedMotion } from "@/lib/motion";
+import { DUR, SPRING, useReducedMotion } from "@/lib/motion";
 import { playSfx } from "@/lib/sfx";
 import { usePlayer } from "./player/PlayerProvider";
 import { VisualCanvas, VISUAL_MODES, type VisualMode } from "./VisualCanvas";
 
 interface VisualizerProps {
+  /** The record to open on; null keeps the panel closed. */
   release: Release | null;
   onClose: () => void;
+  /**
+   * Follow the player: once open, the panel shows whatever `current` becomes
+   * — next, previous, auto-advance, a tap elsewhere — instead of staying on
+   * the record it opened on (docs/redesign.md §4.8, §5.4, §5.9).
+   */
+  follow?: boolean;
+  /**
+   * Opened from the keyboard: focus moves into the panel (its close key) when
+   * it opens, and goes back to where it was when the panel closes, rather
+   * than staying behind on the bar or falling to <body>.
+   */
+  autoFocus?: boolean;
 }
 
 /** Length of a saved clip. Long enough for a loop to read, short enough to share. */
@@ -103,10 +116,33 @@ export function resizePanel(
   return { w, h, x: start.x + (panelWidth(w, view) - from) / 2 };
 }
 
-export function Visualizer({ release, onClose }: VisualizerProps) {
+export function Visualizer({ release: opened, onClose, follow = false, autoFocus = false }: VisualizerProps) {
   const player = usePlayer();
   const reduced = useReducedMotion();
-  const [mode, setMode] = useState<VisualMode>("video");
+  // What the panel shows: the record it was opened on, until the player moves
+  // on (with `follow`). Opening again starts from the record it is opened on.
+  const current = player.current;
+  const [followed, setFollowed] = useState<Release | null>(null);
+  const openedRef = useRef<Release | null>(null);
+  /** The playing record the panel last caught up with; a different one is a move to follow. */
+  const seenId = useRef<string | null>(null);
+  useEffect(() => {
+    if (openedRef.current !== opened) {
+      // Opened, reopened or closed: start from that record, and from
+      // whatever is playing now.
+      openedRef.current = opened;
+      seenId.current = current?.id ?? null;
+      setFollowed(null);
+      return;
+    }
+    if (!follow || !opened || !current || current.id === seenId.current) return;
+    seenId.current = current.id;
+    setFollowed(current);
+  }, [opened, follow, current]);
+  const release = opened && follow ? (followed ?? opened) : opened;
+  // Bars by default: it opens on the music that is already playing. Video
+  // mode is one press away, and it pauses the preview for the video.
+  const [mode, setMode] = useState<VisualMode>("bars");
   const [detailOpen, setDetailOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const [clipState, setClip] = useState<ClipState>(IDLE);
@@ -177,7 +213,22 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
 
   const playing = player.playing;
   const hasAudio = player.hasAudio;
-  const handleClose = useCallback(() => onClose(), [onClose]);
+  // Keyboard opening: into the panel on open, back out on close.
+  const closeKeyRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const isOpen = opened !== null;
+  useEffect(() => {
+    if (!isOpen || !autoFocus) return;
+    const was = document.activeElement;
+    returnFocus.current = was instanceof HTMLElement && was !== document.body ? was : null;
+    closeKeyRef.current?.focus();
+  }, [isOpen, autoFocus]);
+  const handleClose = useCallback(() => {
+    const back = returnFocus.current;
+    returnFocus.current = null;
+    if (back?.isConnected && panelRef.current?.contains(document.activeElement)) back.focus();
+    onClose();
+  }, [onClose]);
   // A take reads the player on every tick, long after the render that started it.
   const playerNow = useRef(player);
   useEffect(() => {
@@ -262,12 +313,10 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
   };
   const ringFraction = clip.kind === "recording" ? clip.fraction : 0;
   const showKeys = mode !== "video" || clip.kind !== "idle";
-  // Glass shared by the transport keys.
+  // The face shared by the panel's keys: graphite over the canvas, no blur.
   const keyGlass = {
-    background: "rgba(255,255,255,0.14)",
-    backdropFilter: "blur(10px) saturate(140%)",
-    WebkitBackdropFilter: "blur(10px) saturate(140%)",
-    boxShadow: "0 8px 24px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.5), inset 0 -2px 6px rgba(0,0,0,0.25)",
+    background: "rgba(24,30,36,0.9)",
+    boxShadow: "0 8px 24px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -2px 6px rgba(0,0,0,0.25)",
   } as const;
 
   // The album detail renders its own inline visual; the floating panel is only
@@ -289,9 +338,12 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
           // Reduced motion: the panel arrives rather than travels.
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: -16 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
-          exit={reduced ? { opacity: 0 } : { opacity: 0, y: 30 }}
-          transition={reduced ? { duration: DUR.instant } : { duration: 0.35, ease: EASE.out }}
-          className="fixed left-1/2 top-16 z-40 transform-gpu overflow-hidden rounded-2xl border border-white/15 bg-[#12161a]/55 backdrop-blur-2xl"
+          exit={reduced ? { opacity: 0 } : { opacity: 0, y: 16 }}
+          transition={reduced ? { duration: DUR.instant } : SPRING}
+          // Opaque deck under the canvas; no backdrop blur (one at most on
+          // screen, and never over moving content — this IS moving content).
+          // z-chrome: under the transport, which a panel never covers.
+          className="fixed left-1/2 top-16 z-chrome transform-gpu overflow-hidden rounded-2xl border border-white/15 bg-deck/95"
           style={{
             x,
             width: `min(${size.w}px, 92vw)`,
@@ -315,8 +367,7 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
             className="glass absolute inset-x-0 top-0 z-10 flex cursor-move select-none items-center justify-between gap-3 border-b border-white/10 px-3 py-2"
             style={{
               touchAction: "none",
-              background: "rgba(255,255,255,0.08)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.35)",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)",
             }}
           >
             <div className="flex min-w-0 items-center gap-2">
@@ -333,11 +384,11 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
               </span>
             </div>
             <button
+              ref={closeKeyRef}
               onClick={handleClose}
               onPointerDown={(e) => e.stopPropagation()}
               aria-label="Close visualizer"
-              className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-white/25 text-ink/80 transition-colors hover:border-white/60 hover:text-ink"
-              style={{ background: "rgba(255,255,255,0.12)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }}
+              className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-white/25 bg-deck-600 text-ink/80 transition-colors duration-instant hover:border-white/60 hover:text-ink"
             >
               <X size={13} strokeWidth={2.5} />
             </button>
@@ -356,8 +407,8 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
               <div
                 key={clip.kind}
                 aria-hidden
-                className="pointer-events-auto flex max-w-full flex-col items-center gap-0.5 rounded-2xl border border-white/15 px-3 py-1.5 text-center duration-200 animate-in fade-in slide-in-from-top-1"
-                style={{ background: "rgba(10,10,18,0.72)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)" }}
+                className="pointer-events-auto flex max-w-full flex-col items-center gap-0.5 rounded-2xl border border-white/15 px-3 py-1.5 text-center duration-fast animate-in fade-in slide-in-from-top-1"
+                style={{ background: "rgba(10,10,18,0.88)" }}
               >
                 <span
                   className={`flex items-center gap-2 text-ink ${
@@ -398,10 +449,8 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
               <div
                 className="scrollbar-none flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full border border-white/15 p-1"
                 style={{
-                  background: "rgba(255,255,255,0.08)",
-                  backdropFilter: "blur(14px) saturate(160%)",
-                  WebkitBackdropFilter: "blur(14px) saturate(160%)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -2px 6px rgba(0,0,0,0.4), 0 6px 18px rgba(0,0,0,0.4)",
+                  background: "rgba(14,18,22,0.88)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), inset 0 -2px 6px rgba(0,0,0,0.4), 0 6px 18px rgba(0,0,0,0.4)",
                 }}
               >
                 {VISUAL_MODES.map((mo) => {
@@ -412,7 +461,7 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
                       ref={active ? activeModeRef : undefined}
                       onClick={() => setMode(mo.id)}
                       disabled={busy && !active}
-                      className={`flex-shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition-all duration-200 disabled:opacity-30 ${
+                      className={`flex-shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition-[transform,background-color,color,box-shadow] duration-fast ease-out disabled:opacity-30 ${
                         active
                           ? "scale-105 bg-white text-deck shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
                           : "scale-90 text-ink/45 hover:text-ink"
@@ -440,7 +489,7 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
                   <button
                     onClick={clearClip}
                     aria-label={clip.kind === "ready" ? "Discard clip" : "Dismiss"}
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-ink/70 ring-1 ring-white/25 transition-transform hover:text-ink active:scale-95"
+                    className="press-key flex h-10 w-10 items-center justify-center rounded-full text-ink/70 ring-1 ring-white/25 hover:text-ink"
                     style={keyGlass}
                   >
                     <X size={15} strokeWidth={2.5} />
@@ -453,7 +502,7 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
                     onClick={() => player.toggle()}
                     disabled={!hasAudio}
                     aria-label={playing ? "Pause" : "Play"}
-                    className="flex h-12 w-12 items-center justify-center rounded-full ring-1 ring-white/40 transition-transform hover:scale-105 active:scale-95 disabled:opacity-40"
+                    className="press-key flex h-12 w-12 items-center justify-center rounded-full ring-1 ring-white/40 disabled:opacity-40"
                     style={keyGlass}
                   >
                     {playing ? (
@@ -467,7 +516,7 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
                   <button
                     onClick={() => void recorder.current?.saveClipFile(clip.file, clip.canShare)}
                     aria-label={clip.canShare ? "Share clip" : "Save clip"}
-                    className="flex h-10 w-10 items-center justify-center rounded-full text-lcd ring-2 ring-lcd/70 transition-transform hover:scale-105 active:scale-95"
+                    className="press-key flex h-10 w-10 items-center justify-center rounded-full text-lcd ring-2 ring-lcd/70"
                     style={keyGlass}
                   >
                     {clip.canShare ? <Share2 size={16} strokeWidth={2.5} /> : <Download size={16} strokeWidth={2.5} />}
@@ -476,7 +525,7 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
                   <button
                     onClick={() => clipAbort.current?.abort()}
                     aria-label="Cancel recording"
-                    className="relative flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-95"
+                    className="press-key relative flex h-10 w-10 items-center justify-center rounded-full"
                     style={keyGlass}
                   >
                     {/* Determinate: it fills with the take and never spins,
@@ -494,7 +543,7 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
                         strokeLinecap="round"
                         strokeDasharray={RING_C}
                         strokeDashoffset={RING_C * (1 - ringFraction)}
-                        className="transition-[stroke-dashoffset] duration-100 ease-linear"
+                        className="transition-[stroke-dashoffset] duration-instant ease-linear"
                       />
                     </svg>
                     <span className="h-3 w-3 rounded-[3px] bg-white" aria-hidden />
@@ -507,7 +556,7 @@ export function Visualizer({ release, onClose }: VisualizerProps) {
                     onPointerEnter={() => void loadClipRecorder().catch(() => {})}
                     aria-label={`Record clip (${CLIP_SECONDS} seconds)`}
                     title="Record clip"
-                    className="flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-white/40 transition-transform hover:scale-105 active:scale-95"
+                    className="press-key flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-white/40"
                     style={keyGlass}
                   >
                     <span

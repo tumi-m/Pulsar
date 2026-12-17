@@ -2,3 +2,134 @@
    Owner: W2-D (transport UI). docs/redesign.md §5.4, §5.7, §7.1 W2-D.
    Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
    globals.css. Created empty by W1-1; only its owner writes here. */
+
+/* ── The key bank (components/player/TransportKeys.tsx) ─────────────
+   ⏮ ▶ ⏭ never move except the 1 px press (.press-key). Unlit keys keep their
+   place and their focus: they carry aria-disabled, never `disabled`, so a
+   keyboard user who reaches the end of a list still has the key under them. */
+
+/* Desktop: the three keys sit in a recessed tray, like a deck's key well. */
+.tk-tray {
+  border-radius: 14px;
+  padding: 4px;
+  background: linear-gradient(180deg, #0c1014 0%, #12171c 100%);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.85),
+    inset 0 -1px 0 rgba(231, 235, 238, 0.05),
+    0 1px 0 rgba(231, 235, 238, 0.08);
+}
+
+.tk-key {
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A smaller key keeps a 44 px target: the hit area grows, the key doesn't. */
+.tk-key::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  translate: -50% -50%;
+}
+
+/* Unlit: no press travel, no keyed shadow — it is not a key right now. */
+.tk-key[aria-disabled="true"] {
+  cursor: default;
+  box-shadow: none;
+}
+.tk-key[aria-disabled="true"]:active {
+  translate: none;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .tk-key-graphite:not([aria-disabled="true"]):hover {
+    background-color: #2c353f;
+  }
+  .tk-key-main:not([aria-disabled="true"]):hover {
+    filter: brightness(1.1);
+  }
+}
+
+/* ── The LCD (NowPlayingBar, desktop) ─────────────────────────────── */
+.np-lcd {
+  background: linear-gradient(180deg, #0b1410 0%, #0e1a14 100%);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(231, 235, 238, 0.08);
+}
+.np-lcd-text {
+  text-shadow: 0 0 6px rgba(126, 217, 174, 0.55);
+}
+
+/* ▸▸ FF / REW ◂◂ / 0:00 on a skip: the counter line swaps its text for
+   DUR.slow (NowPlayingBar). A text change, not travel, so it also runs under
+   reduced motion; it is just brighter while it shows. */
+.np-lcd-flash {
+  color: rgb(var(--lcd-green-rgb));
+  text-shadow: 0 0 8px rgba(126, 217, 174, 0.9);
+}
+
+/* The mode lamp: LOOP / CONT / SHUF. An LED beside the word, lit in the
+   mode's colour; the word itself stays LCD green. */
+.np-lamp-led {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(126, 217, 174, 0.25);
+}
+.np-lamp[data-mode="cont"] .np-lamp-led {
+  background: rgb(var(--lcd-green-rgb));
+  box-shadow: 0 0 6px rgba(126, 217, 174, 0.85);
+}
+.np-lamp[data-mode="shuf"] .np-lamp-led {
+  background: rgb(var(--sport-yellow-rgb));
+  box-shadow: 0 0 6px rgba(255, 206, 10, 0.85);
+}
+
+/* Lamps on the utility keys and the track-menu rows (Shuffle, Continuous). */
+.np-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(231, 235, 238, 0.14);
+  flex-shrink: 0;
+}
+.np-led[data-on="true"] {
+  background: rgb(var(--sport-yellow-rgb));
+  box-shadow: 0 0 6px rgba(255, 206, 10, 0.85);
+}
+
+/* ── The scrubber ───────────────────────────────────────────────────
+   Compositor only: the fill is a scaleX and the thumb a translateX, both
+   written by NowPlayingBar. A tick glides at --dur-base; a jump back (a
+   skip, a restart, the preview looping round) is written with the
+   transition off, so the fill resets with no width travel (§5.7). */
+.np-scrub-fill {
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  transition: transform var(--dur-base) linear;
+  will-change: transform;
+}
+.np-scrub-thumb-track {
+  transform: translateX(0%);
+  transition: transform var(--dur-base) linear;
+}
+
+/* ── The track menu ─────────────────────────────────────────────────
+   The bar's "where to?" menu. While it is open html[data-bar-menu] is set
+   (contract §6), so other chrome can step aside. */
+.np-menu {
+  background: linear-gradient(180deg, rgba(33, 40, 48, 0.98), rgba(20, 25, 30, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(231, 235, 238, 0.16),
+    0 22px 60px rgba(0, 0, 0, 0.7);
+}
+@media (hover: hover) {
+  .np-menu-row:hover {
+    background-color: rgb(255 255 255 / 0.06);
+  }
+}

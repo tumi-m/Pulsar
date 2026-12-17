@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { Release } from "@/lib/types";
 import { usePlayer } from "./player/PlayerProvider";
@@ -95,14 +95,19 @@ export function VisualCanvas({
         ? "unavailable"
         : "none";
 
-  const playing = player.playing;
-  const toggle = player.toggle;
+  /*
+   * Pause the 30s preview so its audio doesn't clash with the video, but only
+   * once there IS a video: when the autoplaying embed has loaded. Pausing as
+   * soon as Video mode opened silenced the preview during the lookup, and for
+   * good when no video was found or the lookup failed.
+   */
+  const latest = useRef({ playing: player.playing, toggle: player.toggle });
   useEffect(() => {
-    if (mode !== "video" || !release) return;
-    // Pause the 30s preview so its audio doesn't clash with the video.
-    if (playing) toggle();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, release?.id]);
+    latest.current = { playing: player.playing, toggle: player.toggle };
+  });
+  const onVideoLoad = useCallback(() => {
+    if (latest.current.playing) latest.current.toggle();
+  }, []);
 
   useEffect(() => {
     if (mode !== "video" || !release || lookup?.key === key) return;
@@ -149,6 +154,7 @@ export function VisualCanvas({
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
+              onLoad={onVideoLoad}
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center">

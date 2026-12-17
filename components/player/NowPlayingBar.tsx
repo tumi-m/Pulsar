@@ -1,38 +1,206 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { motion, AnimatePresence } from "motion/react";
-import { Play, Pause, X, Maximize2, Loader2, ChevronUp, Disc3, ListMusic, Sparkles } from "lucide-react";
-import { usePlayer, useTransport } from "./PlayerProvider";
-import { LevelMeter } from "./LevelMeter";
-import { Artwork } from "../Artwork";
-import { Visualizer } from "../Visualizer";
+import {
+  ArrowRight,
+  ChevronUp,
+  Disc3,
+  LayoutGrid,
+  ListMusic,
+  Maximize2,
+  Shuffle,
+  SkipForward,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { usePlayerActions, usePlayerState, useTransport, type QueueInfo } from "./PlayerProvider";
+import { TransportKeys } from "./TransportKeys";
 import { CrateIcon } from "../CrateIcon";
-import { RiveDeck } from "../RiveDeck";
-import { inPlaylist } from "@/lib/collection";
+import { inAnyCrate } from "@/lib/collection";
+import { LG_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
+import { DUR, SPRING, fadeUp, ms, useReducedMotion } from "@/lib/motion";
+import { emit } from "@/lib/events";
+import { baseId, type Move } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
 import type { Release } from "@/lib/types";
 
 /**
  * Now-Playing bar — the persistent bottom transport, built as the top panel of
  * a Walkman: brushed aluminium face, a groove the tape position runs along, an
- * LCD for time and level, and one orange key that does the thing you came for.
- * Plays 30s previews inline while browsing; expand opens the visualizer.
+ * LCD for the queue, time and level, and one orange key that does the thing
+ * you came for (docs/redesign.md §5.4, §5.7).
+ *
+ * Desktop (≥ 768): [track ▸ menu] · [Rive glass, xl] [LCD] [⏮ ▶ ⏭ tray] |
+ * [Shuffle][Crate][Visualise] [× Close].
+ * Phone: [track ⌃ menu] [⏮ ▶ ⏭]; Shuffle, Crate, Visualise and Close live in
+ * the track menu.
+ *
+ * One layout is rendered at a time (chosen by media query; the bar only exists
+ * on the client, after a play), so there is one set of keys in the DOM.
  */
+
+/* Content first: the frame the bar slides in on already says what is playing
+   and can pause it, however slow the network.
+   - The key bank (TransportKeys) ships with the bar: it is small, and it is
+     the one part that must work from the first frame.
+   - The title block (NowPlayingTitle, shared with the MiniPlayer) is fetched
+     after the page is up — "/" is over its budget, and the bar draws nothing
+     until something plays — and preloaded as soon as the browser is idle
+     (preloadTransport). Until it lands, TitleStandIn draws the same title and
+     artist in the same slot, so its arrival moves nothing.
+   - The level meter (and lib/audio-engine behind it), the Rive glass's
+     wrapper and the visualiser panel only decorate, and simply arrive, each in
+     a slot of its own final size. */
+const NowPlayingTitle = dynamic(
+  () => import(/* webpackChunkName: "transport" */ "./NowPlayingTitle").then((m) => m.NowPlayingTitle),
+  { ssr: false, loading: () => <TitleStandIn /> },
+);
+const LevelMeter = dynamic(() => import(/* webpackChunkName: "bar-deck" */ "./LevelMeter").then((m) => m.LevelMeter), { ssr: false });
+const RiveDeck = dynamic(() => import(/* webpackChunkName: "bar-deck" */ "../RiveDeck").then((m) => m.RiveDeck), {
+  ssr: false,
+  // RiveDeck's own unlit glass, so the slot is there from the first frame.
+  loading: () => (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none relative block h-11 flex-shrink-0 overflow-hidden rounded-md"
+      style={{ aspectRatio: "210 / 108", background: "#0d0e10" }}
+    />
+  ),
+});
+const Visualizer = dynamic(() => import("../Visualizer").then((m) => m.Visualizer), { ssr: false });
+
+/** Fetch the title block while nothing is happening, so the first play finds it. */
+export function preloadTransport(): () => void {
+  if (typeof window === "undefined") return () => {};
+  const load = () => void import(/* webpackChunkName: "transport" */ "./NowPlayingTitle").catch(() => {});
+  const w = window as Window & {
+    requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (w.requestIdleCallback) {
+    const id = w.requestIdleCallback(load, { timeout: 3000 });
+    return () => w.cancelIdleCallback?.(id);
+  }
+  const t = setTimeout(load, 1200);
+  return () => clearTimeout(t);
+}
+
+/**
+ * The title block as the bar's first frame draws it while NowPlayingTitle is
+ * on its way: NowPlayingTitle's own slot and row, with an artwork well, the
+ * title and the artist. Still — no swap, no status, no live region — and the
+ * real block takes its place without moving a thing.
+ */
+export function TitleStandIn() {
+  const { current } = usePlayerState();
+  return (
+    <span className="relative flex min-w-0 flex-1">
+      <span className="relative block h-11 min-w-0 flex-1 overflow-hidden">
+        {current && (
+          <span data-np-title={current.id} className="flex h-11 w-full min-w-0 items-center gap-3">
+            <span className="relative h-11 w-11 flex-shrink-0 overflow-hidden rounded-md">
+              <span className="absolute inset-0 bg-deck-600" />
+            </span>
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-[13px] font-bold uppercase leading-tight tracking-wide text-ink">
+                {current.title}
+              </span>
+              <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                <span className="truncate text-[11px] leading-tight text-ink/55">{current.artist}</span>
+              </span>
+            </span>
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Is anything listening for the menu's "Show in grid"? The grid answers it
+ * (docs/redesign.md §7.1 W2-A: scroll to the tile and pulse it), and holds
+ * `html[data-show-in-grid]` for as long as that listener is mounted. The bar
+ * is on every route and the grid only on the home page — and the bar shipped
+ * ahead of the grid's listener — so without the flag the row would close the
+ * menu and do nothing. Read when the menu renders, which is after a tap.
+ */
+const gridListens = () => document.documentElement.hasAttribute("data-show-in-grid");
+
+/**
+ * Is this record in any crate? One listener, for the one record the bar shows.
+ * (Not `useCollectionState`: importing that from this lazy chunk splits it out
+ * of the grid's concatenated module, which costs the home page's first load
+ * ~0.3 kB, and the bar has no use for its per-tile diffing.)
+ */
+function subscribeCollection(onChange: () => void): () => void {
+  window.addEventListener("pulsar-collection-change", onChange);
+  return () => window.removeEventListener("pulsar-collection-change", onChange);
+}
+function useInCrate(id: string | null): boolean {
+  return useSyncExternalStore(
+    subscribeCollection,
+    () => (id ? inAnyCrate(id) : false),
+    () => false,
+  );
+}
+
+const MD_QUERY = "(min-width: 768px)";
+const XL_QUERY = "(min-width: 1280px)";
+const MENU_ID = "np-track-menu";
+
+/** What the LCD's counter line says for DUR.slow after a move. */
+const FLASH: Partial<Record<Move, string>> = { next: "▸▸ FF", prev: "REW ◂◂", restart: "0:00" };
+
+const UTIL_KEY =
+  "press-key relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] border shadow-key";
+
 export function NowPlayingBar() {
-  const { current, playing, loading, hasAudio, error, toggle, stop, seek, ensureGraph, getAnalyser, play } =
-    usePlayer();
-  // Hot per-tick values come from the transport context — reading them here
-  // keeps the 4×/s re-render scoped to this bar instead of every tile.
-  const { progress, elapsed, duration } = useTransport();
+  const { current, playing, shuffle, mode, queue, lastMove, moveSeq } = usePlayerState();
+  const { stop, ensureGraph, getAnalyser, toggleShuffle, setMode, next } = usePlayerActions();
+  const desktop = useMediaQuery(MD_QUERY);
+  const lg = useMediaQuery(LG_QUERY);
+  const xl = useMediaQuery(XL_QUERY);
+  const reduced = useReducedMotion();
   const [expanded, setExpanded] = useState<Release | null>(null);
-  const [inCrate, setInCrate] = useState(false);
-  // "Where do you want to go?" sheet, opened by tapping the track info.
-  const [menuOpen, setMenuOpen] = useState(false);
+  // "Where do you want to go?" menu, opened by tapping the track. It belongs
+  // to the record it was opened on, so a change of track closes it and it
+  // never describes the wrong song.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const menuOpen = current !== null && menuFor === current.id;
+  // …and forgets it, so going back to that record (⏮, Shift+P, the lock
+  // screen) doesn't pop the menu open again by itself.
+  if (menuFor !== null && !menuOpen) setMenuFor(null);
+  // While the scrubber is held: the dragged position (0..1), which the LCD
+  // time and the Rive glass show instead of the audio's.
+  const [scrub, setScrub] = useState<number | null>(null);
+  // "Visualise" from the menu opens the panel once the menu has gone. A
+  // reopen of the menu before then cancels it (the menu effect clears it), so
+  // it can never fire on some later, unrelated close.
+  const visualiseAfterMenu = useRef(false);
+  // Opened from the keyboard: move focus into the menu.
+  const focusMenu = useRef(false);
+  // The visualiser was opened from the keyboard: it takes focus, and gives it
+  // back when it closes.
+  const [visualiserFocus, setVisualiserFocus] = useState(false);
+  const visualiseByKeys = useRef(false);
+  const inCrate = useInCrate(current ? current.id : null);
+
+  useEffect(() => preloadTransport(), []);
+
+  // While the visualiser is open it shows what is playing: a skip, an
+  // auto-advance or a tap elsewhere moves it along, and a stop leaves it on the
+  // last record it showed — never back on the one it was opened on. Kept here
+  // rather than read from `current` at render, so it has a record to hold when
+  // `current` goes to null, and so a skip that lands before the panel's chunk
+  // (or before the menu has finished leaving) still opens it on the right one.
+  if (expanded && current && expanded.id !== current.id) setExpanded(current);
 
   // Publish the bar's real height as --player-h so floating UI can sit above it.
-  // It changes with the status line, safe-area inset and breakpoint, so it is
-  // measured rather than assumed.
+  // It changes with the safe-area inset and the breakpoint, so it is measured
+  // rather than assumed. It no longer changes on a skip or an error: status
+  // replaces the artist line instead of adding one.
   const barRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const root = document.documentElement;
@@ -50,63 +218,72 @@ export function NowPlayingBar() {
       root.style.setProperty("--player-h", "0px");
     };
   }, [current]);
-  // Scrub state — while dragging we show the dragged position, not the audio's,
-  // so the bar doesn't fight the user's finger.
-  const [scrubbing, setScrubbing] = useState(false);
-  const [scrubValue, setScrubValue] = useState<number | null>(null);
-  const shownProgress = scrubValue ?? progress;
 
-  const fractionFrom = (e: React.PointerEvent) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-  };
-
-  const fmt = (s: number) =>
-    Number.isFinite(s) && s > 0
-      ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`
-      : "0:00";
-
-  // Dismiss on a press anywhere outside the menu, or Escape. This used to be a
-  // `fixed inset-0` scrim rendered inside the bar — but the bar's
-  // backdrop-filter (and framer's transform) make it the containing block for
-  // fixed descendants, so the "full-screen" scrim was clamped to the bar's own
-  // 92px. Clicking anywhere on the page left the menu open. A document
-  // listener can't be trapped by an ancestor.
+  // Dismiss on a press anywhere outside the menu, or Escape. A document
+  // listener: the bar's transform makes it the containing block for fixed
+  // descendants, so a "full-screen" scrim inside it would be clamped to the bar.
   const menuRef = useRef<HTMLDivElement | null>(null);
   const menuToggleRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (!menuOpen) return;
+    // A Visualise still waiting on the last close is dropped: the listener
+    // came back to the menu instead (AnimatePresence cancels that exit, so its
+    // onExitComplete never runs to take the request).
+    visualiseAfterMenu.current = false;
+    const menu = menuRef.current;
+    const toggle = menuToggleRef.current;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
       if (menuRef.current?.contains(t) || menuToggleRef.current?.contains(t)) return;
-      setMenuOpen(false);
+      setMenuFor(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key !== "Escape") return;
+      setMenuFor(null);
+      menuToggleRef.current?.focus();
     };
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey);
+    // Contract §6: other chrome (the phone search dock) steps aside for it.
+    const root = document.documentElement;
+    root.setAttribute("data-bar-menu", "");
+    if (focusMenu.current) {
+      focusMenu.current = false;
+      menuRef.current?.querySelector<HTMLElement>("button")?.focus();
+    }
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("keydown", onKey);
+      root.removeAttribute("data-bar-menu");
+      // However the menu closes — a row (Up next, Visualise, Add to crate…),
+      // Shift+N/P moving the track, Escape — focus that was inside it goes
+      // back to the track button, rather than falling to <body> when the row
+      // it was on leaves. (The menu is still in the DOM here: it is exiting.)
+      if (menu?.contains(document.activeElement)) toggle?.focus();
     };
   }, [menuOpen]);
 
-  // Close it whenever the track changes so it never describes the wrong song.
-  useEffect(() => setMenuOpen(false), [current?.id]);
-
+  // The LCD flash: ▸▸ FF / REW ◂◂ / 0:00 for DUR.slow after a move, then the
+  // counter again. A text change, so it runs under reduced motion too (ms()
+  // without `reduced`). Derived from the move; the timer only marks it done.
+  const flashText = (lastMove && FLASH[lastMove]) ?? null;
+  const [flashDone, setFlashDone] = useState(0);
+  const flash = flashText && flashDone !== moveSeq ? flashText : null;
   useEffect(() => {
-    const sync = () => setInCrate(current ? inPlaylist(current.id) : false);
-    sync();
-    window.addEventListener("pulsar-collection-change", sync);
-    return () => window.removeEventListener("pulsar-collection-change", sync);
-  }, [current]);
+    if (!flashText) return;
+    const t = setTimeout(() => setFlashDone(moveSeq), ms(DUR.slow));
+    return () => clearTimeout(t);
+  }, [moveSeq, flashText]);
 
-  function openVisualizer() {
+  function openVisualizer(byKeys: boolean) {
     // Build the analyser in-gesture (desktop only); mobile uses idle visuals.
     ensureGraph();
-    if (current) setExpanded(current);
+    if (!current) return;
+    setVisualiserFocus(byKeys);
+    setExpanded(current);
   }
+
+  const closeMenu = () => setMenuFor(null);
 
   return (
     <>
@@ -114,324 +291,569 @@ export function NowPlayingBar() {
         {current && (
           <motion.div
             ref={barRef}
-            initial={{ y: 80, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 80, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 380, damping: 34 }}
-            className="fixed inset-x-0 bottom-0 z-50 border-t border-chrome-300/25 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl"
+            role="region"
+            aria-label="Player"
+            // First appearance: a slide, never a fade — the bar is opaque
+            // hardware, not glass. The whole transform string animates so
+            // Motion can hand it to WAAPI. Under reduced motion it is simply
+            // there.
+            initial={reduced ? false : { transform: "translateY(100%)" }}
+            animate={{ transform: "translateY(0%)" }}
+            exit={reduced ? { opacity: 0, transition: { duration: DUR.instant } } : { transform: "translateY(100%)" }}
+            transition={SPRING}
+            className="fixed inset-x-0 bottom-0 z-player border-t border-chrome-300/25 pb-[env(safe-area-inset-bottom)]"
             style={{
               // Brushed aluminium: a fine vertical grain over a cool metal tone,
               // with the polished lip of the top bezel catching the light.
               background:
                 "repeating-linear-gradient(90deg, rgba(255,255,255,0.035) 0 1px, transparent 1px 3px)," +
-                "linear-gradient(180deg, rgba(38,46,55,0.96) 0%, rgba(22,27,33,0.97) 60%, rgba(16,20,24,0.98) 100%)",
+                "linear-gradient(180deg, rgb(38,46,55) 0%, rgb(22,27,33) 60%, rgb(16,20,24) 100%)",
               boxShadow: "inset 0 1px 0 rgba(231,235,238,0.18), 0 -18px 40px rgba(0,0,0,0.45)",
             }}
           >
-            {/* where-to menu — visualiser · full album · discography */}
-            <AnimatePresence>
+            <AnimatePresence
+              onExitComplete={() => {
+                // The visualiser waits for the menu to leave, so the two never
+                // animate over each other.
+                if (!visualiseAfterMenu.current) return;
+                visualiseAfterMenu.current = false;
+                openVisualizer(visualiseByKeys.current);
+              }}
+            >
               {menuOpen && (
-                <>
-                  <motion.div
-                    ref={menuRef}
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 12 }}
-                    transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                    className="absolute bottom-full left-4 mb-2 w-[min(88vw,300px)] overflow-hidden rounded-2xl border border-white/[0.12] md:left-8"
-                    style={{
-                      background: "linear-gradient(180deg, rgba(33,40,48,0.98), rgba(20,25,30,0.98))",
-                      boxShadow: "inset 0 1px 0 rgba(231,235,238,0.16), 0 22px 60px rgba(0,0,0,0.7)",
+                <motion.div
+                  ref={menuRef}
+                  id={MENU_ID}
+                  role="group"
+                  aria-label="Track options"
+                  variants={fadeUp(reduced, 8)}
+                  initial="hidden"
+                  animate="show"
+                  exit="exit"
+                  className="np-menu absolute bottom-full left-3 mb-2 max-h-[calc(100dvh-var(--player-h,0px)-72px)] w-[min(calc(100vw-24px),320px)] overflow-y-auto overscroll-contain rounded-2xl border border-white/[0.12] md:left-6 lg:left-8"
+                >
+                  <MenuHeader queue={queue} />
+
+                  {queue?.canNext && (
+                    <MenuRow
+                      icon={<SkipForward size={15} fill="currentColor" />}
+                      tone="bg-lcd/15 text-lcd"
+                      label={
+                        queue.upNext
+                          ? `Up next: ${queue.upNext.title} — ${queue.upNext.artist}`
+                          : "Up next: a shuffle pick"
+                      }
+                      onClick={() => {
+                        closeMenu();
+                        playSfx("key");
+                        next();
+                      }}
+                    >
+                      <span className="block truncate">
+                        <span className="text-ink/50">Up next: </span>
+                        {queue.upNext ? (
+                          <>
+                            {queue.upNext.title}
+                            <span className="text-ink/50"> — {queue.upNext.artist}</span>
+                          </>
+                        ) : (
+                          <span className="text-ink/70">a shuffle pick</span>
+                        )}
+                      </span>
+                    </MenuRow>
+                  )}
+
+                  <MenuRow
+                    icon={<CrateIcon size={15} filled={inCrate} />}
+                    tone="bg-[#c08a4e]/20 text-[#e0a45c]"
+                    onClick={() => {
+                      closeMenu();
+                      window.dispatchEvent(new CustomEvent("pulsar-crate-picker", { detail: current }));
                     }}
                   >
-                    <p className="truncate border-b border-white/[0.08] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.24em] text-ink/40">
-                      {current.artist}
-                    </p>
+                    {inCrate ? "In a crate — add to another" : "Add to crate"}
+                  </MenuRow>
 
-                    <button
-                      onClick={() => {
-                        setMenuOpen(false);
-                        openVisualizer();
-                      }}
-                      className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.06]"
-                    >
-                      <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-sony/20 text-sony">
-                        <Sparkles size={15} />
-                      </span>
-                      <span className="text-[13px] font-medium text-ink">Visualise</span>
-                    </button>
+                  <MenuRow
+                    icon={<Shuffle size={15} />}
+                    tone="bg-sport/15 text-sport"
+                    pressed={shuffle}
+                    onClick={toggleShuffle}
+                  >
+                    Shuffle
+                  </MenuRow>
 
-                    <button
-                      onClick={() => {
-                        setMenuOpen(false);
-                        // ReleaseGrid owns the detail sheet. A track display's
-                        // id is `${albumId}#${n}` — strip the track suffix so
-                        // this opens the ALBUM, not the track as a release.
-                        const albumId = current.id.split("#")[0];
-                        const target =
-                          albumId !== current.id
-                            ? { ...current, id: albumId }
-                            : current;
-                        window.dispatchEvent(
-                          new CustomEvent("pulsar-open-release", { detail: target })
-                        );
-                      }}
-                      className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.06]"
-                    >
-                      <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-tps/20 text-tps">
-                        <ListMusic size={15} />
-                      </span>
-                      <span className="text-[13px] font-medium text-ink">Full album</span>
-                    </button>
+                  <MenuRow
+                    icon={<ArrowRight size={15} />}
+                    tone="bg-lcd/15 text-lcd"
+                    pressed={mode === "cont"}
+                    onClick={() => setMode(mode === "cont" ? "loop" : "cont")}
+                  >
+                    Continuous play
+                  </MenuRow>
 
-                    <button
+                  <MenuRow
+                    icon={<Sparkles size={15} />}
+                    tone="bg-sony/20 text-sony"
+                    onClick={(e) => {
+                      // The analyser is built inside the tap; the panel opens
+                      // once the menu has finished leaving.
+                      ensureGraph();
+                      visualiseAfterMenu.current = true;
+                      // detail 0: Enter or Space, not a pointer.
+                      visualiseByKeys.current = e.detail === 0;
+                      closeMenu();
+                    }}
+                  >
+                    Visualise
+                  </MenuRow>
+
+                  <MenuRow
+                    icon={<ListMusic size={15} />}
+                    tone="bg-tps/20 text-tps"
+                    onClick={() => {
+                      closeMenu();
+                      // ReleaseGrid owns the album sheet. A track display's id
+                      // is `${albumId}#${n}` — strip the suffix so this opens
+                      // the ALBUM, not the track as a release.
+                      const albumId = baseId(current.id);
+                      const target = albumId !== current.id ? { ...current, id: albumId } : current;
+                      window.dispatchEvent(new CustomEvent("pulsar-open-release", { detail: target }));
+                    }}
+                  >
+                    Full album
+                  </MenuRow>
+
+                  <MenuRow
+                    icon={<Disc3 size={15} />}
+                    tone="bg-[#c08a4e]/20 text-[#e0a45c]"
+                    onClick={() => {
+                      closeMenu();
+                      window.dispatchEvent(new CustomEvent("pulsar-open-discography", { detail: current }));
+                    }}
+                  >
+                    <span className="block truncate">{current.artist}&rsquo;s discography</span>
+                  </MenuRow>
+
+                  {gridListens() && (
+                    <MenuRow
+                      icon={<LayoutGrid size={15} />}
+                      tone="bg-white/10 text-ink/80"
                       onClick={() => {
-                        setMenuOpen(false);
-                        window.dispatchEvent(
-                          new CustomEvent("pulsar-open-discography", { detail: current })
-                        );
+                        closeMenu();
+                        emit("pulsar-show-in-grid", { id: baseId(current.id) });
                       }}
-                      className="flex min-h-[48px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.06]"
                     >
-                      <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[#c08a4e]/20 text-[#e0a45c]">
-                        <Disc3 size={15} />
-                      </span>
-                      <span className="truncate text-[13px] font-medium text-ink">
-                        {current.artist}&rsquo;s discography
-                      </span>
-                    </button>
-                  </motion.div>
-                </>
+                      Show in grid
+                    </MenuRow>
+                  )}
+
+                  <MenuRow
+                    icon={<X size={15} />}
+                    tone="bg-white/10 text-ink/70"
+                    onClick={() => {
+                      closeMenu();
+                      stop();
+                    }}
+                  >
+                    Stop &amp; close player
+                  </MenuRow>
+                </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Scrubber — a real drag target. The old one was a 2px line with a
-                click handler: impossible to hit on a phone and impossible to
-                drag anywhere. */}
-            <div
-              role="slider"
-              tabIndex={0}
-              aria-label="Seek"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(shownProgress * 100)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowRight") seek(Math.min(1, progress + 0.05));
-                if (e.key === "ArrowLeft") seek(Math.max(0, progress - 0.05));
-              }}
-              onPointerDown={(e) => {
-                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                setScrubbing(true);
-                setScrubValue(fractionFrom(e));
-              }}
-              onPointerMove={(e) => {
-                if (scrubbing) setScrubValue(fractionFrom(e));
-              }}
-              onPointerUp={(e) => {
-                if (!scrubbing) return;
-                const f = fractionFrom(e);
-                seek(f);
-                setScrubbing(false);
-                setScrubValue(null);
-              }}
-              onPointerCancel={() => {
-                setScrubbing(false);
-                setScrubValue(null);
-              }}
-              className="group absolute -top-2 left-0 right-0 z-10 h-5 cursor-pointer touch-none"
-            >
-              <div className="absolute top-2 left-0 right-0 h-1 rounded-full bg-deck shadow-[inset_0_1px_2px_rgba(0,0,0,0.85)]" />
-              <div
-                className={`absolute top-2 left-0 h-1 rounded-full bg-transport ${
-                  scrubbing ? "" : "transition-[width]"
-                }`}
-                style={{ width: `${shownProgress * 100}%` }}
-              />
-              {/* thumb — appears on hover, always visible while dragging */}
-              <span
-                className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-chrome-500 bg-gradient-to-b from-chrome-100 to-chrome-300 shadow-key transition-opacity ${
-                  scrubbing ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-                }`}
-                style={{ left: `${shownProgress * 100}%` }}
-              />
-            </div>
+            <BarScrubber scrub={scrub} setScrub={setScrub} />
 
-            <div className="mx-auto flex max-w-screen-2xl items-center gap-3 px-4 py-2.5 md:px-8">
-              {/* artwork + meta — tapping opens the "where to?" menu */}
+            <div
+              className={`mx-auto flex max-w-screen-2xl items-center ${
+                desktop ? "gap-2 px-6 py-2.5 lg:gap-3 lg:px-8" : "gap-3 px-4 py-2"
+              }`}
+            >
+              {/* The track: art, title, status. A tap opens the menu. Desktop:
+                  sized to its content (up to 22rem). Phone: it takes what the
+                  keys leave, and it is the crate's flight target. */}
               <button
                 ref={menuToggleRef}
-                onClick={() => setMenuOpen((v) => !v)}
+                type="button"
+                onClick={(e) => {
+                  // detail 0: Enter or Space, not a pointer.
+                  if (!menuOpen && e.detail === 0) focusMenu.current = true;
+                  setMenuFor(menuOpen ? null : current.id);
+                }}
                 aria-expanded={menuOpen}
+                aria-controls={menuOpen ? MENU_ID : undefined}
                 aria-label={`${current.title} by ${current.artist} — open options`}
-                className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 pr-2 text-left transition-colors hover:bg-white/[0.05]"
-              >
-                <span
-                  className="relative h-11 w-11 flex-shrink-0 overflow-hidden rounded-md"
-                  data-playing={playing ? "true" : undefined}
-                >
-                  <Artwork src={current.artwork_url} artist={current.artist} title={current.title} sizes="44px" />
-                  {/* The only thing in Pulsar that moves in time with what's
-                      playing. Sits over the artwork's foot so it reads as part
-                      of the record rather than as another control. */}
-                  {playing && (
-                    <span className="pointer-events-none absolute inset-x-1 bottom-1 h-3 sm:hidden">
-                      <LevelMeter
-                        playing={playing}
-                        getAnalyser={getAnalyser}
-                        bars={5}
-                        className="h-full w-full text-lcd drop-shadow-[0_0_6px_rgba(126,217,174,0.6)]"
-                      />
-                    </span>
-                  )}
-                  <span className="absolute inset-0 flex items-center justify-center bg-deck/55 opacity-0 transition-opacity group-hover:opacity-100">
-                    <ChevronUp size={16} className="text-white" />
-                  </span>
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-bold uppercase tracking-wide text-ink">
-                    {current.title}
-                  </span>
-                  <span className="block truncate text-[11px] text-ink/50">{current.artist}</span>
-                </span>
-              </button>
-
-              {/* The title's glass: Rive's LCD, lit by the player state.
-                  Desktop only, and it renders nothing until it can draw. It
-                  takes the shown position so its line follows the scrub. */}
-              <RiveDeck progress={shownProgress} />
-
-              {/* The LCD. Time and level in one readout, the way a deck shows
-                  them. It replaces two things: a grey timestamp, and a four-bar
-                  "equaliser" that looped the same keyframes whatever was playing
-                  — decoration dressed as a measurement, sitting beside a real
-                  meter that already existed. The ladder here is that real meter. */}
-              <span
-                className="hidden flex-shrink-0 items-center gap-2.5 rounded-md border border-black/60 px-2.5 py-1.5 sm:flex"
-                style={{
-                  background: "linear-gradient(180deg, #0b1410 0%, #0e1a14 100%)",
-                  boxShadow: "inset 0 1px 3px rgba(0,0,0,0.9), 0 1px 0 rgba(231,235,238,0.08)",
-                }}
-              >
-                <span
-                  className="font-mono text-[12px] tabular-nums tracking-wider text-lcd"
-                  style={{ textShadow: "0 0 6px rgba(126,217,174,0.55)" }}
-                >
-                  {/* With no length known there is no tape loaded: a deck shows
-                      dashes, not a confident "0:00 / 0:00" that reads as a
-                      zero-second track. */}
-                  {duration > 0 ? fmt(scrubbing ? shownProgress * duration : elapsed) : "-:--"}
-                  <span className="text-lcd/35"> / </span>
-                  <span className="text-lcd/70">{duration > 0 ? fmt(duration) : "-:--"}</span>
-                </span>
-                <LevelMeter
-                  playing={playing && !scrubbing}
-                  getAnalyser={getAnalyser}
-                  bars={7}
-                  segments={6}
-                  className="h-5 w-11"
-                />
-              </span>
-
-              {/* add to crate — brown crate glyph */}
-              {/* The three keys click when interface sounds are on (lib/sfx).
-                  Close is left silent: it is deliberately not a key. */}
-              <button
-                onClick={() => {
-                  playSfx("key");
-                  if (current) window.dispatchEvent(new CustomEvent("pulsar-crate-picker", { detail: current }));
-                }}
-                aria-label="Add to a crate"
-                title={inCrate ? "In a crate" : "Add to a crate"}
-                className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] border shadow-key transition-[box-shadow,transform,background-color] active:translate-y-px active:shadow-keyed ${
-                  inCrate
-                    ? "border-[#c08a4e]/60 bg-[#c08a4e]/20"
-                    : "border-chrome-700/70 bg-deck-600 hover:bg-[#2c353f]"
+                data-crate-target={desktop ? undefined : "4"}
+                className={`group press-surface flex min-w-0 items-center gap-1.5 rounded-lg py-0.5 pl-0.5 pr-1.5 text-left ${
+                  desktop ? "max-w-[22rem] flex-initial" : "flex-1"
                 }`}
               >
-                <CrateIcon
-                  size={17}
-                  filled={inCrate}
-                  className={inCrate ? "text-[#c08a4e]" : "text-ink/60"}
+                <NowPlayingTitle
+                  chips={!desktop}
+                  artOverlay={
+                    <>
+                      {/* A phone has no LCD (and so no meter in it): the
+                          meter sits over the artwork's foot instead, the one
+                          thing on the bar that moves with the music. */}
+                      {!desktop && playing && (
+                        <span className="pointer-events-none absolute inset-x-1 bottom-1 h-3">
+                          <LevelMeter
+                            playing={playing}
+                            getAnalyser={getAnalyser}
+                            bars={5}
+                            className="h-full w-full text-lcd drop-shadow-[0_0_6px_rgba(126,217,174,0.6)]"
+                          />
+                        </span>
+                      )}
+                      {desktop && (
+                        <span className="absolute inset-0 flex items-center justify-center bg-deck/55 opacity-0 transition-opacity duration-fast [@media(hover:hover)]:group-hover:opacity-100">
+                          <ChevronUp size={16} className="text-white" />
+                        </span>
+                      )}
+                    </>
+                  }
                 />
-              </button>
-
-              {/* play / pause */}
-              <button
-                onClick={() => {
-                  playSfx("key");
-                  toggle();
-                }}
-                disabled={!hasAudio && !loading}
-                aria-label={playing ? "Pause" : "Play"}
-                // The one orange key. On a TPS-L2 the transport buttons were
-                // the only coloured thing on a silver-and-blue body, which is
-                // exactly the job this has: the single action the bar exists for.
-                // It travels a pixel and loses its bezel shadow when pressed.
-                // Disabled, it becomes an unlit grey key rather than a faded
-                // orange one: orange at 40% over graphite reads as dirt, not as
-                // "unavailable".
-                className="flex h-12 w-14 flex-shrink-0 items-center justify-center rounded-[12px] border border-[#b84516] bg-transport shadow-key transition-[box-shadow,transform,filter] hover:brightness-110 active:translate-y-px active:shadow-keyed disabled:border-chrome-700/60 disabled:bg-deck-600 disabled:bg-none disabled:hover:brightness-100 [&:disabled_svg]:text-ink-600"
-              >
-                {loading ? (
-                  <Loader2 size={20} className="animate-spin text-deck" />
-                ) : playing ? (
-                  <Pause size={20} className="text-deck" fill="currentColor" />
-                ) : (
-                  <Play size={20} className="ml-0.5 text-deck" fill="currentColor" />
+                {!desktop && (
+                  <ChevronUp
+                    size={14}
+                    aria-hidden
+                    className={`flex-shrink-0 text-ink/40 transition-transform duration-fast ${menuOpen ? "rotate-180" : ""}`}
+                  />
                 )}
               </button>
 
-              {/* expand → visualizer. Hidden on the narrowest screens: it's
-                  reachable from the track menu, and four buttons crush the
-                  title on a small phone. */}
-              <button
-                onClick={() => {
-                  playSfx("key");
-                  openVisualizer();
-                }}
-                aria-label="Open visualizer"
-                className="hidden h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] border border-chrome-700/70 bg-deck-600 text-ink-400 shadow-key transition-[box-shadow,transform,color] hover:text-ink active:translate-y-px active:shadow-keyed sm:flex"
-              >
-                <Maximize2 size={16} />
-              </button>
+              {desktop && <span className="min-w-0 flex-1" aria-hidden />}
 
-              {/* close — kept last and visually quietest so it's never mistaken
-                  for a transport control */}
-              <button
-                onClick={stop}
-                aria-label="Close player"
-                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] text-ink-600 transition-colors hover:bg-deck-600 hover:text-ink"
-              >
-                <X size={17} />
-              </button>
+              {/* The title's glass: Rive's LCD, lit by the player state. xl
+                  only — below that the bar has no width to spare, and nothing
+                  is fetched. */}
+              {desktop && xl && <DeckGlass scrub={scrub} />}
+
+              {desktop && (
+                <Lcd
+                  queue={queue}
+                  flash={flash}
+                  scrub={scrub}
+                  playing={playing}
+                  shuffle={shuffle}
+                  mode={mode}
+                  wide={lg}
+                  getAnalyser={getAnalyser}
+                  onMode={() => {
+                    playSfx("key");
+                    setMode(mode === "cont" ? "loop" : "cont");
+                  }}
+                />
+              )}
+
+              <TransportKeys variant={desktop ? "bar" : "barPhone"} />
+
+              {desktop && (
+                <>
+                  <span className="mx-0.5 h-8 w-px flex-shrink-0 bg-white/10" aria-hidden />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx("key");
+                      toggleShuffle();
+                    }}
+                    aria-label="Shuffle"
+                    aria-pressed={shuffle}
+                    title="Shuffle"
+                    className={`${UTIL_KEY} border-chrome-700/70 bg-deck-600 ${shuffle ? "text-sport" : "text-ink/60"}`}
+                  >
+                    <Shuffle size={16} />
+                    <span className="np-led absolute right-1.5 top-1.5" data-on={shuffle} aria-hidden />
+                  </button>
+
+                  {/* Add to crate — the crate's flight target on desktop. */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx("key");
+                      window.dispatchEvent(new CustomEvent("pulsar-crate-picker", { detail: current }));
+                    }}
+                    aria-label="Add to a crate"
+                    title={inCrate ? "In a crate" : "Add to a crate"}
+                    data-crate-target="4"
+                    className={`${UTIL_KEY} ${
+                      inCrate ? "border-[#c08a4e]/60 bg-[#c08a4e]/20" : "border-chrome-700/70 bg-deck-600"
+                    }`}
+                  >
+                    <CrateIcon size={17} filled={inCrate} className={inCrate ? "text-[#c08a4e]" : "text-ink/60"} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      playSfx("key");
+                      openVisualizer(e.detail === 0);
+                    }}
+                    aria-label="Open visualizer"
+                    title="Visualise"
+                    className={`${UTIL_KEY} border-chrome-700/70 bg-deck-600 text-ink-400`}
+                  >
+                    <Maximize2 size={16} />
+                  </button>
+
+                  {/* Close — last and visually quietest, so it's never mistaken
+                      for a transport control. Deliberately not a key: silent. */}
+                  <button
+                    type="button"
+                    onClick={stop}
+                    aria-label="Close player"
+                    title="Close player"
+                    className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] text-ink-600 transition-colors duration-instant hover:bg-deck-600 hover:text-ink"
+                  >
+                    <X size={17} />
+                  </button>
+                </>
+              )}
             </div>
-
-            {/* Status line. The message is kept purely descriptive in
-                PlayerProvider and the retry affordance lives here, so the two
-                can't read as "…tap play to retry. — tap to retry". Tracking is
-                tight enough and the message truncates, because 0.25em on a full
-                sentence overran both edges of a 390px phone. */}
-            {error && !loading && (
-              <button
-                onClick={() => current && play(current)}
-                className="mx-auto flex max-w-full items-center justify-center gap-2 px-4 pb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-sport/70 transition-colors hover:text-sport"
-              >
-                <span className="truncate">{error}</span>
-                <span className="flex-shrink-0 rounded-full border border-sport/40 px-2 py-0.5 text-sport">
-                  Retry
-                </span>
-              </button>
-            )}
-            {!hasAudio && !loading && !error && (
-              <p className="truncate px-4 pb-1.5 text-center text-[9px] font-bold uppercase tracking-[0.16em] text-sport/60">
-                No preview available
-              </p>
-            )}
           </motion.div>
         )}
       </AnimatePresence>
 
-      <Visualizer release={expanded} onClose={() => setExpanded(null)} />
+      {/* Follows the current track on next, previous and auto-advance:
+          `expanded` is kept on whatever is playing while it is open (above),
+          and stays on the last record shown after a stop. */}
+      <Visualizer
+        release={expanded}
+        follow
+        autoFocus={visualiserFocus}
+        onClose={() => {
+          setExpanded(null);
+          setVisualiserFocus(false);
+        }}
+      />
     </>
   );
 }
+
+/* ── the menu ─────────────────────────────────────────────────── */
+
+function MenuHeader({ queue }: { queue: QueueInfo | null }) {
+  return (
+    <p className="truncate border-b border-white/[0.08] px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-ink/45">
+      {queue ? (
+        <>
+          {queue.label} · {queue.pos} of {queue.len}
+        </>
+      ) : (
+        "Preview"
+      )}
+    </p>
+  );
+}
+
+function MenuRow({
+  icon,
+  tone,
+  label,
+  pressed,
+  onClick,
+  children,
+}: {
+  icon: ReactNode;
+  tone: string;
+  /** When the visible text is split across styled spans. */
+  label?: string;
+  /** A lamp row (Shuffle, Continuous play): toggles in place, the menu stays. */
+  pressed?: boolean;
+  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={pressed}
+      className="np-menu-row press-surface flex min-h-[44px] w-full items-center gap-3 px-4 py-2 text-left"
+    >
+      <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg ${tone}`}>{icon}</span>
+      <span className="min-w-0 flex-1 text-[13px] font-medium text-ink">{children}</span>
+      {pressed !== undefined && <span className="np-led" data-on={pressed} aria-hidden />}
+    </button>
+  );
+}
+
+/* ── the LCD ──────────────────────────────────────────────────── */
+
+const pad = (n: number, width: number) => String(n).padStart(Math.max(2, String(width).length), "0");
+
+function Lcd({
+  queue,
+  flash,
+  scrub,
+  playing,
+  shuffle,
+  mode,
+  wide,
+  getAnalyser,
+  onMode,
+}: {
+  queue: QueueInfo | null;
+  flash: string | null;
+  scrub: number | null;
+  playing: boolean;
+  shuffle: boolean;
+  mode: "loop" | "cont";
+  /** lg and up: the full seven-bar ladder. Below lg (768–1023) a narrow four-bar one, so the meter is in the LCD at every desktop width (§5.4). */
+  wide: boolean;
+  getAnalyser: () => AnalyserNode | null;
+  onMode: () => void;
+}) {
+  const lamp = shuffle ? "shuf" : mode;
+  return (
+    <span className="np-lcd flex h-11 flex-shrink-0 items-center gap-2 rounded-md border border-black/60 pl-2.5 pr-1 lg:gap-2.5">
+      {/* Two lines, fixed width, so a flash or a longer label never moves the
+          keys beside it: `LABEL 03/12` over `0:14 / 0:30`. */}
+      <span className="np-lcd-text flex w-[96px] flex-col justify-center gap-1 font-mono leading-none text-lcd">
+        <span className="flex h-[10px] items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.12em]" data-lcd="counter">
+          {flash ? (
+            <span className="np-lcd-flash">{flash}</span>
+          ) : queue ? (
+            <>
+              <span className="min-w-0 truncate text-lcd/60">{queue.label}</span>
+              <span className="flex-shrink-0 tabular-nums">
+                {pad(queue.pos, queue.len)}/{pad(queue.len, queue.len)}
+              </span>
+            </>
+          ) : (
+            <span className="text-lcd/60">--/--</span>
+          )}
+        </span>
+        <LcdTime scrub={scrub} />
+      </span>
+      <span className={`block h-5 flex-shrink-0 ${wide ? "w-11" : "w-6"}`} data-lcd="meter">
+        <LevelMeter
+          playing={playing && scrub === null}
+          getAnalyser={getAnalyser}
+          bars={wide ? 7 : 4}
+          segments={6}
+          className="h-full w-full"
+        />
+      </span>
+      <button
+        type="button"
+        onClick={onMode}
+        data-mode={lamp}
+        aria-label="Continuous play"
+        aria-pressed={mode === "cont"}
+        title={mode === "cont" ? "Continuous: plays on through the list — click for loop" : "Loop: the preview repeats — click for continuous"}
+        className="np-lamp press-surface flex h-9 w-[46px] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-[6px] font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-lcd"
+      >
+        <span className="np-lamp-led" aria-hidden />
+        {lamp === "shuf" ? "SHUF" : lamp === "cont" ? "CONT" : "LOOP"}
+      </button>
+    </span>
+  );
+}
+
+const clock = (s: number) =>
+  Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00";
+
+/** The time line — the only part of the LCD that ticks, so only it re-renders 4×/s. */
+function LcdTime({ scrub }: { scrub: number | null }) {
+  const { elapsed, duration } = useTransport();
+  // With no length known there is no tape loaded: a deck shows dashes, not a
+  // confident "0:00 / 0:00" that reads as a zero-second track.
+  return (
+    <span className="text-[12px] tabular-nums tracking-wider" data-lcd="time">
+      {duration > 0 ? clock(scrub !== null ? scrub * duration : elapsed) : "-:--"}
+      <span className="text-lcd/35"> / </span>
+      <span className="text-lcd/70">{duration > 0 ? clock(duration) : "-:--"}</span>
+    </span>
+  );
+}
+
+/** The Rive glass, fed the shown position (the scrub while dragging). */
+function DeckGlass({ scrub }: { scrub: number | null }) {
+  const { progress } = useTransport();
+  return <RiveDeck progress={scrub ?? progress} />;
+}
+
+/* ── the scrubber ─────────────────────────────────────────────── */
+
+/**
+ * A real drag target along the bar's top edge. Compositor only: the fill is a
+ * scaleX, the thumb a translateX, written straight to the DOM. A tick glides;
+ * a jump back — a skip, a restart, the preview looping round — is written with
+ * the transition off, so it resets in one frame with no travel (§5.7).
+ */
+const BarScrubber = memo(function BarScrubber({
+  scrub,
+  setScrub,
+}: {
+  scrub: number | null;
+  setScrub: (v: number | null) => void;
+}) {
+  const { progress } = useTransport();
+  const { seek } = usePlayerActions();
+  const shown = Math.max(0, Math.min(1, scrub ?? progress));
+  const scrubbing = scrub !== null;
+  const fillRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLSpanElement | null>(null);
+  const last = useRef(0);
+
+  useLayoutEffect(() => {
+    const jump = scrubbing || shown < last.current;
+    last.current = shown;
+    for (const [el, value] of [
+      [fillRef.current, `scaleX(${shown})`],
+      [thumbRef.current, `translateX(${shown * 100}%)`],
+    ] as const) {
+      if (!el) continue;
+      el.style.transition = jump ? "none" : "";
+      el.style.transform = value;
+    }
+  }, [shown, scrubbing]);
+
+  const fractionFrom = (e: React.PointerEvent) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  };
+
+  return (
+    <div
+      role="slider"
+      tabIndex={0}
+      aria-label="Seek"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(shown * 100)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight") seek(Math.min(1, progress + 0.05));
+        if (e.key === "ArrowLeft") seek(Math.max(0, progress - 0.05));
+      }}
+      onPointerDown={(e) => {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        setScrub(fractionFrom(e));
+      }}
+      onPointerMove={(e) => {
+        if (scrubbing) setScrub(fractionFrom(e));
+      }}
+      onPointerUp={(e) => {
+        if (!scrubbing) return;
+        seek(fractionFrom(e));
+        setScrub(null);
+      }}
+      onPointerCancel={() => setScrub(null)}
+      className="group absolute -top-2 left-0 right-0 z-10 h-5 cursor-pointer touch-none"
+    >
+      <div className="absolute left-0 right-0 top-2 h-1 overflow-hidden rounded-full bg-deck shadow-[inset_0_1px_2px_rgba(0,0,0,0.85)]">
+        <div ref={fillRef} className="np-scrub-fill h-full w-full bg-transport" />
+      </div>
+      {/* thumb — on hover, and always while dragging */}
+      <span ref={thumbRef} className="np-scrub-thumb-track pointer-events-none absolute inset-x-0 top-0 h-full">
+        <span
+          className={`absolute left-0 top-1/2 -ml-1.5 -mt-1.5 h-3 w-3 rounded-full border border-chrome-500 bg-gradient-to-b from-chrome-100 to-chrome-300 shadow-key transition-opacity duration-fast ${
+            scrubbing ? "opacity-100" : "opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+          }`}
+        />
+      </span>
+    </div>
+  );
+});

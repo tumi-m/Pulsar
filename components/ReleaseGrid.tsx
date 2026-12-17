@@ -14,7 +14,7 @@ import { AiChat } from "./AiChat";
 import { CratePicker } from "./CratePicker";
 import { SamplesExplorer } from "./SamplesExplorer";
 import { FeatureReel } from "./FeatureReel";
-import { usePlayer } from "./player/PlayerProvider";
+import { usePlayer, type QueueInit } from "./player/PlayerProvider";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
 import {
   clampCols,
@@ -440,6 +440,34 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     }
     return list;
   }, [releases, activeGenre, activeType, activeLabel, view, recProfile, query, serverResults]);
+
+  // The grid's list is the queue a plain play(r) of one of its records adopts
+  // (docs/redesign.md §5.1 rule 2, §5.3): ⏭/⏮ walk the full `filtered` list
+  // in DOM order, pages not loaded yet included. The provider reads a ref, so
+  // it is registered once and always answers with the list as it is now; a
+  // press snapshots it. A minimal stand-in that W2-A's grid rewrite folds in.
+  const gridQueueRef = useRef<QueueInit | null>(null);
+  const gridSearch = query.trim();
+  useEffect(() => {
+    gridQueueRef.current = {
+      source: gridSearch ? "search" : "grid",
+      label: gridSearch
+        ? `SEARCH "${gridSearch}"`
+        : activeGenre
+          ? activeGenre.toUpperCase()
+          : view === "foryou"
+            ? "FOR YOU"
+            : view === "streamed"
+              ? "MOST STREAMED"
+              : "LATEST",
+      items: filtered,
+    };
+  }, [filtered, gridSearch, activeGenre, view]);
+  const { setContextProvider } = player;
+  useEffect(() => {
+    setContextProvider(() => gridQueueRef.current);
+    return () => setContextProvider(null);
+  }, [setContextProvider]);
 
   // `shown` identity: `filtered.slice` allocates a fresh array every render,
   // which made every `useMemo` below recompute (tileSizes is an O(n log n)
