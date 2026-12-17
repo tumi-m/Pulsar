@@ -21,7 +21,9 @@ const key = (r: Release) => `${norm(r.artist)}::${norm(r.title)}`;
 
 /** Merge sources newest-first, removing duplicates (first occurrence wins).
  *  Chart data (popularity) from a dropped duplicate is backfilled onto the
- *  kept copy so "Most Streamed" works even when the DB copy wins. */
+ *  kept copy so "Most Streamed" works even when the DB copy wins. So is the
+ *  record label: only catalogue copies carry one (lib/labels), and a quest
+ *  that asks for "3 records on Warp" could never tick on a DB copy without it. */
 function mergeReleases(...sources: Release[][]): Release[] {
   const byKey = new Map<string, Release>();
   const out: Release[] = [];
@@ -32,8 +34,9 @@ function mergeReleases(...sources: Release[][]): Release[] {
       if (!existing) {
         byKey.set(k, r);
         out.push(r);
-      } else if ((r.popularity ?? -1) > (existing.popularity ?? -1)) {
-        existing.popularity = r.popularity;
+      } else {
+        if ((r.popularity ?? -1) > (existing.popularity ?? -1)) existing.popularity = r.popularity;
+        if (!existing.label && r.label) existing.label = r.label;
       }
     }
   }
@@ -66,7 +69,7 @@ async function getPageData(): Promise<{
  * server-side search (see docs/IMPROVEMENT_PLAN.md, P4) rather than shipping it
  * all up front.
  */
-const MAX_CLIENT_RELEASES = 2000;
+const MAX_CLIENT_RELEASES = 600;
 
 export default async function HomePage() {
   const { dbReleases, liveFeed } = await getPageData();
@@ -91,12 +94,12 @@ export default async function HomePage() {
         <ReleaseGrid releases={gridReleases} />
       </section>
 
-      <footer className="border-t border-star-white/[0.06] px-6 py-10 md:px-10">
+      <footer className="border-t border-ink/[0.06] px-6 py-10 md:px-10">
         <div className="mx-auto flex max-w-screen-2xl flex-col items-center justify-between gap-3 md:flex-row">
-          <span className="font-mono text-[10px] tracking-[0.22em] text-star-white/35">
+          <span className="font-mono text-[10px] tracking-[0.22em] text-ink/35">
             PULSAR — DAILY MUSIC DISCOVERY
           </span>
-          <span className="font-mono text-[10px] tracking-[0.22em] text-star-white/20">
+          <span className="font-mono text-[10px] tracking-[0.22em] text-ink/40">
             UPDATED DAILY · {new Date().getFullYear()}
           </span>
         </div>

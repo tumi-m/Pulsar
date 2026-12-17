@@ -1,0 +1,4 @@
+/* ─── tiles.css — tiles: press, compact, held, enter, pulse ───
+   Owner: W2-B (tiles and artwork). docs/redesign.md §4.3, §7.1 W2-B.
+   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
+   globals.css. Created empty by W1-1; only its owner writes here. */

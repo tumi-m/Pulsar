@@ -1,16 +1,29 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, Space_Mono } from "next/font/google";
 import "./globals.css";
+/* One partial per surface, one owner each (docs/redesign.md §4.1). After
+   globals.css so they can build on its tokens and components layer. */
+import "./styles/ambient.css";
+import "./styles/grid.css";
+import "./styles/tiles.css";
+import "./styles/album.css";
+import "./styles/player.css";
+import "./styles/chrome.css";
+import "./styles/dock.css";
+import "./styles/search.css";
 import { Navbar } from "@/components/Navbar";
-import { ParticleField } from "@/components/ParticleField";
-import { FloatingObjects } from "@/components/FloatingObjects";
-import { Bubbles } from "@/components/Bubbles";
-import { ThemedBackground } from "@/components/ThemedBackground";
+import { Ambient } from "@/components/Ambient";
+import { MotionRoot } from "@/components/MotionRoot";
 import { Sidebar } from "@/components/Sidebar";
 import { PlayerProvider } from "@/components/player/PlayerProvider";
 import { NowPlayingBar } from "@/components/player/NowPlayingBar";
 import { SyncBridge } from "@/components/SyncBridge";
+import { QuestEngine } from "@/components/quests/QuestEngine";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL ?? "https://pulsar-ten-sigma.vercel.app"
+  ),
   title: "PULSAR — Daily Music Discovery",
   description:
     "The best new music — every day. Curated by AI across genres. One-click access to Spotify, Apple Music, Tidal, SoundCloud, and YouTube Music.",
@@ -38,8 +51,31 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#04040a",
+  themeColor: "#0b0d10",
 };
+
+/**
+ * Premium-minimal type scale — self-hosted via next/font (no render-blocking
+ * Google Fonts request). Display/body share Inter; labels stay Space Mono.
+ * Tailwind maps `font-display/body/mono` to these vars (tailwind.config.ts).
+ */
+const fontDisplay = Inter({
+  subsets: ["latin"],
+  variable: "--font-display",
+  weight: ["700", "800"],
+  display: "swap",
+});
+const fontBody = Inter({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+});
+const fontMono = Space_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  weight: ["400", "700"],
+  display: "swap",
+});
 
 export default function RootLayout({
   children,
@@ -47,43 +83,48 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html
+      lang="en"
+      className={`dark ${fontDisplay.variable} ${fontBody.variable} ${fontMono.variable}`}
+    >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/icon.svg" />
       </head>
-      <body className="noise-overlay vignette bg-void min-h-screen">
-        {/* Themed nebula background (reacts to the chosen theme) */}
-        <ThemedBackground />
-
-        {/* Particle field */}
-        <ParticleField />
-
-        {/* Immersive drifting physical-media silhouettes */}
-        <FloatingObjects />
-
-        {/* Quiet ambient bubbles drifting upward */}
-        <Bubbles />
+      <body className="noise-overlay vignette bg-deck min-h-screen">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-flight focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-black"
+        >
+          Skip to content
+        </a>
+        {/* The calm stage: the theme's gradient, a static glow and star dots.
+            Static, no canvas, no loop; nothing on /experience. */}
+        <Ambient />
 
         <PlayerProvider>
-          {/* Navigation */}
-          <Navbar />
+          {/* Reduced-motion backstop (MotionConfig) and the busy flags */}
+          <MotionRoot>
+            {/* Navigation */}
+            <Navbar />
 
-          {/* Left hub — crates, format, theme, taste */}
-          <Sidebar />
+            {/* Left hub — crates, format, theme, taste */}
+            <Sidebar />
 
-          {/* Page content */}
-          <main className="relative z-10">
-            {children}
-          </main>
+            {/* Page content */}
+            <main id="main" className="relative z-content">
+              {children}
+            </main>
 
-          {/* Persistent now-playing transport */}
-          <NowPlayingBar />
+            {/* Persistent now-playing transport */}
+            <NowPlayingBar />
 
-          {/* Cross-device collection sync (inert unless signed in) */}
-          <SyncBridge />
+            {/* Cross-device collection sync (inert unless signed in) */}
+            <SyncBridge />
+
+            {/* Quest progress from what the listener does, on every route */}
+            <QuestEngine />
+          </MotionRoot>
         </PlayerProvider>
       </body>
     </html>

@@ -1,39 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { loadTheme, themeById, THEMES, type Theme } from "@/lib/theme";
+import { useTheme } from "@/lib/useTheme";
 
 /**
- * Full-page themed nebula background. Reads the active theme and updates
- * live when it changes (from the sidebar or the onboarding quiz).
+ * The theme's wash and a static glow: the bottom two layers of <Ambient/>,
+ * which positions them (app/styles/ambient.css). Reads the active theme and
+ * updates live when it changes (from the sidebar or the onboarding quiz).
+ *
+ * Static on purpose. The glow used to breathe (`animate-pulse-glow`, a
+ * full-viewport opacity and scale loop) and the wash cross-faded over 700 ms;
+ * both repainted the whole screen behind content nobody was looking at.
  */
 export function ThemedBackground() {
-  const [theme, setTheme] = useState<Theme>(THEMES[0]);
-
-  useEffect(() => {
-    setTheme(loadTheme());
-    const onChange = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail;
-      setTheme(themeById(id));
-    };
-    window.addEventListener("pulsar-theme-change", onChange);
-    return () => window.removeEventListener("pulsar-theme-change", onChange);
-  }, []);
+  const theme = useTheme();
 
   return (
     <>
-      <div
-        className="pointer-events-none fixed inset-0 z-0 transition-[background] duration-700"
-        style={{ background: theme.bg }}
-      />
-      <div
-        className="animate-pulse-glow pointer-events-none fixed inset-0 z-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 40% 30% at 65% 40%, rgba(255,255,255,0.05) 0%, transparent 70%)",
-          opacity: 0.5,
-        }}
-      />
+      <div className="ambient-layer ambient-wash" style={{ background: theme.bg }} />
+      <div className="ambient-layer ambient-glow" />
     </>
   );
 }

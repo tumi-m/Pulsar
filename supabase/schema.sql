@@ -25,6 +25,7 @@ create table if not exists releases (
   tidal         text,
   soundcloud    text,
   youtube_music text,
+  boomplay      text,
   curator_note  text,
   created_at    timestamptz default now(),
 
@@ -103,16 +104,20 @@ create table if not exists crate_items (
   id         uuid primary key default uuid_generate_v4(),
   crate_id   uuid not null references crates (id) on delete cascade,
   release    jsonb not null,            -- full Release snapshot
+  -- A real column for the release id, so both the unique constraint and
+  -- PostgREST's on_conflict can name it (neither accepts a JSON expression).
+  release_id text generated always as (release->>'id') stored,
   added_at   timestamptz default now(),
-  unique (crate_id, (release->>'id'))   -- one copy of a release per crate
+  unique (crate_id, release_id)         -- one copy of a release per crate
 );
 
 create table if not exists favorites (
   id         uuid primary key default uuid_generate_v4(),
   user_id    uuid not null references auth.users (id) on delete cascade,
   release    jsonb not null,            -- full Release snapshot
+  release_id text generated always as (release->>'id') stored,
   added_at   timestamptz default now(),
-  unique (user_id, (release->>'id'))
+  unique (user_id, release_id)
 );
 
 create table if not exists listen_history (
@@ -148,3 +153,63 @@ create index if not exists listen_history_user_idx on listen_history (user_id, p
 -- drop them once:
 --   delete from releases where artwork_url like '%placeholder%';
 -- ─────────────────────────────────────────────
+
+-- ─────────────────────────────────────────────
+-- Migrations for databases created before a column existed.
+-- `create table if not exists` above is a no-op on an existing database, so a
+-- new column has to be added explicitly or every write silently drops it.
+-- ─────────────────────────────────────────────
+alter table releases add column if not exists boomplay text;
+
+-- ─────────────────────────────────────────────
+-- Quests (migration 0005_quests.sql; docs/quests.md)
+--
+-- daily_quests: one AI-written quest per UTC day, the same for everyone.
+-- Written ahead by the daily job (npm run quests:daily) and by
+-- /api/quests/daily, with the service-role key; readable by anyone. The
+-- first quest stored for a day stays.
+--
+-- quest_progress: a signed-in listener's quests and progress, mirrored from
+-- localStorage by lib/quests/sync.ts. The quest is stored whole as jsonb.
+-- Owner-only, like favorites.
+-- ─────────────────────────────────────────────
+create table if not exists daily_quests (
+  day        date primary key,
+  quest      jsonb not null,
+  created_at timestamptz default now()
+);
+
+create table if not exists quest_progress (
+  id           uuid primary key default uuid_generate_v4(),
+  user_id      uuid not null references auth.users (id) on delete cascade,
+  quest_id     text not null,
+  quest        jsonb not null,
+  progress     jsonb not null,
+  completed_at timestamptz,
+  updated_at   timestamptz default now(),
+  unique (user_id, quest_id)
+);
+
+alter table daily_quests   enable row level security;
+alter table quest_progress enable row level security;
+
+-- Drop-then-create so this section can be re-run on its own.
+drop policy if exists "daily_quests_public_read"     on daily_quests;
+drop policy if exists "daily_quests_service_insert"  on daily_quests;
+drop policy if exists "daily_quests_service_update"  on daily_quests;
+create policy "daily_quests_public_read"    on daily_quests for select using (true);
+create policy "daily_quests_service_insert" on daily_quests for insert with check (auth.role() = 'service_role');
+create policy "daily_quests_service_update" on daily_quests for update
+  using (auth.role() = 'service_role') with check (auth.role() = 'service_role');
+
+drop policy if exists "quest_progress_owner_select" on quest_progress;
+drop policy if exists "quest_progress_owner_insert" on quest_progress;
+drop policy if exists "quest_progress_owner_update" on quest_progress;
+drop policy if exists "quest_progress_owner_delete" on quest_progress;
+create policy "quest_progress_owner_select" on quest_progress for select using (auth.uid() = user_id);
+create policy "quest_progress_owner_insert" on quest_progress for insert with check (auth.uid() = user_id);
+create policy "quest_progress_owner_update" on quest_progress for update
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "quest_progress_owner_delete" on quest_progress for delete using (auth.uid() = user_id);
+
+create index if not exists quest_progress_user_updated_idx on quest_progress (user_id, updated_at desc);

@@ -1,0 +1,4 @@
+/* ─── grid.css — the grid: CSS columns, section headers, album push, .hero-inner ───
+   Owner: W2-A (grid). docs/redesign.md §4.3, §7.1 W2-A.
+   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
+   globals.css. Created empty by W1-1; only its owner writes here. */

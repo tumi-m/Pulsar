@@ -12,6 +12,7 @@
  */
 
 import type { Release } from "./types";
+import { emit } from "./events";
 
 const FAV_KEY = "pulsar_favorites_v1";
 const PLAY_KEY = "pulsar_playlist_v1"; // legacy single playlist (migrated once)
@@ -34,12 +35,14 @@ function read(key: string): Release[] {
   }
 }
 
-function write(key: string, list: Release[]): void {
+/** True when the write landed — the quest signals below only report real saves. */
+function write(key: string, list: Release[]): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(list));
     window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    return true;
   } catch {
-    /* noop */
+    return false;
   }
 }
 
@@ -59,7 +62,10 @@ export function toggleFavorite(release: Release): boolean {
     return false;
   }
   list.unshift(release);
-  write(FAV_KEY, list);
+  // The listener's own act, so the quest engine hears it. Every favourite
+  // added anywhere comes through here; the sign-in merge writes storage
+  // directly and, rightly, doesn't.
+  if (write(FAV_KEY, list)) emit("pulsar-favorited", release);
   return true;
 }
 
@@ -75,22 +81,37 @@ function readCrates(): Crate[] {
     const raw = localStorage.getItem(CRATES_KEY);
     if (raw) {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr) && arr.length) return arr as Crate[];
+      if (Array.isArray(arr)) return arr as Crate[];
+      // An explicitly-invalid value (not an array) falls through to migration;
+      // an EMPTY array is returned as-is — it means the user deleted their
+      // crates, and re-running the legacy migration would resurrect them.
+    } else {
+      // No v2 key at all: first run — migrate the legacy single playlist into
+      // a default crate and PERSIST it so this runs exactly once.
+      const legacy = read(PLAY_KEY);
+      const migrated: Crate[] = [{ id: "default", name: "My Crate", releases: legacy }];
+      try {
+        localStorage.setItem(CRATES_KEY, JSON.stringify(migrated));
+      } catch {
+        /* storage full/blocked — migration stays in-memory, harmless */
+      }
+      return migrated;
     }
   } catch {
-    /* fall through to migration */
+    /* fall through to default */
   }
-  // First run: migrate the legacy single playlist into a default crate.
-  const legacy = read(PLAY_KEY);
-  return [{ id: "default", name: "My Crate", releases: legacy }];
+  // Unparsable v2 value: don't resurrect legacy data over a corrupted real
+  // crate list — return the default crate and let the next write repair it.
+  return [{ id: "default", name: "My Crate", releases: [] }];
 }
 
-function writeCrates(crates: Crate[]): void {
+function writeCrates(crates: Crate[]): boolean {
   try {
     localStorage.setItem(CRATES_KEY, JSON.stringify(crates));
     window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    return true;
   } catch {
-    /* noop */
+    return false;
   }
 }
 
@@ -145,7 +166,12 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
     return false;
   }
   crate.releases.unshift(release);
-  writeCrates(crates);
+  // Every user-initiated crate add funnels through here — the picker, a new
+  // crate's first record, the one-tap add and the Selector's "crate all" (via
+  // togglePlaylist) — so this is the one place it's announced, once per add.
+  // The sign-in merge (mergeCollections → SyncBridge) bypasses it on purpose:
+  // records arriving from another device aren't the listener acting now.
+  if (writeCrates(crates)) emit("pulsar-crate-added", release);
   return true;
 }
 
@@ -179,7 +205,10 @@ export const inPlaylist = (id: string) => inAnyCrate(id);
 /** Toggle in the first ("active") crate — the quick one-tap crate action. */
 export function togglePlaylist(release: Release): boolean {
   const crates = readCrates();
-  const target = crates[0];
+  // Zero crates is a legitimate state (the user deleted them all, or a sync
+  // pull emptied the list). `crates[0].id` then threw, so the one-tap add —
+  // and the Selector's "add all to crate" — died silently. Make one instead.
+  const target = crates[0] ?? createCrate("My Crate");
   return toggleInCrate(target.id, release);
 }
 
@@ -188,4 +217,38 @@ export function removeFromPlaylist(id: string): void {
   const crates = readCrates();
   for (const c of crates) c.releases = c.releases.filter((r) => r.id !== id);
   writeCrates(crates);
+}
+
+
+/**
+ * Combine the local collection with the one pulled from the server on sign-in.
+ *
+ * SyncBridge used to write the remote copy straight over localStorage — "if
+ * they have one, it becomes local truth". But pullCollection returns a remote
+ * copy as soon as ANY favourite exists, and crates were never reaching the
+ * server (see lib/sync.ts), so the remote copy's crate list was always empty:
+ * signing in deleted every crate on the device, the one thing the feature
+ * exists to protect. Even with sync working, anything saved while signed out
+ * would have been thrown away.
+ *
+ * Nothing is ever removed here. Favourites are a union by release id; crates
+ * match by name and take the union of their releases; crates that exist on
+ * only one side are kept. Local order wins where both have an item.
+ */
+export function mergeCollections(
+  local: { favorites: Release[]; crates: Crate[] },
+  remote: { favorites: Release[]; crates: Crate[] }
+): { favorites: Release[]; crates: Crate[] } {
+  const unionById = (a: Release[], b: Release[]) => {
+    const seen = new Set(a.map((r) => r.id));
+    return [...a, ...b.filter((r) => !seen.has(r.id))];
+  };
+
+  const crates: Crate[] = local.crates.map((c) => ({ ...c, releases: [...c.releases] }));
+  for (const rc of remote.crates) {
+    const match = crates.find((c) => c.name.trim().toLowerCase() === rc.name.trim().toLowerCase());
+    if (match) match.releases = unionById(match.releases, rc.releases);
+    else crates.push({ ...rc, releases: [...rc.releases] });
+  }
+  return { favorites: unionById(local.favorites, remote.favorites), crates };
 }

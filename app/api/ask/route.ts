@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guard } from "@/lib/rate-limit";
+import { aiConfig, aiConfigured } from "@/lib/ai/config";
+import { chatJSON, jsonObject } from "@/lib/ai/ollama";
 
 export const runtime = "nodejs";
 
@@ -12,12 +15,9 @@ export const runtime = "nodejs";
  * never breaks.
  *
  * The model is asked for STRICT JSON only; we parse defensively and clamp to
- * the values the rest of the app understands.
+ * the values the rest of the app understands. Which model, and where, comes
+ * from lib/ai/config.ts like every other AI feature.
  */
-
-const BASE_URL = (process.env.OLLAMA_BASE_URL ?? "").replace(/\/$/, "");
-const MODEL = process.env.OLLAMA_MODEL ?? "deepseek-v4-flash:0731-cloud";
-const API_KEY = process.env.OLLAMA_API_KEY;
 
 const MOODS = [
   "euphoric", "melancholic", "energetic", "ambient",
@@ -33,42 +33,29 @@ const SYSTEM = `You are Pulsar's music Selector. From the user's free-form reque
 If a field has nothing, return an empty array. Never invent fields.`;
 
 export async function POST(req: NextRequest) {
-  const { prompt } = (await req.json().catch(() => ({}))) as { prompt?: string };
-  const text = (prompt ?? "").trim().slice(0, 500);
+  // Each hit here is a paid Ollama cloud call — keep a hard ceiling per IP.
+  const limited = guard(req, "ask", { limit: 10, windowMs: 3_600_000 });
+  if (limited) return limited;
+
+  // The body is the caller's: `null` or a non-string prompt is an empty
+  // request, answered like one, not a 500.
+  const body = ((await req.json().catch(() => null)) ?? {}) as { prompt?: unknown };
+  const text = (typeof body.prompt === "string" ? body.prompt : "").trim().slice(0, 500);
   const empty = { moods: [], genres: [], decades: [], freeText: "" };
   if (!text) return NextResponse.json({ ...empty, source: "fallback" }, { headers: { "Cache-Control": "no-store" } });
-  if (!BASE_URL || !API_KEY) {
-    // No cloud model configured — caller falls back to keyword parsing.
+  const cfg = aiConfig();
+  if (!aiConfigured(cfg)) {
+    // No model configured — caller falls back to keyword parsing.
     return NextResponse.json({ ...empty, freeText: text, source: "fallback" }, { headers: { "Cache-Control": "no-store" } });
   }
 
   try {
-    const res = await fetch(`${BASE_URL}/api/chat`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        stream: false,
-        format: "json",
-        options: { temperature: 0.4 },
-        messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content: text },
-        ],
-      }),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!res.ok)
+    // chatJSON never throws and parses fences/prose away; any failure is the
+    // same keyword fallback the client already handles.
+    const out = await chatJSON({ system: SYSTEM, user: text, format: "json", temperature: 0.4, timeoutMs: 20_000, config: cfg });
+    const obj = out.ok ? jsonObject(out.data) : null;
+    if (!obj)
       return NextResponse.json({ ...empty, freeText: text, source: "fallback" }, { headers: { "Cache-Control": "no-store" } });
-    const data = await res.json();
-    const raw = data?.message?.content;
-    const match = typeof raw === "string" ? raw.match(/\{[\s\S]*\}/) : null;
-    if (!match)
-      return NextResponse.json({ ...empty, freeText: text, source: "fallback" }, { headers: { "Cache-Control": "no-store" } });
-    const obj = JSON.parse(match[0]);
     const moods = (Array.isArray(obj.moods) ? obj.moods : []).filter((m: unknown) =>
       MOODS.includes(m as (typeof MOODS)[number])
     );
@@ -79,7 +66,7 @@ export async function POST(req: NextRequest) {
         decades: (Array.isArray(obj.decades) ? obj.decades : []).filter((d: unknown) => /^\d{4}$/.test(String(d))),
         freeText: typeof obj.freeText === "string" ? obj.freeText : text,
         source: "llm",
-        model: MODEL,
+        model: cfg.model,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

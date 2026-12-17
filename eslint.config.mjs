@@ -11,6 +11,12 @@ const eslintConfig = [
       "test-results/**",
       "coverage/**",
       "playwright/.cache/**",
+      // Vendored agent skills (third-party examples, linted upstream) and the
+      // Motion Canvas sub-project, which has its own package and toolchain.
+      ".claude/**",
+      "explainers/**",
+      "out/**",
+      "motion/out/**",
     ],
   },
   ...nextConfig,
@@ -36,6 +42,25 @@ const eslintConfig = [
       "react-hooks/static-components": "warn",
       "react-hooks/refs": "warn",
       "react-hooks/immutability": "warn",
+    },
+  },
+  {
+    // One motion scale (docs/redesign.md §2.7): springs and durations come from
+    // lib/motion (SPRING, SPRING_SOFT, DUR, swap/fadeUp/pop/sheet) or the CSS
+    // tokens, never a number typed into a component. A warning while the
+    // existing literals are swept (W1–W3); the calm gate (W4-A) makes it an
+    // error.
+    files: ["components/**/*.{js,jsx,ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "warn",
+        {
+          selector:
+            'Property[key.name=/^(stiffness|damping|duration)$/][value.type="Literal"]',
+          message:
+            "Motion literal: use SPRING / SPRING_SOFT / DUR (or a variant helper) from lib/motion instead of a numeric stiffness, damping or duration.",
+        },
+      ],
     },
   },
 ];

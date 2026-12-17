@@ -1,14 +1,107 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  /* Off-White / industrial: Helvetica Neue, bold, caps, quoted labels */
-  --font-display: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
-  --font-body: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
-  --font-mono: 'Space Mono', monospace;
+  /* Typefaces are provided by next/font in app/layout.tsx
+     (--font-display/body/mono). Fallbacks live in tailwind.config.ts. */
+
+  /* ── Palette: the Walkman ──────────────────────────────────
+     Pulsar used to be one violet accent over near-black, which read as
+     monotone: every surface, state and control borrowed the same hue, so
+     nothing could be distinguished by colour alone.
+
+     The palette now comes from the object the product is actually about —
+     the personal cassette player — and every value below is sampled from
+     real hardware rather than invented, which is what keeps the set
+     coherent instead of merely colourful. It also gives the interface the
+     one thing a single hue cannot: distinct meanings. Orange is the thing
+     you press. Yellow is new. Blue is information. Red is a peak or a
+     loss. Green is running. Cream is paper. Chrome is structure.
+
+     Tailwind tokens in tailwind.config.ts read these, so changing a value
+     here changes it everywhere. */
+
+  /* Every colour is declared twice: as hex, for inline styles, gradients and
+     canvas; and as bare RGB channels (the -rgb twin), which is the only form
+     Tailwind 3 can apply an opacity modifier to. A token defined as a plain
+     `var(--x)` makes `text-ink/60` emit NO CSS at all — it was 517 class
+     usages, silently dead: dimmed text at full strength, tints gone, borders
+     falling back to preflight's light grey. tailwind.config.ts reads the -rgb
+     form; test/palette-tokens.test.ts keeps it that way. */
+
+  /* Graphite housing — the body of the machine, and of the page. */
+  --deck-900: #0b0d10;
+  --deck-900-rgb: 11 13 16;
+  --deck-800: #12161a;
+  --deck-800-rgb: 18 22 26;
+  --deck-700: #1a2027;
+  --deck-700-rgb: 26 32 39;
+  --deck-600: #252d36; /* a raised panel, or the well a button sits in */
+  --deck-600-rgb: 37 45 54;
+
+  /* Brushed aluminium. Structure: bezels, hairlines, rules, quiet text. */
+  --chrome-100: #e7ebee;
+  --chrome-100-rgb: 231 235 238;
+  --chrome-300: #bac2c9;
+  --chrome-300-rgb: 186 194 201;
+  --chrome-500: #8b949d;
+  --chrome-500-rgb: 139 148 157;
+  --chrome-700: #59626b;
+  --chrome-700-rgb: 89 98 107;
+
+  /* TPS-L2 (1979): blue housing, silver trim, orange transport buttons. */
+  --sony-orange: #f2662c; /* the button you press — primary action */
+  --sony-orange-rgb: 242 102 44;
+  --tps-blue: #4e86c7; /* the housing — secondary, links, information */
+  --tps-blue-rgb: 78 134 199;
+
+  /* WM-F5 Sports (1983): the yellow one. Highlight, fresh, energy. */
+  --sport-yellow: #ffce0a;
+  --sport-yellow-rgb: 255 206 10;
+
+  /* The meter and the record button. */
+  --vu-red: #e23b2e;
+  --vu-red-rgb: 226 59 46;
+
+  /* The LCD readout on the later decks. Playing, connected, succeeded. */
+  --lcd-green: #7ed9ae;
+  --lcd-green-rgb: 126 217 174;
+
+  /* Consumables: J-card paper stock, and the tape seen through the window. */
+  --label-cream: #efe4cc;
+  --label-cream-rgb: 239 228 204;
+  --tape-brown: #3a2a20;
+  --tape-brown-rgb: 58 42 32;
+
+  /* ── Signature gradients ───────────────────────────────────
+     Both of these were copy-pasted as literals at ten call sites, so the
+     brand could never be changed in one place. They are the two surfaces
+     of the machine.
+
+     The faceplate is a TPS-L2 read left to right: polished bezel, brushed
+     aluminium, the yellow of the Sports model, the orange of the transport
+     buttons, and the blue of the housing.
+
+     The transport is the button itself — the warm orange-to-amber of the
+     play key under a light. */
+  --grad-faceplate: linear-gradient(
+    118deg,
+    #e7ebee 0%,
+    #bac2c9 16%,
+    #ffce0a 44%,
+    #f2662c 70%,
+    #4e86c7 100%
+  );
+  --grad-transport: linear-gradient(118deg, #f2662c 0%, #ff8c39 46%, #ffce0a 100%);
+
+  /* Type on a dark deck. */
+  --ink-100: #edf1f4;
+  --ink-100-rgb: 237 241 244;
+  --ink-400: #98a2ab;
+  --ink-400-rgb: 152 162 171;
+  --ink-600: #626b74;
+  --ink-600-rgb: 98 107 116;
 
   /* ── Design tokens: one radius / hairline / layering scale ──
      Components previously hard-coded rounded-lg/xl/2xl and z-[57]-style
@@ -21,21 +114,112 @@
   --border-hairline: 1px solid rgba(255, 255, 255, 0.1);
   --border-hairline-strong: 1px solid rgba(255, 255, 255, 0.16);
 
-  /* Layering scale — higher wins. Keep new surfaces inside this ladder. */
-  --z-bg: 0;          /* themed background, particles */
+  /* Layering scale — higher wins. Keep new surfaces inside this ladder. The
+     same values are Tailwind's z-content … z-flight (tailwind.config.ts);
+     test/motion.test.ts keeps the two in step. */
+  --z-bg: 0;          /* the calm stage (<Ambient/>) */
   --z-content: 10;    /* main grid / page content */
-  --z-nav: 40;        /* navbar, sidebar */
-  --z-player: 50;     /* now-playing bar, floating dock */
-  --z-sheet: 57;      /* explorer panels, sample page */
-  --z-modal: 70;      /* modals, export sheet */
+  --z-chrome: 40;     /* navbar, search band, sticky headers */
+  --z-player: 50;     /* now-playing bar, floating crate key */
+  --z-panel: 60;      /* side panels and bottom sheets */
+  --z-modal: 70;      /* modals, cover-bar sheets, export */
   --z-toast: 80;      /* toasts */
+  --z-flight: 90;     /* the flyToCrate ghost — above everything it flies over */
   --z-noise: 1000;    /* film grain (non-interactive) */
+
+  /* ── Motion: one scale, shared by CSS and lib/motion.ts ─────
+     DUR and EASE as custom properties, so CSS-driven motion (transitions,
+     WAAPI, keyframes) runs on the same scale as Motion's. Tailwind maps
+     duration-instant/fast/base/slow and ease-out/in/inout/spring to these.
+     test/motion.test.ts asserts every value here equals its lib/motion twin. */
+  --dur-instant: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 280ms;
+  --dur-slow: 440ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);   /* entering */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);        /* leaving */
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1); /* between two states */
+  /* SPRING (stiffness 480, damping 42) simulated to rest and sampled as
+     linear(): lib/motion.ts SPRING_CSS. Regenerate with springLinear(SPRING)
+     if SPRING ever changes — the test fails until you do. */
+  --spring: linear(0, 0.0211, 0.0735, 0.1443, 0.2245, 0.3076, 0.3893, 0.467, 0.5389, 0.6042, 0.6626, 0.7142, 0.7593, 0.7983, 0.8319, 0.8605, 0.8848, 0.9052, 0.9223, 0.9366, 0.9485, 0.9583, 0.9664, 0.973, 0.9784, 0.9828, 0.9864, 0.9892, 0.9915, 0.9934, 0.9949, 0.996, 0.9969, 0.9977, 0.9982, 0.9987, 0.999, 0.9993, 0.9995, 0.9996, 1);
+  --spring-ms: 402ms;
+
+  /* Live height of the now-playing transport, set by NowPlayingBar from a
+     ResizeObserver; 0 when nothing is loaded. Anything that floats above the
+     bar offsets from this instead of hard-coding a guess — there were four
+     guesses (72, 76, 96, 200px), and when the status line showed they were
+     all wrong: the search strip sat 27px underneath the bar, half buried. */
+  --player-h: 0px;
+}
+
+/* Reduced motion keeps the destination and drops the path: everything that
+   travels on fast/base/slow or the spring arrives at once. `instant` is kept —
+   it is the opacity step the reduced forms use, and a state change (a key
+   going down) is not travel. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --spring-ms: 0ms;
+  }
+}
+
+/* ─── Press and ride: the shared hardware behaviours ─────────
+   Touch-safe press feedback is CSS :active, never Motion's whileTap (it
+   misroutes touch clicks here; see test/e2e/touch.spec.ts) and never a hover
+   scale. Two looks only:
+
+   .press-key      transport and hardware keys: the key goes 1 px down into
+                   its well and takes the keyed (pressed) shadow.
+   .press-surface  rows and list items: a 6% white wash while held.
+
+   .press-key moves with the individual `translate` property rather than
+   Tailwind's translate-y-px (which writes `transform`), so it composes with
+   whatever owns `transform` on the same element — .ride-bar below, or a
+   Motion animation — instead of wiping it. A key that rides the bar would
+   otherwise drop by the bar's height the moment it is pressed.
+
+   .ride-bar       anything stacked above the now-playing bar (the crate key,
+                   toasts, the phone search dock) glides up with it as
+                   --player-h changes. Put it on a wrapper Motion does not
+                   animate: Motion's inline transform replaces this one. */
+@layer components {
+  .press-key {
+    @apply active:shadow-keyed;
+    transition-property: translate, box-shadow;
+    transition-duration: var(--dur-instant);
+    transition-timing-function: var(--ease-out);
+  }
+  .press-key:active {
+    translate: 0 1px;
+  }
+
+  .press-surface {
+    transition: background-color var(--dur-instant) var(--ease-out);
+  }
+  .press-surface:active {
+    background-color: rgb(255 255 255 / 0.06);
+  }
+
+  .ride-bar {
+    transform: translateY(calc(-1 * var(--player-h, 0px)));
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  /* Both on one element: keep both transitions (a later class's
+     `transition` would otherwise replace the other's). */
+  .ride-bar.press-key {
+    transition-property: transform, translate, box-shadow;
+    transition-duration: var(--dur-base), var(--dur-instant), var(--dur-instant);
+    transition-timing-function: var(--ease-out);
+  }
 }
 
 /* ─── Focus visibility ─────────────────────────── */
 /* Keyboard users get a clear ring; pointer users don't (focus-visible). */
 :focus-visible {
-  outline: 2px solid rgba(155, 93, 229, 0.85);
+  outline: 2px solid rgba(242, 102, 44, 0.85);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -81,8 +265,8 @@ html {
 }
 
 body {
-  background-color: #04040a;
-  color: #e8e8f4;
+  background-color: #0b0d10;
+  color: #edf1f4;
   font-family: var(--font-body);
   min-height: 100vh;
   overflow-x: hidden;
@@ -125,8 +309,8 @@ body {
 
 /* ─── Selection ─────────────────────────────── */
 ::selection {
-  background: rgba(155, 93, 229, 0.3);
-  color: #e8e8f4;
+  background: rgba(242, 102, 44, 0.3);
+  color: #edf1f4;
 }
 
 /* ─── Text clamping ──────────────────────────── */
@@ -135,6 +319,23 @@ body {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+
+/* ─── Eyebrow — the ONE small-label style ─────────
+   Replaces the 9/10/11px + tracking 0.18–0.4em sprawl. Use for section
+   labels, kickers, and meta rows. Sentence-case body text elsewhere. */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  line-height: 1.5;
+}
+
+/* ─── Balanced headlines ───────────────────────── */
+.text-balance {
+  text-wrap: balance;
 }
 
 /* ─── Antigravity noise texture overlay ───────── */
@@ -161,42 +362,36 @@ body {
 
 /* ─── Text gradient utility ─────────────────── */
 .text-gradient-cosmic {
-  background: linear-gradient(135deg, #e8e8f4 0%, #9b5de5 50%, #00d4ff 100%);
+  background: linear-gradient(135deg, #edf1f4 0%, #f2662c 50%, #4e86c7 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 /* ─── Glow utilities ─────────────────────────── */
-.glow-blue  { text-shadow: 0 0 20px rgba(0, 212, 255, 0.8); }
-.glow-pink  { text-shadow: 0 0 20px rgba(255, 0, 128, 0.8); }
-.glow-violet { text-shadow: 0 0 20px rgba(155, 93, 229, 0.8); }
+.glow-blue  { text-shadow: 0 0 20px rgba(78, 134, 199, 0.8); }
+.glow-pink  { text-shadow: 0 0 20px rgba(226, 59, 46, 0.8); }
+.glow-violet { text-shadow: 0 0 20px rgba(242, 102, 44, 0.8); }
 
-/* ─── Floating tiles (featured) ─────────────── */
-@keyframes tileFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-/* Only float when the device isn't touch/reduced-motion — avoids permanent
-   compositor layers on phones. `will-change` is intentionally omitted. */
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .tile-float {
-    animation: tileFloat 7s ease-in-out infinite;
-  }
-}
+/* ─── Search field bezel ─────────────────────────────────────
+   The panning highlight (rainbowPan) is gone: nothing moves that the user
+   didn't move. The bezel itself stays, static, so the field keeps its lit
+   edge until the search row is rebuilt (W3-A: static, lit on :focus-within,
+   in search.css). The class name is kept: it is referenced from the search
+   markup.
 
-/* ─── Rainbow search outline (animated) ─────── */
-@keyframes rainbowPan {
-  0%   { background-position: 0% 50%; }
-  100% { background-position: 300% 50%; }
-}
+   It holds the old pan's rest frame: the band is 300% wide and parked at
+   its left end, so the ring shows only the first third — brushed aluminium
+   going grey → white → a touch of key yellow. Without the 300% the whole
+   band shows at once (yellow, orange and blue round the edge), which is the
+   six-stop rainbow an earlier pass removed for belonging to no palette. */
 .search-rainbow {
   background-image: linear-gradient(
     90deg,
-    #ff5fa2, #ffb347, #9b5de5, #00d4ff, #45f0a0, #ff5fa2
+    #8b949d, #e7ebee, #ffce0a, #f2662c, #4e86c7, #8b949d
   );
   background-size: 300% 100%;
-  animation: rainbowPan 8s linear infinite;
+  background-position: 0% 50%;
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4);
 }
 
@@ -223,65 +418,222 @@ body {
   }
 }
 
-/* ─── Ambient background bubbles (subtle) ────── */
-@keyframes bubbleRise {
-  0%   { transform: translate3d(0, 0, 0) scale(0.85); opacity: 0; }
-  12%  { opacity: 1; }
-  85%  { opacity: 1; }
-  100% { transform: translate3d(var(--drift, 0px), -118vh, 0) scale(1.08); opacity: 0; }
-}
-.pulsar-bubble {
-  animation-name: bubbleRise;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-  filter: blur(0.4px);
-  opacity: 0;
-  will-change: transform;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pulsar-bubble { display: none; }
-}
+/* ─── Surfaces: opaque deck, not glass ───────────
+   These were the backdrop-filter recipes (blur 8–22px plus saturate). A
+   backdrop blur re-rasterises everything behind it on every frame that
+   anything behind it moves, and the app stacked several over a scrolling
+   grid. The names are kept so existing markup still gets a surface, but the
+   surface is now the deck itself at 95%: opaque enough to read on, with no
+   filter. An inline `background` on the element still wins over this.
 
-/* ─── Glassmorphism — one canonical recipe, reused everywhere ─── */
-/* The app used to inline `backdropFilter: blur() saturate()` in a dozen
-   places with slightly different values. These utilities are the single
-   source of truth; use the class instead of an inline style. */
-.glass {
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
-  backdrop-filter: blur(12px) saturate(150%);
-}
-.glass-sm {
-  -webkit-backdrop-filter: blur(8px) saturate(140%);
-  backdrop-filter: blur(8px) saturate(140%);
-}
+   Interim, until their owners move them onto the deck: every current user
+   sets an inline translucent background, so for them this rule paints
+   nothing, and losing the blur left them see-through rather than opaque —
+   the dock's crate and heart keys (W2-H, rgba(24,24,34,.78)), the album
+   title bar and visual toggle (W2-C, white at 8–10%), the Visualizer's bar
+   (W2-D) and VisualCanvas's toggle (rgba(10,10,18,.66)). It is not forced
+   with !important: the dock's active key is white through the same inline
+   style, and would go dark under its dark icon. */
+.glass,
+.glass-sm,
 .glass-lg {
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
+  background-color: rgb(var(--deck-900-rgb) / 0.95);
 }
 
-/* ─── Artwork loading sheen ──────────────────── */
-@keyframes artSheen {
-  0%   { transform: translateX(-120%); }
-  100% { transform: translateX(220%); }
+/* ─── J-card: the cover a record gets when it has no cover ─────────
+   Drawn as a cassette rather than as an error: a graphite shell, a J-card
+   label with the maker's colour stripe, and a tape window with two reels.
+   The record is real and playable; it simply shipped without artwork, the
+   way a home-dubbed tape does.
+
+   Sized entirely from its container (cqw/cqh), because the same component
+   renders at 36px in the build overlay, 44px in the transport and 460px in a
+   wide grid tile — and a wide tile turns sideways, label beside window.
+
+   `.jcard` is ONLY the container. Everything measured in cq units lives on
+   `.jcard-shell` inside it: an element cannot query its own size, so cq units
+   on the container itself silently fall back to the viewport — which is what
+   the first version did, padding a 180px tile by 7% of the screen height. */
+.jcard {
+  container-type: size;
+  position: absolute;
+  inset: 0;
 }
-.art-sheen {
-  background: linear-gradient(
-    100deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.06) 45%,
-    rgba(155, 93, 229, 0.10) 55%,
-    transparent 80%
-  );
-  animation: artSheen 1.8s ease-in-out infinite;
-  will-change: transform;
+.jcard-shell {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5cqh;
+  padding: 9cqh 8cqw;
+  background:
+    radial-gradient(circle at 5cqw 5cqh, rgba(255,255,255,0.16) 0 1.1cqw, transparent 1.5cqw),
+    radial-gradient(circle at 95cqw 5cqh, rgba(255,255,255,0.16) 0 1.1cqw, transparent 1.5cqw),
+    radial-gradient(circle at 5cqw 95cqh, rgba(255,255,255,0.16) 0 1.1cqw, transparent 1.5cqw),
+    radial-gradient(circle at 95cqw 95cqh, rgba(255,255,255,0.16) 0 1.1cqw, transparent 1.5cqw),
+    linear-gradient(160deg, #262e37 0%, #181d23 55%, #101317 100%);
+}
+.jcard-label {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  /* Written at the top, under the stripe, as on a real J-card — and clear of
+     the centre, where a playing tile's play/pause button sits. */
+  justify-content: flex-start;
+  padding: calc(16% + 3cqh) 6cqw 4cqh;
+  border-radius: 3cqw;
+  /* Faint blue rules, like the lines a J-card gives you to write the
+     tracklist on. They start below the stripe and give a large label a
+     reason to be large, instead of reading as an empty cream panel. */
+  background:
+    repeating-linear-gradient(
+      180deg,
+      transparent 0 calc(9cqh - 1px),
+      rgba(78, 134, 199, 0.2) calc(9cqh - 1px) 9cqh
+    ) 0 22% / 100% 100% no-repeat,
+    linear-gradient(180deg, #f2e9d3 0%, #e3d5b4 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+/* The maker's stripe across the top of the label — the bit of a TDK or
+   Maxell card everyone remembers. */
+.jcard-label::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 16%;
+  background: var(--jcard-accent, #f2662c);
+  box-shadow: 0 2px 0 rgba(18, 22, 26, 0.18);
+}
+.jcard-title {
+  color: #12161a;
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 1.02;
+  letter-spacing: 0.01em;
+  font-size: clamp(7px, 8.5cqw, 26px);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.jcard-artist {
+  margin-top: 1.5cqh;
+  color: rgba(18, 22, 26, 0.62);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: clamp(6px, 4.8cqw, 14px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jcard-initial {
+  display: none;
+  color: #12161a;
+  font-weight: 900;
+  font-size: 30cqh;
+  line-height: 1;
+}
+.jcard-window {
+  position: relative;
+  flex: 0 0 22cqh;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #07090b, #111519);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+/* Two reels: a spindle hole, a cream hub with six teeth, then wound oxide.
+   The teeth are what make rotation visible — the first version was radially
+   symmetric, so spinning it would have looked like nothing at all. The left
+   reel carries more tape than the right, as a tape part-way through does. */
+.jcard-window::before,
+.jcard-window::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  height: 76%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  --tape-edge: 70%;
+  background:
+    radial-gradient(circle, #0b0d10 0 8%, transparent 9%),
+    radial-gradient(
+      circle,
+      transparent 0 25%,
+      #0b0d10 26% 31%,
+      #3a2a20 32% var(--tape-edge),
+      transparent calc(var(--tape-edge) + 1%)
+    ),
+    repeating-conic-gradient(#efe4cc 0deg 44deg, #7a6a55 44deg 60deg);
+  /* Clip the teeth to the hub: without this the conic layer shows through
+     beyond the tape as a ring of spikes. */
+  -webkit-mask-image: radial-gradient(circle, #000 0 25.5%, transparent 26%),
+    radial-gradient(circle, #000 0 calc(var(--tape-edge) + 0.5%), transparent calc(var(--tape-edge) + 1%));
+  mask-image: radial-gradient(circle, #000 0 25.5%, transparent 26%),
+    radial-gradient(circle, #000 0 calc(var(--tape-edge) + 0.5%), transparent calc(var(--tape-edge) + 1%));
+}
+.jcard-window::before { left: 28%; --tape-edge: 74%; }
+.jcard-window::after { left: 72%; --tape-edge: 46%; }
+
+/* The reels turn while that record is playing. Set by whoever knows playback
+   (a tile, the transport) with data-playing on any ancestor. Under reduced
+   motion the global rule below stops it, and a still reel says the same. */
+@keyframes reelTurn {
+  to { rotate: 360deg; }
+}
+[data-playing="true"] .jcard-window::before,
+[data-playing="true"] .jcard-window::after {
+  animation: reelTurn 2.6s linear infinite;
+}
+/* The take-up reel spins faster: less tape on it, same tape speed. */
+[data-playing="true"] .jcard-window::after {
+  animation-duration: 1.6s;
 }
 
-/* ─── Selector room aurora (AI chat backdrop) ── */
-@keyframes auroraDrift {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.55; }
-  50%      { transform: translate3d(-6%, 4%, 0) scale(1.12); opacity: 0.8; }
+/* Wide tiles turn sideways: label on the left, window standing on the right. */
+@container (aspect-ratio >= 3 / 2) {
+  .jcard-shell { flex-direction: row; gap: 4cqw; padding: 10cqh 5cqw; }
+  .jcard-title { font-size: clamp(8px, 9cqh, 26px); }
+  .jcard-artist { font-size: clamp(6px, 5cqh, 14px); }
+  .jcard-window { flex: 0 0 22cqw; border-radius: 5cqh; }
+  .jcard-window::before, .jcard-window::after { height: auto; width: 70%; left: 50%; }
+  .jcard-window::before { top: 29%; }
+  .jcard-window::after { top: 71%; }
 }
-.aurora-blob {
-  animation: auroraDrift 9s ease-in-out infinite;
-  will-change: transform, opacity;
+
+/* Thumbnails: no room for type, so the label carries the initial instead. */
+@container (max-width: 96px) {
+  .jcard-shell { padding: 10cqh 9cqw; gap: 7cqh; }
+  .jcard-title, .jcard-artist { display: none; }
+  .jcard-label { justify-content: center; align-items: center; padding: 16% 0 0; }
+  .jcard-initial { display: block; }
+  .jcard-window { flex-basis: 24cqh; }
+}
+
+/* ─── Ready lamp ─────────────────────────────
+   A service that can build the playlist glows like a powered LED — a slow
+   breath, not a blink. */
+@keyframes lampBreath {
+  0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(126, 217, 174, 0.85); }
+  50% { opacity: 0.7; box-shadow: 0 0 3px rgba(126, 217, 174, 0.4); }
+}
+.lamp-live { animation: lampBreath 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .lamp-live { animation: none; }
+}
+
+/* ─── No zoom-on-focus ───────────────────────
+   iOS Safari zooms the whole page into any text field under 16px when it
+   takes focus, and doesn't zoom back out. Every search and name field here
+   was 14px. Raise them on touch screens only; desktop keeps its type scale. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
