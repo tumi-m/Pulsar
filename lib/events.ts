@@ -38,6 +38,8 @@ export interface PulsarEventMap {
   "pulsar-nav-hidden": boolean;
   /** Activate the AI selector. */
   "pulsar-ai-activate": undefined;
+  /** Ask the Selector this, as if it had been typed there. */
+  "pulsar-ai-ask": string;
   /** Open the samples explorer. */
   "pulsar-open-samples": undefined;
   /** Samples explorer opened/closed. boolean = open state. */
@@ -120,6 +122,7 @@ export function on<K extends PulsarEventName>(
 export type PulsarRequestName =
   | "pulsar-toggle-sidebar"
   | "pulsar-ai-activate"
+  | "pulsar-ai-ask"
   | "pulsar-open-samples"
   | "pulsar-open-crate"
   | "pulsar-open-quests";

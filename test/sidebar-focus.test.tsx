@@ -10,6 +10,7 @@ import { render, screen, act, fireEvent } from "@testing-library/react";
  * The assertion that matters is that the SAME input element survives typing.
  */
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => "/" }));
 vi.mock("@/lib/sync", async (orig) => ({
   ...(await orig<typeof import("@/lib/sync")>()),
   syncConfigured: () => true,

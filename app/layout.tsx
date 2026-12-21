@@ -20,6 +20,7 @@ import { PlayerProvider } from "@/components/player/PlayerProvider";
 import { NowPlayingBar } from "@/components/player/NowPlayingBar";
 import { SyncBridge } from "@/components/SyncBridge";
 import { QuestEngine } from "@/components/quests/QuestEngine";
+import { LazyQuests } from "@/components/quests/LazyQuests";
 import { PREPAINT_SCRIPT } from "@/lib/prepaint";
 import { FINISH_SCRIPT } from "@/lib/theme";
 
@@ -132,6 +133,9 @@ export default function RootLayout({
 
             {/* Quest progress from what the listener does, on every route */}
             <QuestEngine />
+
+            {/* The quests panel, and "step done" wherever you are */}
+            <LazyQuests />
           </MotionRoot>
         </PlayerProvider>
       </body>

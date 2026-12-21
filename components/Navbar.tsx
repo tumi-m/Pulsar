@@ -7,6 +7,7 @@ import { AudioLines, Menu, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
 import { request } from "@/lib/events";
 import { useCrateCount } from "@/lib/useCrateCount";
+import { QuestTracker } from "./quests/QuestTracker";
 
 /** Scroll-down travel that hides the bar below lg, and scroll-up that shows it. */
 const HIDE_AFTER = 48;
@@ -78,11 +79,12 @@ export function Navbar() {
         >
           <Menu size={18} strokeWidth={2.4} aria-hidden />
         </button>
-        <Link href="/" className="font-wide px-1.5 text-[25px] font-extrabold leading-none tracking-[-0.03em] md:text-[28px]">
+        <Link href="/" className="font-wide px-1.5 max-[389px]:px-0.5 text-[25px] font-extrabold leading-none tracking-[-0.03em] md:text-[28px]">
           Pulsar
         </Link>
 
         <div className="ml-auto flex items-center gap-2">
+          <QuestTracker />
           <button
             type="button"
             onClick={() => (pathname === "/samples" ? window.scrollTo({ top: 0 }) : open(() => request("pulsar-open-samples")))}
@@ -112,7 +114,7 @@ export function Navbar() {
             aria-label="Selector: pick music by chat or visual survey"
             className="play-key press-key flex h-10 items-center gap-2 px-3.5"
           >
-            <Sparkles size={15} strokeWidth={2.4} aria-hidden />
+            <Sparkles size={15} strokeWidth={2.4} aria-hidden className="max-[389px]:hidden" />
             <span className="key-legend">Selector</span>
           </button>
         </div>

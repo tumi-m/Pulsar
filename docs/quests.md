@@ -42,7 +42,32 @@ engine listens to. `lib/ai/config.ts` is the only place that reads
 | `agent/quests.ts` | script | `npm run quests:daily` | writes tomorrow's and today's daily quest |
 | `lib/quests/store.ts` | client | `useQuests()`, `addQuest()`, `abandonQuest()`, `questEvent()` | localStorage `pulsar_quests_v1`; listens to the bus |
 | `lib/quests/sync.ts` | client | `pushQuests()`, `pullQuests()` | Supabase `quest_progress`, signed-in only |
-| `components/quests/*` | client | panel, tracker, completion | lazy; see the UI brief |
+| `lib/quests/track.ts` | client | `trackedQuest()`, `doneCount()` | which quest the navbar's counter follows |
+| `lib/quests/client.ts` | client | `requestQuest()`, `requestHint()`, `buildTaste()`, `filterPrompt()` | the panel's side of the API; never throws |
+| `components/quests/QuestTracker` | client | the LCD counter in the navbar | in every page's first load; opens the panel |
+| `components/quests/Quests` | client | the panel, the "step done" strip, the finished card | its own chunk, loaded by `LazyQuests` |
+| `components/quests/quests.css` | client | the J-card, stamp, shelf and their motion | loaded with the panel |
+
+## The interface
+
+A quest is a cassette's J-card: paper, with a coloured spine that carries the
+badge. A finished quest stays on the board as a stamped card until the listener
+puts it on the shelf; then its spine flies there and stands with the others.
+The badge itself is saved the moment the last step is done, so closing the tab
+first loses nothing but the flight.
+
+A step's key takes the listener to where the step gets done:
+
+| Step | Key |
+|---|---|
+| `listen` | plays the record in place, the quest's other unheard records queued behind it (`source: "quest"`) |
+| `crate`, `favorite` | opens the album sheet; off the home page, `/release/<id>` |
+| `listen_matching`, `crate_matching` | opens the Selector and asks it for matching records (`pulsar-ai-ask`) |
+| `open_samples` | `/samples?artist=…&title=…` |
+| `export` | opens the crate |
+
+"Step done" shows in a strip above the transport on every page. It stays quiet
+for progress that arrived from another device.
 
 ## Step kinds and the events that complete them
 

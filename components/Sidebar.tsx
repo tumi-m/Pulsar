@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { X, Heart, CloudUpload, Check } from "lucide-react";
+import { X, Heart, CloudUpload, Check, ListChecks } from "lucide-react";
 import { Segmented } from "./Segmented";
 import { useSheetModule } from "@/lib/useSheetModule";
-import { onRequest } from "@/lib/events";
+import { afterClose } from "@/lib/useBackClose";
+import { onRequest, request } from "@/lib/events";
+import { useQuests } from "@/lib/quests/store";
+import { doneCount, trackedQuest } from "@/lib/quests/track";
 import { CrateIcon } from "./CrateIcon";
 import { FORMATS, loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
 import { THEMES, loadTheme, saveTheme } from "@/lib/theme";
@@ -55,6 +59,10 @@ const FORMAT_OPTIONS = FORMATS.map((f) => ({ id: f.id, label: f.label, hint: f.b
 export function Sidebar() {
   const [open, setOpen] = useState(false);
   const sheet = useSheetModule();
+  const pathname = usePathname();
+  const router = useRouter();
+  const quests = useQuests();
+  const quest = trackedQuest(quests);
   const [format, setFormat] = useState<MediaFormat>("vinyl");
   const [themeId, setThemeId] = useState("tps-l2");
   const [aiMode, setAiMode] = useState<AiMode>("chat");
@@ -96,8 +104,13 @@ export function Sidebar() {
   };
 
   const openCrate = (which: "favorites" | "playlist") => {
-    window.dispatchEvent(new CustomEvent("pulsar-open-crate", { detail: which }));
     setOpen(false);
+    // The crate panel lives on the home page: from anywhere else, go there and
+    // it opens on arrival (lib/events keeps the request).
+    afterClose(() => {
+      request("pulsar-open-crate", which);
+      if (pathname !== "/") router.push("/");
+    });
   };
 
   if (!sheet) return null;
@@ -127,6 +140,22 @@ export function Sidebar() {
             <span>
               <span className="block text-[16px] font-bold leading-tight">Favorites</span>
               <span className="block text-[14px] text-ink/75">{counts.fav} loved</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              afterClose(() => request("pulsar-open-quests"));
+            }}
+            className="deck-key press-key col-span-2 flex h-[72px] items-center gap-3 px-4 text-left"
+          >
+            <ListChecks size={23} className="flex-shrink-0 text-lcd" aria-hidden />
+            <span className="min-w-0">
+              <span className="block text-[16px] font-bold leading-tight">Quests</span>
+              <span className="block truncate text-[14px] text-ink/75">
+                {quest ? `${quest.title}, ${doneCount(quest, quests.progress[quest.id])} of ${quest.steps.length}` : "Listening missions, one a day"}
+              </span>
             </span>
           </button>
         </nav>

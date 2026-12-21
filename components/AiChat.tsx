@@ -28,6 +28,7 @@ import { useScrollLock } from "@/lib/useScrollLock";
 import { useDialog } from "@/lib/useDialog";
 import { useIsDesktop, useMediaQuery } from "@/lib/useMediaQuery";
 import { onRequest } from "@/lib/events";
+import { useSheetModule, type SheetModule } from "@/lib/useSheetModule";
 import { Portal } from "./Portal";
 import { PLATFORMS } from "./platforms";
 import { MiniPlayer } from "./player/MiniPlayer";
@@ -68,31 +69,6 @@ const BUBBLE_GAP = 6;
    primitives are asked for at mount (the album sheet asks for the same chunk),
    so they are here long before the navbar key is pressed; the scorer is asked
    for when the Selector opens, well before the first question is sent. */
-
-type SheetModule = typeof import("./ui/Sheet");
-let sheetModule: SheetModule | null = null;
-let sheetLoading: Promise<SheetModule> | null = null;
-function loadSheet(): Promise<SheetModule> {
-  sheetLoading ??= import("./ui/Sheet").then((m) => (sheetModule = m));
-  return sheetLoading;
-}
-function useSheetModule(): SheetModule | null {
-  const [mod, setMod] = useState(sheetModule);
-  useEffect(() => {
-    if (mod) return;
-    let live = true;
-    loadSheet().then(
-      (m) => live && setMod(m),
-      () => {
-        sheetLoading = null; // a failed chunk load can be retried by the next mount
-      }
-    );
-    return () => {
-      live = false;
-    };
-  }, [mod]);
-  return mod;
-}
 
 type SelectorModule = typeof import("@/lib/selector");
 let selectorModule: SelectorModule | null = null;
@@ -347,6 +323,22 @@ export function AiChat({ releases }: AiChatProps) {
     // list exactly as it was.
     void rerank(prompt, scored, turnId);
   };
+
+  // A quest step hands over a question ready to ask ("house from the 1990s").
+  const runRef = useRef(run);
+  useEffect(() => {
+    runRef.current = run;
+  });
+  useEffect(
+    () =>
+      onRequest("pulsar-ai-ask", (question) => {
+        navReset();
+        navPush("chat");
+        setOpen(true);
+        void runRef.current(question);
+      }),
+    [navReset, navPush]
+  );
 
   /**
    * Second pass: the model sees the actual candidates and reorders them.

@@ -149,3 +149,15 @@ html:not([data-hero-out]):has(.hero-plate) .site-nav-trim {
     color: rgb(var(--ink-100-rgb));
   }
 }
+
+/* The navbar's quest counter: a finished step rolls the new number in. */
+.quest-count {
+  display: inline-block;
+  animation: quest-count var(--dur-slow) var(--ease-out);
+}
+@keyframes quest-count {
+  from { opacity: 0; transform: translateY(70%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-count { animation: none; }
+}

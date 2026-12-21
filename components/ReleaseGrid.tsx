@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
-import dynamic from "next/dynamic";
 import { motion, AnimatePresence } from "motion/react";
 import type { Release } from "@/lib/types";
 import { ReleaseCard } from "./ReleaseCard";
@@ -29,6 +28,7 @@ import {
 import { createVisibleTracker, measure, play as playFlip } from "@/lib/flipGrid";
 import { DUR, SPRING, useReducedMotion } from "@/lib/motion";
 import { on } from "@/lib/events";
+import { lazyPanel } from "@/lib/lazyPanel";
 import { loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
 import {
   loadProfile,
@@ -43,10 +43,10 @@ import { getFavorites, getPlaylist } from "@/lib/collection";
 // Panels render nothing until they are asked for, so their code follows the
 // page instead of riding in it. A key pressed before one lands still opens it:
 // lib/events holds the request until its listener mounts (onRequest).
-const OnboardingQuiz = dynamic(() => import("./OnboardingQuiz").then((m) => m.OnboardingQuiz), { ssr: false });
-const AiChat = dynamic(() => import("./AiChat").then((m) => m.AiChat), { ssr: false });
-const Visualizer = dynamic(() => import("./Visualizer").then((m) => m.Visualizer), { ssr: false });
-const SamplesExplorer = dynamic(() => import("./SamplesExplorer").then((m) => m.SamplesExplorer), { ssr: false });
+const OnboardingQuiz = lazyPanel(() => import("./OnboardingQuiz").then((m) => m.OnboardingQuiz));
+const AiChat = lazyPanel(() => import("./AiChat").then((m) => m.AiChat));
+const Visualizer = lazyPanel(() => import("./Visualizer").then((m) => m.Visualizer));
+const SamplesExplorer = lazyPanel(() => import("./SamplesExplorer").then((m) => m.SamplesExplorer));
 
 interface ReleaseGridProps {
   releases: Release[];

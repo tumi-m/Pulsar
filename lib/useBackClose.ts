@@ -88,3 +88,20 @@ export function useBackClose(active: boolean, onClose: () => void) {
     };
   }, [active]);
 }
+
+/**
+ * Run `go` once a panel that is being closed has given up its history entry. Closing a panel pops it
+ * with history.back() (above), and a navigation or another panel's
+ * entry pushed before that lands would be the one popped.
+ */
+export function afterClose(go: () => void) {
+  let ran = false;
+  const once = () => {
+    if (ran) return;
+    ran = true;
+    window.removeEventListener("popstate", once);
+    go();
+  };
+  window.addEventListener("popstate", once);
+  setTimeout(once, 250);
+}

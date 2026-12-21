@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { motion, AnimatePresence } from "motion/react";
 import type { Release } from "@/lib/types";
 import { getFavorites, getCrates, type Crate } from "@/lib/collection";
@@ -22,6 +21,7 @@ import {
 import { readPending } from "@/lib/dsp/shared";
 import { playSfx } from "@/lib/sfx";
 import { emit, onRequest } from "@/lib/events";
+import { lazyPanel } from "@/lib/lazyPanel";
 // The recap video sheet: its frame is light and drawn at once; Remotion's
 // Player and the composition inside it are fetched the first time Video is
 // pressed (or hovered), and a failed fetch is a retryable message in the
@@ -30,8 +30,8 @@ import { CrateVideoFrame } from "./CrateVideoFrame";
 
 // The panel and its export view are only drawn once asked for: their code
 // follows the page.
-const CratePanel = dynamic(() => import("./CratePanel").then((m) => m.CratePanel), { ssr: false });
-const ExportSheet = dynamic(() => import("./ExportSheet").then((m) => m.ExportSheet), { ssr: false });
+const CratePanel = lazyPanel(() => import("./CratePanel").then((m) => m.CratePanel));
+const ExportSheet = lazyPanel(() => import("./ExportSheet").then((m) => m.ExportSheet));
 
 interface FloatingDockProps {
   onOpen: (r: Release) => void;
