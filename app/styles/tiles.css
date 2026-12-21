@@ -1,4 +1,200 @@
 /* ─── tiles.css — tiles: press, compact, held, enter, pulse ───
    Owner: W2-B (tiles and artwork). docs/redesign.md §4.3, §7.1 W2-B.
    Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
-   globals.css. Created empty by W1-1; only its owner writes here. */
+   globals.css. Created empty by W1-1; only its owner writes here.
+
+   Everything a tile does without its own state changing lives here, on
+   classes and attributes, so none of it re-renders React: the press, the
+   scroll guard, hover and keyboard reveal, compact, the long-press hold, the
+   entrance and the "show in grid" pulse. components/ReleaseCard.tsx puts the
+   hooks on the markup:
+
+     .tile                   the tile root ([data-release-id], [data-current]
+                             while it or one of its tracks is the current one)
+     .tile-btn               the cover button
+     .tile-cover             the artwork box inside it
+     .tile-ctrl              an overlay control: .tile-ctrl-play (the play
+                             key), .tile-quick (share · favourite · crate),
+                             .tile-dsp (the streaming links)
+     .tile[data-hover]       a mouse resting on it ([data-dsp] after 1.5 s)
+     .tile[data-held]        a touch held for 450 ms
+     .tile[data-revealed]    that touch lifted: the controls show
+     .tile-enter             appended after hydration (--enter-i staggers)
+     .tile-pulse             "Show in grid" landed here (added by the grid) */
+
+/* A held touch is the tile's own gesture. The browser's long-press — text
+   selection, which also cancels the touch, and iOS's image callout — would
+   otherwise take it over. */
+.tile {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ── Press ─────────────────────────────────────────────────────
+   CSS :active, never Motion's whileTap: a captured press delivers its click
+   to the wrapper, and a tap on a phone did nothing (test/e2e/touch.spec.ts). */
+.tile-btn {
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.tile-btn:active {
+  transform: scale(0.96);
+}
+/* A finger landing mid-scroll is catching the scroll, not pressing a tile:
+   the tiles under it used to flinch on every flick (lib/busy sets the flag). */
+html[data-scrolling] .tile-btn:active {
+  transform: none;
+}
+
+/* ── Controls ──────────────────────────────────────────────────
+   The play key, the quick keys (share · favourite · crate) and the DSP row
+   sit over the cover, hidden. Hidden means untouchable as well as invisible:
+   an opacity-0 button still takes taps, and on a phone that played a tile
+   instead of opening it, or silently favourited it.
+
+   Who shows them, all without a render:
+     [data-current]        the play key of the record playing (or of the album
+                           one of whose tracks is)
+     [data-hover]          a mouse resting on the tile (set by ReleaseCard on
+                           pointerenter from anything but a touch)
+     [data-revealed]       a long-press, once the finger lifts
+     [data-dsp]            the streaming links, after a 1.5 s hover
+     :focus-visible        keyboard focus anywhere in the tile — never a tap's
+                           focus, which put the play key under the finger
+                           between press and release and lost the tap */
+.tile-ctrl {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.tile-ctrl-play {
+  transform: scale(0.9);
+  /* Keeps .press-key's own transitions, which this rule's would replace. */
+  transition-property: opacity, transform, translate, box-shadow;
+}
+.tile-quick {
+  transform: translateY(-6px);
+}
+.tile-dsp {
+  transform: translateY(8px);
+  transition-duration: var(--dur-base);
+}
+.tile[data-current] .tile-ctrl-play,
+.tile[data-hover] .tile-ctrl-play,
+.tile[data-hover] .tile-quick,
+.tile[data-revealed] .tile-ctrl-play,
+.tile[data-revealed] .tile-quick,
+.tile[data-dsp] .tile-dsp,
+.tile:has(:focus-visible) .tile-ctrl {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* While the controls show, the cover lifts a little and takes the Sony ring. */
+.tile-cover {
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+.tile[data-hover] .tile-cover,
+.tile[data-revealed] .tile-cover {
+  transform: scale(1.03);
+  box-shadow:
+    0 0 0 2px rgb(var(--sony-orange-rgb) / 0.5),
+    0 18px 50px -12px rgb(var(--sony-orange-rgb) / 0.45);
+}
+
+/* ── Compact ───────────────────────────────────────────────────
+   A dense pinch-zoom makes tiles too small to aim at, so they carry no
+   overlay controls. visibility, not opacity: it also takes the controls out
+   of the tab order and the accessibility tree, which `inert` used to do per
+   tile. The current tile keeps its play key, so what is playing can still be
+   paused from the grid. The album push (data-detail) is never compact. */
+html[data-compact]:not([data-detail]) .tile-ctrl {
+  visibility: hidden;
+}
+html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
+  visibility: visible;
+}
+
+/* ── Held ──────────────────────────────────────────────────────
+   A long-press shows that it has taken — the cover sinks a little and takes
+   the Sony ring — and reveals nothing under the finger. The controls arrive
+   when it lifts, and the click that lift produces is swallowed. A key going
+   down is a state change, so it stays under reduced motion (it just arrives
+   at once: --dur-fast is 0 there). */
+.tile[data-held] .tile-btn {
+  transform: scale(0.97);
+  box-shadow: 0 0 0 2px rgb(var(--sony-orange-rgb) / 0.5);
+}
+
+/* ── Enter ─────────────────────────────────────────────────────
+   Only tiles appended after hydration (infinite scroll) enter; server HTML
+   is the final state. Opacity plus 8 px, DUR.base, EASE.out; the first 12 of
+   a page stagger 20 ms apart through --enter-i.
+
+   Fill is `backwards`, not `both`: it holds the start during the stagger
+   delay, and once the tile has arrived the animation is over and gone. A
+   `forwards` fill would keep sixty finished animations "in effect" on the
+   page for the rest of the visit, each holding its tile's transform. */
+@keyframes tileEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes tileFade {
+  from {
+    opacity: 0;
+  }
+}
+.tile-enter {
+  animation: tileEnter var(--dur-base) var(--ease-out) backwards;
+  animation-delay: calc(var(--enter-i, 0) * 20ms);
+}
+
+/* The physical-media dwell (desktop hover, 3 s) fades its sleeve in. */
+.tile-fade {
+  animation: tileFade var(--dur-base) var(--ease-out) backwards;
+}
+
+/* ── Show in grid ──────────────────────────────────────────────
+   One ring pulse when the track menu's "Show in grid" lands on a tile: it
+   appears at the cover's edge and spreads out as it fades. 900 ms, once. */
+@keyframes tilePulse {
+  0% {
+    box-shadow: 0 0 0 0 rgb(var(--sony-orange-rgb) / 0);
+  }
+  15% {
+    box-shadow: 0 0 0 3px rgb(var(--sony-orange-rgb) / 0.85);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgb(var(--sony-orange-rgb) / 0);
+  }
+}
+.tile-pulse .tile-btn,
+.tile-btn.tile-pulse {
+  animation: tilePulse 900ms var(--ease-out) 1;
+}
+
+/* Reduced motion keeps the destination and drops the path. An entering tile
+   fades in place (DUR.instant survives reduce; base would be 0 ms) with no
+   stagger; the pulse is no pulse — the ring is simply there while the class
+   is, which still says "this one". */
+@media (prefers-reduced-motion: reduce) {
+  .tile-enter {
+    animation-name: tileFade;
+    animation-duration: var(--dur-instant);
+    animation-delay: 0ms;
+  }
+  .tile-pulse .tile-btn,
+  .tile-btn.tile-pulse {
+    animation: none;
+    box-shadow: 0 0 0 2px rgb(var(--sony-orange-rgb) / 0.6);
+  }
+}

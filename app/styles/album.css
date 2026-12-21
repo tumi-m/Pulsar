@@ -1,4 +1,213 @@
 /* ─── album.css — the album sheet: Visualise CTA loops ───
    Owner: W2-C (album sheet). docs/redesign.md §4.6, §7.1 W2-C.
    Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
-   globals.css. Created empty by W1-1; only its owner writes here. */
+   globals.css. Created empty by W1-1; only its owner writes here.
+
+   The sheet itself is a ResponsivePanel (components/ui/Sheet.tsx): opaque deck
+   at 95%, no blur. What lives here is the one decoration it keeps, the
+   Visualise key's three loops, and the few row states Tailwind can't say. */
+
+/* ── The Visualise key (ReleaseDetail's VisualiseKey) ─────────────────
+   A hardware key: graphite, the dot-matrix face, one red record LED. Its
+   press is the shared .press-key (1 px down, the keyed shadow, CSS :active),
+   never a hover lift or a Motion whileTap. */
+
+.album-cta {
+  background: linear-gradient(150deg, #1d1d24 0%, #0a0a0e 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -3px 12px rgba(0, 0, 0, 0.6),
+    0 16px 36px rgba(0, 0, 0, 0.68);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Nothing-style dot-matrix texture. */
+.album-cta-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.7) 1px, transparent 1.4px);
+  background-size: 9px 9px;
+  opacity: 0.16;
+}
+
+/* The warm glow under the face: a hover state on a pointer that can hover,
+   an opacity change (no lift, no scale). */
+.album-cta-glow {
+  background: radial-gradient(
+    130% 130% at 50% 130%,
+    rgba(242, 102, 44, 0.4),
+    rgba(78, 134, 199, 0.12) 45%,
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+@media (hover: hover) {
+  .album-cta:hover .album-cta-glow {
+    opacity: 1;
+  }
+}
+
+.album-cta-icon {
+  background: linear-gradient(140deg, rgba(242, 102, 44, 0.55), rgba(78, 134, 199, 0.3));
+}
+
+/* ── The three loops ──────────────────────────────────────────────────
+   They used to be Motion `repeat: Infinity` animations: the bars animated
+   `height` (a layout every frame, ~20/s with the sheet open) and all three
+   wrote inline styles every frame (~128/s). Now they are CSS keyframes on
+   transform and opacity, which the compositor runs with no main-thread work.
+
+   They move only while there is audio to show: paused unless an ancestor
+   carries [data-playing="true"] (the key sets it from useTrackState), and
+   paused again while the tab is hidden or the page is being scrolled. With
+   nothing playing the bars stand still where they are. Under reduced motion
+   there is no animation at all: four static bars and the lit dot. */
+
+/* The EQ: four bars grow from their foot. */
+.eq-bar {
+  display: block;
+  width: 3px;
+  height: 19px;
+  border-radius: 9999px;
+  background: #fff;
+  transform-origin: bottom;
+  /* The reduced-motion picture (no animation): a still EQ. */
+  transform: scaleY(var(--eq-rest, 0.6));
+  animation: eqBar 0.9s var(--ease-inout) infinite alternate;
+  animation-play-state: paused;
+}
+/* Negative delays: each bar starts part-way through its cycle, so they are
+   out of step from the first frame and the idle picture is already an EQ. */
+.eq-bar:nth-child(1) {
+  --eq-rest: 0.42;
+  animation-delay: 0s;
+}
+.eq-bar:nth-child(2) {
+  --eq-rest: 0.84;
+  animation-delay: -0.36s;
+}
+.eq-bar:nth-child(3) {
+  --eq-rest: 0.55;
+  animation-delay: -0.62s;
+}
+.eq-bar:nth-child(4) {
+  --eq-rest: 0.95;
+  animation-delay: -0.24s;
+}
+/* The old height keyframes (6, 17, 9, 19 px of 19) as a scale. */
+@keyframes eqBar {
+  0% {
+    transform: scaleY(0.32);
+  }
+  35% {
+    transform: scaleY(0.9);
+  }
+  65% {
+    transform: scaleY(0.47);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+/* The light sweep across the key's face. */
+.cta-sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 33.333%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.09), transparent);
+  transform: translateX(-60%) skewX(-12deg);
+  animation: ctaSweep 3.6s var(--ease-inout) infinite;
+  animation-play-state: paused;
+  /* A band frozen on the face would read as a smudge: it shows while it runs. */
+  opacity: 0;
+}
+@keyframes ctaSweep {
+  from {
+    transform: translateX(-60%) skewX(-12deg);
+  }
+  to {
+    transform: translateX(360%) skewX(-12deg);
+  }
+}
+
+/* The record LED. */
+.rec-dot {
+  background: #ff2d20;
+  box-shadow: 0 0 12px #ff2d20;
+  animation: recDot 1.6s var(--ease-inout) infinite;
+  animation-play-state: paused;
+}
+@keyframes recDot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Running: only under a playing ancestor. */
+[data-playing="true"] :is(.eq-bar, .cta-sweep, .rec-dot) {
+  animation-play-state: running;
+}
+[data-playing="true"] .cta-sweep {
+  opacity: 1;
+}
+
+/* Held while the tab is hidden (ambient.css also holds everything then) or
+   the page is scrolling. These outrank the running rule above. */
+html[data-hidden] :is(.eq-bar, .cta-sweep, .rec-dot),
+html[data-scrolling] :is(.eq-bar, .cta-sweep, .rec-dot) {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eq-bar,
+  .cta-sweep,
+  .rec-dot {
+    animation: none;
+  }
+  .cta-sweep {
+    display: none;
+  }
+}
+
+/* ── Rows ─────────────────────────────────────────────────────────────
+   Press is .press-surface (a 6% wash on :active). The hover wash is for a
+   pointer that can hover only, and steps aside while the row is held, so the
+   press still shows under a mouse. */
+@media (hover: hover) {
+  .album-row:hover:not(:active) {
+    background-color: rgb(var(--ink-100-rgb) / 0.06);
+  }
+}
+
+/* ── The tracklist's reveal ───────────────────────────────────────────
+   Expand and collapse are instant (no height animation); the list fades in
+   at DUR.fast when it opens or when its tracks arrive. --dur-fast is 0 ms
+   under reduced motion, so there it simply appears. */
+.album-fade-in {
+  animation: albumFadeIn var(--dur-fast) var(--ease-out) both;
+}
+@keyframes albumFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ── The sample breakdown, opened from the sheet ──────────────────────
+   SamplePage (W2-F's) is still its own portalled overlay at z-[58], which
+   was above the old album sheet (z-40) but is below z-panel, where the sheet
+   now sits. While the album holds one open, ReleaseDetail sets
+   html[data-album-sample] and the breakdown takes z-modal, over the sheet,
+   as before. Remove once SamplePage is a panel view of its own. */
+html[data-album-sample] body > [role="dialog"][aria-label^="Sample breakdown"] {
+  z-index: var(--z-modal);
+}

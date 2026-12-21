@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Ref } from "react";
 import { render, fireEvent, screen } from "@testing-library/react";
 import { Artwork } from "@/components/Artwork";
+import { artCache, _resetArtCache } from "@/lib/artCache";
 
 /**
  * Regression cover for the broken-glyph bug.
@@ -15,6 +17,7 @@ import { Artwork } from "@/components/Artwork";
 
 // next/image needs a Next runtime for its loader; the component's behaviour
 // under test is the load/error handling, which is identical on a plain <img>.
+// Like next/image, the stand-in hands its `ref` to the <img> it renders.
 vi.mock("next/image", () => ({
   default: ({
     src,
@@ -22,15 +25,18 @@ vi.mock("next/image", () => ({
     onLoad,
     onError,
     className,
+    ref,
   }: {
     src: string;
     alt: string;
     onLoad?: (e: { currentTarget: HTMLImageElement }) => void;
     onError?: () => void;
     className?: string;
+    ref?: Ref<HTMLImageElement>;
   }) => (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      ref={ref}
       src={src}
       alt={alt}
       className={className}
@@ -49,7 +55,10 @@ function setDecodedSize(img: HTMLImageElement, w: number, h = w) {
 
 const letterTile = () => screen.queryByText("F");
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  _resetArtCache();
+});
 
 describe("Artwork treats a zero-dimension load as a failure", () => {
   it("falls through to the letter tile when the proxy 'loads' nothing", () => {
@@ -161,6 +170,165 @@ describe("Artwork settles images that finished before hydration", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("Artwork draws an image that is already decoded at once", () => {
+  /**
+   * docs/redesign.md §4.3: a cover that is already there — complete when
+   * React attaches to it, or a source this visit has decoded (lib/artCache) —
+   * mounts at full opacity with no fade and no placeholder. Fading it up from
+   * nothing again was a flash of grey for an image that was already drawn.
+   */
+  function completeAs(w: number) {
+    const proto = window.HTMLImageElement.prototype;
+    const spies = [
+      vi.spyOn(proto, "complete", "get").mockReturnValue(true),
+      vi.spyOn(proto, "naturalWidth", "get").mockReturnValue(w),
+      vi.spyOn(proto, "naturalHeight", "get").mockReturnValue(w),
+    ];
+    return () => spies.forEach((s) => s.mockRestore());
+  }
+  const placeholder = (c: HTMLElement) => c.querySelector("[data-art-placeholder]");
+
+  it("mounts a complete proxy image at opacity 1 with no transition", () => {
+    const restore = completeAs(640);
+    try {
+      const { container } = render(
+        <Artwork src="/api/artwork?artist=X&title=Y" artist="Fontaines D.C." title="Romance" />
+      );
+      const img = screen.getByAltText("Fontaines D.C. — Romance");
+      expect(img.className).toContain("opacity-100");
+      expect(img.className).not.toMatch(/transition|duration-/);
+      expect(placeholder(container)).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it("mounts a complete next/image cover at opacity 1 with no transition", () => {
+    const restore = completeAs(640);
+    try {
+      const { container } = render(
+        <Artwork src="https://cdn.example.com/cover.jpg" artist="Fontaines D.C." title="Romance" />
+      );
+      const img = screen.getByTestId("next-image");
+      expect(img.className).toContain("opacity-100");
+      expect(img.className).not.toMatch(/transition|duration-/);
+      expect(placeholder(container)).toBeNull();
+      // Decoding it is what makes it instant next time.
+      expect(artCache.has("https://cdn.example.com/cover.jpg")).toBe(true);
+    } finally {
+      restore();
+    }
+  });
+
+  it("skips the placeholder and the fade for a source the visit already decoded", () => {
+    artCache.add("https://cdn.example.com/seen.jpg");
+    // Not complete on this element (jsdom never loads): the cache alone decides.
+    const { container } = render(
+      <Artwork src="https://cdn.example.com/seen.jpg" artist="Fontaines D.C." title="Romance" />
+    );
+    const img = screen.getByTestId("next-image");
+    expect(img.className).toContain("opacity-100");
+    expect(img.className).not.toMatch(/transition|duration-/);
+    expect(placeholder(container)).toBeNull();
+  });
+
+  it("fades a cover that decodes after mount, at DUR.base, and records it", () => {
+    const { container } = render(
+      <Artwork src="https://cdn.example.com/new.jpg" artist="Fontaines D.C." title="Romance" />
+    );
+    const img = screen.getByTestId("next-image") as HTMLImageElement;
+    expect(img.className).toContain("opacity-0");
+    expect(img.className).toContain("transition-opacity duration-base ease-out");
+    expect(placeholder(container)).not.toBeNull();
+    expect(artCache.has("https://cdn.example.com/new.jpg")).toBe(false);
+
+    setDecodedSize(img, 640);
+    fireEvent.load(img);
+    expect(img.className).toContain("opacity-100");
+    // It arrived while on screen, so it fades rather than snaps.
+    expect(img.className).toContain("transition-opacity duration-base ease-out");
+    expect(artCache.has("https://cdn.example.com/new.jpg")).toBe(true);
+  });
+
+  it("keeps an instantly drawn cover instant when its load event follows", () => {
+    // next/image calls onLoad for an image that was complete at mount too.
+    const restore = completeAs(640);
+    try {
+      render(<Artwork src="https://cdn.example.com/cover.jpg" artist="Fontaines D.C." title="Romance" />);
+      const img = screen.getByTestId("next-image");
+      fireEvent.load(img);
+      expect(img.className).toContain("opacity-100");
+      expect(img.className).not.toMatch(/transition/);
+    } finally {
+      restore();
+    }
+  });
+
+  it("does not record a source that failed", () => {
+    render(<Artwork src="/api/artwork?artist=X&title=Y" artist="Fontaines D.C." title="Romance" />);
+    const img = screen.getByAltText("Fontaines D.C. — Romance") as HTMLImageElement;
+    setDecodedSize(img, 0);
+    fireEvent.load(img);
+    expect(artCache.has("/api/artwork?artist=X&title=Y")).toBe(false);
+  });
+});
+
+describe("the placeholder", () => {
+  it("is a static J-card: no animation, no sheen, no will-change", () => {
+    const { container } = render(
+      <Artwork src="https://cdn.example.com/slow.jpg" artist="Fontaines D.C." title="Romance" />
+    );
+    const ph = container.querySelector<HTMLElement>("[data-art-placeholder]");
+    expect(ph).not.toBeNull();
+    expect(ph!.className).not.toMatch(/animate|sheen|shimmer|pulse/);
+    // Nothing inside it to animate either (the sheen used to be a child span).
+    expect(ph!.children).toHaveLength(0);
+    expect(ph!.style.willChange).toBe("");
+    // The deck's own colours, as before (#12121c → #191926).
+    expect(ph!.style.background).toMatch(/rgb\(18, 18, 28\)|#12121c/i);
+    // Its only motion is the fade out under the cover, on the token.
+    expect(ph!.className).toContain("transition-opacity duration-base ease-out");
+    expect(ph).toHaveAttribute("aria-hidden");
+  });
+
+  it("is never drawn with the art-sheen class anywhere in the tree", () => {
+    const { container } = render(
+      <Artwork src="/api/artwork?artist=X&title=Y" artist="Fontaines D.C." title="Romance" />
+    );
+    expect(container.querySelector(".art-sheen")).toBeNull();
+    expect(container.querySelector("[class*='animate-']")).toBeNull();
+  });
+});
+
+describe("Artwork starts the chain again for a new source", () => {
+  it("drops the last record's fallback stage when src changes in place", () => {
+    const { rerender } = render(
+      <Artwork src="https://cdn.example.com/a.jpg" artist="Fontaines D.C." title="Romance" />
+    );
+    const first = screen.getByTestId("next-image") as HTMLImageElement;
+    setDecodedSize(first, 0);
+    fireEvent.load(first);
+    // Fell back to the proxy for record A.
+    expect(screen.queryByTestId("next-image")).toBeNull();
+
+    // A surface that swaps its content in place (the album sheet) hands the
+    // same <Artwork> record B: it must try B's own cover first.
+    rerender(<Artwork src="https://cdn.example.com/b.jpg" artist="Jamie xx" title="In Waves" />);
+    expect(screen.getByTestId("next-image").getAttribute("src")).toBe("https://cdn.example.com/b.jpg");
+  });
+});
+
+describe("lib/artCache", () => {
+  it("remembers what it is given and nothing else", () => {
+    expect(artCache.has("a")).toBe(false);
+    artCache.add("a");
+    expect(artCache.has("a")).toBe(true);
+    expect(artCache.has("b")).toBe(false);
+    artCache.add("");
+    expect(artCache.has("")).toBe(false);
   });
 });
 

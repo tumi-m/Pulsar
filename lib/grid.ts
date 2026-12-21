@@ -1,19 +1,51 @@
-import { localISODate } from "./utils";
+import type { Release } from "./types";
+import { formatDate, localISODate } from "./utils";
+
 /**
  * Pulsar — Grid helpers (pure)
  *
- * Extracted from components/ReleaseGrid.tsx so the high-risk, behaviour-defining
- * grid logic — pinch→column clamping and the iOS-Photos-style date-section
- * grouping thresholds — is unit-testable without mounting the whole grid.
+ * The grid's behaviour-defining numbers live here, once: the column range, the
+ * width breakpoints, the pinch clamp and the date-grouping thresholds. Two
+ * consumers read them and must agree to the pixel:
  *
- * Behaviour is identical to the inline implementation it replaced.
+ *   - components/ReleaseGrid.tsx, after hydration (resize, pinch, view changes);
+ *   - lib/prepaint.ts, the inline <head> script that sets the columns before
+ *     the first paint. It is generated from these constants, and
+ *     test/prepaint.test.ts runs it against the functions below for every
+ *     width/zoom pair, so the two cannot drift.
  */
-
-import type { Release } from "./types";
-import { formatDate } from "./utils";
 
 export const GRID_MIN = 2;
 export const GRID_MAX = 8;
+
+/**
+ * Width → base column count, before the pinch zoom: each pair is
+ * [exclusive max width, columns]; wider than the last pair is COLS_WIDE.
+ * These are Tailwind's sm/md/lg/xl breakpoints, which the grid's CSS
+ * fallbacks (app/styles/grid.css) repeat for a visit without JS.
+ */
+export const COL_BREAKPOINTS: readonly (readonly [maxWidth: number, cols: number])[] = [
+  [640, 2],
+  [768, 3],
+  [1024, 4],
+  [1280, 5],
+];
+export const COLS_WIDE = 6;
+
+/** Columns at which the Latest view starts grouping by day, month and year. */
+export const GROUP_THRESHOLDS = { day: 5, month: 6, year: 7 } as const;
+
+/** From this many columns the tiles are too small for overlay controls. */
+export const COMPACT_MIN = 5;
+
+/** localStorage key of the pinch zoom (a delta from the width's base columns). */
+export const ZOOM_KEY = "pulsar_grid_zoom";
+
+/** The base column count for a viewport width (window.innerWidth). */
+export function colsForWidth(w: number): number {
+  for (const [max, cols] of COL_BREAKPOINTS) if (w < max) return cols;
+  return COLS_WIDE;
+}
 
 /** Clamp a column count to the 2–8 range the grid supports. */
 export function clampCols(n: number): number {
@@ -25,28 +57,99 @@ export function computeCols(baseCols: number, zoom: number): number {
   return clampCols(baseCols + zoom);
 }
 
+/**
+ * The stored zoom delta, read the way the pre-paint script reads it: a number
+ * rounded to a whole column, anything unreadable (missing, garbage, ±Infinity)
+ * as no zoom.
+ */
+export function parseZoom(raw: string | null | undefined): number {
+  const n = Math.round(Number(raw ?? 0));
+  return Number.isFinite(n) ? n : 0;
+}
+
 export type Grouping = "none" | "day" | "month" | "year";
+export type SectionLevel = Exclude<Grouping, "none">;
+
+/** The grouping a column count calls for, thresholds only (no view rules). */
+export function groupForCols(cols: number): Grouping {
+  if (cols >= GROUP_THRESHOLDS.year) return "year";
+  if (cols >= GROUP_THRESHOLDS.month) return "month";
+  if (cols >= GROUP_THRESHOLDS.day) return "day";
+  return "none";
+}
+
+/** Tiles too small for their overlay controls (`html[data-compact]`). */
+export function isCompact(cols: number): boolean {
+  return cols >= COMPACT_MIN;
+}
 
 export interface GroupingInputs {
   cols: number;
   /** Only the date-ordered "Latest" view groups; popularity/relevance views don't. */
   view: string;
   searching: boolean;
-  detailOpen: boolean;
 }
 
 /**
  * Date-section grouping coarsens as you zoom out: day → month → year.
- * Thresholds: cols >= 5 → day, >= 6 → month, >= 7 → year. Disabled entirely
- * (a) outside the "latest" view, (b) while searching, (c) while a detail sheet
- * is open — the "Latest-view-only" rule.
+ * Thresholds: cols >= 5 → day, >= 6 → month, >= 7 → year. Disabled outside
+ * the "latest" view and while searching (the "Latest-view-only" rule).
+ *
+ * An open album no longer turns grouping off: the headers are CSS-only now
+ * (`html[data-group]`), so the album push keeps the grid exactly as grouped
+ * as it was, and opening an album changes nothing but the columns.
  */
-export function gridGrouping({ cols, view, searching, detailOpen }: GroupingInputs): Grouping {
-  if (searching || view !== "latest" || detailOpen) return "none";
-  if (cols >= 7) return "year";
-  if (cols >= 6) return "month";
-  if (cols >= 5) return "day";
-  return "none";
+export function gridGrouping({ cols, view, searching }: GroupingInputs): Grouping {
+  if (searching || view !== "latest") return "none";
+  return groupForCols(cols);
+}
+
+/** The `<html>` attributes a column count resolves to (besides --cols itself). */
+export interface GridAttrs {
+  cols: number;
+  group: Grouping;
+  compact: boolean;
+}
+
+/**
+ * What the pre-paint script writes on <html> for a width and a stored zoom.
+ * The first paint is always the Latest view with no search, so the grouping
+ * follows the thresholds alone; the grid takes over after hydration.
+ */
+export function prepaintAttrs(width: number, zoom: number): GridAttrs {
+  const cols = computeCols(colsForWidth(width), zoom);
+  return { cols, group: groupForCols(cols), compact: isCompact(cols) };
+}
+
+const UNDATED = "undated";
+const isUndated = (d: string) => !d || d.startsWith("1900");
+
+const bucketOf = (d: string, level: SectionLevel): string => {
+  if (isUndated(d)) return UNDATED;
+  return level === "year" ? d.slice(0, 4) : level === "month" ? d.slice(0, 7) : d;
+};
+
+/** A bucket's label with absolute dates only: the same on the server and the client. */
+const absoluteLabel = (d: string, level: SectionLevel): string => {
+  if (isUndated(d)) return "Release date unknown";
+  if (level === "day") return formatDate(d);
+  if (level === "month") {
+    const dt = new Date(`${d.slice(0, 7)}-01T00:00:00Z`);
+    return dt.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  }
+  return d.slice(0, 4);
+};
+
+/**
+ * "Today" or "Yesterday" for a day bucket's date, on the viewer's calendar
+ * (see localISODate), or null for any other day. The server can't know the
+ * viewer's day, so SectionHeader swaps this in after mount over the absolute
+ * date the server rendered.
+ */
+export function relativeDayLabel(date: string, now: number = Date.now()): string | null {
+  if (date === localISODate(now)) return "Today";
+  if (date === localISODate(now, -1)) return "Yesterday";
+  return null;
 }
 
 export interface DateSection {
@@ -62,6 +165,10 @@ export interface DateSection {
  * index so taste sizing / entrance stagger stay consistent with the flat grid.
  *
  * `now` is injectable so the "Today"/"Yesterday" labels are deterministic in tests.
+ *
+ * The grid no longer renders sections (it interleaves the headers from
+ * buildAllSectionHeaders into one flat tree); this stays for anything that
+ * wants a list grouped by date.
  */
 export function buildDateSections(
   releases: Release[],
@@ -69,36 +176,74 @@ export function buildDateSections(
   now: number = Date.now(),
 ): DateSection[] {
   if (grouping === "none") return [];
-
-  // The viewer's calendar day, not UTC's — see localISODate.
-  const today = localISODate(now);
-  const yesterday = localISODate(now, -1);
-
-  const bucketOf = (d: string): string => {
-    if (!d || d.startsWith("1900")) return "undated";
-    return grouping === "year" ? d.slice(0, 4) : grouping === "month" ? d.slice(0, 7) : d;
-  };
-
-  const labelOf = (d: string): string => {
-    if (!d || d.startsWith("1900")) return "Release date unknown";
-    if (grouping === "day") {
-      if (d === today) return "Today";
-      if (d === yesterday) return "Yesterday";
-      return formatDate(d);
-    }
-    const dt = new Date(`${d.slice(0, 7)}-01T00:00:00Z`);
-    if (grouping === "month") {
-      return dt.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-    }
-    return d.slice(0, 4);
-  };
-
   const out: DateSection[] = [];
   releases.forEach((r, i) => {
-    const key = bucketOf(r.release_date);
+    const key = bucketOf(r.release_date, grouping);
     const last = out[out.length - 1];
-    if (last && last.key === key) last.items.push(r);
-    else out.push({ key, label: labelOf(r.release_date), items: [r], from: i });
+    if (last && last.key === key) {
+      last.items.push(r);
+      return;
+    }
+    const label =
+      grouping === "day" && key !== UNDATED
+        ? relativeDayLabel(r.release_date, now) ?? absoluteLabel(r.release_date, grouping)
+        : absoluteLabel(r.release_date, grouping);
+    out.push({ key, label, items: [r], from: i });
+  });
+  return out;
+}
+
+export interface SectionHeaderPos {
+  level: SectionLevel;
+  /** The bucket: YYYY-MM-DD (day), YYYY-MM (month), YYYY (year) or "undated". */
+  key: string;
+  label: string;
+  /** The index of the first item of the bucket: the header goes right before it. */
+  beforeIndex: number;
+  /** How many consecutive items the bucket holds. */
+  count: number;
+}
+
+const LEVELS: readonly SectionLevel[] = ["year", "month", "day"];
+
+/**
+ * Every header of every level, for one flat grid: a header goes right before
+ * the first item of each run of the same bucket. All three levels are built,
+ * so changing the grouping is a CSS change (`html[data-group]` shows one
+ * level) rather than a new tree.
+ *
+ * Ordered by position, and at the same position year → month → day, the
+ * order the grid interleaves them in.
+ *
+ * Day labels are absolute (formatDate) whatever `now` is: this runs on the
+ * server too, and the viewer's "Today" is only known after mount (see
+ * relativeDayLabel). `now` is accepted for the signature's sake and to keep
+ * callers explicit about time; it doesn't change the result.
+ */
+export function buildAllSectionHeaders(
+  releases: readonly Release[],
+  _now: number = Date.now(),
+): SectionHeaderPos[] {
+  const out: SectionHeaderPos[] = [];
+  const open: Partial<Record<SectionLevel, SectionHeaderPos>> = {};
+  releases.forEach((r, i) => {
+    for (const level of LEVELS) {
+      const key = bucketOf(r.release_date, level);
+      const cur = open[level];
+      if (cur && cur.key === key) {
+        cur.count++;
+        continue;
+      }
+      const h: SectionHeaderPos = {
+        level,
+        key,
+        label: absoluteLabel(r.release_date, level),
+        beforeIndex: i,
+        count: 1,
+      };
+      open[level] = h;
+      out.push(h);
+    }
   });
   return out;
 }

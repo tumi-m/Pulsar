@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import type { CSSProperties } from "react";
 import type { Release } from "@/lib/types";
 
 interface PlatformLinksProps {
@@ -71,6 +71,15 @@ const PLATFORMS = [
   },
 ];
 
+/**
+ * A release's DSP links as chips ("card") or full-width rows ("modal").
+ *
+ * Plain links: no entrance stagger, no hover scale, no Motion `whileTap`
+ * (which misroutes touch clicks in this app, see test/e2e/touch.spec.ts).
+ * Press feedback is the shared CSS `.press-surface`. The platform tint is a
+ * custom property rather than an inline `background-color`, so the press
+ * wash can take over the background while the chip is held.
+ */
 export function PlatformLinks({ release, variant = "card" }: PlatformLinksProps) {
   const availablePlatforms = PLATFORMS.filter((p) => release[p.key]);
 
@@ -84,26 +93,22 @@ export function PlatformLinks({ release, variant = "card" }: PlatformLinksProps)
           : "grid grid-cols-1 gap-2"
       }
     >
-      {availablePlatforms.map((platform, i) => (
-        <motion.a
+      {availablePlatforms.map((platform) => (
+        <a
           key={platform.key}
           href={release[platform.key]!}
           target="_blank"
           rel="noopener noreferrer"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: i * 0.05, duration: 0.3 }}
-          whileHover={{ scale: 1.05, y: -1 }}
-          whileTap={{ scale: 0.97 }}
-          style={{
-            backgroundColor: platform.bg,
-            borderColor: platform.border,
-            color: platform.color,
-          }}
+          style={
+            {
+              "--pl-bg": platform.bg,
+              borderColor: platform.border,
+              color: platform.color,
+            } as CSSProperties
+          }
           className={`
-            flex items-center gap-2 border rounded-full
-            text-xs font-medium tracking-wide
-            transition-all duration-200
+            press-surface flex items-center gap-2 border rounded-full
+            bg-[var(--pl-bg)] text-xs font-medium tracking-wide
             ${variant === "card"
               ? "px-2.5 py-1"
               : "px-4 py-2.5 w-full justify-center text-sm"
@@ -115,7 +120,7 @@ export function PlatformLinks({ release, variant = "card" }: PlatformLinksProps)
           {variant === "modal" && (
             <span>{platform.label}</span>
           )}
-        </motion.a>
+        </a>
       ))}
     </div>
   );

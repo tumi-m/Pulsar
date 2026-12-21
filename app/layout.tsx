@@ -19,6 +19,7 @@ import { PlayerProvider } from "@/components/player/PlayerProvider";
 import { NowPlayingBar } from "@/components/player/NowPlayingBar";
 import { SyncBridge } from "@/components/SyncBridge";
 import { QuestEngine } from "@/components/quests/QuestEngine";
+import { PREPAINT_SCRIPT } from "@/lib/prepaint";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -86,8 +87,14 @@ export default function RootLayout({
     <html
       lang="en"
       className={`dark ${fontDisplay.variable} ${fontBody.variable} ${fontMono.variable}`}
+      // The pre-paint script below writes --cols and the grid's data-*
+      // attributes on <html> before hydration; they are the client's to own.
+      suppressHydrationWarning
     >
       <head>
+        {/* First in <head>: the grid's columns and grouping from the viewport
+            and the stored pinch zoom, before anything paints (lib/prepaint.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: PREPAINT_SCRIPT }} />
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/icon.svg" />
       </head>
