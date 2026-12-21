@@ -6,31 +6,35 @@ interface GenreFilterProps {
   active: GenreBucket | null;
   onChange: (genre: GenreBucket | null) => void;
   available: GenreBucket[];
+  /** `row` scrolls sideways in the control band; `wrap` lays them all out in the filter panel. */
+  layout?: "row" | "wrap";
 }
 
-export function GenreFilter({ active, onChange, available }: GenreFilterProps) {
+export function GenreFilter({ active, onChange, available, layout = "row" }: GenreFilterProps) {
   const genres = GENRE_BUCKETS.filter((g) => available.includes(g));
-
-  const pill = (isActive: boolean) =>
-    `flex-shrink-0 min-h-[36px] rounded-full px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.18em] transition-all duration-200 ${
-      isActive
-        ? "bg-[#4e86c7] text-deck shadow-[0_1px_3px_rgba(0,0,0,0.5)]"
-        : "bg-white/[0.06] text-[#bcd4f0] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white/[0.1] hover:text-white"
+  const tab = (on: boolean) =>
+    `flex-shrink-0 whitespace-nowrap rounded-[8px] px-3 text-[14px] font-semibold transition-colors duration-instant ${
+      layout === "wrap" ? "min-h-10 border" : "min-h-9"
+    } ${
+      on
+        ? "border-transparent bg-chrome-100 text-deck"
+        : "border-white/[0.12] text-ink/75 hover:text-ink active:bg-white/[0.08]"
     }`;
 
   return (
-    <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto py-0.5">
-      <button
-        className={pill(active === null)}
-        onClick={() => onChange(null)}
-        aria-pressed={active === null}
-      >
+    <div
+      role="group"
+      aria-label="Genre"
+      className={layout === "wrap" ? "flex flex-wrap gap-1.5" : "genre-row scrollbar-none flex items-center gap-0.5 overflow-x-auto"}
+    >
+      <button type="button" className={tab(active === null)} onClick={() => onChange(null)} aria-pressed={active === null}>
         All
       </button>
       {genres.map((genre) => (
         <button
           key={genre}
-          className={pill(active === genre)}
+          type="button"
+          className={tab(active === genre)}
           onClick={() => onChange(active === genre ? null : genre)}
           aria-pressed={active === genre}
         >

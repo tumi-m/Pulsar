@@ -3,6 +3,7 @@ import { getLiveFeed } from "@/lib/feed";
 import { HeroSection } from "@/components/HeroSection";
 import { ReleaseGrid } from "@/components/ReleaseGrid";
 import { CATALOG } from "@/lib/catalog";
+import { todaysRecord } from "@/lib/todaysRecord";
 import type { Release } from "@/lib/types";
 
 export const revalidate = 300; // ISR — revalidate every 5 minutes
@@ -88,7 +89,7 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen">
-      <HeroSection />
+      <HeroSection featured={todaysRecord(gridReleases)} />
 
       <section className="pb-20">
         <ReleaseGrid releases={gridReleases} />
@@ -96,12 +97,8 @@ export default async function HomePage() {
 
       <footer className="border-t border-ink/[0.06] px-6 py-10 md:px-10">
         <div className="mx-auto flex max-w-screen-2xl flex-col items-center justify-between gap-3 md:flex-row">
-          <span className="font-mono text-[10px] tracking-[0.22em] text-ink/35">
-            PULSAR — DAILY MUSIC DISCOVERY
-          </span>
-          <span className="font-mono text-[10px] tracking-[0.22em] text-ink/40">
-            UPDATED DAILY · {new Date().getFullYear()}
-          </span>
+          <span className="font-wide text-[15px] font-extrabold">Pulsar</span>
+          <span className="text-[14px] text-ink/70">New records every day</span>
         </div>
       </footer>
     </div>

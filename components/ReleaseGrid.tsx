@@ -1,19 +1,18 @@
 "use client";
 
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { motion, AnimatePresence } from "motion/react";
 import type { Release } from "@/lib/types";
 import { ReleaseCard } from "./ReleaseCard";
 import { SectionHeader } from "./SectionHeader";
 import { ReleaseDetail } from "./ReleaseDetail";
 import { GenreFilter } from "./GenreFilter";
-import { OnboardingQuiz } from "./OnboardingQuiz";
 import { FormatPicker } from "./FormatPicker";
+import { SearchBar } from "./SearchBar";
+import { Segmented } from "./Segmented";
 import { FloatingDock } from "./FloatingDock";
-import { Visualizer } from "./Visualizer";
-import { AiChat } from "./AiChat";
 import { CratePicker } from "./CratePicker";
-import { SamplesExplorer } from "./SamplesExplorer";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
 import {
@@ -41,6 +40,14 @@ import {
 } from "@/lib/taste";
 import { getFavorites, getPlaylist } from "@/lib/collection";
 
+// Panels render nothing until they are asked for, so their code follows the
+// page instead of riding in it. A key pressed before one lands still opens it:
+// lib/events holds the request until its listener mounts (onRequest).
+const OnboardingQuiz = dynamic(() => import("./OnboardingQuiz").then((m) => m.OnboardingQuiz), { ssr: false });
+const AiChat = dynamic(() => import("./AiChat").then((m) => m.AiChat), { ssr: false });
+const Visualizer = dynamic(() => import("./Visualizer").then((m) => m.Visualizer), { ssr: false });
+const SamplesExplorer = dynamic(() => import("./SamplesExplorer").then((m) => m.SamplesExplorer), { ssr: false });
+
 interface ReleaseGridProps {
   releases: Release[];
 }
@@ -61,10 +68,13 @@ const SCROLLEND_GRACE_MS = 3000;
 const HUD_MS = 900;
 /** A trackpad pinch (ctrl+wheel) re-arms after this long with no wheel. */
 const WHEEL_REARM_MS = 250;
-/** The search block rests at the top until the page has scrolled past this. */
-const AT_TOP_Y = 80;
 
 type ViewMode = "latest" | "streamed" | "foryou";
+const VIEWS: readonly { id: ViewMode; label: string }[] = [
+  { id: "latest", label: "Latest" },
+  { id: "streamed", label: "Most streamed" },
+  { id: "foryou", label: "For you" },
+];
 type ReleaseType = "all" | "album" | "ep" | "single";
 /** A tile's entrance: its place in an appended page (true for the first), or none. */
 type Enter = number | true | undefined;
@@ -164,6 +174,16 @@ function frozenSizes(list: Release[], taste: TasteProfile | null): number[] {
   return out;
 }
 
+/** A labelled setting in the filter panel. */
+function FilterRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <p className="eyebrow mb-2 text-ink/75">{label}</p>
+      {children}
+    </div>
+  );
+}
+
 export function ReleaseGrid({ releases }: ReleaseGridProps) {
   const actions = usePlayerActions();
   const reduced = useReducedMotion();
@@ -177,8 +197,6 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   const [profile, setProfile] = useState<TasteProfile | null>(null);
   const [showQuiz, setShowQuiz] = useState(false);
   const [format, setFormat] = useState<MediaFormat>("vinyl");
-  const [showRefine, setShowRefine] = useState(false);
-  const [showGenres, setShowGenres] = useState(false);
   const [query, setQuery] = useState("");
   // Server-side search results reach beyond the homepage's ~600-release
   // payload into the full Supabase archive (which grows daily). Only fetched
@@ -396,30 +414,6 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     if (!el) return;
     const tracker = createVisibleTracker(el);
     return () => tracker.disconnect();
-  }, []);
-
-  /* ── The search block's resting place (interim, until W3-A) ─────
-     At the top it rests under the hero; once scrolled it docks at the bottom.
-     That used to be React state set on every scroll event; it is now one 1 px
-     sentinel at y = 80 and an IntersectionObserver, so it changes once per
-     crossing. The sentinel sits on <body> at a document position that doesn't
-     depend on what the hero or the page wrap around the grid. */
-  const [atTop, setAtTop] = useState(true);
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const s = document.createElement("div");
-    s.setAttribute("aria-hidden", "true");
-    s.style.cssText = `position:absolute;left:0;top:${AT_TOP_Y}px;width:1px;height:1px;pointer-events:none;visibility:hidden`;
-    document.body.appendChild(s);
-    const io = new IntersectionObserver((entries) => {
-      const e = entries[entries.length - 1];
-      if (e) setAtTop(e.isIntersecting);
-    });
-    io.observe(s);
-    return () => {
-      io.disconnect();
-      s.remove();
-    };
   }, []);
 
   /* ── Album open and close: the desktop push ─────────────────────
@@ -733,7 +727,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   // searching; CSS shows the level html[data-group] names (iOS Photos-style:
   // the further you zoom out, the coarser — day → month → year).
   const showHeaders = view === "latest" && !searching;
-  const headers = useMemo(() => (showHeaders ? buildAllSectionHeaders(shown) : []), [shown, showHeaders]);
+  const headers = useMemo(() => (showHeaders ? buildAllSectionHeaders(filtered) : []), [filtered, showHeaders]);
 
   /* ── Entrances ─────────────────────────────────────────────────
      Server HTML is the final state: the tiles there never fade in. Only tiles
@@ -872,6 +866,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     revealTile(el);
   }, [shown, revealTile]);
 
+  const views = VIEWS.filter((v) => v.id === "latest" || (v.id === "streamed" ? hasCharts : Boolean(profile)));
+  const suggestions = useMemo(() => releases.slice(1, 6), [releases]);
+
   const refineActive =
     view !== "latest" || Boolean(activeLabel) || format !== "vinyl";
 
@@ -880,8 +877,35 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     freezeTaste(profileRef.current);
     resetPage();
   };
+  const changeGenre = (g: GenreBucket | null) => {
+    setActiveGenre(g);
+    freezeTaste(profileRef.current);
+    resetPage();
+    showGridTop();
+  };
+  const clearFilters = () => {
+    setActiveGenre(null);
+    setActiveLabel(null);
+    setView("latest");
+    setFormat("vinyl");
+    saveFormat("vinyl");
+    freezeTaste(profileRef.current);
+    resetPage();
+  };
+
+  /** Bring the top of the shelf back under the control band, if it is above it. */
+  const showGridTop = () => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const styles = getComputedStyle(grid);
+    const top = grid.getBoundingClientRect().top - (parseFloat(styles.scrollMarginTop) || 0);
+    if (top < -1) window.scrollBy({ top, behavior: "instant" });
+  };
 
   // One flat list: the headers interleaved before their bucket's first tile.
+  // The record after a header is that section's lead, drawn at double size by
+  // CSS; it asks for the larger cover up front.
+  const leads = new Set(headers.map((s) => s.beforeIndex));
   const items: ReactNode[] = [];
   let h = 0;
   shown.forEach((release, i) => {
@@ -894,6 +918,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
           bucket={s.key}
           label={s.label}
           count={s.count}
+          range={s.range}
         />,
       );
     }
@@ -905,6 +930,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         index={i}
         size={size}
         forYou={Boolean(taste) && size > 0}
+        lead={leads.has(i)}
         format={format}
         onOpen={openRelease}
         enter={enterFlags.get(release.id)}
@@ -938,268 +964,79 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       {/* Everything the album push reflows. On lg, html[data-detail] gives the
           right half to the panel at once (grid.css; no padding transition).
           Bottom padding keeps the last row clear of the player bar. */}
-      <div className="grid-wrap pb-[calc(var(--player-h,0px)_+_110px)]">
-        {/* ── search block (interim until W3-A extracts it) — rests under the
-            hero at the top and docks above the player once scrolled. It jumps
-            between the two anchors: no layout animation. Drawers open away
-            from the anchored edge, so the row itself never moves. ── */}
-        <div
-          className={`fixed left-0 right-0 z-chrome flex items-center gap-2 px-4 ${
-            detailOpen
-              ? "flex-col-reverse opacity-0 pointer-events-none lg:right-[50vw] lg:opacity-100 lg:pointer-events-auto bottom-[calc(var(--player-h,0px)_+_12px)]"
-              : atTop
-                ? "flex-col top-[248px] md:top-[318px]"
-                : "flex-col-reverse bottom-[calc(var(--player-h,0px)_+_12px)]"
-          }`}
-        >
-          {/* ONE compact, immersive control row: menu · search · genre · refine.
-              Only as wide as its contents → maximal screen real estate. */}
-          <div
-            className="flex max-w-[94vw] items-center gap-2 rounded-2xl border border-chrome-700/60 p-1.5"
-            // The deck's control strip: brushed metal under a polished lip.
-            // Opaque: nothing translucent (or blurred) over the moving grid.
-            style={{
-              background:
-                "repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 3px)," +
-                "linear-gradient(180deg, rgb(40,48,57), rgb(20,25,30))",
-              boxShadow: "inset 0 1px 0 rgba(231,235,238,0.2), 0 12px 32px rgba(0,0,0,0.55)",
-            }}
-          >
-            <button
-              onClick={() => window.dispatchEvent(new CustomEvent("pulsar-toggle-sidebar"))}
-              aria-label="Open menu"
-              className="press-key flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[10px] border border-chrome-700/70 bg-deck-600 text-ink-100 shadow-key"
-            >
-              <span className="flex flex-col gap-[3px]">
-                <span className="h-[2px] w-4 rounded-full bg-current" />
-                <span className="h-[2px] w-4 rounded-full bg-current" />
-                <span className="h-[2px] w-4 rounded-full bg-current" />
-              </span>
-            </button>
-
-            {/* search — flexes to fill, shrinking so genre/refine always fit */}
-            <div
-              className={`search-rainbow min-w-0 flex-1 rounded-[11px] p-[1.5px] transition-opacity duration-base ease-out sm:w-[300px] sm:flex-none md:w-[380px] ${
-                atTop ? "opacity-100" : "opacity-[0.6]"
-              }`}
-            >
-              {/* An opaque recessed window; the gradient is a thin lit bezel. */}
-              <div
-                className="flex w-full items-center gap-2 rounded-[10px] px-3 py-1.5"
-                style={{
-                  background: "linear-gradient(180deg, #0e1216 0%, #161b21 100%)",
-                  boxShadow: "inset 0 1px 3px rgba(0,0,0,0.85), inset 0 -1px 0 rgba(231,235,238,0.05)",
-                }}
-              >
-                <svg viewBox="0 0 20 20" className="h-4 w-4 flex-shrink-0 text-ink/70" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="9" cy="9" r="6" />
-                  <path d="M14 14l4 4" strokeLinecap="round" />
-                </svg>
-                <input
-                  value={query}
-                  onFocus={() => {
-                    // While scrolled, the bar rests at the bottom where the
-                    // on-screen keyboard covers it. Return to the top so the
-                    // field (and results) stay visible while typing.
-                    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "smooth" });
+      <div className="grid-wrap pb-[calc(var(--player-h,0px)_+_96px)] lg:pb-[calc(var(--player-h,0px)_+_40px)]">
+        <SearchBar
+          query={query}
+          onQuery={(q) => {
+            // Results start at the top of the shelf; typing from further down
+            // would otherwise filter a page nobody can see.
+            if (q && !query) showGridTop();
+            setQuery(q);
+            resetPage();
+          }}
+          filtering={refineActive || Boolean(activeGenre)}
+          genres={
+            <GenreFilter active={activeGenre} onChange={changeGenre} available={available} />
+          }
+          filters={
+            <>
+              {views.length > 1 && (
+                <FilterRow label="Order">
+                  <Segmented label="Order" options={views} value={view} onChange={changeView} />
+                </FilterRow>
+              )}
+              <div className="lg:hidden">
+                <FilterRow label="Genre">
+                  <GenreFilter layout="wrap" active={activeGenre} onChange={changeGenre} available={available} />
+                </FilterRow>
+              </div>
+              <FilterRow label="Show music as">
+                <FormatPicker
+                  active={format}
+                  onChange={(f) => {
+                    setFormat(f);
+                    saveFormat(f);
                   }}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    resetPage();
-                  }}
-                  placeholder="Search artists, albums…"
-                  className="w-full bg-transparent text-sm font-medium text-ink placeholder:text-ink-400 focus:outline-none"
                 />
-                {query && (
-                  <button
-                    onClick={() => setQuery("")}
-                    aria-label="Clear search"
-                    className="flex-shrink-0 text-ink/40 hover:text-ink"
+              </FilterRow>
+              {labels.length > 0 && (
+                <FilterRow label="Record label">
+                  <select
+                    value={activeLabel ?? ""}
+                    aria-label="Record label"
+                    onChange={(e) => {
+                      setActiveLabel(e.target.value || null);
+                      freezeTaste(profileRef.current);
+                      resetPage();
+                    }}
+                    className="h-11 w-full rounded-[10px] border border-white/[0.12] bg-black/45 px-3 text-[14px] font-semibold text-ink"
                   >
-                    ✕
+                    <option value="">All labels</option>
+                    {labels.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </FilterRow>
+              )}
+              <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-4">
+                <button type="button" onClick={retakeQuiz} className="deck-key press-key h-11 px-4 text-[14px] font-semibold">
+                  {profile ? "Retake the taste quiz" : "Take the taste quiz"}
+                </button>
+                {(refineActive || activeGenre) && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="h-11 px-2 text-[14px] font-semibold text-ink/80 underline decoration-ink/40 underline-offset-4 hover:text-ink"
+                  >
+                    Reset
                   </button>
                 )}
               </div>
-            </div>
-            {/* expandable Genre button — compact on mobile so it always fits */}
-            <button
-              onClick={() => setShowGenres((v) => !v)}
-              aria-expanded={showGenres}
-              className={`press-key flex min-h-9 flex-shrink-0 items-center gap-1 rounded-[10px] border px-3 py-1 text-[9px] font-bold uppercase tracking-[0.1em] shadow-key sm:min-h-0 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.16em] ${
-                activeGenre
-                  ? "border-tps/60 bg-tps/20 text-[#bcd4f0]" // filter engaged → lit, like a held key
-                  : "border-chrome-700/60 bg-deck-600 text-ink-400 hover:text-ink"
-              }`}
-            >
-              {activeGenre ?? "Genre"}
-              <span className={showGenres ? "rotate-180" : ""}>⌄</span>
-            </button>
-            <button
-              onClick={() => setShowRefine((v) => !v)}
-              aria-expanded={showRefine}
-              className={`press-key flex min-h-9 flex-shrink-0 items-center gap-1 rounded-[10px] border px-3 py-1 text-[9px] font-bold uppercase tracking-[0.1em] shadow-key sm:min-h-0 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[10px] sm:tracking-[0.2em] ${
-                refineActive
-                  ? "border-tps/60 bg-tps/20 text-[#bcd4f0]" // filter engaged → lit, like a held key
-                  : showRefine
-                    ? "border-chrome-500/60 bg-deck-700 text-ink shadow-keyed"
-                    : "border-chrome-700/60 bg-deck-600 text-ink-400 hover:text-ink"
-              }`}
-            >
-              Refine
-              {/* the engaged-filter lamp */}
-              {refineActive && <span className="h-1.5 w-1.5 rounded-full bg-lcd shadow-[0_0_6px_rgba(126,217,174,0.8)]" />}
-              <span className={showRefine ? "rotate-180" : ""}>⌄</span>
-            </button>
-          </div>
-
-          {/* genre drawer — pills, hidden until the Genre button is tapped.
-              Opacity only: the drawer's height is never animated. */}
-          <AnimatePresence>
-            {showGenres && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: DUR.fast }}
-              >
-                <div
-                  className="mx-auto mb-1 max-w-[92vw] rounded-2xl border border-white/[0.12] p-2.5"
-                  style={{
-                    background: "rgb(12,12,20)",
-                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), 0 18px 44px rgba(0,0,0,0.6)",
-                  }}
-                >
-                  <GenreFilter
-                    active={activeGenre}
-                    onChange={(g) => {
-                      setActiveGenre(g);
-                      freezeTaste(profileRef.current);
-                      resetPage();
-                      setShowGenres(false);
-                    }}
-                    available={available}
-                  />
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* refine drawer — advanced controls, hidden by default */}
-          <AnimatePresence>
-            {showRefine && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: DUR.fast }}
-              >
-                <div
-                  className="mx-auto mb-1 flex max-w-[92vw] flex-col gap-3 rounded-2xl border border-white/[0.12] p-3"
-                  style={{
-                    background: "rgb(12,12,20)",
-                    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), 0 18px 44px rgba(0,0,0,0.6)",
-                  }}
-                >
-                  {/* view + format — macOS-style segmented controls (sky blue) */}
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div
-                      className="flex items-center gap-0.5 rounded-lg p-1"
-                      style={{
-                        background: "linear-gradient(160deg, #26262e, #14141a)",
-                        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -2px 4px rgba(0,0,0,0.5), 0 4px 12px rgba(0,0,0,0.4)",
-                      }}
-                    >
-                      {(["latest", ...(hasCharts ? ["streamed"] : []), ...(profile ? ["foryou"] : [])] as ViewMode[]).map(
-                        (v) => {
-                          const isActive = view === v;
-                          return (
-                            <button
-                              key={v}
-                              aria-pressed={isActive}
-                              onClick={() => changeView(v)}
-                              className="relative rounded-md px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors"
-                            >
-                              {isActive && (
-                                <motion.span
-                                  layoutId="view-active"
-                                  className="absolute inset-0 rounded-md"
-                                  style={{
-                                    background: "linear-gradient(160deg, #9dc0e8, #4e86c7)",
-                                    boxShadow: "0 1px 3px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.5)",
-                                  }}
-                                  transition={SPRING}
-                                />
-                              )}
-                              <span className={`relative ${isActive ? "text-deck" : "text-[#bcd4f0]"}`}>
-                                {v === "latest" ? "Latest" : v === "streamed" ? "Most Streamed" : "For You"}
-                              </span>
-                            </button>
-                          );
-                        }
-                      )}
-                    </div>
-                    <span className="hidden h-4 w-px bg-ink/15 sm:block" />
-                    <FormatPicker
-                      active={format}
-                      onChange={(f) => {
-                        setFormat(f);
-                        saveFormat(f);
-                      }}
-                    />
-                    <button
-                      onClick={retakeQuiz}
-                      className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#9dc0e8]/80 transition-colors hover:text-[#bcd4f0]"
-                    >
-                      {profile ? "Retake quiz →" : "Take quiz →"}
-                    </button>
-                  </div>
-
-                  {/* labels */}
-                  {labels.length > 0 && (
-                    <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto">
-                      <span className="flex-shrink-0 pr-1 text-[10px] font-bold uppercase tracking-[0.24em] text-[#9dc0e8]/70">
-                        Label
-                      </span>
-                      <button
-                        aria-pressed={activeLabel === null}
-                        onClick={() => {
-                          setActiveLabel(null);
-                          freezeTaste(profileRef.current);
-                          resetPage();
-                        }}
-                        className={`flex-shrink-0 rounded-md px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] transition-colors ${
-                          activeLabel === null
-                            ? "bg-[#4e86c7] text-deck shadow-[0_1px_3px_rgba(0,0,0,0.5)]"
-                            : "bg-white/[0.06] text-[#bcd4f0] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white/[0.1] hover:text-white"
-                        }`}
-                      >
-                        All
-                      </button>
-                      {labels.map((l) => (
-                        <button
-                          key={l}
-                          aria-pressed={activeLabel === l}
-                          onClick={() => {
-                            setActiveLabel(activeLabel === l ? null : l);
-                            freezeTaste(profileRef.current);
-                            resetPage();
-                          }}
-                          className={`flex-shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] transition-colors ${
-                            activeLabel === l
-                              ? "bg-[#4e86c7] text-deck shadow-[0_1px_3px_rgba(0,0,0,0.5)]"
-                              : "bg-white/[0.06] text-[#bcd4f0] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white/[0.1] hover:text-white"
-                          }`}
-                        >
-                          {l}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+            </>
+          }
+        />
 
         {/* Screen readers heard nothing when a search or filter changed the
             grid — no live region existed anywhere in the app. This announces
@@ -1223,36 +1060,33 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         {shown.length === 0 && (
           /* Say whether a search, the filters or the catalogue is the cause,
              and offer the undo. */
-          <div className="flex flex-col items-center justify-center gap-3 px-6 py-24 text-center">
-            <p className="font-mono text-sm tracking-widest text-ink/45">
-              {query.trim() ? "NO MATCHES" : "NOTHING HERE YET"}
+          <div className="flex min-h-[46vh] flex-col items-center justify-center gap-4 px-6 text-center">
+            <p className="font-wide text-[24px] font-bold leading-tight">
+              {query.trim() ? "No matches" : "Nothing here yet"}
             </p>
-            {query.trim() ? (
-              <p className="max-w-xs text-sm leading-relaxed text-ink/50">
-                Nothing matched{" "}
-                <span className="font-semibold text-ink/80">“{query.trim()}”</span>
-                {activeGenre || refineActive ? " with your filters applied." : "."}
-              </p>
-            ) : activeGenre || refineActive ? (
-              <p className="max-w-xs text-sm leading-relaxed text-ink/50">
-                No releases match these filters.
-              </p>
-            ) : null}
             {(query.trim() || activeGenre || refineActive) && (
-              <button
-                onClick={() => {
-                  setQuery("");
-                  setActiveGenre(null);
-                  setActiveLabel(null);
-                  setView("latest");
-                  setFormat("vinyl");
-                  freezeTaste(profileRef.current);
-                  resetPage();
-                }}
-                className="min-h-9 rounded-full border border-ink/25 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-ink/80 transition-colors hover:border-ink/60 hover:text-ink"
-              >
-                Clear search &amp; filters
-              </button>
+              <>
+                <p className="max-w-sm text-[15px] leading-relaxed text-ink/75">
+                  {query.trim() ? (
+                    <>
+                      Nothing matched <span className="font-semibold text-ink">“{query.trim()}”</span>
+                      {activeGenre || refineActive ? " with your filters on." : "."}
+                    </>
+                  ) : (
+                    "No records match these filters."
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    clearFilters();
+                  }}
+                  className="deck-key press-key h-11 px-5 text-[14px] font-semibold"
+                >
+                  Clear search and filters
+                </button>
+              </>
             )}
           </div>
         )}
@@ -1282,13 +1116,13 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                     <span key={k} className="h-2.5 w-2.5 rounded-[3px] bg-ink/85" />
                   ))}
                 </div>
-                <span className="text-[11px] font-bold uppercase tracking-[0.24em] text-ink/70">
+                <span className="text-[14px] font-semibold text-ink/80">
                   {hudCols} across
                 </span>
                 {/* mirror the Photos library: tell the user the grid is now
                     grouped, and by what */}
                 {hudGrouping !== "none" && (
-                  <span className="text-[9px] font-bold uppercase tracking-[0.2em] text-tps/80">
+                  <span className="text-[13px] font-medium text-ink/70">
                     Grouped by {hudGrouping}
                   </span>
                 )}
@@ -1300,7 +1134,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         {/* infinite-scroll sentinel + a lit (not blinking) loading lamp */}
         {hasMore && (
           <div ref={sentinelRef} className="flex justify-center py-14">
-            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.25em] text-ink/30">
+            <div className="flex items-center gap-2 text-[13px] font-medium text-ink/70">
               <span className="h-1.5 w-1.5 rounded-full bg-sony" />
               Loading more
             </div>
@@ -1322,8 +1156,8 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       {/* live audio-reactive visualizer; follows ⏭/⏮ and auto-advance */}
       <Visualizer release={visualizing} follow onClose={() => setVisualizing(null)} />
 
-      {/* floating 3D dock — favorites / crate / share */}
-      <FloatingDock format={format} onOpen={openRelease} />
+      {/* crates, favorites and their exports */}
+      <FloatingDock onOpen={openRelease} suggestions={suggestions} />
 
       {/* AI mood/taste assistant */}
       <AiChat releases={releases} />

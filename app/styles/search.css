@@ -1,4 +1,123 @@
-/* ─── search.css — search: one home per breakpoint ───
-   Owner: W3-A (search). docs/redesign.md §4.4, §7.1 W3-A.
-   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
-   globals.css. Created empty by W1-1; only its owner writes here. */
+/* ─── search.css: the control band ───
+   Owner: W3-A. docs/redesign.md §4.4.
+   Plain CSS, imported from app/layout.tsx after globals.css. No @layer.
+
+   Below lg: a dock at the bottom edge. It rides above the now-playing bar
+   (--player-h) and, while its field has focus, above the keyboard (--kb-h,
+   written by components/SearchBar.tsx). From lg: a sticky strip under the
+   navbar and its 5 px of trim. */
+
+.search-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40; /* --z-chrome */
+  transform: translateY(calc(-1 * max(var(--player-h, 0px), var(--kb-h, 0px))));
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+.search-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.022) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #29313a 0%, #181e24 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(231 235 238 / 0.2),
+    0 -10px 26px rgb(0 0 0 / 0.45);
+}
+/* A player bar below it already clears the home indicator. */
+html[data-player-open] .search-strip {
+  padding-bottom: 8px;
+}
+
+.search-well {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: #0a0d10;
+  cursor: text;
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 0.75),
+    inset 0 0 0 1px rgb(0 0 0 / 0.6),
+    0 1px 0 rgb(255 255 255 / 0.09);
+}
+.search-well:focus-within {
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 0.75),
+    0 0 0 2px rgb(var(--sony-orange-rgb));
+}
+.search-well input:focus-visible {
+  outline: none;
+}
+
+/* The filter panel opens away from the band's edge. */
+.filter-panel {
+  position: absolute;
+  inset: auto 8px calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-height: min(70dvh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 16px;
+  border-radius: 14px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(var(--deck-800-rgb));
+  box-shadow: 0 22px 60px rgb(0 0 0 / 0.7);
+  animation: filterIn var(--dur-fast) var(--ease-out);
+}
+@keyframes filterIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Behind a sheet or under the track menu the dock steps out of the way. */
+@media (max-width: 1023.98px) {
+  html[data-overlay] .search-bar,
+  html[data-bar-menu] .search-bar {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .search-bar {
+    position: sticky;
+    inset: 61px auto auto;
+    transform: none;
+  }
+  .search-strip {
+    gap: 14px;
+    height: 60px;
+    padding: 0 21px;
+    box-shadow:
+      inset 0 1px 0 rgb(231 235 238 / 0.14),
+      0 1px 0 rgb(0 0 0 / 0.7);
+  }
+  html[data-player-open] .search-strip {
+    padding: 0 21px;
+  }
+  .search-well {
+    flex: 0 1 300px;
+    height: 40px;
+  }
+  /* Tabs run out under a fade, so the row reads as one that scrolls. */
+  .genre-row {
+    padding-right: 28px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  }
+  .filter-panel {
+    inset: calc(100% + 8px) 21px auto auto;
+    width: 420px;
+  }
+}

@@ -1,4 +1,4 @@
-/* ─── grid.css — the grid: CSS columns, section headers, album push, .hero-inner ───
+/* ─── grid.css — the grid: CSS columns, section headers, album push ───
    Owner: W2-A (grid). docs/redesign.md §4.3, §7.1 W2-A.
    Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
    globals.css. Created empty by W1-1; only its owner writes here.
@@ -51,16 +51,28 @@ html {
   /* Ungrouped: the taste spans (2×1, 2×2) with dense packing. */
   grid-auto-flow: row dense;
   gap: 13px;
-  padding: 0 13px;
+  padding: 13px;
   /* One-finger scroll stays the browser's; two-finger pinch is the grid's
      (the page itself never pinch-zooms over the grid). */
   touch-action: pan-y;
+  /* Where "back to the top of the shelf" stops: under the control band. */
+  scroll-margin-top: 0px;
+}
+@media (min-width: 1024px) {
+  .release-grid {
+    scroll-margin-top: 121px;
+  }
 }
 @media (min-width: 768px) {
   .release-grid {
     gap: 21px;
-    padding: 0 21px;
+    padding: 21px;
   }
+}
+
+/* A section header brings its own room above. */
+html[data-group]:not([data-group="none"]) .release-grid {
+  padding-top: 0;
 }
 
 /* Grouped: uniform 1×1 tiles in row order. Dense packing would pull a tile
@@ -73,17 +85,22 @@ html[data-group]:not([data-group="none"]) .release-grid > :not(.sec-h) {
   grid-column: span 1 !important;
   grid-row: span 1 !important;
 }
-/* …and square: a wide tile's 2:1 cover (ReleaseCard size 1), one column
-   across, would be half a tile high. The size prop itself never changes, so
-   a grouping change renders no tile. */
-html[data-group]:not([data-group="none"]) .release-grid .tile-cover {
-  aspect-ratio: 1 / 1;
+
+/* …but each section opens with its newest record at double size: the lead
+   tape. First in the row, so the sparse flow packs around it with no holes. */
+html[data-group="day"] .sec-h[data-level="day"] + .tile,
+html[data-group="month"] .sec-h[data-level="month"] + .tile,
+html[data-group="month"] .sec-h[data-level="month"] + .sec-h + .tile,
+html[data-group="year"] .sec-h[data-level="year"] + .tile,
+html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .tile,
+html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .sec-h + .tile {
+  grid-column: span 2 !important;
+  grid-row: span 2 !important;
 }
 
 /* ── Date headers ────────────────────────────────────────────
-   All three levels are in the tree; only html[data-group]'s level shows. An
-   opaque deck band (no blur: nothing translucent over moving content), sticky
-   at the top of the viewport below lg and under the 56 px navbar from lg. Each
+   All three levels are in the tree; only html[data-group]'s level shows. The
+   band is the shelf's own flat colour, sticky under the control band. Each
    later header slides over the one stuck before it. */
 .sec-h {
   display: none;
@@ -91,22 +108,23 @@ html[data-group]:not([data-group="none"]) .release-grid .tile-cover {
   position: sticky;
   top: 0;
   /* Above the tiles (and their controls) inside <main>'s stacking context;
-     below the floating search block (z-chrome). */
+     below the control band (z-chrome). */
   z-index: 30;
   /* Bleed to the grid's edges, over its side padding. */
   margin: 0 -13px;
-  padding: 8px 13px;
+  padding: 10px 13px;
   background-color: rgb(var(--deck-900-rgb));
 }
 @media (min-width: 768px) {
   .sec-h {
     margin: 0 -21px;
-    padding: 8px 21px;
+    padding: 12px 21px;
   }
 }
 @media (min-width: 1024px) {
   .sec-h {
-    top: 56px;
+    /* navbar 56 + trim 5 + control band 60 */
+    top: 121px;
   }
 }
 html[data-group="day"] .sec-h[data-level="day"],
@@ -114,54 +132,35 @@ html[data-group="month"] .sec-h[data-level="month"],
 html[data-group="year"] .sec-h[data-level="year"] {
   display: block;
 }
-
-/* The spine label: J-card paper, a sony-orange ruled edge, heavy caps, and
-   the count where the tape length goes. The one light surface in the grid,
-   so the eye finds the sections while scrolling. */
 .sec-h-label {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
-  gap: 10px;
-  border-left: 3px solid rgb(var(--sony-orange-rgb));
-  border-radius: 5px;
-  padding: 4px 12px 4px 10px;
-  background: linear-gradient(180deg, rgb(var(--label-cream-rgb)), rgb(226 213 184));
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.5) inset,
-    0 4px 14px rgb(0 0 0 / 0.45);
+  gap: 12px;
 }
 .sec-h-title {
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgb(var(--deck-900-rgb));
+  font-size: 21px;
+  font-weight: 750;
+  font-stretch: 108%;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 .sec-h-count {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: rgb(var(--tape-brown-rgb) / 0.7);
+  font-size: 14px;
+  font-weight: 500;
+  color: rgb(var(--ink-400-rgb));
 }
 
 /* ── The desktop album push ──────────────────────────────────
    On lg the album opens as the right-half panel. The grid reserves that half
    at once (no transition on padding: animating padding lays the page out
    every frame) and drops to 3 columns; lib/flipGrid.ts animates the tiles
-   from their old boxes with transforms in the same frame. The hero's content
-   moves as one rigid piece to re-centre over the left half. */
-.hero-inner {
-  transition: transform var(--spring-ms) var(--spring);
-}
+   from their old boxes with transforms in the same frame. The faceplate holds
+   still: its lettering is on the left, and the panel covers the window. */
 @media (min-width: 1024px) {
   html[data-detail] .grid-wrap {
     padding-right: 50vw;
   }
   html[data-detail] .release-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  html[data-detail] .hero-inner {
-    transform: translateX(-25vw);
   }
 }

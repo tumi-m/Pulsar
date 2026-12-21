@@ -178,19 +178,19 @@ export function PlaylistBuildOverlay({
           </div>
         )}
 
-        <p className="text-sm font-bold uppercase tracking-[0.22em] text-ink">
+        <p className="text-sm font-bold text-ink">
           Building your playlist
         </p>
 
         {/* the two phases, lit in turn: match every record, then write it */}
-        <div className="mt-2 flex items-center justify-center gap-2 text-[9px] font-bold uppercase tracking-[0.2em]">
+        <div className="mt-2 flex items-center justify-center gap-2 text-[13px] font-semibold">
           {(["Matching", "Saving"] as const).map((step, i) => {
             const on = i === 0 ? !saving : saving;
             const past = i === 0 && saving;
             return (
               <span key={step} className="flex items-center gap-2">
                 {i > 0 && <span className="h-px w-5 bg-white/15" />}
-                <span className={`flex items-center gap-1.5 transition-colors duration-300 ${on ? "text-ink" : past ? "text-ink/50" : "text-ink/25"}`}>
+                <span className={`flex items-center gap-1.5 transition-colors duration-300 ${on ? "text-ink" : past ? "text-ink/70" : "text-ink/55"}`}>
                   <motion.span
                     className="h-1.5 w-1.5 rounded-full"
                     style={{ backgroundColor: on || past ? color : "rgba(255,255,255,0.18)" }}
@@ -213,7 +213,7 @@ export function PlaylistBuildOverlay({
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: -12, opacity: 0 }}
               transition={{ duration: 0.25 }}
-              className="truncate text-[11px] text-ink/55"
+              className="truncate text-[13px] text-ink/70"
             >
               {saving
                 ? `Saving to ${label}…`
@@ -227,7 +227,7 @@ export function PlaylistBuildOverlay({
         {/* ── progress ───────────────────────────────── */}
         <div className="mt-5">
           <div className="mb-2 flex items-baseline justify-between px-0.5">
-            <span className="font-mono text-[11px] tabular-nums text-ink/45" aria-live="polite">
+            <span className="font-mono text-[13px] tabular-nums text-ink/65" aria-live="polite">
               {done} / {total}
             </span>
             <motion.span
@@ -281,13 +281,13 @@ export function PlaylistBuildOverlay({
           </div>
         )}
 
-        <p className="mt-4 text-[10px] uppercase tracking-[0.2em] text-ink/30">
+        <p className="mt-4 text-[13px] text-ink/55">
           Keep this tab open
         </p>
         {onCancel && !saving && (
           <button
             onClick={onCancel}
-            className="mt-3 min-h-9 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-5 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-400 shadow-key transition-colors hover:text-ink active:translate-y-px active:shadow-keyed"
+            className="mt-3 min-h-9 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-5 text-[13px] font-semibold text-ink-400 shadow-key transition-colors hover:text-ink active:translate-y-px active:shadow-keyed"
           >
             Cancel
           </button>

@@ -4,15 +4,10 @@ import { usePathname } from "next/navigation";
 import { ThemedBackground } from "./ThemedBackground";
 
 /**
- * The calm stage: one fixed, static layer behind every page
- * (docs/redesign.md §4.2).
- *
- * It replaces four: ThemedBackground's pulsing glow, ParticleField (a canvas
- * on a rAF loop), FloatingObjects (seven Motion loops writing inline styles
- * every frame) and Bubbles (sixteen CSS loops). What's left is the theme's
- * gradient, a static glow and a pre-rendered star-dot texture — no canvas, no
- * JS loop, no animation — under the noise and vignette already on <body>.
- * Styles in app/styles/ambient.css.
+ * The stage: one fixed, flat layer behind every page, in the tone that belongs
+ * to the chosen finish. Nothing on it and nothing moving: the colour on the
+ * page comes from the housing above and the sleeves below. (It used to be a
+ * glow, a particle field, floating silhouettes and bubbles.)
  *
  * /experience draws its own full-screen scene, so the stage steps aside there.
  */
@@ -23,7 +18,6 @@ export function Ambient() {
   return (
     <div className="ambient" aria-hidden="true">
       <ThemedBackground />
-      <div className="ambient-layer ambient-stars" />
     </div>
   );
 }

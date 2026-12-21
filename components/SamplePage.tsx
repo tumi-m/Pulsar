@@ -6,8 +6,8 @@ import {
   X,
   Play,
   Disc3,
-  ArrowDownRight,
-  ArrowUpRight,
+  ChevronDown,
+  ChevronLeft,
   Youtube,
   Clock,
   GitFork,
@@ -15,12 +15,12 @@ import {
   Check,
   Crosshair,
   Pencil,
-  Dna,
   Pause,
   Loader2,
 } from "lucide-react";
 import Link from "next/link";
 import { Artwork } from "./Artwork";
+import { SourceRow } from "./SourceRow";
 import { useCablePath, usePairFlip } from "./samples/usePairFlip";
 import { DUR, EASE, SPRING, useReducedMotion } from "@/lib/motion";
 import { useScrollLock } from "@/lib/useScrollLock";
@@ -169,8 +169,8 @@ export function PairRow({
         <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="48px" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-bold leading-tight text-ink">{release.title}</p>
-        <p className="truncate text-[11.5px] text-ink-400">
+        <p className="truncate text-[16px] font-semibold leading-snug text-ink">{release.title}</p>
+        <p className="truncate text-[14px] text-ink/75">
           {release.artist}
           {year ? <span className="text-ink-600"> · {year}</span> : null}
           {isSubject ? <span className="text-ink-600"> · this track</span> : null}
@@ -178,7 +178,7 @@ export function PairRow({
         {markText != null && (
           <button
             onClick={onMarkJump}
-            className="mt-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] text-lcd hover:bg-lcd/10"
+            className="mt-1 rounded-md px-1.5 py-0.5 font-mono text-[13px] text-lcd hover:bg-lcd/10"
             style={{ background: "rgba(11,20,16,0.9)", textShadow: "0 0 5px rgba(126,217,174,0.45)" }}
             // Named outright, not by its text: for about a second after the
             // pair is seen, the flip timeline scrambles the digits below, and
@@ -338,26 +338,8 @@ function SampleCard({
     };
   }, [sample.artist, sample.title, baseArtist, near]);
 
-  const isSamples = sample.role === "samples";
   const isCovers = sample.role === "covers" || sample.role === "coveredBy";
   const isRemix = sample.role === "remixOf" || sample.role === "remixedBy";
-  const badgeColor = isSamples
-    ? "bg-sony/20 text-sony"
-    : isCovers
-      ? "bg-lcd/20 text-lcd"
-      : isRemix
-        ? "bg-vu/20 text-vu"
-        : "bg-tps/20 text-tps";
-  const badgeLabel =
-    sample.role === "samples" ? (sample.partial ? "Interpolation" : "Direct sample")
-      : sample.role === "sampledBy" ? "Sampled in"
-      : sample.role === "covers" ? "Covers"
-      : sample.role === "coveredBy" ? "Covered by"
-      : sample.role === "remixOf" ? "Remix of"
-      : "Remixed in";
-  const BadgeIcon = isSamples || sample.role === "covers" || sample.role === "remixOf"
-    ? ArrowDownRight : ArrowUpRight;
-
   // ── the A/B player ────────────────────────────────────────────
   const onOther = side === "other";
   const activeVideoId = onOther ? videoId : subjectVideoId;
@@ -454,47 +436,8 @@ function SampleCard({
           ? { duration: DUR.instant }
           : { delay: 0.05 + Math.min(index, 6) * 0.05, duration: 0.4, ease: EASE.out }
       }
-      className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]"
-      style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.08)" }}
     >
-      {/* role glow */}
-      <span
-        className="pointer-events-none absolute -inset-16 opacity-40"
-        style={{
-          background: isSamples
-            ? "radial-gradient(40% 40% at 15% 0%, rgba(242,102,44,0.5), transparent 70%)"
-            : isCovers
-              ? "radial-gradient(40% 40% at 15% 0%, rgba(126,217,174,0.45), transparent 70%)"
-              : isRemix
-                ? "radial-gradient(40% 40% at 15% 0%, rgba(255,206,10,0.45), transparent 70%)"
-                : "radial-gradient(40% 40% at 15% 0%, rgba(78,134,199,0.45), transparent 70%)",
-        }}
-      />
-      <div className="relative p-3 sm:p-3.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.18em] ${badgeColor}`}
-          >
-            <BadgeIcon size={11} />
-            {badgeLabel}
-          </span>
-          {sample.partial && sample.role !== "samples" && (
-            <span className="rounded-full bg-white/10 px-2 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-ink/55">
-              Interpolation
-            </span>
-          )}
-          {catalogHit && (
-            <Link
-              href={`/release/${catalogHit.id}`}
-              className="relative -my-2 rounded-full border border-tps/40 bg-tps/10 px-2 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-tps transition-colors hover:bg-tps/20 before:absolute before:inset-[-6px] before:content-['']"
-              title="This record is in the Pulsar catalog"
-            >
-              In catalog ↗
-            </Link>
-          )}
-
-        </div>
-
+      <div className="relative">
         {/* ── The pair, WhoSampled-style ──────────────────────────────
             The song that does the sampling on top, the record it takes from
             below, joined by what kind of connection it is — each with its own
@@ -505,7 +448,7 @@ function SampleCard({
             30-second previews through the main player, which need no key. */}
         <div
           ref={pairRef}
-          className="relative mt-3 overflow-hidden rounded-xl border border-chrome-700/50 bg-black/25"
+          className="relative overflow-hidden rounded-xl bg-white/[0.06] ring-1 ring-inset ring-white/[0.09]"
         >
           <PairRow
             {...top}
@@ -514,13 +457,13 @@ function SampleCard({
             mark={topMark}
             onMarkJump={topMark != null ? () => jumpTo(topSide, topMark) : undefined}
           />
-          <div className="flex items-center gap-3 border-y border-white/[0.06] bg-white/[0.02] px-3 py-1.5">
+          <div className="flex items-center gap-3 border-y border-white/[0.08] px-3 py-1.5">
             {/* The cover column, kept clear for the cable drawn over it; the
                 label then lines up with the titles above and below. */}
             <span aria-hidden="true" className="h-5 w-12 flex-shrink-0" />
             {/* Balanced: "interpolates (replayed, not lifted)" wraps on a
                 390px phone, and an even two-line split reads as meant. */}
-            <span className={`text-balance text-[10px] font-bold uppercase tracking-[0.16em] ${connectorTone}`}>
+            <span className={`text-balance text-[14px] font-semibold ${connectorTone}`}>
               {connector}
             </span>
           </div>
@@ -568,7 +511,7 @@ function SampleCard({
         </div>
 
         {/* What's actually taken, when the catalogue says — the "element" line. */}
-        {note && <p className="mt-2 px-0.5 text-[11px] leading-snug text-ink-400">{note}</p>}
+        {note && <p className="mt-2.5 text-[15px] leading-relaxed text-ink/80">{note}</p>}
 
         {/* ── Full tracks, on YouTube ──────────────────────────────────
             Optional, and the only place timing marks are captured: a moment
@@ -578,12 +521,12 @@ function SampleCard({
             <button
               onClick={() => setShowVideo((v) => !v)}
               aria-expanded={showVideo}
-              className="flex w-full items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[10px] font-bold uppercase tracking-[0.16em] text-ink-400 transition-colors hover:text-ink"
+              className="deck-key press-key flex min-h-11 w-full items-center justify-between px-3.5 text-[14px] font-semibold"
             >
               <span className="flex items-center gap-1.5">
-                <Youtube size={13} className="text-[#e23b2e]" /> Watch full tracks · mark the timing
+                <Youtube size={17} className="text-[#ff5a4c]" aria-hidden /> Watch the full tracks
               </span>
-              <span className={`transition-transform ${showVideo ? "rotate-180" : ""}`}>⌄</span>
+              <ChevronDown size={17} aria-hidden className={`transition-transform duration-fast ${showVideo ? "rotate-180" : ""}`} />
             </button>
             {showVideo && (
               <>
@@ -601,7 +544,7 @@ function SampleCard({
                         setPlaying(true);
                       }}
                       aria-pressed={side === x.id}
-                      className={`flex-1 truncate rounded-[8px] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] transition-colors ${
+                      className={`flex-1 truncate rounded-[8px] px-3 py-1.5 text-[13px] font-semibold transition-colors ${
                         side === x.id ? "bg-deck-600 text-ink shadow-key" : "text-ink-400 hover:text-ink"
                       }`}
                     >
@@ -621,13 +564,13 @@ function SampleCard({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={`https://i.ytimg.com/vi/${activeVideoId}/hqdefault.jpg`} alt="" className="h-full w-full object-cover" />
                       ) : (
-                        <span className="flex h-full w-full items-center justify-center text-ink/25">
+                        <span className="flex h-full w-full items-center justify-center text-ink/55">
                           <Disc3 size={30} />
                         </span>
                       )}
                       {activeVideoId && (
                         <span className="absolute inset-0 flex items-center justify-center bg-black/25">
-                          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/60 ring-1 ring-white/40 backdrop-blur transition-transform group-hover:scale-110">
+                          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/60 ring-1 ring-white/40">
                             <Play size={18} className="ml-0.5 text-white" fill="currentColor" />
                           </span>
                         </span>
@@ -655,23 +598,19 @@ function SampleCard({
         ) : null}
 
         {/* timestamps + actions */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           {showVideo && (
           <button
             onClick={markNow}
             disabled={!playing}
-            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:opacity-35 ${
-              flash
-                ? "bg-lcd/25 text-lcd"
-                : "border border-white/15 text-ink/60 hover:border-white/40 hover:text-ink"
-            }`}
+            className={`deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold disabled:opacity-40 ${flash ? "!text-lcd" : ""}`}
             title={
               playing
                 ? "Mark the moment you're hearing right now"
                 : "Play the track first, then mark the moment"
             }
           >
-            <Crosshair size={11} />
+            <Crosshair size={16} aria-hidden />
             {flash ? `Marked ${flash}` : "Mark this moment"}
           </button>
           )}
@@ -679,10 +618,10 @@ function SampleCard({
           <button
             onClick={() => setManual((v) => !v)}
             aria-expanded={manual}
-            className="flex min-h-8 items-center gap-1.5 rounded-full border border-white/15 px-2.5 text-[10px] font-bold uppercase tracking-wide text-ink-400 hover:border-white/40 hover:text-ink"
+            className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold"
             title="Type where the sample lands in each track"
           >
-            <Pencil size={11} /> Add timing
+            <Pencil size={15} aria-hidden /> Add timing
           </button>
 
           {/* Always a way out to YouTube: the exact video when one is pinned,
@@ -698,23 +637,31 @@ function SampleCard({
             }
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-auto flex items-center gap-1 rounded-full bg-[#ff0000]/15 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#e23b2e] hover:bg-[#ff0000]/25"
+            className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold"
           >
-            <Youtube size={12} /> {videoId ? "Open on YouTube" : "Find on YouTube"}
+            <Youtube size={17} className="text-[#ff5a4c]" aria-hidden /> {videoId ? "Open on YouTube" : "Find on YouTube"}
           </a>
+          {catalogHit && (
+            <Link
+              href={`/release/${catalogHit.id}`}
+              className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold"
+            >
+              <Disc3 size={16} aria-hidden /> Open its page
+            </Link>
+          )}
         </div>
 
         {/* manual entry — the fallback when there's no playhead to read */}
         {manual && (
-          <div className="mt-3 rounded-xl border border-white/10 bg-black/30 p-3">
-            <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-ink/45">
-              <Clock size={11} className="mt-0.5 flex-shrink-0" />
+          <div className="mt-3 border-t border-white/10 pt-3">
+            <p className="flex items-start gap-2 text-[14px] leading-relaxed text-ink/80">
+              <Clock size={15} className="mt-1 flex-shrink-0" />
               No open database publishes sample timings, so they&rsquo;re marked here by ear and
               saved on this device.
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1">
-                <span className="text-[9px] font-bold uppercase tracking-wide text-sony">
+                <span className="text-[14px] font-semibold text-ink">
                   Lands in this track
                 </span>
                 <input
@@ -726,11 +673,11 @@ function SampleCard({
                     const s = toSeconds(e.target.value.trim());
                     if (s != null) saveMark({ inSong: s });
                   }}
-                  className="w-full rounded-lg border border-white/15 bg-white/[0.05] px-2 py-2 font-mono text-[12px] text-ink placeholder:text-ink/25 focus:border-sony/60 focus:outline-none"
+                  className="h-12 w-full rounded-lg bg-black/45 px-3 font-mono text-[16px] text-ink ring-1 ring-white/[0.14] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-sony"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-[9px] font-bold uppercase tracking-wide text-tps">
+                <span className="text-[14px] font-semibold text-ink">
                   Taken from at
                 </span>
                 <input
@@ -742,13 +689,13 @@ function SampleCard({
                     const s = toSeconds(e.target.value.trim());
                     if (s != null) saveMark({ inSource: s });
                   }}
-                  className="w-full rounded-lg border border-white/15 bg-white/[0.05] px-2 py-2 font-mono text-[12px] text-ink placeholder:text-ink/25 focus:border-tps/60 focus:outline-none"
+                  className="h-12 w-full rounded-lg bg-black/45 px-3 font-mono text-[16px] text-ink ring-1 ring-white/[0.14] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-sony"
                 />
               </label>
             </div>
             <button
               onClick={() => setManual(false)}
-              className="mt-2.5 w-full rounded-lg border border-white/15 py-2 text-[10px] font-bold uppercase tracking-widest text-ink/60 hover:text-ink"
+              className="deck-key press-key mt-3 h-11 w-full text-[14px] font-semibold"
             >
               Done
             </button>
@@ -758,6 +705,8 @@ function SampleCard({
     </motion.div>
   );
 }
+
+const names = (list: Credit[]) => list.map((c) => c.name).join(", ");
 
 /**
  * WhoSampled-style breakdown: the song at the top, then each documented
@@ -862,10 +811,8 @@ export function SamplePage({
   const section = (label: string, list: SampleRef[], keyPrefix: string, offset: number) =>
     list.length > 0 && (
       <>
-        <p className="mb-2 mt-5 px-1 text-[10px] font-bold uppercase tracking-[0.24em] text-ink/40">
-          {label}
-        </p>
-        <div className="space-y-3">
+        <h3 className="album-h mt-8">{label}</h3>
+        <div className="space-y-7">
           {list.map((s, i) => (
             <SampleCard
               key={`${keyPrefix}-${i}`}
@@ -892,28 +839,15 @@ export function SamplePage({
       role="dialog"
       aria-modal="true"
       aria-label={subject ? `Sample breakdown — ${subject.artist}, ${subject.title}` : "Sample breakdown"}
-      className="fixed inset-0 z-[58] flex flex-col bg-[#0b0d10]/[0.98] backdrop-blur-2xl lg:inset-x-auto lg:right-0 lg:top-14 lg:w-1/2"
+      className="fixed inset-0 z-modal flex flex-col bg-deck-800 lg:inset-x-auto lg:right-0 lg:top-[61px] lg:w-1/2 lg:overflow-hidden lg:rounded-tl-2xl lg:border-l lg:border-white/10"
     >
-      {/* header */}
-      <div className="relative flex items-center gap-2 border-b border-white/10 px-3 py-3 sm:gap-3 sm:px-4">
-        <span
-          className="pointer-events-none absolute inset-0 opacity-60"
-          style={{ background: "radial-gradient(80% 100% at 0% 0%, rgba(242,102,44,0.28), transparent 60%)" }}
-        />
-        <button
-          onClick={onClose}
-          aria-label="Back"
-          className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full border border-white/20 text-ink/75 hover:border-white/50 hover:text-ink"
-        >
-          <span className="text-lg leading-none">‹</span>
+      <div className="panel-head">
+        <button type="button" onClick={onClose} aria-label="Back" className="panel-key">
+          <ChevronLeft size={20} aria-hidden />
         </button>
-        <div className="relative min-w-0 flex-1">
-          <p className="text-[9px] font-bold uppercase tracking-[0.3em] text-sony/80">Sample DNA</p>
-          <h3 className="truncate text-base font-bold uppercase tracking-tight text-ink">
-            {subject.title}
-          </h3>
-        </div>
+        <h2 className="panel-title">Samples</h2>
         <button
+          type="button"
           onClick={() => {
             const url = `${window.location.origin}/samples?artist=${encodeURIComponent(subject.artist)}&title=${encodeURIComponent(subject.title)}`;
             navigator.clipboard?.writeText(url).then(() => {
@@ -922,117 +856,37 @@ export function SamplePage({
             }).catch(() => {});
           }}
           aria-label="Copy a link to this sample breakdown"
-          title="Copy link to this breakdown"
-          className={`relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors ${
-            copied ? "bg-lcd/20 text-lcd" : "text-ink/50 hover:bg-white/10 hover:text-ink"
-          }`}
+          title="Copy a link to this breakdown"
+          className={`panel-key ${copied ? "!text-lcd" : ""}`}
         >
-          {copied ? <Check size={15} /> : <Share2 size={15} />}
+          {copied ? <Check size={18} aria-hidden /> : <Share2 size={18} aria-hidden />}
         </button>
-        <button
-          onClick={() => setGraphOpen((v) => !v)}
-          aria-label="Toggle graph"
-          aria-pressed={graphOpen}
-          className={`relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full transition-colors ${
-            graphOpen ? "bg-sony/20 text-sony" : "text-ink/50 hover:bg-white/10 hover:text-ink"
-          }`}
-        >
-          <GitFork size={15} />
-        </button>
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-ink/50 hover:bg-white/10 hover:text-ink"
-        >
-          <X size={16} />
+        <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
+          <X size={20} aria-hidden />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
-        {/* subject hero */}
-        <div className="mb-4 flex items-center gap-3 sm:gap-4">
-          <div className="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl ring-1 ring-white/15 sm:h-20 sm:w-20">
-            <Artwork src={subject.artwork_url} artist={subject.artist} title={subject.title} sizes="80px" />
+      <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-5 sm:px-6">
+        <div className="flex items-center gap-4 sm:gap-5">
+          <div className="album-sleeve relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-md sm:h-32 sm:w-32">
+            <Artwork src={subject.artwork_url} artist={subject.artist} title={subject.title} sizes="128px" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-lg font-bold leading-tight text-ink">{subject.title}</p>
-            <p className="truncate text-sm text-ink/55">{subject.artist}</p>
-            <p className="mt-1 text-[11px] text-ink/40">
-              {contains.length > 0 && `${contains.length} sample${contains.length > 1 ? "s" : ""}`}
-              {contains.length > 0 && sampledIn.length > 0 && " · "}
-              {sampledIn.length > 0 && `sampled in ${sampledIn.length}`}
-              {(covers.length > 0 || coveredBy.length > 0) && " · covers"}
-              {(remixOf.length > 0 || remixedBy.length > 0) && " · remixes"}
-            </p>
-            {(featCredits.length > 0 || prodCredits.length > 0 || remixCredits.length > 0) && (
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {featCredits.map((c) => (
-                  <span key={`f-${c.slug}`} className="rounded-full bg-lcd/[0.12] px-2 py-0.5 text-[9px] font-bold text-lcd">
-                    feat. {c.name}
-                  </span>
-                ))}
-                {prodCredits.map((c) => (
-                  <span key={`p-${c.slug}`} className="rounded-full bg-sony/[0.12] px-2 py-0.5 text-[9px] font-bold text-sony">
-                    prod. {c.name}
-                  </span>
-                ))}
-                {remixCredits.map((c) => (
-                  <span key={`r-${c.slug}`} className="rounded-full bg-tps/[0.12] px-2 py-0.5 text-[9px] font-bold text-tps">
-                    {c.name} remix
-                  </span>
-                ))}
-              </div>
+            <h3 className="font-wide text-balance text-[24px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[32px]">{subject.title}</h3>
+            <p className="mt-1.5 truncate text-[16px] text-ink/85">{subject.artist}</p>
+            {credits.some((c) => c.role !== "main") && (
+              <p className="mt-0.5 text-[14px] leading-snug text-ink/75">
+                {[
+                  featCredits.length > 0 && `Featuring ${names(featCredits)}`,
+                  prodCredits.length > 0 && `Produced by ${names(prodCredits)}`,
+                  remixCredits.length > 0 && `Remixed by ${names(remixCredits)}`,
+                ]
+                  .filter(Boolean)
+                  .join(". ")}
+              </p>
             )}
           </div>
         </div>
-
-        {/* ── Related tracks — shared sample DNA ── */}
-        {related.length > 0 && (
-          <div className="mb-5">
-            <p className="mb-2 flex items-center gap-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.24em] text-ink/40">
-              <Dna size={11} className="text-lcd/70" /> Related tracks
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {related.map((r) => (
-                <button
-                  key={`${r.artist}-${r.title}`}
-                  onClick={() =>
-                    onLookup ? onLookup(r.artist, r.title) : playNode(r.artist, r.title)
-                  }
-                  className="group flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left transition-colors hover:border-lcd/40 hover:bg-lcd/[0.08]"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-[11px] font-bold text-ink group-hover:text-ink">
-                      {r.title}
-                    </span>
-                    <span className="block truncate text-[9px] text-ink/45">{r.artist}</span>
-                  </span>
-                  {r.sharedSources.length > 0 && (
-                    <span className="flex-shrink-0 rounded-full bg-lcd/15 px-1.5 py-0.5 text-[8px] font-bold text-lcd">
-                      {r.sharedSources.length} shared
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ── Force-directed sample DNA graph, on demand ──
-            It used to open by default and pushed every actual connection below
-            the fold on a phone. The cards are the point; the graph is a lens. */}
-        {graphOpen && (
-          <div className="mb-5">
-            <p className="mb-2 flex items-center gap-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.24em] text-ink/40">
-              <GitFork size={11} /> Sample lineage graph
-            </p>
-            <SampleGraph
-              artist={subject.artist}
-              title={subject.title}
-              onPlayNode={playNode}
-            />
-          </div>
-        )}
 
         {section("What it samples", contains, "c", 0)}
         {section("Where it's sampled", sampledIn, "s", contains.length)}
@@ -1045,11 +899,49 @@ export function SamplePage({
           contains.length + sampledIn.length + covers.length + coveredBy.length
         )}
 
-        <p className="mt-6 text-center text-[10px] leading-relaxed text-ink/30">
-          Connections from a hand-checked catalog + MusicBrainz · 30-second previews from the stores.
-          <br />
-          Timings are marked by listeners on the full track — open{" "}
-          <span className="text-ink/50">Watch full tracks</span> and hit Mark this moment.
+        {/* Other songs built from the same records */}
+        {related.length > 0 && (
+          <section className="mt-9">
+            <h3 className="album-h">Built from the same records</h3>
+            <ul className="-mx-2">
+              {related.map((r) => (
+                <SourceRow
+                  key={`${r.artist}-${r.title}`}
+                  artist={r.artist}
+                  title={r.title}
+                  count={r.sharedSources.length || undefined}
+                  unit="in common"
+                  plural="in common"
+                  onOpen={() => (onLookup ? onLookup(r.artist, r.title) : playNode(r.artist, r.title))}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* The lineage graph is a lens on the same connections, so it waits for
+            a tap at the end rather than pushing them below the fold. */}
+        <section className="mt-8">
+          <button
+            type="button"
+            onClick={() => setGraphOpen((v) => !v)}
+            aria-expanded={graphOpen}
+            className="deck-key press-key flex min-h-12 w-full items-center gap-2.5 px-4 text-[15px] font-semibold"
+          >
+            <GitFork size={17} aria-hidden />
+            <span className="flex-1 text-left">{graphOpen ? "Hide the family tree" : "Draw the family tree"}</span>
+            <ChevronDown size={18} aria-hidden className={`transition-transform duration-fast ${graphOpen ? "rotate-180" : ""}`} />
+          </button>
+          {graphOpen && (
+            <div className="mt-3">
+              <SampleGraph artist={subject.artist} title={subject.title} onPlayNode={playNode} />
+            </div>
+          )}
+        </section>
+
+        <p className="mt-8 text-[14px] leading-relaxed text-ink/70">
+          Connections come from a hand-checked catalogue and MusicBrainz; the plays are 30-second previews. To save where
+          a sample lands, watch the full tracks and press Mark this moment.
         </p>
       </div>
       {/* On phones this overlay covers the main transport, so a preview started

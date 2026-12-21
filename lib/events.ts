@@ -118,6 +118,7 @@ export function on<K extends PulsarEventName>(
 
 /** Channels a key presses to open a panel that may not be listening yet. */
 export type PulsarRequestName =
+  | "pulsar-toggle-sidebar"
   | "pulsar-ai-activate"
   | "pulsar-open-samples"
   | "pulsar-open-crate"

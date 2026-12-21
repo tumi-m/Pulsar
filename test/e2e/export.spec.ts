@@ -84,7 +84,7 @@ test("a crate exports to Spotify on today's endpoints", async ({ page }) => {
   await page.goto("/");
   await page.locator("button[aria-label^='Your crate']").click();
   await page.locator("button[aria-label^='Export 3']").click();
-  const sheet = page.locator("[role=dialog][aria-label='Export this crate']");
+  const sheet = page.getByRole("region", { name: "Export this crate" });
   await expect(sheet.getByText("Creates the playlist on your account")).toBeVisible();
   await sheet.getByRole("button", { name: /Spotify/ }).click();
 
@@ -116,7 +116,7 @@ test("nothing is created when none of the crate is on Spotify", async ({ page })
   await page.goto("/");
   await page.locator("button[aria-label^='Your crate']").click();
   await page.locator("button[aria-label^='Export 3']").click();
-  await page.locator("[role=dialog][aria-label='Export this crate']").getByRole("button", { name: /Spotify/ }).click();
+  await page.getByRole("region", { name: "Export this crate" }).getByRole("button", { name: /Spotify/ }).click();
 
   await expect(page.getByText("Spotify export failed")).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/None of the 3/)).toBeVisible();
@@ -132,7 +132,7 @@ test("a 403 on search explains the allow-list and offers a reconnect", async ({ 
   await page.goto("/");
   await page.locator("button[aria-label^='Your crate']").click();
   await page.locator("button[aria-label^='Export 3']").click();
-  await page.locator("[role=dialog][aria-label='Export this crate']").getByRole("button", { name: /Spotify/ }).click();
+  await page.getByRole("region", { name: "Export this crate" }).getByRole("button", { name: /Spotify/ }).click();
 
   await expect(page.getByText("Spotify export failed")).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/approved/)).toBeVisible();

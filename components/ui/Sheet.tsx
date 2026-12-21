@@ -382,7 +382,7 @@ export type ResponsivePanelProps = SidePanelProps &
    has no controls yet, and the app's global :focus-visible ring around a
    whole panel marks nothing a visitor can act on. Its controls keep theirs. */
 const SURFACE =
-  "flex min-h-0 flex-col overflow-hidden border-white/10 bg-deck/95 text-ink outline-none focus-visible:outline-none";
+  "flex min-h-0 flex-col overflow-hidden border-white/10 bg-deck-800 text-ink outline-none focus-visible:outline-none";
 const SHADOW = "shadow-[0_0_44px_rgba(0,0,0,0.5)]";
 
 type Shell = "side" | "sheet";
@@ -542,7 +542,7 @@ function PanelSurface({
             animate="show"
             exit="exit"
             className={cn(
-              "pointer-events-none fixed bottom-0 z-chrome border-white/10 bg-deck/95",
+              "pointer-events-none fixed bottom-0 z-chrome border-white/10 bg-deck-800",
               left ? "left-0 border-r" : "right-0 border-l"
             )}
             style={{ width, maxWidth: "100vw", height: "var(--player-h, 0px)" }}

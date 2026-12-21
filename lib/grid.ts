@@ -200,48 +200,80 @@ export interface SectionHeaderPos {
   label: string;
   /** The index of the first item of the bucket: the header goes right before it. */
   beforeIndex: number;
-  /** How many consecutive items the bucket holds. */
+  /** How many consecutive items the section holds. */
   count: number;
+  /** It covers more than one date, so its label is a range. */
+  range: boolean;
 }
 
 const LEVELS: readonly SectionLevel[] = ["year", "month", "day"];
 
 /**
- * Every header of every level, for one flat grid: a header goes right before
- * the first item of each run of the same bucket. All three levels are built,
+ * A section holds at least this many records before the next date opens a new
+ * one: about two rows on a desktop. A header takes a full row, so one per
+ * month over a catalogue that releases one or two records a month left the
+ * page four-fifths empty. Sparse neighbours share a header with a range.
+ */
+export const SECTION_MIN: Readonly<Record<SectionLevel, number>> = { day: 9, month: 11, year: 13 };
+
+const MONTH = (d: string, opts: Intl.DateTimeFormatOptions) =>
+  new Date(`${d.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
+
+/** "August – November 2024", "Dec 12 – Dec 20, 2024", "2019 – 2023": oldest to newest. */
+export function rangeLabel(newest: string, oldest: string, level: SectionLevel): string {
+  if (bucketOf(newest, level) === bucketOf(oldest, level)) return absoluteLabel(newest, level);
+  if (level === "year") return `${oldest.slice(0, 4)} – ${newest.slice(0, 4)}`;
+  const sameYear = newest.slice(0, 4) === oldest.slice(0, 4);
+  if (level === "month") {
+    const from = sameYear ? MONTH(oldest, { month: "long" }) : MONTH(oldest, { month: "long", year: "numeric" });
+    return `${from} – ${absoluteLabel(newest, level)}`;
+  }
+  const from = formatDate(oldest);
+  return `${sameYear ? from.replace(/,.*$/, "") : from} – ${formatDate(newest)}`;
+}
+
+/**
+ * Every header of every level, for one flat grid. All three levels are built,
  * so changing the grouping is a CSS change (`html[data-group]` shows one
  * level) rather than a new tree.
+ *
+ * A header goes before the first item of a date, once the section before it
+ * holds at least `min` records; until then the date joins that section and
+ * its label becomes a range. Undated records never join a dated section.
  *
  * Ordered by position, and at the same position year → month → day, the
  * order the grid interleaves them in.
  *
- * Day labels are absolute (formatDate) whatever `now` is: this runs on the
- * server too, and the viewer's "Today" is only known after mount (see
- * relativeDayLabel). `now` is accepted for the signature's sake and to keep
- * callers explicit about time; it doesn't change the result.
+ * Labels are absolute: this runs on the server too, and the viewer's "Today"
+ * is only known after mount (SectionHeader swaps it in for a section that is
+ * exactly one day).
  */
 export function buildAllSectionHeaders(
   releases: readonly Release[],
-  _now: number = Date.now(),
+  min: Readonly<Record<SectionLevel, number>> = SECTION_MIN,
 ): SectionHeaderPos[] {
   const out: SectionHeaderPos[] = [];
-  const open: Partial<Record<SectionLevel, SectionHeaderPos>> = {};
+  const open: Partial<Record<SectionLevel, { h: SectionHeaderPos; newest: string; last: string }>> = {};
   releases.forEach((r, i) => {
+    const d = r.release_date;
     for (const level of LEVELS) {
-      const key = bucketOf(r.release_date, level);
+      const key = bucketOf(d, level);
       const cur = open[level];
-      if (cur && cur.key === key) {
-        cur.count++;
-        continue;
+      if (cur) {
+        const same = cur.last === key;
+        const joins = cur.h.count < min[level] && key !== UNDATED && cur.last !== UNDATED;
+        if (same || joins) {
+          cur.h.count++;
+          if (!same) {
+            cur.last = key;
+            cur.h.label = rangeLabel(cur.newest, d, level);
+            cur.h.range = true;
+          }
+          continue;
+        }
       }
-      const h: SectionHeaderPos = {
-        level,
-        key,
-        label: absoluteLabel(r.release_date, level),
-        beforeIndex: i,
-        count: 1,
-      };
-      open[level] = h;
+      const h: SectionHeaderPos = { level, key, label: absoluteLabel(d, level), beforeIndex: i, count: 1, range: false };
+      open[level] = { h, newest: d, last: key };
       out.push(h);
     }
   });

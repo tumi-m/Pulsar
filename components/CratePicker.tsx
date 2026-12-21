@@ -55,12 +55,12 @@ export function CratePicker() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={close}
-            className="fixed inset-0 z-[60] bg-deck/70 backdrop-blur-sm"
+            className="fixed inset-0 z-[75] bg-deck/70"
           />
           {/* Centred by a flex wrapper: framer-motion writes `transform` to
               animate y/scale, which wiped -translate-x/y-1/2 and pinned the
               picker's top-left corner to the middle of the screen. */}
-          <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div className="pointer-events-none fixed inset-0 z-[75] flex items-center justify-center p-4">
           <motion.div
             // A centred dialog at every size; under reduced motion it fades in
             // place instead of rising and scaling.
@@ -69,18 +69,18 @@ export function CratePicker() {
             role="dialog"
             aria-modal="true"
             aria-label={`Add ${release.title} to a crate`}
-            className="pointer-events-auto flex max-h-[80dvh] w-[min(90vw,22rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1a2027]/95 backdrop-blur-2xl"
+            className="pointer-events-auto flex max-h-[80dvh] w-[min(90vw,22rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1a2027]/95"
             style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.35), 0 24px 70px rgba(0,0,0,0.6)" }}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] p-4">
               <div className="min-w-0">
-                <p className="text-[9px] font-bold uppercase tracking-[0.3em] text-ink/40">Add to crate</p>
+                <p className="text-[13px] font-semibold text-ink/65">Add to crate</p>
                 <p className="truncate text-sm font-bold text-ink">{release.title}</p>
               </div>
               <button
                 onClick={close}
                 aria-label="Close"
-                className="relative -m-2 flex h-8 w-8 items-center justify-center text-ink/50 hover:text-ink"
+                className="relative -m-2 flex h-8 w-8 items-center justify-center text-ink/70 hover:text-ink"
               >
                 <X size={16} />
               </button>
@@ -111,13 +111,13 @@ export function CratePicker() {
                         on ? "border-[#c08a4e]/50 bg-[#c08a4e]/15" : "border-white/[0.12] bg-white/[0.03]"
                       }`}
                     >
-                      <CrateIcon size={18} filled={on} className={on ? "text-[#c08a4e]" : "text-ink/50"} />
+                      <CrateIcon size={18} filled={on} className={on ? "text-[#c08a4e]" : "text-ink/70"} />
                     </motion.span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-bold text-ink">{c.name}</span>
-                      <span className="block text-[10px] text-ink/40">{c.releases.length} saved</span>
+                      <span className="block text-[13px] text-ink/65">{c.releases.length} saved</span>
                     </span>
-                    <span className={`text-[10px] font-bold uppercase tracking-widest ${on ? "text-[#c08a4e]" : "text-ink/30"}`}>
+                    <span className={`text-[13px] font-semibold ${on ? "text-[#c08a4e]" : "text-ink/55"}`}>
                       {on ? "Added" : "Add"}
                     </span>
                   </button>
@@ -143,7 +143,7 @@ export function CratePicker() {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="New crate name…"
-                className="min-w-0 flex-1 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-sm text-ink placeholder:text-ink/35 focus:border-white/30 focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-sm text-ink placeholder:text-ink/60 focus:border-white/30 focus:outline-none"
               />
               <button
                 type="submit"

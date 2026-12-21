@@ -9,8 +9,10 @@ interface SectionHeaderProps {
   bucket: string;
   /** The server's label: an absolute date, month or year. */
   label: string;
-  /** Records in the bucket (the tape-length slot on the spine). */
+  /** Records in the section. */
   count: number;
+  /** A range of dates: never "Today". */
+  range: boolean;
 }
 
 /* The viewer's calendar day is a client fact: nothing to subscribe to, read
@@ -27,21 +29,21 @@ const serverNull = () => null;
  * All three levels are always in the tree while the Latest view is unfiltered
  * by search; CSS shows only the level `html[data-group]` names
  * (app/styles/grid.css), so a pinch that changes the grouping mounts nothing.
- * The band is opaque deck and sticky under the navbar; the label is a cassette
- * spine: J-card paper, a ruled edge, the date in heavy caps, the count where
- * the tape length goes.
+ * The band is the shelf's own colour and sticky under the control band.
  */
-function SectionHeaderBase({ level, bucket, label, count }: SectionHeaderProps) {
+function SectionHeaderBase({ level, bucket, label, count, range }: SectionHeaderProps) {
   const relative = useSyncExternalStore(
     noSubscribe,
-    () => (level === "day" ? relativeDayLabel(bucket) : null),
+    () => (level === "day" && !range ? relativeDayLabel(bucket) : null),
     serverNull,
   );
   return (
     <div className="sec-h col-span-full" data-level={level}>
       <h2 className="sec-h-label">
         <span className="sec-h-title">{relative ?? label}</span>
-        <span className="sec-h-count">{count}</span>
+        <span className="sec-h-count">
+          {count} {count === 1 ? "record" : "records"}
+        </span>
       </h2>
     </div>
   );

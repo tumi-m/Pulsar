@@ -20,10 +20,10 @@ import type { FxTier } from "@/lib/three/quality";
 function Fallback() {
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center bg-deck px-6 text-center">
-      <h1 className="text-3xl font-bold uppercase tracking-tight text-ink">
+      <h1 className="text-3xl font-bold text-ink">
         A universe of music
       </h1>
-      <p className="mt-3 max-w-sm text-sm text-ink/45">
+      <p className="mt-3 max-w-sm text-sm text-ink/65">
         Your device or preferences opted out of the immersive 3D layer — the
         accessible experience is served instead. Nothing is lost.
       </p>
@@ -80,15 +80,15 @@ export default function ExperiencePage() {
         data-three-hud=""
         data-stage={stage}
         data-fx={fx ?? ""}
-        className="pointer-events-none fixed left-5 top-16 z-10 font-mono text-[10px] uppercase tracking-[0.2em] text-ink/50"
+        className="pointer-events-none fixed left-5 top-16 z-10 font-mono text-[13px] text-ink/70"
       >
         <p>{stage === "opening" ? "01 / Observatory" : "02 / Dig the crate"}</p>
-        <p className="mt-1 text-ink/30">
+        <p className="mt-1 text-ink/55">
           {perf
             ? `${perf.fps} fps · ${perf.frameMs.toFixed(1)}ms${perf.overBudget ? " · over" : ""}`
             : "probing…"}
         </p>
-        {fx ? <p className="mt-1 text-ink/30">fx · {fx === "full" ? "bloom finish" : "lite"}</p> : null}
+        {fx ? <p className="mt-1 text-ink/55">fx · {fx === "full" ? "bloom finish" : "lite"}</p> : null}
       </div>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-6 z-10 flex justify-center px-6">
@@ -103,11 +103,11 @@ export default function ExperiencePage() {
           <p
             aria-hidden="true"
             data-three-caption=""
-            className="min-h-[1.25rem] font-mono text-[11px] uppercase tracking-[0.18em] text-lcd/80"
+            className="min-h-[1.25rem] font-mono text-[13px] text-lcd/80"
           >
             {readout ?? HINT[stage] ?? ""}
           </p>
-          <p className="text-[9px] font-bold uppercase tracking-[0.28em] text-ink/35">
+          <p className="text-[13px] font-semibold text-ink/55">
             starfield · constellation wordmark · curtain reveal · crate physics · bloom finish · perf-gated
           </p>
         </div>

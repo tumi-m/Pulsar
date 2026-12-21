@@ -25,6 +25,8 @@ import config from "../tailwind.config";
 
 const ROOT = join(__dirname, "..");
 const globals = readFileSync(join(ROOT, "app/globals.css"), "utf8");
+/** The housing's channels change with the finish, so they live there. */
+const finish = readFileSync(join(ROOT, "app/styles/finish.css"), "utf8");
 
 async function compile(classes: string[]): Promise<string> {
   const result = await postcss([
@@ -71,7 +73,7 @@ describe("every channel variable the config reads is declared", () => {
     const src = readFileSync(join(ROOT, "tailwind.config.ts"), "utf8");
     const read = [...src.matchAll(/var\((--[a-z0-9-]+-rgb)\)/g)].map((m) => m[1]);
     expect(read.length).toBeGreaterThan(10);
-    const undeclared = [...new Set(read)].filter((v) => !new RegExp(`${v}\\s*:`).test(globals));
+    const undeclared = [...new Set(read)].filter((v) => !new RegExp(`${v}\\s*:`).test(globals + finish));
     expect(undeclared).toEqual([]);
   });
 

@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Space_Mono } from "next/font/google";
+import { Archivo, Chivo_Mono } from "next/font/google";
 import "./globals.css";
 /* One partial per surface, one owner each (docs/redesign.md §4.1). After
    globals.css so they can build on its tokens and components layer. */
+import "./styles/finish.css";
 import "./styles/ambient.css";
 import "./styles/grid.css";
 import "./styles/tiles.css";
@@ -14,12 +15,13 @@ import "./styles/search.css";
 import { Navbar } from "@/components/Navbar";
 import { Ambient } from "@/components/Ambient";
 import { MotionRoot } from "@/components/MotionRoot";
-import { Sidebar } from "@/components/Sidebar";
+import { LazySidebar } from "@/components/LazySidebar";
 import { PlayerProvider } from "@/components/player/PlayerProvider";
 import { NowPlayingBar } from "@/components/player/NowPlayingBar";
 import { SyncBridge } from "@/components/SyncBridge";
 import { QuestEngine } from "@/components/quests/QuestEngine";
 import { PREPAINT_SCRIPT } from "@/lib/prepaint";
+import { FINISH_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
@@ -56,25 +58,21 @@ export const viewport: Viewport = {
 };
 
 /**
- * Premium-minimal type scale — self-hosted via next/font (no render-blocking
- * Google Fonts request). Display/body share Inter; labels stay Space Mono.
- * Tailwind maps `font-display/body/mono` to these vars (tailwind.config.ts).
+ * One family, three voices. Archivo carries a width axis, so the same file is
+ * the expanded lettering printed on the housing (`font-wide`), the body text,
+ * and the condensed lettering squeezed onto a cassette label (`font-narrow`).
+ * Chivo Mono, from the same foundry, is the LCD: counters and times only.
+ * Self-hosted via next/font; Tailwind maps `font-display/body/mono` to these.
  */
-const fontDisplay = Inter({
+const fontBody = Archivo({
   subsets: ["latin"],
-  variable: "--font-display",
-  weight: ["700", "800"],
-  display: "swap",
-});
-const fontBody = Inter({
-  subsets: ["latin"],
+  axes: ["wdth"],
   variable: "--font-body",
   display: "swap",
 });
-const fontMono = Space_Mono({
+const fontMono = Chivo_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
-  weight: ["400", "700"],
   display: "swap",
 });
 
@@ -86,7 +84,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${fontDisplay.variable} ${fontBody.variable} ${fontMono.variable}`}
+      className={`dark ${fontBody.variable} ${fontMono.variable}`}
       // The pre-paint script below writes --cols and the grid's data-*
       // attributes on <html> before hydration; they are the client's to own.
       suppressHydrationWarning
@@ -95,10 +93,13 @@ export default function RootLayout({
         {/* First in <head>: the grid's columns and grouping from the viewport
             and the stored pinch zoom, before anything paints (lib/prepaint.ts). */}
         <script dangerouslySetInnerHTML={{ __html: PREPAINT_SCRIPT }} />
+        {/* The machine's finish (html[data-finish]), so a Sports owner never
+            sees a flash of TPS-L2 blue. */}
+        <script dangerouslySetInnerHTML={{ __html: FINISH_SCRIPT }} />
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/icon.svg" />
       </head>
-      <body className="noise-overlay vignette bg-deck min-h-screen">
+      <body className="noise-overlay bg-deck min-h-screen">
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-flight focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-black"
@@ -116,7 +117,7 @@ export default function RootLayout({
             <Navbar />
 
             {/* Left hub — crates, format, theme, taste */}
-            <Sidebar />
+            <LazySidebar />
 
             {/* Page content */}
             <main id="main" className="relative z-content">

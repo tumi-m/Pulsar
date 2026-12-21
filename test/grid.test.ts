@@ -11,6 +11,7 @@ import {
   relativeDayLabel,
   buildDateSections,
   buildAllSectionHeaders,
+  rangeLabel,
   GRID_MIN,
   GRID_MAX,
 } from "@/lib/grid";
@@ -195,6 +196,8 @@ describe("buildDateSections", () => {
 
 describe("buildAllSectionHeaders — every level, for one flat grid", () => {
   const now = new Date("2026-07-28T10:00:00Z").getTime();
+  /** No merging: every date opens its own section. */
+  const EACH = { day: 1, month: 1, year: 1 };
 
   it("puts a header of each level before the first item of each bucket, year → month → day", () => {
     const items = [
@@ -204,7 +207,7 @@ describe("buildAllSectionHeaders — every level, for one flat grid", () => {
       rel("C", "d", "2026-06-30"),
       rel("D", "e", "2025-12-31"),
     ];
-    const hs = buildAllSectionHeaders(items, now);
+    const hs = buildAllSectionHeaders(items, EACH);
     expect(hs.map((h) => [h.level, h.key, h.beforeIndex, h.count])).toEqual([
       ["year", "2026", 0, 4],
       ["month", "2026-07", 0, 3],
@@ -220,9 +223,9 @@ describe("buildAllSectionHeaders — every level, for one flat grid", () => {
 
   it("labels days with the absolute date (the client swaps in Today/Yesterday after mount)", () => {
     const items = [rel("A", "a", "2026-07-28"), rel("B", "b", "2026-07-27"), rel("C", "c", "2026-07-20")];
-    const days = buildAllSectionHeaders(items, now).filter((h) => h.level === "day");
+    const days = buildAllSectionHeaders(items, EACH).filter((h) => h.level === "day");
     expect(days.map((h) => h.label)).toEqual(["Jul 28, 2026", "Jul 27, 2026", "Jul 20, 2026"]);
-    const months = buildAllSectionHeaders(items, now).filter((h) => h.level === "month");
+    const months = buildAllSectionHeaders(items, EACH).filter((h) => h.level === "month");
     expect(months.map((h) => h.label)).toEqual(["July 2026"]);
   });
 
@@ -235,20 +238,53 @@ describe("buildAllSectionHeaders — every level, for one flat grid", () => {
       rel("E", "e", ""),
     ];
     for (const level of ["day", "month", "year"] as const) {
-      const hs = buildAllSectionHeaders(items, now).filter((h) => h.level === level);
+      const hs = buildAllSectionHeaders(items, EACH).filter((h) => h.level === level);
       const ss = buildDateSections(items, level, now);
       expect(hs.map((h) => [h.key, h.beforeIndex, h.count])).toEqual(ss.map((s) => [s.key, s.from, s.items.length]));
     }
   });
 
   it("undated records share one 'Release date unknown' bucket", () => {
-    const hs = buildAllSectionHeaders([rel("A", "a", "1900-01-01"), rel("B", "b", "")], now);
+    const hs = buildAllSectionHeaders([rel("A", "a", "1900-01-01"), rel("B", "b", "")]);
     expect(hs).toHaveLength(3);
     expect(hs.every((h) => h.key === "undated" && h.label === "Release date unknown" && h.count === 2)).toBe(true);
   });
 
   it("is [] for no records", () => {
-    expect(buildAllSectionHeaders([], now)).toEqual([]);
+    expect(buildAllSectionHeaders([])).toEqual([]);
+  });
+
+  it("a sparse date joins the section before it, which is then named as a range", () => {
+    const items = [
+      rel("A", "a", "2026-07-28"),
+      rel("B", "b", "2026-06-10"),
+      rel("C", "c", "2025-11-02"),
+      rel("D", "d", "2025-10-01"),
+    ];
+    const months = buildAllSectionHeaders(items, { ...EACH, month: 3 }).filter((h) => h.level === "month");
+    expect(months.map((h) => [h.label, h.beforeIndex, h.count, h.range])).toEqual([
+      ["November 2025 – July 2026", 0, 3, true],
+      ["October 2025", 3, 1, false],
+    ]);
+  });
+
+  it("a section that is full enough closes at the next date, never inside one", () => {
+    const items = [..."abcd"].map((t) => rel("A", t, "2026-07-28")).concat(rel("B", "e", "2026-07-27"));
+    const days = buildAllSectionHeaders(items, { ...EACH, day: 3 }).filter((h) => h.level === "day");
+    expect(days.map((h) => [h.beforeIndex, h.count])).toEqual([[0, 4], [4, 1]]);
+  });
+
+  it("undated records never join a dated section", () => {
+    const hs = buildAllSectionHeaders([rel("A", "a", "2026-07-28"), rel("B", "b", "")]);
+    expect(hs.filter((h) => h.level === "month").map((h) => h.label)).toEqual(["July 2026", "Release date unknown"]);
+  });
+
+  it("range labels say each part once", () => {
+    expect(rangeLabel("2024-11-22", "2024-08-01", "month")).toBe("August – November 2024");
+    expect(rangeLabel("2024-02-01", "2023-08-01", "month")).toBe("August 2023 – February 2024");
+    expect(rangeLabel("2024-12-20", "2024-12-12", "day")).toBe("Dec 12 – Dec 20, 2024");
+    expect(rangeLabel("2023-02-01", "2019-08-01", "year")).toBe("2019 – 2023");
+    expect(rangeLabel("2024-11-22", "2024-11-01", "month")).toBe("November 2024");
   });
 });
 

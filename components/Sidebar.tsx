@@ -1,13 +1,11 @@
 "use client";
 
-import { useBackClose } from "@/lib/useBackClose";
-import { useScrollLock } from "@/lib/useScrollLock";
-import { useDialog } from "@/lib/useDialog";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { X, Heart, Sparkles, CloudUpload, Check } from "lucide-react";
-import { CalabiYau } from "./CalabiYau";
+import { X, Heart, CloudUpload, Check } from "lucide-react";
+import { Segmented } from "./Segmented";
+import { useSheetModule } from "@/lib/useSheetModule";
+import { onRequest } from "@/lib/events";
 import { CrateIcon } from "./CrateIcon";
 import { FORMATS, loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
 import { THEMES, loadTheme, saveTheme } from "@/lib/theme";
@@ -29,30 +27,34 @@ import {
  * the navbar menu button.
  */
 /**
- * A labelled group in the menu.
- *
- * Declared at module level on purpose. It used to be defined INSIDE Sidebar,
- * which makes it a brand-new component type on every render — so React
- * unmounted and remounted every section whenever any state changed. Typing in
- * the sign-in email field sets state, so the input was replaced after each
- * keystroke and lost focus: you could type one character at a time.
+ * A labelled group in the menu. Module level on purpose: defined inside
+ * Sidebar it would be a new component type on every render, and typing in the
+ * sign-in field would remount the field and lose focus on each key.
  */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="border-t border-ink/[0.06] px-5 py-5">
-      <p className="mb-3 text-[9px] font-bold uppercase tracking-[0.3em] text-ink-400">{label}</p>
+    <section className="border-t border-white/10 px-5 py-6">
+      <h3 className="mb-3 text-[16px] font-bold [font-stretch:108%]">{label}</h3>
       {children}
-    </div>
+    </section>
   );
 }
 
+const SHOW = [
+  { id: "all", label: "All" },
+  { id: "album", label: "Albums" },
+  { id: "ep", label: "EPs" },
+  { id: "single", label: "Tracks" },
+] as const;
+const AI = [
+  { id: "chat", label: "Chat" },
+  { id: "survey", label: "Visual survey" },
+] as const;
+const FORMAT_OPTIONS = FORMATS.map((f) => ({ id: f.id, label: f.label, hint: f.blurb }));
+
 export function Sidebar() {
   const [open, setOpen] = useState(false);
-  // The menu was the one overlay outside the stack: Escape and Back did
-  // nothing to it, focus stayed behind it, and the page scrolled underneath.
-  useBackClose(open, () => setOpen(false));
-  useScrollLock(open);
-  const dialogRef = useDialog<HTMLElement>(open);
+  const sheet = useSheetModule();
   const [format, setFormat] = useState<MediaFormat>("vinyl");
   const [themeId, setThemeId] = useState("tps-l2");
   const [aiMode, setAiMode] = useState<AiMode>("chat");
@@ -73,7 +75,7 @@ export function Sidebar() {
     refresh();
     const toggle = () => setOpen((v) => !v);
     const change = () => refresh();
-    window.addEventListener("pulsar-toggle-sidebar", toggle);
+    const offToggle = onRequest("pulsar-toggle-sidebar", toggle);
     window.addEventListener("pulsar-collection-change", change);
     // Sync auth state (only when Supabase is configured).
     if (syncConfigured()) {
@@ -81,7 +83,7 @@ export function Sidebar() {
       onAuthChange(setSyncUser);
     }
     return () => {
-      window.removeEventListener("pulsar-toggle-sidebar", toggle);
+      offToggle();
       window.removeEventListener("pulsar-collection-change", change);
     };
   }, []);
@@ -98,107 +100,185 @@ export function Sidebar() {
     setOpen(false);
   };
 
+  if (!sheet) return null;
+  const { SidePanel } = sheet;
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-[55] bg-deck/70 backdrop-blur-sm"
+    <SidePanel open={open} onClose={() => setOpen(false)} label="Menu" side="left" width="min(92vw, 400px)" top="0px" modal>
+      <div className="panel-head">
+        <Link href="/" onClick={() => setOpen(false)} className="font-wide flex-1 text-[24px] font-extrabold tracking-[-0.03em]" aria-label="Pulsar home">
+          Pulsar
+        </Link>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="panel-key">
+          <X size={20} aria-hidden />
+        </button>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <nav aria-label="Collection" className="grid grid-cols-2 gap-2 px-5 py-5">
+          <button type="button" onClick={() => openCrate("playlist")} className="deck-key press-key flex h-[72px] items-center gap-3 px-4 text-left">
+            <CrateIcon size={24} filled className="flex-shrink-0 text-[#d9a368]" />
+            <span>
+              <span className="block text-[16px] font-bold leading-tight">Crate</span>
+              <span className="block text-[14px] text-ink/75">{counts.crate} saved</span>
+            </span>
+          </button>
+          <button type="button" onClick={() => openCrate("favorites")} className="deck-key press-key flex h-[72px] items-center gap-3 px-4 text-left">
+            <Heart size={22} className="flex-shrink-0 fill-vu text-vu" aria-hidden />
+            <span>
+              <span className="block text-[16px] font-bold leading-tight">Favorites</span>
+              <span className="block text-[14px] text-ink/75">{counts.fav} loved</span>
+            </span>
+          </button>
+        </nav>
+
+        {/* The machine's paint. Each swatch is the housing itself, with its trim
+            and its one orange key (app/styles/finish.css paints it from
+            data-finish, the same rule that paints the page). */}
+        <Section label="Finish">
+          <div className="grid grid-cols-2 gap-2.5">
+            {THEMES.map((t) => {
+              const on = themeId === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setThemeId(t.id);
+                    saveTheme(t.id);
+                  }}
+                  data-finish={t.id}
+                  className="finish-swatch housing press-key relative flex h-[84px] last:odd:col-span-2 flex-col justify-between rounded-lg px-3 pb-3.5 pt-2.5 text-left"
+                >
+                  <span className="font-wide text-[15px] font-bold leading-tight">{t.name}</span>
+                  <span className="flex items-center gap-1.5" aria-hidden>
+                    <span className="play-key h-3.5 w-7 !rounded-[3px]" />
+                    <span className="alu-key h-3.5 w-3.5 !rounded-[3px]" />
+                    <span className="alu-key h-3.5 w-3.5 !rounded-[3px]" />
+                  </span>
+                  {on && (
+                    <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-housing-ink text-housing" aria-hidden>
+                      <Check size={15} strokeWidth={3} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </Section>
+
+        <Section label="Show music as">
+          <Segmented
+            label="Show music as"
+            options={FORMAT_OPTIONS}
+            value={format}
+            onChange={(f) => {
+              setFormat(f);
+              saveFormat(f);
+              window.dispatchEvent(new CustomEvent("pulsar-format-change", { detail: f }));
+            }}
           />
-          <motion.aside
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Menu"
-            initial={{ x: "-100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "-100%" }}
-            transition={{ type: "spring", stiffness: 520, damping: 42 }}
-            className="fixed inset-y-0 left-0 z-[55] flex w-[92%] max-w-sm transform-gpu flex-col overflow-y-auto border-r border-white/15 bg-[#12161a]/60 backdrop-blur-2xl"
-            style={{ boxShadow: "inset -1px 0 0 rgba(255,255,255,0.14), 20px 0 60px rgba(0,0,0,0.5)" }}
+        </Section>
+
+        <Section label="Releases">
+          <Segmented<ShowType>
+            label="Releases"
+            options={SHOW}
+            value={showType}
+            onChange={(t) => {
+              setShowType(t);
+              saveShowType(t);
+            }}
+          />
+        </Section>
+
+        <Section label="Selector starts with">
+          <Segmented<AiMode>
+            label="Selector starts with"
+            options={AI}
+            value={aiMode}
+            onChange={(m) => {
+              setAiMode(m);
+              saveAiMode(m);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("pulsar-retake-quiz"));
+              setOpen(false);
+            }}
+            className="deck-key press-key mt-3 h-11 px-4 text-[14px] font-semibold"
           >
-            <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-5">
-              <Link
-                href="/"
-                onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5"
-                aria-label="Pulsar home"
-              >
-                <CalabiYau size={26} />
-                <span className="text-base font-bold uppercase tracking-[0.3em] text-ink">
-                  Pulsar
-                </span>
-              </Link>
-              <button
-                onClick={() => setOpen(false)}
-                aria-label="Close"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-ink/15 text-ink/60 transition-colors hover:border-ink/40 hover:text-ink"
-              >
-                <X size={16} />
-              </button>
-            </div>
+            Retake the taste quiz
+          </button>
+        </Section>
 
-            {/* Crates */}
-            <Section label="Crates">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => openCrate("favorites")}
-                  className="flex flex-col items-start gap-2 rounded-xl border border-ink/10 bg-ink/[0.03] p-3 transition-colors hover:border-ink/30"
-                >
-                  <Heart size={18} className="text-vu" />
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-ink">
-                    Favorites
-                  </span>
-                  <span className="text-[10px] text-ink/40">{counts.fav} loved</span>
-                </button>
-                <button
-                  onClick={() => openCrate("playlist")}
-                  className="flex flex-col items-start gap-2 rounded-xl border border-ink/10 bg-ink/[0.03] p-3 transition-colors hover:border-ink/30"
-                >
-                  <CrateIcon size={18} filled className="text-[#c08a4e]" />
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-ink">
-                    Crate
-                  </span>
-                  <span className="text-[10px] text-ink/40">{counts.crate} saved</span>
-                </button>
-              </div>
-            </Section>
+        <Section label="Sound">
+          {/* Opt-in: a music app that clicks at you uninvited is worse than
+              silent. Turning it on plays the key click itself (lib/sfx.ts), so
+              the confirmation is the sound working. Keep onClick synchronous:
+              lib/sfx opens its AudioContext inside this click, the only place
+              WebKit will start one. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={sounds}
+            onClick={() => setSounds(!sounds)}
+            className="press-surface flex min-h-14 w-full items-center justify-between gap-4 rounded-lg text-left"
+          >
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-ink">Interface sounds</span>
+              <span className="block text-[14px] text-ink/75">Tape-deck sounds for keys, crates and exports</span>
+            </span>
+            <span
+              aria-hidden="true"
+              className={`flex h-7 w-12 flex-shrink-0 items-center rounded-full border px-[3px] transition-colors duration-fast ${
+                sounds ? "border-lcd bg-lcd/30" : "border-white/30 bg-black/40"
+              }`}
+            >
+              {/* The lit LED slides across. Plain CSS, and it snaps under
+                  reduced motion. */}
+              <span
+                className={`h-5 w-5 rounded-full transition-transform duration-fast ease-out motion-reduce:transition-none ${
+                  sounds ? "translate-x-5 bg-lcd" : "translate-x-0 bg-ink/70"
+                }`}
+              />
+            </span>
+          </button>
+        </Section>
 
-            {/* Sync — cross-device collection (only when Supabase auth is on) */}
-            {syncConfigured() && (
-              <Section label="Sync">
+        {/* cross-device collection (only when Supabase auth is on) */}
+        {syncConfigured() && (
+          <Section label="Sync">
                 {syncUser ? (
-                  <div className="rounded-xl border border-tps/30 bg-tps/[0.08] p-3">
-                    <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-ink">
+                  <div>
+                    <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
                       <Check size={14} className="text-tps" />
                       Synced across devices
                     </p>
-                    <p className="mt-1 text-[10px] leading-relaxed text-ink/40">
+                    <p className="mt-1 text-[14px] leading-relaxed text-ink/75">
                       Your crates &amp; favorites mirror to your account.
                     </p>
                     <button
                       onClick={() => signOut()}
-                      className="mt-2.5 flex min-h-[36px] w-full items-center justify-center rounded-lg border border-ink/15 text-[10px] font-bold uppercase tracking-wide text-ink/60 transition-colors hover:border-ink/40 hover:text-ink"
+                      className="mt-2.5 deck-key press-key flex h-11 items-center px-4 text-[14px] font-semibold"
                     >
                       Sign out
                     </button>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-ink/10 bg-ink/[0.03] p-3">
-                    <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-ink">
+                  <div>
+                    <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
                       <CloudUpload size={14} className="text-sony" />
                       Keep my collection
                     </p>
-                    <p className="mt-1 text-[10px] leading-relaxed text-ink/40">
+                    <p className="mt-1 text-[14px] leading-relaxed text-ink/75">
                       Enter your email — we&apos;ll send a magic link to sync crates &amp; favorites
                       across devices.
                     </p>
                     {emailState === "sent" ? (
-                      <p className="mt-2.5 rounded-lg border border-tps/30 bg-tps/10 px-3 py-2 text-[11px] text-tps">
+                      <p className="mt-2.5 rounded-lg border border-tps/30 bg-tps/10 px-3 py-2 text-[13px] text-tps">
                         Check your email for the sign-in link.
                       </p>
                     ) : (
@@ -210,211 +290,25 @@ export function Sidebar() {
                           onKeyDown={(e) => e.key === "Enter" && sendLink()}
                           placeholder="you@email.com"
                           aria-label="Email for magic link"
-                          className="min-h-[40px] flex-1 rounded-lg border border-ink/15 bg-deck/60 px-3 text-[12px] text-ink outline-none placeholder:text-ink/25 focus:border-sony/50"
+                          className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-black/40 px-3 text-[16px] text-ink outline-none placeholder:text-ink/60 focus:border-sony/50"
                         />
                         <button
                           onClick={sendLink}
                           disabled={emailState === "sending"}
-                          className="min-h-[40px] flex-shrink-0 rounded-lg bg-sony px-3 text-[11px] font-bold uppercase tracking-wide text-deck transition-opacity disabled:opacity-50"
+                          className="play-key press-key min-h-11 flex-shrink-0 px-4 text-[14px] font-semibold disabled:opacity-50"
                         >
-                          {emailState === "sending" ? "…" : "Link"}
+                          {emailState === "sending" ? "Sending…" : "Send link"}
                         </button>
                       </div>
                     )}
                     {emailState === "error" && (
-                      <p className="mt-2 text-[10px] text-sport">Couldn&apos;t send — try again.</p>
+                      <p className="mt-2 text-[13px] text-sport">Couldn&apos;t send — try again.</p>
                     )}
                   </div>
                 )}
-              </Section>
-            )}
-
-            {/* Look & feel — media format */}
-            <Section label="Look &amp; Feel">
-              <div className="grid grid-cols-1 gap-1.5">
-                {FORMATS.map((f) => (
-                  <button
-                    key={f.id}
-                    onClick={() => {
-                      setFormat(f.id);
-                      saveFormat(f.id);
-                      window.dispatchEvent(new CustomEvent("pulsar-format-change", { detail: f.id }));
-                    }}
-                    className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
-                      format === f.id
-                        ? "border-ink/40 bg-ink/[0.06]"
-                        : "border-ink/10 hover:border-ink/25"
-                    }`}
-                  >
-                    <span className="text-[12px] font-bold uppercase tracking-wide text-ink">
-                      {f.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              {/* Opt-in: a music app that clicks at you uninvited is worse than
-                  silent. Turning it on plays the key click itself (lib/sfx.ts),
-                  so the confirmation is the sound working. The copy names only
-                  what really sounds: the player's transport keys, a record
-                  landing in a crate, an export finishing. Keep onClick
-                  synchronous: lib/sfx opens its AudioContext inside this click,
-                  the only place WebKit will start one. Press feedback is CSS
-                  :active, not whileTap, which misroutes taps here. */}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={sounds}
-                onClick={() => setSounds(!sounds)}
-                className={`mt-3 flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors active:bg-ink/[0.09] ${
-                  sounds ? "border-lcd/40 bg-lcd/[0.06]" : "border-ink/10 hover:border-ink/25"
-                }`}
-              >
-                <span className="min-w-0">
-                  <span className="block text-[12px] font-bold uppercase tracking-wide text-ink">
-                    Interface sounds
-                  </span>
-                  <span className="block text-[10px] text-ink/40">
-                    Tape-deck sounds for keys, crates &amp; exports
-                  </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`flex h-5 w-9 flex-shrink-0 items-center rounded-full border px-0.5 transition-colors ${
-                    sounds ? "border-lcd/60 bg-lcd/20" : "border-ink/20 bg-deck/60"
-                  }`}
-                >
-                  {/* The lit LED slides across. Plain CSS, so translate-x is
-                      safe here, and it snaps under reduced motion. */}
-                  <span
-                    className={`h-3.5 w-3.5 rounded-full transition-transform duration-200 ease-settle motion-reduce:transition-none ${
-                      sounds
-                        ? "translate-x-4 bg-lcd shadow-[0_0_6px_rgba(126,217,174,0.8)]"
-                        : "translate-x-0 bg-ink/40"
-                    }`}
-                  />
-                </span>
-              </button>
-            </Section>
-
-            {/* Theme */}
-            <Section label="Theme">
-              <div className="grid grid-cols-1 gap-1.5">
-                {THEMES.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => {
-                      setThemeId(t.id);
-                      saveTheme(t.id);
-                    }}
-                    className={`flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors ${
-                      themeId === t.id
-                        ? "border-ink/40 bg-ink/[0.06]"
-                        : "border-ink/10 hover:border-ink/25"
-                    }`}
-                  >
-                    <span className="flex -space-x-1">
-                      {t.swatch.map((c) => (
-                        <span
-                          key={c}
-                          className="h-4 w-4 rounded-full ring-1 ring-deck"
-                          style={{ backgroundColor: c }}
-                        />
-                      ))}
-                    </span>
-                    <span className="text-[12px] font-bold uppercase tracking-wide text-ink">
-                      {t.name}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </Section>
-
-            {/* Show — release type */}
-            <Section label="Show">
-              <div className="grid grid-cols-4 gap-1">
-                {(
-                  [
-                    ["all", "All"],
-                    ["album", "Albums"],
-                    ["ep", "EPs"],
-                    ["single", "Tracks"],
-                  ] as [ShowType, string][]
-                ).map(([t, label]) => (
-                  <button
-                    key={t}
-                    onClick={() => {
-                      setShowType(t);
-                      saveShowType(t);
-                    }}
-                    className={`rounded-lg border py-2 text-[10px] font-bold uppercase tracking-wide transition-colors ${
-                      showType === t
-                        ? "border-ink/40 bg-ink/[0.06] text-ink"
-                        : "border-ink/10 text-ink/50 hover:text-ink"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </Section>
-
-            {/* AI Mode */}
-            <Section label="AI Mode">
-              <div className="grid grid-cols-2 gap-1.5">
-                {(
-                  [
-                    ["survey", "Visual Survey"],
-                    ["chat", "Chat"],
-                  ] as [AiMode, string][]
-                ).map(([m, label]) => (
-                  <button
-                    key={m}
-                    onClick={() => {
-                      setAiMode(m);
-                      saveAiMode(m);
-                    }}
-                    className={`rounded-lg border px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide transition-colors ${
-                      aiMode === m
-                        ? "border-sony/50 bg-sony/10 text-ink"
-                        : "border-ink/10 text-ink/50 hover:text-ink"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-2 text-[10px] leading-relaxed text-ink/35">
-                The AI button uses this: a visual taste quiz, or a chat to describe your mood.
-              </p>
-            </Section>
-
-            {/* Taste */}
-            <Section label="Taste">
-              <button
-                onClick={() => {
-                  window.dispatchEvent(new CustomEvent("pulsar-retake-quiz"));
-                  setOpen(false);
-                }}
-                className="flex w-full items-center gap-3 rounded-xl border border-sony/30 bg-sony/10 px-3 py-3 text-left transition-colors hover:bg-sony/20"
-              >
-                <Sparkles size={18} className="text-sony" />
-                <span className="flex-1">
-                  <span className="block text-[12px] font-bold uppercase tracking-wide text-ink">
-                    Retake the vibe quiz
-                  </span>
-                  <span className="block text-[10px] text-ink/40">
-                    Re-tune recommendations &amp; theme
-                  </span>
-                </span>
-              </button>
-            </Section>
-
-            <div className="mt-auto px-5 py-5 text-[9px] font-bold uppercase tracking-[0.24em] text-ink/25">
-              Music discovery
-            </div>
-          </motion.aside>
-        </>
-      )}
-    </AnimatePresence>
+          </Section>
+        )}
+      </div>
+    </SidePanel>
   );
 }

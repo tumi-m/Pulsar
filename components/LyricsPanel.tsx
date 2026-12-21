@@ -89,15 +89,15 @@ export function LyricsPanel({
           <span className="text-lg leading-none">‹</span>
         </button>
         <div className="relative min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.3em] text-tps/80">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-tps/80">
             <Mic2 size={11} /> Lyrics
           </p>
-          <h3 className="truncate text-base font-bold uppercase tracking-tight text-ink">{subject.title}</h3>
+          <h3 className="truncate text-base font-bold text-ink">{subject.title}</h3>
         </div>
         <button
           onClick={onClose}
           aria-label="Close"
-          className="press-key relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink/50 transition-colors duration-fast hover:bg-white/10 hover:text-ink"
+          className="press-key relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink/70 transition-colors duration-fast hover:bg-white/10 hover:text-ink"
         >
           <X size={16} />
         </button>
@@ -107,26 +107,26 @@ export function LyricsPanel({
         {state === "loading" && (
           <div className="flex h-full flex-col items-center justify-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-tps motion-safe:animate-ping" />
-            <p className="text-[11px] uppercase tracking-widest text-ink/40">Finding lyrics…</p>
+            <p className="text-[13px] text-ink/65">Finding lyrics…</p>
           </div>
         )}
         {state === "none" && (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-            <Mic2 size={26} className="text-ink/20" />
-            <p className="text-[12px] uppercase tracking-widest text-ink/40">No lyrics found</p>
-            <p className="max-w-[240px] text-[11px] text-ink/30">Lyrics aren&rsquo;t documented for this track yet.</p>
+            <Mic2 size={26} className="text-ink/55" />
+            <p className="text-[13px] text-ink/65">No lyrics found</p>
+            <p className="max-w-[240px] text-[13px] text-ink/55">Lyrics aren&rsquo;t documented for this track yet.</p>
           </div>
         )}
         {state === "error" && (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <Mic2 size={26} className="text-ink/20" />
-            <p className="text-[12px] uppercase tracking-widest text-ink/50">Lyrics unavailable right now</p>
-            <p className="max-w-[240px] text-[11px] text-ink/40">
+            <Mic2 size={26} className="text-ink/55" />
+            <p className="text-[13px] text-ink/70">Lyrics unavailable right now</p>
+            <p className="max-w-[240px] text-[13px] text-ink/65">
               The lyrics service didn&rsquo;t answer. That says nothing about this track.
             </p>
             <button
               onClick={() => setAttempt((n) => n + 1)}
-              className="press-key min-h-9 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-4 text-[11px] font-bold uppercase tracking-[0.16em] text-ink shadow-key"
+              className="press-key min-h-9 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-4 text-[13px] font-semibold text-ink shadow-key"
             >
               Try again
             </button>
@@ -139,7 +139,7 @@ export function LyricsPanel({
         )}
       </div>
       {state === "done" && (
-        <p className="flex-shrink-0 border-t border-white/10 py-2 text-center text-[9px] uppercase tracking-[0.2em] text-ink/25">
+        <p className="flex-shrink-0 border-t border-white/10 py-2 text-center text-[13px] text-ink/55">
           Lyrics via lyrics.ovh
         </p>
       )}

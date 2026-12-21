@@ -2,17 +2,8 @@
    Owner: W1-1 (motion system, busy flags, calm stage). docs/redesign.md §4.2.
    Plain CSS, imported from app/layout.tsx after globals.css. No @layer.
 
-   The stage used to be four layers: a pulsing glow, a canvas particle field
-   on a rAF loop, seven Motion-driven floating silhouettes (inline style
-   writes every frame) and sixteen CSS bubbles. All of it moved behind
-   content nobody was looking at, and every frame of it was paid for while
-   the visitor scrolled. It is now one fixed, static layer (<Ambient/>):
-
-     .ambient-wash   the theme's gradient (ThemedBackground, inline)
-     .ambient-glow   a static radial glow
-     .ambient-stars  a pre-rendered star-dot texture
-
-   with the existing noise and vignette on <body>. Nothing here animates. */
+   One fixed, flat layer (<Ambient/>): .ambient-wash, the finish's stage tone
+   (ThemedBackground, inline). Nothing here animates. */
 
 .ambient {
   position: fixed;
@@ -27,31 +18,6 @@
 .ambient-layer {
   position: absolute;
   inset: 0;
-}
-
-/* The light the old pulseGlow breathed around, held at its middle. */
-.ambient-glow {
-  background: radial-gradient(
-    ellipse 40% 30% at 65% 40%,
-    rgba(255, 255, 255, 0.05) 0%,
-    transparent 70%
-  );
-  opacity: 0.8;
-}
-
-/* Star dots: three seeded SVG tiles of co-prime sizes (263, 389, 557 px), so
-   the pattern doesn't visibly repeat. Same palette and density as the
-   particle field it replaces (star-white, with tps-blue, sony-orange,
-   lcd-green and vu-red sparks), rasterised once and never repainted.
-   Generated deterministically; regenerate rather than hand-edit. */
-.ambient-stars {
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='263' height='263'%3E%3Ccircle cx='6.0' cy='18.9' r='0.79' fill='%234e86c7' fill-opacity='0.53'/%3E%3Ccircle cx='107.2' cy='122.8' r='0.50' fill='%23f2662c' fill-opacity='0.46'/%3E%3Ccircle cx='69.3' cy='43.1' r='0.71' fill='%23edf1f4' fill-opacity='0.44'/%3E%3Ccircle cx='97.6' cy='78.4' r='0.61' fill='%23e23b2e' fill-opacity='0.33'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='389' height='389'%3E%3Ccircle cx='198.9' cy='206.0' r='0.85' fill='%237ed9ae' fill-opacity='0.48'/%3E%3Ccircle cx='209.1' cy='33.7' r='0.79' fill='%23edf1f4' fill-opacity='0.48'/%3E%3Ccircle cx='186.9' cy='326.1' r='0.72' fill='%23f2662c' fill-opacity='0.52'/%3E%3Ccircle cx='64.6' cy='71.4' r='0.63' fill='%23edf1f4' fill-opacity='0.38'/%3E%3Ccircle cx='226.1' cy='51.8' r='0.84' fill='%23edf1f4' fill-opacity='0.47'/%3E%3Ccircle cx='326.3' cy='311.5' r='0.95' fill='%234e86c7' fill-opacity='0.34'/%3E%3Ccircle cx='99.4' cy='24.5' r='0.93' fill='%23edf1f4' fill-opacity='0.67'/%3E%3Ccircle cx='59.1' cy='287.8' r='0.68' fill='%234e86c7' fill-opacity='0.46'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='557' height='557'%3E%3Ccircle cx='54.1' cy='40.6' r='1.13' fill='%23edf1f4' fill-opacity='0.33'/%3E%3Ccircle cx='121.1' cy='285.1' r='1.45' fill='%23edf1f4' fill-opacity='0.59'/%3E%3Ccircle cx='393.5' cy='118.0' r='0.59' fill='%237ed9ae' fill-opacity='0.67'/%3E%3Ccircle cx='263.2' cy='411.5' r='0.56' fill='%23f2662c' fill-opacity='0.41'/%3E%3Ccircle cx='546.1' cy='120.4' r='1.35' fill='%23edf1f4' fill-opacity='0.30'/%3E%3Ccircle cx='434.5' cy='89.6' r='1.22' fill='%234e86c7' fill-opacity='0.37'/%3E%3Ccircle cx='524.3' cy='424.6' r='1.39' fill='%23f2662c' fill-opacity='0.64'/%3E%3Ccircle cx='450.2' cy='393.4' r='0.72' fill='%234e86c7' fill-opacity='0.34'/%3E%3Ccircle cx='496.5' cy='527.5' r='1.31' fill='%23edf1f4' fill-opacity='0.50'/%3E%3Ccircle cx='502.9' cy='115.2' r='0.89' fill='%23edf1f4' fill-opacity='0.58'/%3E%3Ccircle cx='377.7' cy='496.8' r='1.28' fill='%234e86c7' fill-opacity='0.18'/%3E%3Ccircle cx='295.1' cy='416.9' r='0.86' fill='%23edf1f4' fill-opacity='0.33'/%3E%3Ccircle cx='9.0' cy='114.3' r='1.15' fill='%234e86c7' fill-opacity='0.22'/%3E%3Ccircle cx='519.5' cy='385.8' r='0.68' fill='%23f2662c' fill-opacity='0.27'/%3E%3C/svg%3E");
-  background-size: 263px 263px, 389px 389px, 557px 557px;
-  background-position: 0 0, 97px 41px, 211px 163px;
-  opacity: 0.7;
 }
 
 /* ─── Loops hold still while the page is busy ─────────────────────────

@@ -104,11 +104,11 @@ export function TitleStandIn() {
               <span className="absolute inset-0 bg-deck-600" />
             </span>
             <span className="min-w-0 flex-1 text-left">
-              <span className="block truncate text-[13px] font-bold uppercase leading-tight tracking-wide text-ink">
+              <span className="block truncate text-[15px] font-semibold leading-tight text-ink lg:text-[16px]">
                 {current.title}
               </span>
               <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                <span className="truncate text-[11px] leading-tight text-ink/55">{current.artist}</span>
+                <span className="truncate text-[13px] leading-tight text-ink/75">{current.artist}</span>
               </span>
             </span>
           </span>
@@ -209,6 +209,8 @@ export function NowPlayingBar() {
       root.style.setProperty("--player-h", "0px");
       return;
     }
+    // The dock under it stops padding for the home indicator (search.css).
+    root.setAttribute("data-player-open", "");
     const publish = () => root.style.setProperty("--player-h", `${Math.ceil(el.offsetHeight)}px`);
     publish();
     const ro = new ResizeObserver(publish);
@@ -216,6 +218,7 @@ export function NowPlayingBar() {
     return () => {
       ro.disconnect();
       root.style.setProperty("--player-h", "0px");
+      root.removeAttribute("data-player-open");
     };
   }, [current]);
 
@@ -350,11 +353,11 @@ export function NowPlayingBar() {
                       }}
                     >
                       <span className="block truncate">
-                        <span className="text-ink/50">Up next: </span>
+                        <span className="text-ink/70">Up next: </span>
                         {queue.upNext ? (
                           <>
                             {queue.upNext.title}
-                            <span className="text-ink/50"> — {queue.upNext.artist}</span>
+                            <span className="text-ink/70"> — {queue.upNext.artist}</span>
                           </>
                         ) : (
                           <span className="text-ink/70">a shuffle pick</span>
@@ -517,7 +520,7 @@ export function NowPlayingBar() {
                   <ChevronUp
                     size={14}
                     aria-hidden
-                    className={`flex-shrink-0 text-ink/40 transition-transform duration-fast ${menuOpen ? "rotate-180" : ""}`}
+                    className={`flex-shrink-0 text-ink/65 transition-transform duration-fast ${menuOpen ? "rotate-180" : ""}`}
                   />
                 )}
               </button>
@@ -561,7 +564,7 @@ export function NowPlayingBar() {
                     aria-label="Shuffle"
                     aria-pressed={shuffle}
                     title="Shuffle"
-                    className={`${UTIL_KEY} border-chrome-700/70 bg-deck-600 ${shuffle ? "text-sport" : "text-ink/60"}`}
+                    className={`${UTIL_KEY} border-chrome-700/70 bg-deck-600 ${shuffle ? "text-sport" : "text-ink/75"}`}
                   >
                     <Shuffle size={16} />
                     <span className="np-led absolute right-1.5 top-1.5" data-on={shuffle} aria-hidden />
@@ -581,7 +584,7 @@ export function NowPlayingBar() {
                       inCrate ? "border-[#c08a4e]/60 bg-[#c08a4e]/20" : "border-chrome-700/70 bg-deck-600"
                     }`}
                   >
-                    <CrateIcon size={17} filled={inCrate} className={inCrate ? "text-[#c08a4e]" : "text-ink/60"} />
+                    <CrateIcon size={17} filled={inCrate} className={inCrate ? "text-[#c08a4e]" : "text-ink/75"} />
                   </button>
 
                   <button
@@ -635,7 +638,7 @@ export function NowPlayingBar() {
 
 function MenuHeader({ queue }: { queue: QueueInfo | null }) {
   return (
-    <p className="truncate border-b border-white/[0.08] px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-ink/45">
+    <p className="truncate border-b border-white/[0.08] px-4 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-ink/65">
       {queue ? (
         <>
           {queue.label} · {queue.pos} of {queue.len}
@@ -711,7 +714,7 @@ function Lcd({
       {/* Two lines, fixed width, so a flash or a longer label never moves the
           keys beside it: `LABEL 03/12` over `0:14 / 0:30`. */}
       <span className="np-lcd-text flex w-[96px] flex-col justify-center gap-1 font-mono leading-none text-lcd">
-        <span className="flex h-[10px] items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.12em]" data-lcd="counter">
+        <span className="flex h-[10px] items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.04em]" data-lcd="counter">
           {flash ? (
             <span className="np-lcd-flash">{flash}</span>
           ) : queue ? (
@@ -743,7 +746,7 @@ function Lcd({
         aria-label="Continuous play"
         aria-pressed={mode === "cont"}
         title={mode === "cont" ? "Continuous: plays on through the list — click for loop" : "Loop: the preview repeats — click for continuous"}
-        className="np-lamp press-surface flex h-9 w-[46px] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-[6px] font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-lcd"
+        className="np-lamp press-surface flex h-9 w-[46px] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-[6px] font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-lcd"
       >
         <span className="np-lamp-led" aria-hidden />
         {lamp === "shuf" ? "SHUF" : lamp === "cont" ? "CONT" : "LOOP"}
@@ -761,7 +764,7 @@ function LcdTime({ scrub }: { scrub: number | null }) {
   // With no length known there is no tape loaded: a deck shows dashes, not a
   // confident "0:00 / 0:00" that reads as a zero-second track.
   return (
-    <span className="text-[12px] tabular-nums tracking-wider" data-lcd="time">
+    <span className="text-[12px] tabular-nums tracking-[0.04em]" data-lcd="time">
       {duration > 0 ? clock(scrub !== null ? scrub * duration : elapsed) : "-:--"}
       <span className="text-lcd/35"> / </span>
       <span className="text-lcd/70">{duration > 0 ? clock(duration) : "-:--"}</span>

@@ -45,11 +45,17 @@ const config: Config = {
         sport: "rgb(var(--sport-yellow-rgb) / <alpha-value>)",
         vu: "rgb(var(--vu-red-rgb) / <alpha-value>)",
         lcd: "rgb(var(--lcd-green-rgb) / <alpha-value>)",
+        /* The painted housing in the chosen finish, and the ink printed on it
+           (app/styles/finish.css). */
+        housing: {
+          DEFAULT: "rgb(var(--housing-rgb) / <alpha-value>)",
+          ink: "rgb(var(--housing-ink-rgb) / <alpha-value>)",
+        },
         cream: "rgb(var(--label-cream-rgb) / <alpha-value>)",
         tape: "rgb(var(--tape-brown-rgb) / <alpha-value>)",
       },
       fontFamily: {
-        display: ["var(--font-display)", "system-ui", "sans-serif"],
+        display: ["var(--font-body)", "system-ui", "sans-serif"],
         body: ["var(--font-body)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "monospace"],
       },

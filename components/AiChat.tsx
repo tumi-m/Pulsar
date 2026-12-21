@@ -1,15 +1,14 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  Sparkles,
   X,
   Play,
   Pause,
   Loader2,
   LayoutGrid,
-  MessagesSquare,
+  ArrowRight,
   ArrowUp,
   RotateCcw,
   ChevronLeft,
@@ -41,9 +40,8 @@ import { TapeLoader } from "./TapeLoader";
  * a flex wrapper because Motion owns the panel's `transform`), and a
  * `coverBar` BottomSheet below — it covers the transport, so it carries its
  * own MiniPlayer. Both are one opaque deck surface over a flat scrim: no
- * backdrop-filter anywhere, and the "AI" aurora is one static gradient. The
- * blurred, drifting version repainted the whole panel every frame it was
- * open (11 fps on desktop).
+ * backdrop-filter and no glow. (The blurred, drifting version repainted the
+ * whole panel every frame it was open: 11 fps on desktop.)
  *
  * Inside, the chooser → chat and chooser → survey moves are PanelViews
  * pushes, so Back and Escape step back to the chooser before they close.
@@ -51,13 +49,8 @@ import { TapeLoader } from "./TapeLoader";
 
 const LABEL = "Selector — find music by describing it";
 
-/** The panel: opaque deck at 95%, the same in both shells. */
-const SURFACE = "rgba(18,22,26,0.95)";
-
-/** The aurora, as one static gradient: orange from the top, blue in the far corner. */
-const AURORA =
-  "radial-gradient(36rem 18rem at 50% -3rem, rgba(242,102,44,0.24), rgba(255,206,10,0.09) 55%, transparent 78%)," +
-  "radial-gradient(22rem 20rem at 100% 100%, rgba(78,134,199,0.14), transparent 70%)";
+/** The panel: opaque deck, the same in both shells. */
+const SURFACE = "rgb(18,22,26)";
 
 /**
  * How long the result rows take to lay down: staggerParent's cap (0.4 s for
@@ -448,46 +441,29 @@ export function AiChat({ releases }: AiChatProps) {
   /* ── the selector room: a real conversation ── */
   const chatView = (
     <>
-      {/* masthead */}
-      <div className="relative flex items-center justify-between gap-2 border-b border-white/[0.08] px-3 py-3 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <IconKey onClick={navPop} label="Back to the chooser">
-            <ChevronLeft size={17} />
-          </IconKey>
-          <span
-            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl"
-            style={{
-              background: "var(--grad-transport)",
-              boxShadow: "0 6px 18px rgba(242,102,44,0.5), inset 0 1px 0 rgba(255,255,255,0.4)",
-            }}
-          >
-            <Sparkles size={14} className="text-deck" />
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-black uppercase tracking-[0.2em] text-ink">The Selector</p>
-            {/* honest status: live model vs keyword fallback */}
-            <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest text-ink/40">
-              <span
-                className="inline-block h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: status.color, boxShadow: `0 0 8px ${status.color}` }}
-              />
-              {status.label}
-            </p>
-          </div>
+      <div className="panel-head">
+        <button type="button" onClick={navPop} aria-label="Back to the chooser" className="panel-key">
+          <ChevronLeft size={20} aria-hidden />
+        </button>
+        <div className="min-w-0 flex-1">
+          <h2 className="panel-title leading-tight">The Selector</h2>
+          {/* honest status: live model vs keyword fallback */}
+          <p className="flex items-center gap-1.5 text-[13px] text-ink/75">
+            <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: status.color }} aria-hidden />
+            {status.label}
+          </p>
         </div>
-        <div className="flex items-center gap-1">
-          <IconKey onClick={() => navPush("survey")} label="Switch to the visual survey" title="Visual survey">
-            <LayoutGrid size={15} />
-          </IconKey>
-          {turns.length > 0 && (
-            <IconKey onClick={reset} label="Start the conversation over" title="Start over">
-              <RotateCcw size={14} />
-            </IconKey>
-          )}
-          <IconKey onClick={close} label="Close">
-            <X size={16} />
-          </IconKey>
-        </div>
+        <button type="button" onClick={() => navPush("survey")} aria-label="Switch to the visual survey" title="Visual survey" className="panel-key">
+          <LayoutGrid size={18} aria-hidden />
+        </button>
+        {turns.length > 0 && (
+          <button type="button" onClick={reset} aria-label="Start the conversation over" title="Start over" className="panel-key">
+            <RotateCcw size={17} aria-hidden />
+          </button>
+        )}
+        <button type="button" onClick={close} aria-label="Close" className="panel-key">
+          <X size={20} aria-hidden />
+        </button>
       </div>
 
       {/* thread — the top padding is the gap a new turn's bubble keeps from the masthead */}
@@ -497,32 +473,11 @@ export function AiChat({ releases }: AiChatProps) {
         style={{ paddingTop: BUBBLE_GAP }}
       >
         {turns.length === 0 && !thinking && (
-          <div className="flex h-full min-h-[30dvh] flex-col items-center justify-center gap-3 text-center">
-            <span
-              className="flex h-16 w-16 items-center justify-center rounded-3xl"
-              style={{
-                background: "var(--grad-transport)",
-                boxShadow: "0 10px 30px rgba(242,102,44,0.45), inset 0 1px 0 rgba(255,255,255,0.4)",
-              }}
-            >
-              <MessagesSquare size={26} className="text-deck" />
-            </span>
-            <p className="text-lg font-black uppercase tracking-[0.18em] text-ink">What should the room sound like?</p>
-            <p className="max-w-sm text-xs leading-relaxed text-ink/45">
-              Describe a mood, an era or a genre — then keep talking to refine it. “euphoric house” → “slower, more
-              hypnotic”.
+          <div className="mx-auto flex h-full min-h-[30dvh] max-w-2xl flex-col justify-center">
+            <p className="font-wide text-[26px] font-extrabold leading-[1.1] tracking-[-0.015em] sm:text-[34px]">
+              What should the room sound like?
             </p>
-            <div className="mt-1 flex max-w-md flex-wrap justify-center gap-1.5">
-              {SUGGESTIONS.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => run(s)}
-                  className="rounded-full border border-ink/[0.12] px-3 py-1.5 text-[10px] text-ink/55 transition-colors duration-fast hover:border-sony/50 hover:bg-sony/10 hover:text-ink"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+            <Prompts onAsk={run} className="mt-5" />
           </div>
         )}
 
@@ -539,19 +494,13 @@ export function AiChat({ releases }: AiChatProps) {
 
         {thinking && (
           <div className="mb-4 mt-2 flex items-center gap-3">
-            <span
-              className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl"
-              style={{ background: "var(--grad-transport)" }}
-            >
-              <Sparkles size={14} className="text-deck" />
-            </span>
             <div className="flex" aria-label="Thinking">
               {/* A tape playing while the model listens. Under
                   reduced motion it holds still; the words beside it
                   carry the meaning either way. */}
               <TapeLoader className="h-10 w-20" />
             </div>
-            <span className="text-[11px] text-ink/50">Reading the room…</span>
+            <span className="text-[15px] text-ink/80">Reading the room…</span>
           </div>
         )}
       </div>
@@ -565,7 +514,7 @@ export function AiChat({ releases }: AiChatProps) {
 
       {/* composer */}
       <div className="relative border-t border-white/[0.08] p-3 pt-2.5 sm:p-4 sm:pt-3">
-        <div className="flex items-end gap-2 rounded-2xl border border-ink/[0.12] bg-ink/[0.04] p-2 transition-colors duration-fast focus-within:border-sony/50">
+        <div className="flex items-end gap-2 rounded-xl bg-black/45 p-2 shadow-[inset_0_2px_5px_rgba(0,0,0,0.7)] ring-1 ring-white/[0.12] focus-within:ring-2 focus-within:ring-sony">
           <textarea
             // Opening a conversation puts the cursor where you type (PanelViews
             // focuses this on the push), not on the Close button that happens
@@ -595,19 +544,15 @@ export function AiChat({ releases }: AiChatProps) {
             rows={1}
             // 16px on phones: iOS zooms the page into any field
             // smaller than that when it takes focus.
-            className="max-h-28 flex-1 resize-none bg-transparent px-2 py-2 text-base text-ink placeholder:text-ink/35 focus:outline-none sm:text-sm"
+            className="max-h-28 flex-1 resize-none bg-transparent px-2 py-2 text-base text-ink placeholder:text-ink/60 focus:outline-none"
           />
           <button
             onClick={() => run()}
             disabled={thinking || !text.trim()}
             aria-label="Send"
-            className="press-key flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-deck disabled:opacity-35"
-            style={{
-              background: "var(--grad-transport)",
-              boxShadow: "0 4px 14px rgba(242,102,44,0.4)",
-            }}
+            className="play-key press-key flex h-11 w-11 flex-shrink-0 items-center justify-center disabled:opacity-40"
           >
-            <ArrowUp size={16} />
+            <ArrowUp size={19} strokeWidth={2.4} aria-hidden />
           </button>
         </div>
       </div>
@@ -616,8 +561,6 @@ export function AiChat({ releases }: AiChatProps) {
 
   const body = (
     <>
-      {/* aurora — the "AI" signature, painted once */}
-      <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: AURORA }} />
       <PanelViews viewKey={nav.view} dir={nav.dir} onBack={nav.depth > 0 ? navPop : undefined}>
         {nav.view === "choose" ? (
           <Chooser
@@ -626,7 +569,12 @@ export function AiChat({ releases }: AiChatProps) {
             enter={nav.dir === 0}
             reduce={reduce}
             onSurvey={() => navPush("survey")}
-            onChat={() => navPush("chat")}
+            onAsk={(q) => {
+              navPush("chat");
+              if (q) void run(q);
+            }}
+            talking={turns.length > 0}
+            desktop={desktop}
             onClose={close}
           />
         ) : nav.view === "survey" ? (
@@ -699,152 +647,136 @@ export function AiChat({ releases }: AiChatProps) {
   );
 }
 
-/** A quiet round icon key for the mastheads. */
-function IconKey({
-  onClick,
-  label,
-  title,
-  children,
-}: {
-  onClick: () => void;
-  label: string;
-  title?: string;
-  children: ReactNode;
-}) {
+/** Ready-made requests, as ruled lines: one tap asks it. */
+function Prompts({ onAsk, className = "" }: { onAsk: (q: string) => void; className?: string }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={title}
-      className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink/50 transition-colors duration-fast hover:bg-white/10 hover:text-ink active:bg-white/[0.06]"
-    >
-      {children}
-    </button>
+    <ul className={`divide-y divide-white/[0.1] border-y border-white/[0.1] ${className}`}>
+      {SUGGESTIONS.map((s) => (
+        <li key={s}>
+          <button
+            type="button"
+            onClick={() => onAsk(s)}
+            className="group flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left text-[16px] text-ink/85 transition-colors duration-instant hover:text-ink active:text-sony"
+          >
+            <span>{s[0].toUpperCase() + s.slice(1)}</span>
+            <ArrowRight size={17} className="flex-shrink-0 text-ink/65 group-hover:text-sony" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** The masthead the chooser and the survey's start share. */
-function Masthead({ subtitle }: { subtitle: string }) {
+/** Two of the survey's pairs, drawn still: what "tap a picture" means. */
+function SurveyPictures() {
   return (
-    <div className="flex items-center gap-2.5">
-      <span
-        className="flex h-9 w-9 items-center justify-center rounded-xl"
-        style={{
-          background: "var(--grad-transport)",
-          boxShadow: "0 6px 18px rgba(242,102,44,0.5), inset 0 1px 0 rgba(255,255,255,0.4)",
-        }}
-      >
-        <Sparkles size={16} className="text-deck" />
+    <span className="grid grid-cols-2 gap-1.5" aria-hidden>
+      <span className="aspect-square rounded-md bg-[linear-gradient(180deg,#20304e_0%,#8a3b45_52%,#e8743a_78%,#1b1010_79%)] bg-cover">
+        <span className="mx-auto mt-[42%] block aspect-square w-[34%] rounded-full bg-[#ffce0a]" />
       </span>
-      <div>
-        <p className="text-sm font-black uppercase tracking-[0.2em] text-ink">The Selector</p>
-        <p className="text-[10px] font-medium uppercase tracking-widest text-ink/40">{subtitle}</p>
-      </div>
-    </div>
+      <span className="relative aspect-square overflow-hidden rounded-md bg-[#071522]">
+        {[26, 44, 62, 80].map((t) => (
+          <span key={t} className="absolute inset-x-[-25%] h-[40%] rounded-[100%] border-t-2 border-[#6ea3db]" style={{ top: `${t}%` }} />
+        ))}
+      </span>
+      <span className="flex aspect-square items-center justify-center rounded-md bg-[#2b1a10]">
+        <span className="flex aspect-square w-[74%] items-center justify-center rounded-full bg-[repeating-radial-gradient(circle,#0d0a08_0_3px,#241a13_3px_5px)]">
+          <span className="aspect-square w-[34%] rounded-full bg-[#ffce0a]" />
+        </span>
+      </span>
+      <span className="aspect-square rounded-md bg-[#0b0f14] bg-[linear-gradient(rgba(242,102,44,0.65)_1.5px,transparent_1.5px),linear-gradient(90deg,rgba(242,102,44,0.65)_1.5px,transparent_1.5px)] bg-[size:18px_18px]" />
+    </span>
   );
 }
-
-const CHOICE =
-  "group press-key relative flex min-h-[11rem] flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl border border-chrome-700/60 bg-deck-700/70 p-5 text-center shadow-key transition-[border-color,background-color,box-shadow,translate] duration-fast lg:min-h-[19rem] lg:gap-4 lg:p-9";
 
 /**
- * Left / right choice before entering. flex-1 + my-auto on the grid: on
- * desktop the two choices sat at the top of an 800px panel with ~70% of it
- * empty beneath them; on a phone, under the masthead of a full-height sheet.
+ * The Selector's door. Saying it in words is the main way in, so the field is
+ * right here: typing asks straight away. The survey is the other way, for when
+ * there are no words, and shows its pictures rather than describing them.
  */
 function Chooser({
   enter,
   reduce,
   onSurvey,
-  onChat,
+  onAsk,
   onClose,
+  talking,
+  desktop,
 }: {
   enter: boolean;
   reduce: Reduced;
   onSurvey: () => void;
-  onChat: () => void;
+  onAsk: (q: string) => void;
   onClose: () => void;
+  /** A conversation is already going: offer the way back to it. */
+  talking: boolean;
+  desktop: boolean;
 }) {
   const item = useMemo(() => fadeUp(reduce, 8), [reduce]);
-  const parent = useMemo(() => staggerParent(reduce, 4, 0.16), [reduce]);
+  const parent = useMemo(() => staggerParent(reduce, 2, 0.1), [reduce]);
   const initial = enter ? "hidden" : false;
+  const [q, setQ] = useState("");
   return (
-    <div className="relative flex flex-1 flex-col p-5 sm:p-6">
-      <div className="mb-1 flex items-start justify-between">
-        <Masthead subtitle="Curated by DeepSeek" />
-        <IconKey onClick={onClose} label="Close">
-          <X size={16} />
-        </IconKey>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="panel-head">
+        <h2 className="panel-title">The Selector</h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
+          <X size={20} aria-hidden />
+        </button>
       </div>
       <motion.div
         variants={parent}
         initial={initial}
         animate="show"
-        className="my-auto lg:mx-auto lg:w-full lg:max-w-4xl"
+        className="grid min-h-0 flex-1 content-start gap-8 overflow-y-auto overscroll-contain px-5 py-6 lg:grid-cols-[1.35fr_1fr] lg:content-center lg:gap-14 lg:px-12"
       >
-        <motion.p
+        <motion.div variants={item} initial={initial}>
+          <h3 className="font-wide text-[30px] font-extrabold leading-[1.05] tracking-[-0.02em] lg:text-[44px]">
+            What should the room sound like?
+          </h3>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (q.trim()) onAsk(q.trim());
+            }}
+            className="mt-6 flex items-center gap-2 rounded-xl bg-black/45 p-2 shadow-[inset_0_2px_5px_rgba(0,0,0,0.7)] ring-1 ring-white/[0.12] focus-within:ring-2 focus-within:ring-sony"
+          >
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              // A phone's keyboard would cover the choices before they're read.
+              {...(desktop ? { "data-dialog-autofocus": "" } : {})}
+              placeholder="A mood, a genre, a year…"
+              aria-label="Describe what you want to hear"
+              enterKeyHint="send"
+              className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-[17px] text-ink placeholder:text-ink/60 focus:outline-none focus-visible:outline-none"
+            />
+            <button type="submit" disabled={!q.trim()} className="play-key press-key flex h-11 flex-shrink-0 items-center px-4 disabled:opacity-40">
+              <span className="key-legend">Find it</span>
+            </button>
+          </form>
+          <Prompts onAsk={onAsk} className="mt-5" />
+          {talking && (
+            <button type="button" onClick={() => onAsk("")} className="deck-key press-key mt-5 h-11 px-4 text-[14px] font-semibold">
+              Back to your conversation
+            </button>
+          )}
+        </motion.div>
+        <motion.button
+          type="button"
           variants={item}
           initial={initial}
-          className="mb-1 text-center text-lg font-black uppercase tracking-[0.12em] text-ink sm:text-xl"
+          onClick={onSurvey}
+          className="press-surface grid grid-cols-[112px_1fr] items-center gap-5 rounded-2xl bg-white/[0.06] p-4 text-left ring-1 ring-inset ring-white/[0.1] transition-colors duration-fast hover:bg-white/[0.09] lg:block lg:self-center lg:p-5"
         >
-          How do you want to dig?
-        </motion.p>
-        <motion.p
-          variants={item}
-          initial={initial}
-          className="mx-auto mb-5 max-w-xs text-center text-[11px] leading-relaxed text-ink/45"
-        >
-          Either way you get a stack of records to play, crate and export.
-        </motion.p>
-        <div className="grid grid-cols-2 gap-3 lg:gap-6">
-          {/* No whileTap: Motion's tap scale under a finger misroutes touch
-              clicks elsewhere in the app. The press is CSS (press-key). */}
-          <motion.button
-            variants={item}
-            initial={initial}
-            onClick={onSurvey}
-            className={`${CHOICE} hover:border-sony/50 hover:bg-sony/[0.07]`}
-          >
-            <span
-              className="pointer-events-none absolute -inset-8 opacity-0 transition-opacity duration-base group-hover:opacity-100"
-              style={{ background: "radial-gradient(50% 50% at 50% 30%, rgba(242,102,44,0.25), transparent 70%)" }}
-            />
-            <span
-              className="relative flex h-14 w-14 items-center justify-center rounded-2xl"
-              style={{
-                background: "var(--grad-transport)",
-                boxShadow: "0 8px 22px rgba(242,102,44,0.4), inset 0 1px 0 rgba(255,255,255,0.35)",
-              }}
-            >
-              <LayoutGrid size={24} className="text-deck" />
+          <SurveyPictures />
+          <span className="block lg:mt-5">
+            <span className="block text-[18px] font-bold leading-tight">No words? Pick pictures</span>
+            <span className="mt-1.5 block text-[15px] leading-snug text-ink/75">
+              The visual survey: {QUIZ.length} pairs, tap the one that feels like you.
             </span>
-            <span className="relative text-[13px] font-bold uppercase tracking-wide text-ink">Visual Survey</span>
-            <span className="relative text-[10px] leading-snug text-ink/45">Tap images · no typing</span>
-          </motion.button>
-          <motion.button
-            variants={item}
-            initial={initial}
-            onClick={onChat}
-            className={`${CHOICE} hover:border-tps/50 hover:bg-tps/[0.07]`}
-          >
-            <span
-              className="pointer-events-none absolute -inset-8 opacity-0 transition-opacity duration-base group-hover:opacity-100"
-              style={{ background: "radial-gradient(50% 50% at 50% 30%, rgba(78,134,199,0.25), transparent 70%)" }}
-            />
-            <span
-              className="relative flex h-14 w-14 items-center justify-center rounded-2xl"
-              style={{
-                background: "linear-gradient(135deg, #6f9fd6, #3f6ea8)",
-                boxShadow: "0 8px 22px rgba(78,134,199,0.4), inset 0 1px 0 rgba(255,255,255,0.35)",
-              }}
-            >
-              <MessagesSquare size={24} className="text-white" />
-            </span>
-            <span className="relative text-[13px] font-bold uppercase tracking-wide text-ink">Chat</span>
-            <span className="relative text-[10px] leading-snug text-ink/45">Describe a mood in words</span>
-          </motion.button>
-        </div>
+          </span>
+        </motion.button>
       </motion.div>
     </div>
   );
@@ -858,42 +790,37 @@ function Chooser({
  */
 function SurveyStart({ onBack, onStart, onClose }: { onBack: () => void; onStart: () => void; onClose: () => void }) {
   return (
-    <div className="relative flex flex-1 flex-col p-5 sm:p-6">
-      <div className="mb-1 flex items-start justify-between">
-        <div className="flex items-center gap-1.5">
-          <IconKey onClick={onBack} label="Back to the chooser">
-            <ChevronLeft size={17} />
-          </IconKey>
-          <Masthead subtitle="Visual survey" />
-        </div>
-        <IconKey onClick={onClose} label="Close">
-          <X size={16} />
-        </IconKey>
-      </div>
-      <div className="my-auto flex flex-col items-center gap-3 px-2 text-center lg:gap-4">
-        <span
-          className="flex h-16 w-16 items-center justify-center rounded-3xl"
-          style={{
-            background: "var(--grad-transport)",
-            boxShadow: "0 10px 30px rgba(242,102,44,0.45), inset 0 1px 0 rgba(255,255,255,0.4)",
-          }}
-        >
-          <LayoutGrid size={26} className="text-deck" />
-        </span>
-        <p className="text-lg font-black uppercase tracking-[0.12em] text-ink sm:text-xl">Visual Survey</p>
-        <p className="max-w-xs text-[11px] leading-relaxed text-ink/45">
-          {QUIZ.length} quick picks, two pictures each — tap the one that feels like you. No typing. Your picks
-          tune For You and the deck&rsquo;s colours.
-        </p>
-        <button
-          type="button"
-          data-dialog-autofocus
-          onClick={onStart}
-          className="press-key mt-2 flex h-11 items-center justify-center gap-2 rounded-xl px-6 text-[12px] font-black uppercase tracking-[0.18em] text-deck shadow-key"
-          style={{ background: "var(--grad-transport)" }}
-        >
-          Start the survey
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="panel-head">
+        <button type="button" onClick={onBack} aria-label="Back to the chooser" className="panel-key">
+          <ChevronLeft size={20} aria-hidden />
         </button>
+        <h2 className="panel-title">Visual survey</h2>
+        <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
+          <X size={20} aria-hidden />
+        </button>
+      </div>
+      <div className="mx-auto my-auto grid w-full max-w-3xl items-center gap-7 px-5 py-6 sm:grid-cols-2 sm:gap-10 sm:px-8">
+        <span className="mx-auto block w-full max-w-[260px] sm:max-w-none">
+          <SurveyPictures />
+        </span>
+        <div>
+          <p className="font-wide text-[28px] font-extrabold leading-[1.08] tracking-[-0.02em] sm:text-[34px]">
+            {QUIZ.length} pairs of pictures
+          </p>
+          <p className="mt-3 text-[16px] leading-relaxed text-ink/80">
+            Tap the one in each pair that feels like you. Your picks tune For you and choose the machine&rsquo;s
+            finish.
+          </p>
+          <button
+            type="button"
+            data-dialog-autofocus
+            onClick={onStart}
+            className="play-key press-key mt-6 flex h-12 items-center px-6"
+          >
+            <span className="key-legend text-[14px]">Start the survey</span>
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -953,7 +880,7 @@ const TurnBlock = memo(function TurnBlock({
         <p
           ref={bubbleRef}
           data-selector-bubble=""
-          className="max-w-[85%] rounded-2xl rounded-br-md border border-sony/25 bg-sony/[0.12] px-3.5 py-2 text-[13px] leading-relaxed text-ink"
+          className="max-w-[85%] rounded-2xl rounded-br-md bg-white/[0.12] px-4 py-2.5 text-[16px] leading-relaxed text-ink"
         >
           {turn.prompt}
         </p>
@@ -967,7 +894,7 @@ const TurnBlock = memo(function TurnBlock({
               key={`${kind}-${v}`}
               onClick={() => isLast && onDropSignal(kind, v)}
               title={isLast ? `Drop “${v}” and re-curate` : v}
-              className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-ink/80 transition-colors duration-fast ${
+              className={`rounded-md border px-2.5 py-1.5 text-[13px] font-semibold text-ink/85 transition-colors duration-fast ${
                 isLast ? "hover:border-white/40 hover:text-ink" : "opacity-70"
               }`}
               style={{ borderColor: color, backgroundColor: `${color.slice(0, 7)}1a` }}
@@ -979,7 +906,7 @@ const TurnBlock = memo(function TurnBlock({
       )}
 
       {turn.results.length === 0 ? (
-        <p className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-[13px] text-ink/50">
+        <p className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-[13px] text-ink/70">
           Nothing in the catalog matches that yet — try different words, a genre, or an era.
         </p>
       ) : (
@@ -1007,21 +934,21 @@ const TurnBlock = memo(function TurnBlock({
             {/* Say which stage produced this order. "Ranked" means the model
                 actually judged these records; "DeepSeek" alone means it only
                 read the request and the keyword scorer did the ordering. */}
-            <p className="text-[10px] font-bold uppercase tracking-widest text-ink/35">
-              {turn.results.length} match{turn.results.length === 1 ? "" : "es"} ·{" "}
+            <p className="text-[13px] text-ink/70">
+              {turn.results.length} match{turn.results.length === 1 ? "" : "es"},{" "}
               {turn.reranked ? (
-                <span className="text-lcd/70">Ranked by DeepSeek</span>
+                "ranked by DeepSeek"
               ) : turn.source === "llm" ? (
-                "DeepSeek"
+                "read by DeepSeek"
               ) : (
-                "keyword match"
+                "matched by keyword"
               )}
             </p>
             <div className="flex items-center gap-2">
               {turn.results.length > visible && (
                 <button
                   onClick={() => setVisible((v) => v + 12)}
-                  className="text-[10px] font-bold uppercase tracking-widest text-ink/50 hover:text-ink"
+                  className="min-h-10 px-1 text-[14px] font-semibold text-ink/80 hover:text-ink"
                 >
                   +{Math.min(12, turn.results.length - visible)} more
                 </button>
@@ -1029,16 +956,16 @@ const TurnBlock = memo(function TurnBlock({
               {visible > 12 && (
                 <button
                   onClick={() => setVisible(12)}
-                  className="text-[10px] font-bold uppercase tracking-widest text-ink/35 hover:text-ink"
+                  className="min-h-10 px-1 text-[14px] font-semibold text-ink/80 hover:text-ink"
                 >
                   Less
                 </button>
               )}
               <button
                 onClick={() => onCrateAll(turn.results)}
-                className="rounded-full border border-lcd/40 bg-lcd/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-lcd"
+                className="deck-key press-key min-h-10 px-3.5 text-[14px] font-semibold"
               >
-                + Crate all
+                Add all to crate
               </button>
             </div>
           </div>
@@ -1067,7 +994,7 @@ const ResultRow = memo(function ResultRow({
   return (
     <motion.div
       variants={variants}
-      className="press-surface group flex items-start gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.03] p-2.5 transition-colors duration-fast hover:border-white/15 hover:bg-white/[0.06] sm:gap-4 sm:p-3"
+      className="press-surface group flex items-start gap-3 rounded-xl p-2.5 transition-colors duration-fast hover:bg-white/[0.06] sm:gap-4 sm:p-3"
     >
       {/* 30-second preview. Always visible (a phone has no hover to reveal
           it), and it shows real transport state: pause while this row is
@@ -1088,7 +1015,7 @@ const ResultRow = memo(function ResultRow({
           {/* A key: it goes 1 px down into its well while the art is held. */}
           <span
             className={`press-key flex h-9 w-9 items-center justify-center rounded-full shadow-key group-active/art:shadow-keyed group-active/art:[translate:0_1px] ${
-              isThis ? "bg-tps text-deck" : "bg-deck/80 text-ink ring-1 ring-ink/40"
+              isThis ? "bg-sony text-deck" : "bg-deck/80 text-ink ring-1 ring-ink/40"
             }`}
           >
             {state === "loading" ? (
@@ -1108,7 +1035,7 @@ const ResultRow = memo(function ResultRow({
           than scroll, so none is ever unreachable. */}
       <div className="min-w-0 flex-1">
         <p
-          className={`text-[15px] font-bold leading-tight sm:text-[17px] ${isThis ? "text-tps" : "text-ink"}`}
+          className={`text-[15px] font-bold leading-tight sm:text-[17px] ${isThis ? "text-sony" : "text-ink"}`}
           style={{
             display: "-webkit-box",
             WebkitLineClamp: 2,
@@ -1119,10 +1046,8 @@ const ResultRow = memo(function ResultRow({
           {r.title}
         </p>
         <p className="truncate text-[13px] font-medium text-ink/75">{r.artist}</p>
-        <p className="mt-0.5 truncate text-[10px] font-bold uppercase tracking-[0.14em] text-ink/35">
-          {r.type === "ep" ? "EP" : r.type}
-          {r.release_date ? ` · ${r.release_date.slice(0, 4)}` : ""}
-          {r.genre ? ` · ${r.genre}` : ""}
+        <p className="mt-0.5 truncate text-[13px] text-ink/70">
+          {[r.release_date?.slice(0, 4), r.genre].filter(Boolean).join(", ")}
         </p>
 
         {/* Six services have to fit one line inside a ~200px text column on a

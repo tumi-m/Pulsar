@@ -80,6 +80,12 @@ const HOLDS: [string, number, number][] = [
  */
 async function tileForHolds(page: Page) {
   await page.locator("[data-release-id] button[aria-label$='Open album']").first().waitFor({ timeout: 15000 });
+  // The first tiles are on screen in the server's HTML; a press before React
+  // has attached its handlers is a plain tap.
+  await page.waitForFunction(() => {
+    const tile = document.querySelector("[data-release-id]");
+    return tile !== null && Object.keys(tile).some((k) => k.startsWith("__reactProps"));
+  });
   for (let attempt = 0; attempt < 6; attempt++) {
     // A finger landing mid-scroll is a scroll catch, not a press (lib/busy).
     await page.waitForFunction(() => !document.documentElement.hasAttribute("data-scrolling"));

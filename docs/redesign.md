@@ -78,6 +78,27 @@ All three proposals map all 28 measured high and medium problems (R1–R13, P1�
     - Panels never cover the transport.
     - A skip never moves what the user is reading.
 
+### 2.1 Look
+
+Pulsar is the machine you picked. The top of a page (navbar and `.hero-plate`)
+is one painted housing in the chosen finish; everything below it is a flat,
+dark shelf of records.
+
+- **Finish**: `html[data-finish]` sets `--housing-*` (`app/styles/finish.css`),
+  before the first paint. It works on any element, so the menu's swatches are
+  real housings.
+- **Orange is the one thing to press**: `.play-key`, one per surface. Everything
+  else is `.alu-key` (on paint) or `.deck-key` (on the shelf).
+- **Type**: Archivo on its width axis (`.font-wide` for titles, `.font-narrow`
+  for labels), Chivo Mono only on LCDs. Sentence case, 13 px floor for text
+  that must be read, no wide tracking.
+- **Panels are opaque** and share `.panel-head`, `.panel-title`, `.panel-key`.
+  No glow, no blur, no card inside a card.
+- **The faceplate holds today's record** (`lib/todaysRecord.ts`): one a day, the
+  same for everyone.
+- **Panels load after the page** (`next/dynamic`); a key pressed first waits in
+  `lib/events` `request`/`onRequest`.
+
 ## 3. Budgets (the gate)
 
 All budgets are counts, measured as medians of 3 or more runs on the audit's harness: phone 390×844 with 4x CPU, desktop 1280×800, with and without reduce.

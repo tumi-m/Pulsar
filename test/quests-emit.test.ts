@@ -411,10 +411,12 @@ describe("FloatingDock: a crate exported", () => {
   /** Mount the dock and open its crate's export sheet. */
   async function openExport() {
     render(
-      createElement(PlayerProvider, null, createElement(FloatingDock, { format: "vinyl", onOpen: () => {} }))
+      createElement(PlayerProvider, null, createElement(FloatingDock, { onOpen: () => {} }))
     );
     await act(async () => {});
     await act(async () => emit("pulsar-open-crate", "playlist"));
+    // The panel primitives are a chunk of their own (lib/useSheetModule).
+    await screen.findByRole("button", { name: /export 2 to a playlist/i });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /export 2 to a playlist/i }));
     });

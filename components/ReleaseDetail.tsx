@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { motion, AnimatePresence, useIsPresent } from "motion/react";
 import dynamic from "next/dynamic";
 import {
@@ -15,12 +15,18 @@ import {
   Share2,
   Mic2,
   AudioLines,
+  Heart,
 } from "lucide-react";
 import type { Release } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
 import { useTrackState } from "@/lib/playerStore";
+import { useSheetModule, type SheetModule } from "@/lib/useSheetModule";
+import { useCollectionState } from "@/lib/useCollectionState";
+import { toggleFavorite } from "@/lib/collection";
+import { emit } from "@/lib/events";
 import { Artwork } from "./Artwork";
+import { CrateIcon } from "./CrateIcon";
 import { PLATFORMS } from "./platforms";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { VisualCanvas, VISUAL_MODES, type VisualMode } from "./VisualCanvas";
@@ -32,7 +38,7 @@ function ViewPending({ label }: { label: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
       <span className="h-1.5 w-1.5 rounded-full bg-tps motion-safe:animate-ping" />
-      <p className="text-[11px] uppercase tracking-widest text-ink/40">{label}</p>
+      <p className="text-[14px] text-ink/75">{label}</p>
     </div>
   );
 }
@@ -45,37 +51,6 @@ const LyricsPanel = dynamic(() => loadLyrics().then((m) => m.LyricsPanel), {
   loading: () => <ViewPending label="Finding lyrics…" />,
 });
 const warmLyrics = () => void loadLyrics().catch(() => {});
-// The panel primitives (components/ui/Sheet) arrive just after the page rather
-// than with it: the sheet renders nothing until a release is opened, so they
-// stay out of "/"'s First Load JS (§3's budget; "lazy panels"). ReleaseDetail
-// is mounted with the grid and asks for them straight away, so they are here
-// long before the first tap; one that beats them gets its sheet the moment
-// they land, sliding in as usual.
-type SheetModule = typeof import("./ui/Sheet");
-let sheetModule: SheetModule | null = null;
-let sheetLoading: Promise<SheetModule> | null = null;
-function loadSheet(): Promise<SheetModule> {
-  sheetLoading ??= import("./ui/Sheet").then((m) => (sheetModule = m));
-  return sheetLoading;
-}
-function useSheetModule(): SheetModule | null {
-  const [mod, setMod] = useState(sheetModule);
-  useEffect(() => {
-    if (mod) return;
-    let live = true;
-    loadSheet().then(
-      (m) => live && setMod(m),
-      () => {
-        sheetLoading = null; // a failed chunk load can be retried by the next mount
-      }
-    );
-    return () => {
-      live = false;
-    };
-  }, [mod]);
-  return mod;
-}
-
 // The sample-breakdown sheet (YouTube player + graph) also mounts on demand.
 const SamplePage = dynamic(
   () => import("./SamplePage").then((m) => m.SamplePage),
@@ -240,8 +215,8 @@ function TrackRow({
   return (
     <div
       ref={rowRef}
-      className={`group flex items-center gap-2.5 rounded-xl border px-2.5 py-1.5 transition-colors duration-fast ${
-        isThis ? "border-tps/30 bg-tps/[0.10]" : "border-white/10 bg-white/[0.05] hover:bg-white/[0.09]"
+      className={`group flex min-h-11 items-center gap-3 rounded-lg px-2.5 transition-colors duration-fast ${
+        isThis ? "bg-white/[0.08]" : "hover:bg-white/[0.05]"
       }`}
     >
       <button
@@ -253,13 +228,13 @@ function TrackRow({
         }}
         disabled={!track.previewUrl}
         aria-label={playingThis ? "Pause" : "Play track"}
-        className="relative -my-3 flex h-6 w-6 flex-shrink-0 items-center justify-center text-ink/45 transition-colors duration-fast group-hover:text-ink disabled:opacity-30 before:absolute before:inset-[-9px] before:content-['']"
+        className="relative -my-3 flex h-6 w-6 flex-shrink-0 items-center justify-center text-ink/65 transition-colors duration-fast group-hover:text-ink disabled:opacity-30 before:absolute before:inset-[-9px] before:content-['']"
       >
         <span className="group-hover:hidden">
           {playingThis ? (
-            <Pause size={12} className="text-tps" fill="currentColor" />
+            <Pause size={12} className="text-sony" fill="currentColor" />
           ) : (
-            <span className="text-[11px] font-mono">{track.number || "•"}</span>
+            <span className="font-mono text-[13px]">{track.number || "•"}</span>
           )}
         </span>
         <span className="hidden group-hover:inline">
@@ -267,7 +242,7 @@ function TrackRow({
         </span>
       </button>
 
-      <span className={`flex-1 truncate text-[13px] ${isThis ? "text-tps" : "text-ink/85"}`}>{track.title}</span>
+      <span className={`flex-1 truncate text-[15px] font-medium ${isThis ? "text-sony" : track.previewUrl ? "text-ink" : "text-ink/65"}`}>{track.title}</span>
 
       {/* Sample indicator — only when a song actually has a documented sample */}
       {hasSample && (
@@ -277,10 +252,10 @@ function TrackRow({
           }
           aria-label="View sample breakdown"
           title="Contains a sample — see the breakdown"
-          className="press-key relative -my-3 flex flex-shrink-0 items-center gap-1 rounded-full border border-sony/40 bg-sony/15 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.14em] text-sony shadow-[0_0_12px_rgba(242,102,44,0.35)] before:absolute before:inset-[-10px] before:content-['']"
+          className="press-key relative -my-3 flex flex-shrink-0 items-center gap-1.5 rounded-md bg-white/10 px-2 py-1 text-[13px] font-semibold text-ink before:absolute before:inset-[-10px] before:content-['']"
         >
-          <AudioLines size={10} />
-          Smp
+          <AudioLines size={12} aria-hidden />
+          Samples
         </button>
       )}
 
@@ -290,50 +265,94 @@ function TrackRow({
         onClick={() => onOpenLyrics({ artist: release.artist, title: track.title })}
         aria-label="View lyrics"
         title="Lyrics"
-        className="relative -my-3 flex h-6 w-6 flex-shrink-0 items-center justify-center text-ink/45 transition-colors duration-fast hover:text-tps before:absolute before:inset-[-9px] before:content-['']"
+        className="relative -my-3 flex h-6 w-6 flex-shrink-0 items-center justify-center text-ink/65 transition-colors duration-fast hover:text-tps before:absolute before:inset-[-9px] before:content-['']"
       >
         <Mic2 size={13} />
       </button>
 
-      <span className="w-9 flex-shrink-0 text-right font-mono text-[10px] text-ink/30">{fmtDur(track.durationMs)}</span>
+      <span className="w-10 flex-shrink-0 text-right font-mono text-[13px] text-ink/70">{fmtDur(track.durationMs)}</span>
     </div>
   );
 }
 
 /**
- * The Visualise key. Its EQ, light sweep and record LED are CSS loops
- * (app/styles/album.css) that run only while this record — the album or one
- * of its tracks — is playing: `data-playing` comes from the per-id store, so
- * a play or pause re-renders this key and nothing else in the sheet.
+ * The Visualise key. Its EQ is a CSS loop (app/styles/album.css) that runs only
+ * while this record — the album or one of its tracks — is playing:
+ * `data-playing` comes from the per-id store, so a play or pause re-renders
+ * this key and nothing else in the sheet.
  */
-function VisualiseKey({ release, onPress }: { release: Release; onPress: () => void }) {
+function VisualiseKey({ release, on, onPress }: { release: Release; on: boolean; onPress: () => void }) {
   const playing = useTrackState(release.id) === "playing";
   return (
     <button
+      type="button"
       onClick={onPress}
-      data-playing={playing ? "true" : "false"}
-      className="album-cta press-key relative flex w-full items-center justify-center gap-4 overflow-hidden rounded-2xl px-5 py-[22px]"
+      aria-pressed={on}
+      data-playing={playing}
+      className="deck-key press-key flex h-11 items-center gap-2.5 px-4"
     >
-      <span aria-hidden className="album-cta-dots pointer-events-none absolute inset-0" />
-      <span aria-hidden className="album-cta-glow pointer-events-none absolute inset-0" />
-      <span aria-hidden className="cta-sweep" />
-      {/* the equaliser */}
-      <span className="album-cta-icon relative flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full ring-1 ring-white/25">
-        <span className="flex h-[19px] items-end gap-[3px]" aria-hidden>
-          <span className="eq-bar" />
-          <span className="eq-bar" />
-          <span className="eq-bar" />
-          <span className="eq-bar" />
-        </span>
+      <span className="flex h-[15px] items-end gap-[2px]" aria-hidden>
+        <span className="eq-bar" />
+        <span className="eq-bar" />
+        <span className="eq-bar" />
+        <span className="eq-bar" />
       </span>
-      <span className="relative flex flex-col items-start leading-none">
-        <span className="text-xl font-black uppercase tracking-[0.22em] text-white">Visualise</span>
-        <span className="mt-1.5 text-[9px] font-bold uppercase tracking-[0.28em] text-white/40">Live audio-reactive</span>
-      </span>
-      {/* Nothing signature red record LED */}
-      <span aria-hidden className="rec-dot absolute right-5 h-2.5 w-2.5 rounded-full" />
+      <span className="key-legend">Visualise</span>
     </button>
   );
+}
+
+/** The one orange key: the album in order, or the record's preview. */
+function PlayKey({ release, onPlay, label }: { release: Release; onPlay: () => void; label: string }) {
+  const actions = usePlayerActions();
+  const track = useTrackState(release.id);
+  const playing = track === "playing";
+  return (
+    <button
+      type="button"
+      onClick={() => (track ? actions.toggle() : onPlay())}
+      aria-busy={track === "loading" || undefined}
+      className="play-key press-key flex h-11 items-center gap-2 px-5"
+    >
+      {playing ? <Pause size={16} fill="currentColor" aria-hidden /> : <Play size={16} fill="currentColor" aria-hidden />}
+      <span className="key-legend">{playing ? "Pause" : label}</span>
+    </button>
+  );
+}
+
+/** Favorite and crate, by id: neither re-renders the sheet. */
+function KeepKeys({ release }: { release: Release }) {
+  const { fav, inList } = useCollectionState(release.id);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => emit("pulsar-crate-picker", release)}
+        aria-label={inList ? "In your crate. Add to another" : "Add to a crate"}
+        className="deck-key press-key flex h-11 items-center gap-2 px-4"
+      >
+        <CrateIcon size={18} filled={inList} className="text-[#d9a368]" />
+        <span className="key-legend">Crate</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => toggleFavorite(release)}
+        aria-label={fav ? "Remove from favorites" : "Add to favorites"}
+        aria-pressed={fav}
+        className="deck-key press-key flex h-11 w-11 items-center justify-center"
+      >
+        <Heart size={18} className={fav ? "fill-vu text-vu" : ""} aria-hidden />
+      </button>
+    </>
+  );
+}
+
+/** Lettering fitted to the sheet, as on the faceplate. */
+function titleFit(title: string): CSSProperties {
+  const n = title.length;
+  if (n <= 12) return { fontStretch: "116%", fontSize: "clamp(30px, 3.2vw, 46px)" };
+  if (n <= 28) return { fontStretch: "100%", fontSize: "clamp(26px, 2.6vw, 38px)" };
+  return { fontStretch: "84%", fontSize: "clamp(22px, 2.1vw, 31px)" };
 }
 
 /** A release in the artist's discography: a tap opens it, its key plays it in the discography queue. */
@@ -364,10 +383,10 @@ function DiscographyTile({
         >
           <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="160px" />
         </div>
-        <p className="mt-1 truncate text-[11px] font-bold uppercase text-ink">{release.title}</p>
-        <p className="truncate text-[9px] uppercase tracking-wide text-ink/45">
-          {release.type}
-          {year ? ` · ${year}` : ""}
+        <p className="mt-1.5 truncate text-[14px] font-semibold text-ink">{release.title}</p>
+        <p className="truncate text-[13px] text-ink/70">
+          {release.type === "ep" ? "EP" : release.type === "single" ? "Single" : "Album"}
+          {year ? `, ${year}` : ""}
         </p>
       </button>
       {/* The play key sits on the art's corner, outside the open button. */}
@@ -387,8 +406,6 @@ function DiscographyTile({
     </div>
   );
 }
-
-const ALBUM_SAMPLE = "data-album-sample";
 
 interface AlbumSheetProps {
   release: Release;
@@ -429,7 +446,6 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
 
   const [copied, setCopied] = useState<string | null>(null);
   const [tracks, setTracks] = useState<Track[] | null>(null);
-  const [tracksOpen, setTracksOpen] = useState(true);
   const [origDate, setOrigDate] = useState<string | null>(null);
   const [visualMode, setVisualMode] = useState<VisualMode>("video");
   // The visualiser stays OFF until the user taps the Visualise button.
@@ -523,13 +539,6 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
     setSampleList(samples);
   }, []);
   const openLyrics = useCallback((subject: LyricsSubject) => navPush({ kind: "lyrics", subject }), [navPush]);
-
-  // While the album holds a sample breakdown open, lift it over the sheet
-  // (album.css). Cleared once the breakdown has gone, or with this content.
-  useEffect(() => {
-    if (sampleSubject) document.documentElement.setAttribute(ALBUM_SAMPLE, "");
-  }, [sampleSubject]);
-  useEffect(() => () => document.documentElement.removeAttribute(ALBUM_SAMPLE), []);
 
   const openDiscography = useCallback(async () => {
     // Remember which release this request belongs to: if the user switches
@@ -625,224 +634,167 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
 
   const kindLabel = release.type === "single" ? "Single" : release.type === "ep" ? "EP" : "Album";
   const view = nav.view;
+  const facts = [kindLabel, formatDate(origDate ?? release.release_date), release.genre, release.label].filter(Boolean);
 
   /* ── the album view ── */
   const albumView = (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* The title bar: opaque, part of the sheet. On a phone it is also a
-          drag handle for pull-to-dismiss (the close key is not). */}
+      {/* The panel's keys. On a phone the strip is also the drag handle for
+          pull-to-dismiss (its keys are not). */}
       <div
         data-sheet-drag=""
-        className="flex flex-shrink-0 touch-none items-center justify-between gap-3 border-b border-white/10 px-3 py-2 lg:touch-auto"
+        className="flex flex-shrink-0 touch-none items-center justify-end gap-1 px-2.5 pt-1.5 lg:touch-auto lg:pt-2.5"
       >
-        <span className="flex min-w-0 items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-ink/80">
-          {kindLabel}
-          <span className="text-ink/25">·</span>
-          <span className="truncate normal-case tracking-tight text-ink">{release.title}</span>
-        </span>
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          className="press-key flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/[0.08] text-ink/80 transition-colors duration-fast hover:border-white/60 hover:text-ink"
-        >
-          <X size={13} strokeWidth={2.5} />
+        <button type="button" onClick={shareRelease} aria-label="Share" className="panel-key">
+          {copied === "share" ? <Check size={18} className="text-lcd" aria-hidden /> : <Share2 size={18} aria-hidden />}
+        </button>
+        <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
+          <X size={20} aria-hidden />
         </button>
       </div>
 
-      {/* header row — artwork, meta */}
-      <div className="flex flex-shrink-0 items-start gap-4 border-b border-ink/5 p-5">
-        <div className="relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-lg">
-          <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="96px" />
-        </div>
-        <div className="min-w-0 flex-1 pt-1">
-          {release.type === "single" && onOpen ? (
-            <button
-              onClick={openParentProject}
-              disabled={parentLoading}
-              title="Open the full project"
-              className="text-left text-lg font-bold uppercase leading-tight tracking-tight text-ink underline decoration-ink/25 underline-offset-[3px] transition-colors duration-fast hover:decoration-ink/60 disabled:opacity-60"
-            >
+      {/* The sheet ends at the transport's top, so nothing here runs under the bar. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8 lg:px-8">
+        <div className="flex items-end gap-4 lg:gap-7">
+          <div className="album-sleeve relative w-[38%] max-w-[240px] flex-shrink-0 overflow-hidden rounded-lg">
+            <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="240px" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="hero-title !line-clamp-4" style={titleFit(release.title)}>
               {release.title}
-              {parentLoading && <span className="ml-2 text-[10px] text-ink/40">…</span>}
+            </h2>
+            <button
+              type="button"
+              onClick={() => void openDiscography()}
+              className="mt-1 text-left text-[17px] font-semibold text-ink underline decoration-ink/35 underline-offset-4 transition-colors duration-fast hover:decoration-ink"
+              title={`See ${release.artist}'s discography`}
+            >
+              {release.artist}
             </button>
-          ) : (
-            <h2 className="text-lg font-bold uppercase leading-tight tracking-tight text-ink">{release.title}</h2>
-          )}
-          <button
-            onClick={() => void openDiscography()}
-            className="mt-0.5 text-left text-sm text-ink/65 underline decoration-ink/25 underline-offset-[3px] transition-colors duration-fast hover:text-ink hover:decoration-ink/50"
-            title={`See ${release.artist}'s discography`}
-          >
-            {release.artist}
-          </button>
-          <p className="mt-2 text-[10px] font-mono uppercase tracking-[0.18em] text-ink/35">
-            {release.type} · {formatDate(origDate ?? release.release_date)}
-            {release.genre ? ` · ${release.genre}` : ""}
-          </p>
-          {/* DSP platform logos next to the artist / release date */}
-          {available.length > 0 && (
-            <div className="mt-2 flex items-center gap-1.5">
-              {available.map((p) => (
-                <a
-                  key={p.key}
-                  href={release[p.key]!}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={p.hint}
-                  title={p.label}
-                  className="flex h-6 w-6 items-center justify-center rounded-full transition-opacity duration-fast hover:opacity-80"
-                  style={{ backgroundColor: `${p.color}26`, color: p.color }}
-                >
-                  <span className="[&>svg]:h-3.5 [&>svg]:w-3.5">
-                    <p.Icon />
-                  </span>
-                </a>
-              ))}
-            </div>
-          )}
-          {release.label && (
-            <p className="mt-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-lcd/70">▪ {release.label}</p>
-          )}
-
-          {/* single: Sample breakdown (only if found) + Lyrics */}
-          {release.type === "single" && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {singleSamples && singleSamples.length > 0 && (
-                <button
-                  onClick={() =>
-                    openSample(
-                      { artist: release.artist, title: release.title, artwork_url: release.artwork_url },
-                      singleSamples
-                    )
-                  }
-                  className="press-key flex items-center gap-1.5 rounded-full border border-sony/40 bg-sony/15 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-sony shadow-[0_0_14px_rgba(242,102,44,0.35)]"
-                >
-                  <AudioLines size={12} />
-                  {singleSamples.length} Sample{singleSamples.length > 1 ? "s" : ""}
-                </button>
-              )}
+            <p className="mt-2 text-[14px] leading-snug text-ink/75">{facts.join(", ")}</p>
+            {release.type === "single" && onOpen && (
               <button
-                onPointerDown={warmLyrics}
-                onClick={() => openLyrics({ artist: release.artist, title: release.title })}
-                className="press-key flex items-center gap-1.5 rounded-full border border-tps/40 bg-tps/10 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-tps"
+                type="button"
+                onClick={openParentProject}
+                disabled={parentLoading}
+                className="mt-2 text-left text-[14px] font-semibold text-ink/85 underline decoration-ink/35 underline-offset-4 hover:text-ink disabled:opacity-60"
               >
-                <Mic2 size={12} />
-                Lyrics
+                {parentLoading ? "Finding the album…" : "Open the full project"}
               </button>
-            </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <PlayKey
+            release={release}
+            label={albumQueue && firstPlayable >= 0 ? "Play album" : "Play"}
+            onPlay={() =>
+              albumQueue && firstPlayable >= 0
+                ? actions.playFrom({ ...albumQueue, mode: "cont" }, firstPlayable)
+                : actions.play(release)
+            }
+          />
+          <KeepKeys release={release} />
+          {onVisualize && (
+            <VisualiseKey
+              release={release}
+              on={showVisual}
+              onPress={() => {
+                if (showVisual) {
+                  setShowVisual(false);
+                  return;
+                }
+                actions.play(release);
+                actions.ensureGraph(); // desktop: build analyser in-gesture
+                setShowVisual(true);
+              }}
+            />
+          )}
+          {release.type === "single" && (
+            <button
+              type="button"
+              onPointerDown={warmLyrics}
+              onClick={() => openLyrics({ artist: release.artist, title: release.title })}
+              className="deck-key press-key flex h-11 items-center gap-2 px-4"
+            >
+              <Mic2 size={16} aria-hidden />
+              <span className="key-legend">Lyrics</span>
+            </button>
+          )}
+          {release.type === "single" && singleSamples && singleSamples.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                openSample(
+                  { artist: release.artist, title: release.title, artwork_url: release.artwork_url },
+                  singleSamples
+                )
+              }
+              className="deck-key press-key flex h-11 items-center gap-2 px-4"
+            >
+              <AudioLines size={16} aria-hidden />
+              <span className="key-legend">
+                {singleSamples.length} sample{singleSamples.length > 1 ? "s" : ""}
+              </span>
+            </button>
           )}
         </div>
-      </div>
 
-      {/* scrollable body — the sheet ends at the transport's top, so nothing
-          here runs under the bar */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {release.curator_note && (
-          <p className="border-b border-ink/5 px-5 py-4 text-sm italic leading-relaxed text-ink/60">
-            {release.curator_note}
-          </p>
-        )}
-
-        {/* visualiser — sits ABOVE the tracklist (above the first track).
-            OFF by default; only shown once the user taps Visualise. */}
-        {onVisualize && (
-          <div className="border-b border-ink/5 p-3">
-            {!showVisual ? (
-              <VisualiseKey
-                release={release}
-                onPress={() => {
-                  actions.play(release);
-                  actions.ensureGraph(); // desktop: build analyser in-gesture
-                  setShowVisual(true);
-                }}
-              />
-            ) : (
-              <>
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-ink/35">Visualise</span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => {
-                        onVisualize(release);
-                        onClose(); // leave tracklist → full-screen visual
-                      }}
-                      aria-label="Expand visualiser"
-                      title="Expand"
-                      className="press-key flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-ink/70 transition-colors duration-fast hover:border-white/50 hover:text-ink"
-                    >
-                      <Maximize2 size={12} strokeWidth={2.5} />
-                    </button>
-                    <button
-                      onClick={() => setShowVisual(false)}
-                      aria-label="Hide visualiser"
-                      title="Hide"
-                      className="press-key flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-ink/70 transition-colors duration-fast hover:border-white/50 hover:text-ink"
-                    >
-                      <X size={12} strokeWidth={2.5} />
-                    </button>
-                  </div>
-                </div>
-                <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_10px_30px_rgba(0,0,0,0.5)]">
-                  <VisualCanvas release={release} mode={visualMode} className="absolute inset-0 h-full w-full" />
-                  <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-center gap-1 p-2">
-                    <div className="flex items-center gap-1 rounded-full border border-white/15 bg-deck/90 p-1">
-                      <button
-                        onClick={() => cycleVisual(-1)}
-                        aria-label="Previous visualisation"
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-ink/70 transition-colors duration-fast hover:bg-white/10 hover:text-ink"
-                      >
-                        <ChevronLeft size={15} />
-                      </button>
-                      <span className="min-w-[64px] text-center text-[10px] font-bold uppercase tracking-[0.14em] text-ink">
-                        {VISUAL_MODES.find((m) => m.id === visualMode)?.label}
-                      </span>
-                      <button
-                        onClick={() => cycleVisual(1)}
-                        aria-label="Next visualisation"
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-ink/70 transition-colors duration-fast hover:bg-white/10 hover:text-ink"
-                      >
-                        <ChevronRight size={15} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
+        {/* The visualiser: a screen under the keys, only once it is asked for. */}
+        {onVisualize && showVisual && (
+          <div className="album-fade-in relative mt-4 aspect-video w-full overflow-hidden rounded-xl bg-black ring-1 ring-white/15">
+            <VisualCanvas release={release} mode={visualMode} className="absolute inset-0 h-full w-full" />
+            <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-center p-2">
+              <div className="flex items-center rounded-lg bg-deck/90 ring-1 ring-white/15">
+                <button type="button" onClick={() => cycleVisual(-1)} aria-label="Previous visualisation" className="panel-key !h-10 !w-10">
+                  <ChevronLeft size={17} aria-hidden />
+                </button>
+                <span className="min-w-[84px] text-center text-[13px] font-semibold text-ink">
+                  {VISUAL_MODES.find((m) => m.id === visualMode)?.label}
+                </span>
+                <button type="button" onClick={() => cycleVisual(1)} aria-label="Next visualisation" className="panel-key !h-10 !w-10">
+                  <ChevronRight size={17} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onVisualize(release);
+                    onClose(); // leave tracklist → full-screen visual
+                  }}
+                  aria-label="Expand visualiser"
+                  title="Expand"
+                  className="panel-key !h-10 !w-10"
+                >
+                  <Maximize2 size={14} strokeWidth={2.4} aria-hidden />
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
-        {/* whole-album tracklist (albums / EPs) — collapsible, instantly */}
-        {isAlbum && (
-          <div className="border-b border-ink/5 p-3">
-            <div className="flex min-h-9 items-center gap-2 px-2 pb-2 pt-1">
-              <button
-                onClick={() => setTracksOpen((v) => !v)}
-                aria-expanded={tracksOpen}
-                className="flex min-w-0 flex-1 items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-ink/35 transition-colors duration-fast hover:text-ink/60"
-              >
-                <span className="flex items-center gap-1.5">
-                  <span className={`transition-transform duration-fast ${tracksOpen ? "rotate-90" : ""}`}>›</span>
-                  Tracklist
-                </span>
-                {tracks && tracks.length > 0 && <span>{tracks.length} tracks</span>}
-              </button>
-              {/* The album in order, as one continuous queue (CONT). */}
-              {albumQueue && firstPlayable >= 0 && (
-                <button
-                  onClick={() => actions.playFrom({ ...albumQueue, mode: "cont" }, firstPlayable)}
-                  className="press-key flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-ink shadow-key"
-                >
-                  <Play size={11} fill="currentColor" />
-                  Play album
-                </button>
-              )}
-            </div>
-            {tracksLoading && <p className="px-2 py-3 text-[11px] text-ink/30">Loading tracks…</p>}
-            {!tracksLoading && tracks && tracks.length === 0 && (
-              <p className="px-2 py-3 text-[11px] text-ink/30">Tracklist unavailable for this release.</p>
+        {release.curator_note && (
+          <p className="mt-6 max-w-[62ch] text-[16px] leading-relaxed text-ink/85">{release.curator_note}</p>
+        )}
+
+        {/* the whole album (albums and EPs); a record with no tracklist says nothing */}
+        {isAlbum && (tracksLoading || (tracks && tracks.length > 0)) && (
+          <section className="mt-7" aria-label="Tracklist">
+            <h3 className="album-h">
+              Tracks
+              {tracks && tracks.length > 0 && <span className="album-h-count">{tracks.length}</span>}
+            </h3>
+            {tracksLoading && (
+              <div role="status" aria-label="Loading tracks" className="space-y-1">
+                {[62, 48, 70, 54, 40].map((w) => (
+                  <div key={w} className="flex h-11 items-center px-2.5">
+                    <span className="skeleton h-3.5 rounded" style={{ width: `${w}%` }} />
+                  </div>
+                ))}
+              </div>
             )}
-            {tracksOpen && tracks && albumQueue && (
-              <div className="album-fade-in space-y-1">
+            {tracks && albumQueue && (
+              <div className="album-fade-in -mx-2.5">
                 {tracks.map((t, i) => (
                   <TrackRow
                     key={`${t.number}-${t.title}`}
@@ -857,58 +809,40 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
                 ))}
               </div>
             )}
-          </div>
+          </section>
         )}
 
-        <div className="p-3">
-          <div className="flex items-center justify-between px-2 pb-2 pt-1">
-            <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-ink/35">Listen on your service</p>
-            <button
-              onClick={shareRelease}
-              aria-label="Share"
-              className="press-key flex items-center gap-1.5 rounded-full border border-white/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-ink/75 transition-colors duration-fast hover:border-white/50 hover:text-ink"
-            >
-              {copied === "share" ? <Check size={12} className="text-lcd" /> : <Share2 size={12} />}
-              Share
-            </button>
-          </div>
-          <div className="space-y-1">
-            {available.map((p) => (
-              <div key={p.key} className="group flex items-stretch gap-1">
-                <a
-                  href={release[p.key]!}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="album-row press-surface flex flex-1 items-center gap-3 rounded-xl px-3 py-2.5"
-                >
-                  <span
-                    className="flex h-9 w-9 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: `${p.color}1f`, color: p.color }}
+        {available.length > 0 && (
+          <section className="mt-7" aria-label="Listen on your service">
+            <h3 className="album-h">Hear all of it</h3>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {available.map((p) => (
+                <div key={p.key} className="flex items-stretch overflow-hidden rounded-[10px] bg-white/[0.06] ring-1 ring-inset ring-white/[0.08]">
+                  <a
+                    href={release[p.key]!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={p.hint}
+                    className="album-row press-surface flex min-h-12 min-w-0 flex-1 items-center gap-3 pl-3.5"
                   >
-                    <p.Icon />
-                  </span>
-                  <span className="flex-1 text-sm font-medium text-ink">{p.label}</span>
-                  <svg
-                    viewBox="0 0 16 16"
-                    className="h-3.5 w-3.5 text-ink/25 transition-colors duration-fast group-hover:text-ink/70"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
+                    <span className="flex-shrink-0 [&>svg]:h-5 [&>svg]:w-5" style={{ color: p.color }}>
+                      <p.Icon />
+                    </span>
+                    <span className="truncate text-[15px] font-semibold text-ink">{p.label}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => copyLink(p.key, release[p.key]!)}
+                    aria-label={`Copy ${p.label} link`}
+                    className="album-row press-surface flex w-11 flex-shrink-0 items-center justify-center text-ink/70 transition-colors duration-fast hover:text-ink"
                   >
-                    <path d="M5 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </a>
-                <button
-                  onClick={() => copyLink(p.key, release[p.key]!)}
-                  aria-label={`Copy ${p.label} link`}
-                  className="album-row press-surface flex w-9 items-center justify-center rounded-xl text-ink/25 transition-colors duration-fast hover:text-ink/70"
-                >
-                  {copied === p.key ? <Check size={14} className="text-lcd" /> : <LinkIcon size={13} />}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+                    {copied === p.key ? <Check size={16} className="text-lcd" /> : <LinkIcon size={15} />}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );
@@ -918,32 +852,21 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
     <section aria-label={`Discography — ${release.artist}`} className="flex min-h-0 flex-1 flex-col">
       <div
         data-sheet-drag=""
-        className="flex flex-shrink-0 touch-none items-center gap-3 border-b border-white/10 px-4 py-3 lg:touch-auto"
+        className="panel-head touch-none lg:touch-auto"
       >
-        <button
-          onClick={navPop}
-          aria-label="Back"
-          className="press-key flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-white/20 text-ink/75 transition-colors duration-fast hover:border-white/50 hover:text-ink"
-        >
-          <span className="text-lg leading-none">‹</span>
+        <button type="button" onClick={navPop} aria-label="Back" className="panel-key">
+          <ChevronLeft size={20} aria-hidden />
         </button>
-        <div className="min-w-0 flex-1">
-          <p className="text-[9px] font-bold uppercase tracking-[0.3em] text-ink/40">Discography</p>
-          <h3 className="truncate text-base font-bold uppercase tracking-tight text-ink">{release.artist}</h3>
-        </div>
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          className="press-key flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink/50 transition-colors duration-fast hover:bg-white/10 hover:text-ink"
-        >
-          <X size={16} />
+        <h3 className="panel-title">{release.artist}</h3>
+        <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
+          <X size={18} aria-hidden />
         </button>
       </div>
       {discogLoading || discog === null ? (
         <ViewPending label="Loading discography…" />
       ) : discog.length === 0 ? (
-        <p className="flex flex-1 items-center justify-center px-6 text-center text-[11px] uppercase tracking-widest text-ink/40">
-          No discography found
+        <p className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-ink/75">
+          No other records found for this artist.
         </p>
       ) : (
         <div className="album-fade-in grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto overscroll-contain p-3 sm:grid-cols-3">
@@ -980,7 +903,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
       </PanelViews>
 
       {/* WhoSampled-style sample breakdown overlay */}
-      <AnimatePresence onExitComplete={() => document.documentElement.removeAttribute(ALBUM_SAMPLE)}>
+      <AnimatePresence>
         {open && present && sampleSubject && (
           <SamplePage subject={sampleSubject} samples={sampleList} onClose={() => setSampleSubject(null)} />
         )}

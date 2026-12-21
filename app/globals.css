@@ -4,7 +4,7 @@
 
 :root {
   /* Typefaces are provided by next/font in app/layout.tsx
-     (--font-display/body/mono). Fallbacks live in tailwind.config.ts. */
+     (--font-body/mono). Fallbacks live in tailwind.config.ts. */
 
   /* ── Palette: the Walkman ──────────────────────────────────
      Pulsar used to be one violet accent over near-black, which read as
@@ -93,7 +93,7 @@
     #f2662c 70%,
     #4e86c7 100%
   );
-  --grad-transport: linear-gradient(118deg, #f2662c 0%, #ff8c39 46%, #ffce0a 100%);
+  --grad-transport: linear-gradient(180deg, #ff8a4c 0%, #f2662c 48%, #dd5116 100%);
 
   /* Type on a dark deck. */
   --ink-100: #edf1f4;
@@ -284,17 +284,17 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(90, 90, 140, 0.55);
+  background: rgba(139, 148, 157, 0.45);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(140, 140, 190, 0.8);
+  background: rgba(186, 194, 201, 0.8);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(90, 90, 140, 0.55) transparent;
+  scrollbar-color: rgba(139, 148, 157, 0.45) transparent;
 }
 
 /* Hide scrollbar for mood filter */
@@ -321,16 +321,11 @@ body {
   -webkit-box-orient: vertical;
 }
 
-/* ─── Eyebrow — the ONE small-label style ─────────
-   Replaces the 9/10/11px + tracking 0.18–0.4em sprawl. Use for section
-   labels, kickers, and meta rows. Sentence-case body text elsewhere. */
+/* ─── Eyebrow: the one small-label style. Sentence case, no tracking. ── */
 .eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.22em;
-  line-height: 1.5;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 /* ─── Balanced headlines ───────────────────────── */
@@ -350,15 +345,6 @@ body {
   background-size: 200px 200px;
 }
 
-/* ─── Vignette ───────────────────────────────── */
-.vignette::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(4,4,10,0.8) 100%);
-}
 
 /* ─── Text gradient utility ─────────────────── */
 .text-gradient-cosmic {

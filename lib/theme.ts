@@ -1,19 +1,21 @@
 /**
  * Pulsar — Themes
  *
- * A theme is a full-page background wash + a hero wordmark gradient. Each one
- * is a real Walkman: the palette in app/globals.css is the machine's, and these
- * are the finishes it shipped in. Persisted to localStorage and broadcast so the themed
- * background and hero react instantly. The onboarding quiz picks a
- * starting theme from the user's answers.
+ * A theme is a finish: the paint on the machine. Each one is a real Walkman.
+ * The paint itself (housing, its light and shade, the ink printed on it) is
+ * CSS, keyed on html[data-finish] in app/styles/finish.css, so it is right
+ * before the first paint and changing it renders nothing. What stays here is
+ * what JS needs: the name, the swatch, the stage's tone behind the shelf and
+ * the wordmark gradient used by share cards. Persisted to localStorage. The
+ * onboarding quiz picks a starting finish from the visitor's answers.
  */
 
 export interface Theme {
   id: string;
   name: string;
   swatch: [string, string, string];
-  bg: string; // fixed full-page background
-  hero: string; // hero wordmark gradient
+  bg: string; // the stage's flat tone, behind the shelf
+  hero: string; // wordmark gradient
 }
 
 export const THEMES: Theme[] = [
@@ -22,11 +24,7 @@ export const THEMES: Theme[] = [
     id: "tps-l2",
     name: "TPS-L2",
     swatch: ["#4e86c7", "#c6ccd2", "#f2662c"],
-    bg:
-      "radial-gradient(ellipse 70% 55% at 50% -5%, rgba(78,134,199,0.20) 0%, transparent 60%)," +
-      "radial-gradient(ellipse 55% 45% at 84% 78%, rgba(242,102,44,0.13) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 52% 42% at 12% 70%, rgba(199,206,213,0.07) 0%, transparent 62%)," +
-      "#0b0d10",
+    bg: "#0b0d10",
     hero: "linear-gradient(118deg, #e7ebee 0%, #bac2c9 16%, #4e86c7 52%, #f2662c 100%)",
   },
   {
@@ -34,11 +32,7 @@ export const THEMES: Theme[] = [
     id: "sports",
     name: "Sports",
     swatch: ["#ffce0a", "#f2662c", "#1c1f22"],
-    bg:
-      "radial-gradient(ellipse 70% 55% at 50% -5%, rgba(255,206,10,0.16) 0%, transparent 60%)," +
-      "radial-gradient(ellipse 55% 45% at 82% 80%, rgba(242,102,44,0.16) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 50% 42% at 14% 68%, rgba(255,206,10,0.08) 0%, transparent 62%)," +
-      "#0f0d08",
+    bg: "#0f0d08",
     hero: "linear-gradient(118deg, #fff6d0 0%, #ffce0a 38%, #f2662c 100%)",
   },
   {
@@ -46,10 +40,7 @@ export const THEMES: Theme[] = [
     id: "pro",
     name: "Professional",
     swatch: ["#1a2027", "#bac2c9", "#e23b2e"],
-    bg:
-      "radial-gradient(ellipse 72% 58% at 50% -6%, rgba(186,194,201,0.10) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 55% 45% at 84% 82%, rgba(226,59,46,0.10) 0%, transparent 62%)," +
-      "#08090b",
+    bg: "#08090b",
     hero: "linear-gradient(118deg, #ffffff 0%, #bac2c9 46%, #e23b2e 100%)",
   },
   {
@@ -57,10 +48,7 @@ export const THEMES: Theme[] = [
     id: "dd9",
     name: "DD9",
     swatch: ["#c8b487", "#59626b", "#e7ebee"],
-    bg:
-      "radial-gradient(ellipse 70% 55% at 50% -5%, rgba(200,180,135,0.14) 0%, transparent 60%)," +
-      "radial-gradient(ellipse 55% 45% at 80% 78%, rgba(89,98,107,0.22) 0%, transparent 62%)," +
-      "#0a0a0c",
+    bg: "#0a0a0c",
     hero: "linear-gradient(118deg, #f4ecd8 0%, #c8b487 44%, #8b949d 100%)",
   },
   {
@@ -68,16 +56,18 @@ export const THEMES: Theme[] = [
     id: "chrome-tape",
     name: "Chrome Tape",
     swatch: ["#efe4cc", "#3a2a20", "#7ed9ae"],
-    bg:
-      "radial-gradient(ellipse 70% 55% at 50% -5%, rgba(239,228,204,0.11) 0%, transparent 60%)," +
-      "radial-gradient(ellipse 55% 48% at 82% 80%, rgba(58,42,32,0.45) 0%, transparent 64%)," +
-      "radial-gradient(ellipse 50% 42% at 14% 70%, rgba(126,217,174,0.08) 0%, transparent 62%)," +
-      "#0c0a09",
+    bg: "#0c0a09",
     hero: "linear-gradient(118deg, #efe4cc 0%, #c8b487 40%, #7ed9ae 100%)",
   },
 ];
 
 const KEY = "pulsar_theme_v1";
+
+/**
+ * Sets html[data-finish] before the first paint (app/layout.tsx <head>).
+ * Without it, or with storage blocked, finish.css paints the default, TPS-L2.
+ */
+export const FINISH_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(KEY)});if(t&&/^[a-z0-9-]+$/.test(t))document.documentElement.setAttribute("data-finish",t)}catch(e){}})()`;
 
 export function themeById(id: string | null): Theme {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
@@ -94,6 +84,7 @@ export function loadTheme(): Theme {
 export function saveTheme(id: string): void {
   try {
     localStorage.setItem(KEY, id);
+    document.documentElement.setAttribute("data-finish", id);
     window.dispatchEvent(new CustomEvent("pulsar-theme-change", { detail: id }));
   } catch {
     /* noop */

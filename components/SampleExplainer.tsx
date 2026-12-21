@@ -224,13 +224,13 @@ export function SampleExplainer() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-bold text-ink">How sampling works</span>
-            <span className="block truncate text-[11px] text-ink/50">
+            <span className="block truncate text-[13px] text-ink/70">
               Cut, flip, chain — a 30-second explainer
             </span>
           </span>
           <ChevronDown
             size={16}
-            className={`flex-shrink-0 text-ink/45 transition-transform motion-reduce:transition-none ${
+            className={`flex-shrink-0 text-ink/65 transition-transform motion-reduce:transition-none ${
               open ? "rotate-180" : ""
             }`}
           />
@@ -249,14 +249,14 @@ export function SampleExplainer() {
               <figure className="m-0">
                 {status === "error" ? (
                   <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 bg-deck px-6 text-center">
-                    <p className="text-[12px] leading-relaxed text-ink/55">
+                    <p className="text-[13px] leading-relaxed text-ink/70">
                       The explainer didn&rsquo;t load.
                     </p>
                     <button
                       type="button"
                       // Brings the frame back, and with it a fresh attempt.
                       onClick={() => setStatus("loading")}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 px-4 text-[11px] font-bold uppercase tracking-widest text-ink/70 hover:border-white/30 hover:text-ink active:bg-white/10"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-semibold text-ink/70 hover:border-white/30 hover:text-ink active:bg-white/10"
                     >
                       <RotateCcw size={12} /> Try again
                     </button>
@@ -280,7 +280,7 @@ export function SampleExplainer() {
                     <span ref={setHost} className="absolute inset-0 block" />
                     {status === "loading" && (
                       <span className="absolute inset-0 flex flex-col justify-center gap-1 px-[6%]">
-                        <span className="font-mono text-[9px] font-bold uppercase tracking-[0.3em] text-tps/70">
+                        <span className="font-mono text-[13px] font-semibold text-tps/70">
                           Pulsar · explainer
                         </span>
                         <span className="text-xl font-extrabold tracking-tight text-ink/80">
@@ -302,7 +302,7 @@ export function SampleExplainer() {
                     )}
                   </button>
                 )}
-                <figcaption className="px-3 py-2.5 text-[11px] leading-relaxed text-ink/55">
+                <figcaption className="px-3 py-2.5 text-[13px] leading-relaxed text-ink/70">
                   A slice gets cut from one record, looped into a new song — and that song gets
                   sampled in turn. Every record below is a branch: tap one to dig its chain.
                   <span id={descId} className="sr-only">

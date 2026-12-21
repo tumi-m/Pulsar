@@ -97,7 +97,7 @@ export default function AdminPage() {
         >
           {/* Secret input */}
           <div className="space-y-2">
-            <label className="text-[10px] font-mono text-chrome-700/60 tracking-widest">
+            <label className="text-[11px] font-mono text-chrome-700/60 tracking-[0.04em]">
               TRIGGER SECRET
             </label>
             <input
@@ -117,7 +117,7 @@ export default function AdminPage() {
             whileHover={!running ? { scale: 1.02 } : {}}
             whileTap={!running ? { scale: 0.98 } : {}}
             className={`
-              w-full py-3 rounded-xl font-mono font-bold text-sm tracking-widest
+              w-full py-3 rounded-xl font-mono font-bold text-sm tracking-[0.04em]
               transition-all duration-300
               ${running
                 ? "bg-sony/20 border border-sony/30 text-sony/50 cursor-not-allowed"
@@ -184,7 +184,7 @@ export default function AdminPage() {
             >
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-lcd" />
-                <span className="text-lcd font-mono text-sm font-bold tracking-widest">
+                <span className="text-lcd font-mono text-sm font-bold tracking-[0.04em]">
                   RUN COMPLETE
                 </span>
               </div>
@@ -193,15 +193,15 @@ export default function AdminPage() {
                   <p className="text-3xl font-bold text-ink">
                     {result.releases_saved}
                   </p>
-                  <p className="text-[10px] font-mono text-chrome-700/50 tracking-widest mt-1">
+                  <p className="text-[11px] font-mono text-chrome-700/50 tracking-[0.04em] mt-1">
                     RELEASES SAVED
                   </p>
                 </div>
                 <div>
-                  <p className="text-3xl font-bold text-ink/60">
+                  <p className="text-3xl font-bold text-ink/75">
                     {result.errors?.length ?? 0}
                   </p>
-                  <p className="text-[10px] font-mono text-chrome-700/50 tracking-widest mt-1">
+                  <p className="text-[11px] font-mono text-chrome-700/50 tracking-[0.04em] mt-1">
                     ERRORS
                   </p>
                 </div>
@@ -224,7 +224,7 @@ export default function AdminPage() {
         <div className="mt-8 text-center">
           <Link
             href="/"
-            className="text-[11px] font-mono text-chrome-700/40 tracking-widest hover:text-chrome-700 transition-colors"
+            className="text-[12px] font-mono text-chrome-700/40 tracking-[0.04em] hover:text-chrome-700 transition-colors"
           >
             ← BACK TO PULSAR
           </Link>

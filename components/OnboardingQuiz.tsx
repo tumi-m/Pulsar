@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import { QUIZ, buildProfile, saveProfile, type TasteProfile } from "@/lib/taste";
 import { saveTheme } from "@/lib/theme";
 import { Portal } from "./Portal";
 import { useBackClose } from "@/lib/useBackClose";
 import { useScrollLock } from "@/lib/useScrollLock";
 import { useDialog } from "@/lib/useDialog";
+import "./quiz.css";
 
 // Each vibe choice leans toward a theme; the majority wins.
 const OPTION_THEME: Record<string, string> = {
@@ -35,153 +36,116 @@ interface OnboardingQuizProps {
   onSkip: () => void;
 }
 
-/* ────────────────────────────────────────────────────────────────
-   Vibe graphics — every quiz option is a pure CSS/SVG animation.
-   No words on the choices themselves: you pick what you FEEL.
-   ──────────────────────────────────────────────────────────────── */
-
+/** The survey's pictures. No words on them: you pick what you feel. */
 function Visual({ kind }: { kind: string }) {
   switch (kind) {
     case "storm":
       return (
-        <div className="absolute inset-0 overflow-hidden bg-[#0d0208]">
-          {[...Array(7)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute w-[2px] bg-gradient-to-b from-[#e23b2e] to-transparent"
-              style={{ left: `${10 + i * 13}%`, height: "60%", top: "-10%" }}
-              animate={{ opacity: [0, 1, 0], scaleY: [0.4, 1, 0.4] }}
-              transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.17 }}
+        <span className="quiz-art bg-[linear-gradient(180deg,#7a1d14_0%,#2b0c0a_70%,#160a0b_100%)]">
+          {[8, 21, 33, 47, 60, 74, 88].map((left, i) => (
+            <span
+              key={left}
+              className="q-bolt absolute top-0 w-[1.8cqmin] origin-top bg-gradient-to-b from-[#ffc3a8] via-[#ff5a3c] to-transparent"
+              style={{ left: `${left}%`, height: `${54 + ((i * 23) % 40)}%`, animationDelay: `${i * -0.37}s` }}
             />
           ))}
-          <motion.div
-            className="absolute inset-0 bg-[#e23b2e]/10"
-            animate={{ opacity: [0, 0.5, 0] }}
-            transition={{ duration: 2.2, repeat: Infinity }}
-          />
-        </div>
+        </span>
       );
     case "ocean":
       return (
-        <div className="absolute inset-0 overflow-hidden bg-[#02121f]">
-          {[...Array(4)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute inset-x-[-30%] h-16 rounded-[100%] border-t border-[#4e86c7]/40"
-              style={{ top: `${28 + i * 16}%` }}
-              animate={{ x: ["-4%", "4%", "-4%"] }}
-              transition={{ duration: 5 + i, repeat: Infinity, ease: "easeInOut" }}
+        <span className="quiz-art bg-[#0a2136]">
+          {["#143a5c", "#1c4f7a", "#2a6699", "#3f82b8"].map((c, i) => (
+            <span
+              key={c}
+              className="q-swell absolute inset-x-[-30%] h-[90%] rounded-[50%]"
+              style={{ top: `${26 + i * 17}%`, backgroundColor: c, animationDelay: `${i * -2.6}s`, animationDuration: `${7 + i * 2}s` }}
             />
           ))}
-        </div>
+        </span>
       );
     case "vinyl":
       return (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#160f0a]">
-          <motion.div
-            className="relative h-[70%] w-[70%] rounded-full border border-[#ffce0a]/50"
-            animate={{ rotate: 360 }}
-            transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
-          >
-            {[0.78, 0.6, 0.42].map((s) => (
-              <div
-                key={s}
-                className="absolute rounded-full border border-[#ffce0a]/25"
-                style={{
-                  inset: `${(1 - s) * 50}%`,
-                }}
-              />
-            ))}
-            <div className="absolute inset-[44%] rounded-full bg-[#ffce0a]/70" />
-          </motion.div>
-        </div>
+        <span className="quiz-art flex items-center justify-center bg-[#8a4a24]">
+          <span className="q-spin relative block h-[84cqmin] w-[84cqmin] rounded-full bg-[repeating-radial-gradient(circle,#0d0a08_0_0.9cqmin,#211913_0.9cqmin_1.4cqmin)]">
+            <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_20deg,transparent_0_8%,rgb(255_255_255/0.16)_12%,transparent_18%_58%,rgb(255_255_255/0.16)_62%,transparent_68%)]" />
+            <span className="absolute inset-[33%] rounded-full bg-[#ffce0a]" />
+            <span className="absolute inset-[48%] rounded-full bg-[#8a4a24]" />
+            <span className="absolute left-1/2 top-[37%] h-[4%] w-[12%] -translate-x-1/2 rounded-full bg-[#14181d]/70" />
+          </span>
+        </span>
       );
     case "grid":
       return (
-        <div className="absolute inset-0 overflow-hidden bg-[#050014]">
-          <div
-            className="absolute inset-0"
-            style={{
-              backgroundImage:
-                "linear-gradient(rgba(242,102,44,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(242,102,44,0.35) 1px, transparent 1px)",
-              backgroundSize: "22px 22px",
-              transform: "perspective(240px) rotateX(55deg) translateY(20%) scale(1.6)",
-            }}
-          />
-          <motion.div
-            className="absolute inset-x-0 h-10 bg-gradient-to-b from-[#f2662c]/40 to-transparent"
-            animate={{ top: ["-15%", "110%"] }}
-            transition={{ duration: 2.4, repeat: Infinity, ease: "linear" }}
-          />
-        </div>
+        <span className="quiz-art bg-[#0b0f14]">
+          <span className="absolute inset-x-0 top-0 h-[46%] bg-gradient-to-b from-[#0b0f14] to-[#3a1c10]" />
+          <span className="absolute inset-x-[-60%] bottom-[-20%] top-[46%] overflow-hidden [transform-origin:top] [transform:perspective(60cqmin)_rotateX(52deg)]">
+            <span className="q-road absolute inset-x-0 bottom-0 top-[-9cqmin] bg-[linear-gradient(#f2662c_0.5cqmin,transparent_0.5cqmin),linear-gradient(90deg,#f2662c_0.5cqmin,transparent_0.5cqmin)] bg-[size:9cqmin_9cqmin]" />
+          </span>
+          <span className="absolute inset-x-0 top-[46%] h-[0.7cqmin] bg-[#ffb48f]" />
+        </span>
       );
     case "night":
       return (
-        <div className="absolute inset-0 overflow-hidden bg-[#03030c]">
-          {[...Array(24)].map((_, i) => (
-            <motion.div
+        <span className="quiz-art bg-[#0c1830]">
+          {[...Array(26)].map((_, i) => (
+            <span
               key={i}
-              className="absolute h-[2px] w-[2px] rounded-full bg-white"
-              style={{ left: `${(i * 41) % 100}%`, top: `${(i * 29) % 100}%` }}
-              animate={{ opacity: [0.15, 1, 0.15] }}
-              transition={{ duration: 2 + (i % 5), repeat: Infinity, delay: i * 0.1 }}
+              className="q-star absolute h-[1cqmin] w-[1cqmin] rounded-full bg-[#dfe8f7]"
+              style={{ left: `${(i * 41 + 7) % 100}%`, top: `${(i * 29 + 4) % 78}%`, animationDelay: `${i * -0.31}s` }}
             />
           ))}
-          <div className="absolute right-[18%] top-[20%] h-10 w-10 rounded-full bg-[#edf1f4]/90 shadow-[0_0_30px_rgba(237,241,244,0.5)]" />
-        </div>
+          <span className="absolute right-[16%] top-[16%] h-[24cqmin] w-[24cqmin] rounded-full bg-[#edf1f4]" />
+          <span className="absolute inset-x-[-10%] bottom-[-34%] h-[56%] rounded-[50%] bg-[#060b16]" />
+        </span>
       );
     case "sunrise":
       return (
-        <div className="absolute inset-0 overflow-hidden bg-gradient-to-b from-[#1a0f2e] via-[#3d1d3a] to-[#c2571d]">
-          <motion.div
-            className="absolute left-1/2 h-24 w-24 -translate-x-1/2 rounded-full bg-[#ffce0a]"
-            style={{ boxShadow: "0 0 60px rgba(255,206,10,0.8)" }}
-            animate={{ bottom: ["6%", "18%"] }}
-            transition={{ duration: 4, repeat: Infinity, repeatType: "reverse", ease: "easeInOut" }}
-          />
-          <div className="absolute inset-x-0 bottom-0 h-[18%] bg-[#0d0208]" />
-        </div>
+        <span className="quiz-art bg-[linear-gradient(180deg,#27406b_0%,#b2524a_54%,#ff9a4d_82%)]">
+          <span className="q-rise absolute bottom-[8%] left-1/2 -ml-[21cqmin] h-[42cqmin] w-[42cqmin] rounded-full bg-[#ffce0a]" />
+          <span className="absolute inset-x-0 bottom-0 h-[20%] bg-[#1d1210]" />
+        </span>
       );
     case "static":
       return (
-        <div className="absolute inset-0 overflow-hidden bg-[#0a0a0a]">
-          <div
-            className="absolute inset-0 opacity-40"
+        <span className="quiz-art bg-[#17191c]">
+          <span
+            className="absolute inset-0 opacity-60"
             style={{
               backgroundImage:
-                "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
+                "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
             }}
           />
-          {[...Array(4)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute inset-x-0 h-[3px] bg-white/60"
-              animate={{ top: [`${i * 25}%`, `${i * 25 + 12}%`, `${i * 25}%`], opacity: [0, 1, 0] }}
-              transition={{ duration: 0.5, repeat: Infinity, delay: i * 0.4, repeatDelay: 0.8 }}
+          {[12, 34, 41, 73].map((top, i) => (
+            <span
+              key={top}
+              className="q-tear absolute inset-x-0 bg-[#edf1f4]"
+              style={{ top: `${top}%`, height: `${[1, 5, 0.8, 2.4][i]}cqmin`, opacity: [0.7, 0.25, 0.8, 0.45][i], animationDelay: `${i * -0.4}s` }}
             />
           ))}
-        </div>
+        </span>
       );
     case "silk":
       return (
-        <div className="absolute inset-0 overflow-hidden bg-[#120818]">
-          {[...Array(5)].map((_, i) => (
-            <motion.div
-              key={i}
-              className="absolute inset-x-[-20%] h-24 rounded-[100%] bg-gradient-to-r from-transparent via-[#edf1f4]/15 to-transparent"
-              style={{ top: `${i * 18}%` }}
-              animate={{ x: ["-6%", "6%", "-6%"], skewY: [-3, 3, -3] }}
-              transition={{ duration: 6 + i * 1.5, repeat: Infinity, ease: "easeInOut" }}
+        <span className="quiz-art bg-[#b49a74]">
+          {["#c4ab85", "#d3bd99", "#e2d0b0", "#efe2c8"].map((c, i) => (
+            <span
+              key={c}
+              className="q-swell absolute inset-x-[-40%] h-[70%] rounded-[50%]"
+              style={{
+                top: `${4 + i * 23}%`,
+                rotate: `${i % 2 ? 9 : -11}deg`,
+                background: `linear-gradient(180deg, ${c}, #a88d66)`,
+                animationDelay: `${i * -3}s`,
+                animationDuration: `${9 + i * 2}s`,
+              }}
             />
           ))}
-        </div>
+        </span>
       );
     default:
-      return <div className="absolute inset-0 bg-deck-800" />;
+      return <span className="quiz-art bg-deck-800" />;
   }
 }
-
-/* ──────────────────────────────────────────────────────────────── */
 
 export function OnboardingQuiz({ onComplete, onSkip }: OnboardingQuizProps) {
   const [step, setStep] = useState(0);
@@ -219,97 +183,46 @@ export function OnboardingQuiz({ onComplete, onSkip }: OnboardingQuizProps) {
         role="dialog"
         aria-modal="true"
         aria-label="Visual survey"
-        className="fixed inset-0 z-[60] flex flex-col bg-deck"
+        className="fixed inset-0 z-modal flex flex-col bg-deck"
       >
-      {/* industrial header */}
-      <div className="flex items-center justify-between px-6 pt-4 md:px-10 md:pt-6">
-        <span className="text-xs font-bold uppercase tracking-[0.3em] text-ink">
-          PULSAR
-        </span>
-        <button
-          onClick={onSkip}
-          className="flex min-h-[44px] items-center px-2 text-[10px] font-bold uppercase tracking-[0.25em] text-ink/40 transition-colors hover:text-ink"
-        >
-          SKIP →
-        </button>
-      </div>
-
-      {/* question counter — Off-White industrial numbering */}
-      <div className="px-6 pt-5 text-center md:px-10 md:pt-10">
-        <motion.p
-          key={`q-${step}`}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-[10px] font-bold uppercase tracking-[0.35em] text-ink/40"
-        >
-          Question {String(step + 1).padStart(2, "0")} / {String(QUIZ.length).padStart(2, "0")}
-        </motion.p>
-        <motion.h2
-          key={`t-${step}`}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-          className="mt-3 text-2xl font-bold uppercase tracking-tight text-ink md:text-4xl"
-        >
-          WHICH ONE?
-        </motion.h2>
-        <p className="mt-2 text-[10px] uppercase tracking-[0.25em] text-ink/35">
-          Tap the one that feels like you — no wrong answers
-        </p>
-      </div>
-
-      {/* the two graphic options — scrollable + height-capped so a short
-          phone (375×667) never pushes the progress bar or choices offscreen */}
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-5 pb-6 pt-6">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={question.id}
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.97 }}
-            transition={{ duration: 0.3 }}
-            className="grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4"
-          >
-            {question.options.map((opt, i) => (
-              <motion.button
-                key={opt.id}
-                onClick={() => pick(opt.id)}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                aria-label={opt.label}
-                className="group relative aspect-[4/3] max-h-[30vh] min-h-[120px] overflow-hidden rounded-none border border-ink/25 outline-none transition-colors hover:border-ink focus-visible:border-ink sm:aspect-square sm:max-h-none"
-              >
-                <Visual kind={opt.visual} />
-                {/* Off-White corner marks */}
-                <span className="absolute left-2 top-2 text-[9px] font-bold uppercase tracking-[0.25em] text-white/70">
-                  {String.fromCharCode(65 + i)}
-                </span>
-                <span className="absolute bottom-2 right-2 text-[9px] font-bold text-white/50">
-                  ✕
-                </span>
-                {/* hover arrow */}
-                <span className="absolute bottom-2 left-2 translate-y-2 text-lg text-white opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100">
-                  →
-                </span>
-              </motion.button>
+        <div className="flex items-center gap-4 px-4 pb-1 pt-[max(10px,env(safe-area-inset-top))] md:px-6 md:pt-5">
+          <p className="text-[15px] font-semibold tabular-nums text-ink/80" aria-live="polite">
+            {step + 1} of {QUIZ.length}
+          </p>
+          <div className="flex flex-1 gap-1.5" aria-hidden>
+            {QUIZ.map((q, i) => (
+              <span
+                key={q.id}
+                className={`h-1.5 flex-1 rounded-sm transition-colors duration-base ${i <= step ? "bg-sony" : "bg-white/[0.16]"}`}
+              />
             ))}
-          </motion.div>
-        </AnimatePresence>
-      </div>
+          </div>
+          <button type="button" onClick={onSkip} className="deck-key press-key h-11 px-4 text-[14px] font-semibold">
+            Skip
+          </button>
+        </div>
+        <h2 className="font-wide px-4 pb-4 pt-3 text-[26px] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink md:px-6 md:pb-5 md:text-[44px]">
+          Which one feels like you?
+        </h2>
 
-      {/* progress bar */}
-      <div className="px-6 pb-8 md:px-10">
-        <div className="mx-auto flex max-w-3xl gap-1.5">
-          {QUIZ.map((_, i) => (
-            <div
-              key={i}
-              className={`h-[3px] flex-1 transition-colors duration-300 ${
-                i <= step ? "bg-ink" : "bg-ink/15"
-              }`}
-            />
+        {/* The two pictures take the rest of the screen: stacked halves on a
+            phone, side by side from sm. */}
+        <div
+          key={question.id}
+          className="quiz-pair grid min-h-0 flex-1 grid-rows-2 gap-2 px-2 pb-[max(8px,env(safe-area-inset-bottom))] sm:grid-cols-2 sm:grid-rows-1 md:gap-3 md:px-3 md:pb-3"
+        >
+          {question.options.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => pick(opt.id)}
+              aria-label={opt.label}
+              className="press-surface relative min-h-0 overflow-hidden rounded-xl outline-none ring-inset after:absolute after:inset-0 after:rounded-xl after:ring-0 after:ring-inset after:ring-ink after:transition-[box-shadow] after:duration-instant hover:after:ring-4 focus-visible:after:ring-4"
+            >
+              <Visual kind={opt.visual} />
+            </button>
           ))}
         </div>
-      </div>
       </motion.div>
     </Portal>
   );

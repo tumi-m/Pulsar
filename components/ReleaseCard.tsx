@@ -22,6 +22,8 @@ interface ReleaseCardProps {
   index: number;
   size?: 0 | 1 | 2;
   forYou?: boolean;
+  /** It follows a section header, so CSS may draw it at double size (grid.css). */
+  lead?: boolean;
   format: MediaFormat;
   onOpen: (release: Release) => void;
   /**
@@ -73,7 +75,7 @@ const GRAPHITE = "border border-chrome-700/70 bg-deck-600 shadow-key";
  * all: the only renders a pointer causes are a long-press's reveal and the
  * 3-second physical-media dwell.
  */
-function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, enter }: ReleaseCardProps) {
+function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, format, onOpen, enter }: ReleaseCardProps) {
   const { play, toggle } = usePlayerActions();
   // Base-id match: an album's tile lights up while one of its tracks plays.
   const track = useTrackState(release.id);
@@ -272,7 +274,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, en
     contentVisibility: "auto",
     // Reserve the tile's box so skipping paint never collapses the grid or
     // makes the scrollbar jump.
-    containIntrinsicSize: size === 1 ? "auto 180px" : "auto 320px",
+    containIntrinsicSize: "auto 320px",
     // content-visibility implies paint containment, which clipped the hover
     // scale, ring and glow exactly at the tile's edge. Let them spill.
     overflowClipMargin: "48px",
@@ -289,7 +291,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, en
       // A long-press's reveal: the play key and quick keys, until a touch
       // lands anywhere else.
       data-revealed={pressRevealed || undefined}
-      className={`tile group relative ${size === 2 ? "col-span-2 row-span-2" : size === 1 ? "col-span-2" : ""}${
+      className={`tile group relative ${size === 2 ? "col-span-2 row-span-2" : ""}${
         enter ? " tile-enter" : ""
       }`}
       style={rootStyle}
@@ -335,14 +337,14 @@ function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, en
           onOpen(release);
         }}
         aria-label={`${release.artist} — ${release.title}. Open album`}
-        className="tile-btn block w-full rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
+        className="tile-btn block w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
       >
         {/* .tile-cover lifts and takes the Sony ring while the controls show
             (hover or a long-press's reveal) — tiles.css. */}
         <div
-          className={`tile-cover relative w-full overflow-hidden rounded-xl ring-1 ring-ink/[0.06] ${
-            size === 1 ? "aspect-[2/1]" : "aspect-square"
-          }`}
+          // Always square: a sleeve is square, and a 2:1 tile cut every cover
+          // in half. Size 1 is a taste signal (the sparkle), not a shape.
+          className="tile-cover relative aspect-square w-full overflow-hidden rounded-lg ring-1 ring-ink/[0.06]"
         >
           {/* default: plain album cover.
 
@@ -362,6 +364,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, en
               src={release.artwork_url}
               artist={release.artist}
               title={release.title}
+              sizes={big || lead ? "(max-width: 1023px) 100vw, 50vw" : undefined}
               onUnavailable={onArtUnavailable}
             />
           </div>
@@ -386,10 +389,10 @@ function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, en
             // and at 7px white-on-translucent it was the least legible text
             // on the tile.
             <span
-              className="absolute right-1.5 top-1.5 z-10 -rotate-3 rounded-[3px] bg-sport px-1.5 py-0.5 text-[7px] font-black uppercase tracking-[0.16em] text-deck"
+              className="absolute right-1.5 top-1.5 z-10 -rotate-3 rounded-[3px] bg-sport px-1.5 py-0.5 text-[13px] font-bold text-deck"
               style={{ boxShadow: "0 1px 0 rgba(255,255,255,0.45) inset, 0 2px 6px rgba(0,0,0,0.5)" }}
             >
-              Fresh
+              New
             </span>
           )}
 
@@ -402,7 +405,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, en
               aria-label="Picked for you"
               className="absolute left-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full"
               style={{
-                background: "rgba(10,10,18,0.55)",
+                background: "rgba(11,13,16,0.55)",
                 boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.28), 0 2px 8px rgba(0,0,0,0.5)",
               }}
             >
@@ -416,12 +419,12 @@ function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, en
               armed ? "opacity-100" : "opacity-0"
             }`}
           >
-            <p className={`font-bold uppercase leading-tight text-ink ${big ? "text-base" : "text-[11px]"} line-clamp-1`}>
+            <p className={`font-semibold leading-tight text-ink ${big ? "text-lg" : "text-[14px]"} line-clamp-1`}>
               {release.title}
             </p>
-            <p className="truncate text-[10px] text-ink/70">{release.artist}</p>
+            <p className="truncate text-[13px] text-ink/80">{release.artist}</p>
             {release.label && (
-              <p className="mt-0.5 truncate text-[8px] font-bold uppercase tracking-[0.2em] text-lcd/70">
+              <p className="mt-0.5 truncate text-[13px] text-ink/70">
                 {release.label}
               </p>
             )}
@@ -536,7 +539,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, format, onOpen, en
         <div
           className="tile-ctrl tile-dsp absolute inset-x-0 bottom-0 z-30 flex items-center justify-around gap-0.5 rounded-b-2xl px-1.5 py-2 sm:gap-1 sm:px-2"
           style={{
-            background: "linear-gradient(0deg, rgba(4,4,10,0.95), rgba(4,4,10,0.62) 70%, transparent)",
+            background: "linear-gradient(0deg, rgba(5,7,9,0.95), rgba(5,7,9,0.62) 70%, transparent)",
           }}
         >
           {dsps.map((p) => (

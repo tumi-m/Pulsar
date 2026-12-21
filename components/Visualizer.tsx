@@ -371,15 +371,15 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
             }}
           >
             <div className="flex min-w-0 items-center gap-2">
-              <Move size={12} className="flex-shrink-0 text-ink/40" />
-              <span className="text-[9px] font-bold uppercase tracking-[0.24em] text-ink/45">
+              <Move size={12} className="flex-shrink-0 text-ink/65" />
+              <span className="text-[13px] font-semibold text-ink/65">
                 Visualize
               </span>
-              <span className="text-ink/25">·</span>
-              <span className="truncate text-[12px] font-bold uppercase tracking-tight text-ink">
+              <span className="text-ink/55">·</span>
+              <span className="truncate text-[13px] font-semibold text-ink">
                 {release.title}
               </span>
-              <span className="hidden truncate text-[11px] text-ink/55 sm:inline">
+              <span className="hidden truncate text-[13px] text-ink/70 sm:inline">
                 — {release.artist}
               </span>
             </div>
@@ -408,22 +408,22 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                 key={clip.kind}
                 aria-hidden
                 className="pointer-events-auto flex max-w-full flex-col items-center gap-0.5 rounded-2xl border border-white/15 px-3 py-1.5 text-center duration-fast animate-in fade-in slide-in-from-top-1"
-                style={{ background: "rgba(10,10,18,0.88)" }}
+                style={{ background: "rgba(11,13,16,0.88)" }}
               >
                 <span
                   className={`flex items-center gap-2 text-ink ${
                     clip.kind === "error"
-                      ? "text-[11px] leading-snug"
-                      : "font-mono text-[10px] font-bold uppercase tabular-nums tracking-[0.16em]"
+                      ? "text-[13px] leading-snug"
+                      : "font-mono text-[13px] font-bold uppercase tabular-nums tracking-[0.04em]"
                   }`}
                 >
                   <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${clip.kind === "ready" ? "bg-lcd" : "bg-vu"}`} />
                   {status.head}
                   {status.sound !== null && (
-                    <span className={status.sound ? "text-lcd" : "text-ink/50"}>{status.sound ? "· Sound" : "· Silent"}</span>
+                    <span className={status.sound ? "text-lcd" : "text-ink/70"}>{status.sound ? "· Sound" : "· Silent"}</span>
                   )}
                 </span>
-                {status.note && <span className="text-[10px] leading-snug text-ink/60">{status.note}</span>}
+                {status.note && <span className="text-[13px] leading-snug text-ink/75">{status.note}</span>}
               </div>
             </div>
           )}
@@ -440,7 +440,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                 onClick={() => cycleMode(-1)}
                 disabled={busy}
                 aria-label="Previous visualisation"
-                className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-ink/60 hover:bg-white/10 hover:text-ink disabled:opacity-30"
+                className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-ink/75 hover:bg-white/10 hover:text-ink disabled:opacity-30"
               >
                 <ChevronLeft size={16} />
               </button>
@@ -461,10 +461,10 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                       ref={active ? activeModeRef : undefined}
                       onClick={() => setMode(mo.id)}
                       disabled={busy && !active}
-                      className={`flex-shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.12em] transition-[transform,background-color,color,box-shadow] duration-fast ease-out disabled:opacity-30 ${
+                      className={`flex-shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold transition-[transform,background-color,color,box-shadow] duration-fast ease-out disabled:opacity-30 ${
                         active
                           ? "scale-105 bg-white text-deck shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
-                          : "scale-90 text-ink/45 hover:text-ink"
+                          : "scale-90 text-ink/65 hover:text-ink"
                       }`}
                     >
                       {mo.label}
@@ -476,7 +476,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                 onClick={() => cycleMode(1)}
                 disabled={busy}
                 aria-label="Next visualisation"
-                className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-ink/60 hover:bg-white/10 hover:text-ink disabled:opacity-30"
+                className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-ink/75 hover:bg-white/10 hover:text-ink disabled:opacity-30"
               >
                 <ChevronRight size={16} />
               </button>
@@ -573,7 +573,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
           {/* resize handle (bottom-right corner) */}
           <div
             onPointerDown={onResizeDown}
-            className={`absolute bottom-0 right-0 z-20 flex h-6 w-6 cursor-se-resize items-end justify-end p-1 text-white/45 hover:text-white/80 ${
+            className={`absolute bottom-0 right-0 z-20 flex h-6 w-6 cursor-se-resize items-end justify-end p-1 text-white/65 hover:text-white/80 ${
               busy ? "pointer-events-none opacity-0" : ""
             }`}
             aria-label="Resize"

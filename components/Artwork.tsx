@@ -5,7 +5,7 @@ import Image from "next/image";
 import { artCache } from "@/lib/artCache";
 
 interface ArtworkProps {
-  src: string;
+  src: string | null | undefined;
   artist: string;
   title: string;
   sizes?: string;
@@ -65,7 +65,7 @@ interface Shown {
  * no fade, nothing to watch arrive a second time.
  */
 export function Artwork({
-  src,
+  src: given,
   artist,
   title,
   sizes = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw",
@@ -73,6 +73,10 @@ export function Artwork({
   className = "object-cover",
   onUnavailable,
 }: ArtworkProps) {
+  const proxied = `/api/artwork?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
+  // A saved record can predate its artwork (crates outlive catalogue shapes):
+  // look the cover up. Reading a missing url used to take the page down.
+  const src = given || proxied;
   // 0 = original url, 1 = iTunes proxy, 2 = letter tile
   const [stage, setStage] = useState(0);
   // A new record (a surface that swaps its content in place, like the album
@@ -83,7 +87,6 @@ export function Artwork({
     setStage(0);
   }
 
-  const proxied = `/api/artwork?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
   const isProxySrc = src.startsWith("/api/");
   const exhausted = stage >= 2 || (stage === 1 && isProxySrc);
   /** The source actually being drawn — its key in artCache. */

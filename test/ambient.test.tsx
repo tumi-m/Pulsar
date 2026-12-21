@@ -30,21 +30,17 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("<Ambient/>", () => {
-  it("is one fixed, decorative layer: the theme's wash, a glow and the star dots", () => {
+  it("is one fixed, decorative layer: the finish's flat tone", () => {
     const { container } = render(<Ambient />);
     const stage = container.querySelector(".ambient");
     expect(stage).not.toBeNull();
     expect(stage).toHaveAttribute("aria-hidden", "true");
     expect(container.children).toHaveLength(1);
     const layers = [...stage!.children].map((el) => el.className);
-    expect(layers).toEqual([
-      "ambient-layer ambient-wash",
-      "ambient-layer ambient-glow",
-      "ambient-layer ambient-stars",
-    ]);
+    expect(layers).toEqual(["ambient-layer ambient-wash"]);
   });
 
-  it("paints the active theme's gradient, and follows a theme change", () => {
+  it("paints the active finish's tone, and follows a change", () => {
     const { container } = render(<Ambient />);
     const wash = container.querySelector<HTMLElement>(".ambient-wash")!;
     expect(wash.style.background).not.toBe("");
@@ -191,15 +187,16 @@ describe("app/layout.tsx", () => {
     const inside = provider.slice(provider.indexOf("<MotionRoot>"), provider.indexOf("</MotionRoot>"));
     // Nothing but (JSX comments, now empty `{}`) between the provider and the root.
     expect(provider.replace(/\{\s*\}/g, "").replace(/^<PlayerProvider>\s*/, "")).toMatch(/^<MotionRoot>/);
-    for (const child of ["<Navbar />", "<Sidebar />", '<main id="main"', "<NowPlayingBar />", "<SyncBridge />", "<QuestEngine />"]) {
+    for (const child of ["<Navbar />", "<LazySidebar />", '<main id="main"', "<NowPlayingBar />", "<SyncBridge />", "<QuestEngine />"]) {
       expect(inside, child).toContain(child);
     }
   });
 
-  it("imports the eight partials after globals.css, one each", () => {
+  it("imports the partials after globals.css, one each", () => {
     const imports = [...code.matchAll(/^import\s+"\.\/(.+?\.css)";/gm)].map((m) => m[1]);
     expect(imports).toEqual([
       "globals.css",
+      "styles/finish.css",
       "styles/ambient.css",
       "styles/grid.css",
       "styles/tiles.css",

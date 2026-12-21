@@ -158,7 +158,7 @@ export function VisualCanvas({
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center">
-              <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-ink/45">
+              <p className="text-[13px] font-semibold text-ink/65">
                 {videoState === "unavailable"
                   ? "Video lookup is unavailable right now"
                   : videoState === "none"
@@ -176,7 +176,7 @@ export function VisualCanvas({
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[11px] font-bold uppercase tracking-widest text-tps hover:underline"
+                  className="text-[13px] font-semibold text-tps hover:underline"
                 >
                   Find it on YouTube
                 </a>
@@ -192,15 +192,15 @@ export function VisualCanvas({
             <div
               className="glass flex items-center gap-0.5 rounded-full border border-white/15 p-0.5"
               style={{
-                background: "rgba(10,10,18,0.66)",
+                background: "rgba(11,13,16,0.66)",
               }}
             >
               {(["video", "live"] as const).map((k) => (
                 <button
                   key={k}
                   onClick={() => setVideoKind(k)}
-                  className={`rounded-full px-3 py-1 text-[9px] font-bold uppercase tracking-[0.16em] transition-colors ${
-                    videoKind === k ? "bg-white text-deck" : "text-ink/60 hover:text-ink"
+                  className={`rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
+                    videoKind === k ? "bg-white text-deck" : "text-ink/75 hover:text-ink"
                   }`}
                 >
                   {k === "video" ? "Official" : "Live"}

@@ -153,16 +153,16 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
               </span>
               <span className="min-w-0 flex-1 text-left">
                 <span
-                  className={`block truncate text-[13px] font-bold leading-tight text-ink ${
-                    mini ? "" : "uppercase tracking-wide"
+                  className={`block truncate text-[15px] font-semibold leading-tight text-ink ${
+                    mini ? "" : "lg:text-[16px]"
                   }`}
                 >
                   {current.title}
                 </span>
                 {status ? (
                   <span
-                    className={`mt-0.5 block truncate text-[10px] font-bold uppercase tracking-[0.12em] ${
-                      status.tone === "warn" ? "text-sport" : "text-ink/45"
+                    className={`mt-0.5 block truncate text-[13px] font-medium ${
+                      status.tone === "warn" ? "text-sport" : "text-ink/65"
                     }`}
                   >
                     {status.text}
@@ -173,7 +173,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
                     {chips && shuffle && <Chip tone="sport">SHUF</Chip>}
                     {chips && !shuffle && mode === "cont" && <Chip tone="lcd">CONT</Chip>}
-                    <span className="truncate text-[11px] leading-tight text-ink/55">{current.artist}</span>
+                    <span className="truncate text-[13px] leading-tight text-ink/75">{current.artist}</span>
                   </span>
                 )}
               </span>
@@ -193,7 +193,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
 function Chip({ tone, children }: { tone: "sport" | "lcd"; children: ReactNode }) {
   return (
     <span
-      className={`flex-shrink-0 rounded-[4px] border px-1 font-mono text-[8px] font-bold leading-[12px] tracking-[0.12em] ${
+      className={`flex-shrink-0 rounded-[4px] border px-1 font-mono text-[13px] font-bold leading-[12px] tracking-[0.04em] ${
         tone === "sport" ? "border-sport/50 text-sport" : "border-lcd/50 text-lcd"
       }`}
     >
@@ -230,7 +230,7 @@ function MiniTime() {
   const { elapsed, duration } = useTransport();
   return (
     <span
-      className="font-mono text-[10px] tabular-nums text-lcd/80"
+      className="font-mono text-[13px] tabular-nums text-lcd/80"
       style={{ textShadow: "0 0 5px rgba(126,217,174,0.4)" }}
     >
       {/* The length used to fall back to a hard-coded "0:30" — a guess shown as a fact. */}

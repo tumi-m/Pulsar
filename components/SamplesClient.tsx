@@ -1,21 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { Search, Loader2, AudioLines, Trophy, Sparkles, ArrowDownRight, Link2, BarChart3, Users, ExternalLink, Mic2 } from "lucide-react";
-import Link from "next/link";
+import { Search, Loader2, Link2, BarChart3, Users, Mic2 } from "lucide-react";
 import { SamplePage, type SampleRef, type SampleSubject } from "./SamplePage";
 import { ConnectPanel, CanonPanel, ArtistPanel, PeoplePanel } from "./SamplesPanels";
-import { mostSampledSources, catalogSamplers } from "@/lib/samples-catalog";
+import { SourceRow } from "./SourceRow";
+import { usePlate } from "@/lib/usePlate";
+import { mostSampledSources, catalogSamplers, lookupCatalog } from "@/lib/samples-catalog";
 import { catalogSongs, mostSampledArtists, sourceDecades, type SongKey } from "@/lib/samples-graph";
 import type { Release } from "@/lib/types";
 
 type Tab = "lookup" | "connect" | "canon" | "artist" | "people";
 
 const TABS: { id: Tab; label: string; icon: typeof Search }[] = [
-  { id: "lookup", label: "Lookup", icon: Search },
+  { id: "lookup", label: "Look up", icon: Search },
   { id: "connect", label: "Connect", icon: Link2 },
-  { id: "canon", label: "The Canon", icon: BarChart3 },
+  { id: "canon", label: "The canon", icon: BarChart3 },
   { id: "artist", label: "Artist", icon: Mic2 },
   { id: "people", label: "People", icon: Users },
 ];
@@ -36,6 +37,8 @@ export function SamplesClient({
   releases: Release[];
   initial: { artist: string; title: string } | null;
 }) {
+  const plate = useRef<HTMLElement>(null);
+  usePlate(plate);
   const [tab, setTab] = useState<Tab>("lookup");
   /** What the most recent lookup was for — feedback names it, whichever tab fired it. */
   const [lastLookup, setLastLookup] = useState<{ artist: string; title: string } | null>(null);
@@ -112,180 +115,152 @@ export function SamplesClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const matches = suggest(query);
+  const looking = (artist: string, title: string) =>
+    busy && lastLookup?.artist === artist && lastLookup.title === title;
+
   return (
-    <div className="relative z-10 mx-auto max-w-3xl px-4 pb-24 pt-28 md:px-6">
-      {/* header */}
-      <header className="mb-6">
-        <p className="mb-1 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.3em] text-sony/80">
-          <AudioLines size={12} /> Sample DNA
-        </p>
-        <h1 className="text-2xl font-bold uppercase tracking-tight text-ink md:text-3xl">
-          What&rsquo;s the sample?
-        </h1>
-        <p className="mt-2 text-[13px] leading-relaxed text-ink/50">
-          Trace any song&rsquo;s lineage — what it samples, what sampled it — then{" "}
-          <span className="text-ink/70">connect two songs</span> through the records they
-          share, all the way back to the breakbeats everything came from.
-        </p>
-      </header>
-
-      {/* tabs */}
-      <div className="mb-5 flex gap-1.5 rounded-full border border-white/10 bg-white/[0.03] p-1">
-        {TABS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setTab(id)}
-            aria-pressed={tab === id}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-bold uppercase tracking-wide transition-colors ${
-              tab === id
-                ? "bg-sony/20 text-sony"
-                : "text-ink/45 hover:text-ink/80"
-            }`}
-          >
-            <Icon size={12} /> {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Lookup feedback lives outside the tabs. It used to render only on the
-          Lookup tab, but Connect, Artist, Canon and People all call lookup() —
-          so a miss from any of them showed nothing at all, and the page read
-          as broken. It also named the Lookup box's text rather than the track
-          that was actually looked up. */}
-      <div aria-live="polite">
-        {busy && lastLookup && (
-          <p className="mb-3 flex items-center gap-2 text-[12px] text-ink/60">
-            <Loader2 size={14} className="animate-spin text-tps" />
-            Looking up {lastLookup.title}…
+    <div className="relative z-10">
+      {/* The machine's front, as on the home page: the question and its field. */}
+      <section ref={plate} className="hero-plate housing">
+        <div className="mx-auto max-w-5xl px-4 pb-7 pt-[84px] md:px-7 md:pb-10 md:pt-[104px]">
+          <h1 className="hero-title" style={{ fontStretch: "110%", fontSize: "clamp(34px, 6vw, 76px)" }}>
+            What&rsquo;s the sample?
+          </h1>
+          <p className="mt-3 max-w-[56ch] text-[16px] leading-relaxed md:text-[18px]">
+            Hear what a song was built from, what was built from it, and how any two songs are connected.
           </p>
-        )}
-        {notFound && lastLookup && (
-          <p className="mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-center text-[12px] leading-relaxed text-ink/50">
-            No documented samples for{" "}
-            <span className="font-semibold text-ink/80">
-              {lastLookup.artist} — {lastLookup.title}
-            </span>{" "}
-            yet. Sample data comes from a hand-checked catalog plus community-maintained
-            MusicBrainz — well-known records resolve, deep cuts often don&rsquo;t.{" "}
-            <a
-              href={`https://www.whosampled.com/search/?q=${encodeURIComponent(`${lastLookup.artist} ${lastLookup.title}`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-tps hover:underline"
-            >
-              Try WhoSampled <ExternalLink size={10} />
-            </a>
-          </p>
-        )}
-      </div>
-
-      {tab === "lookup" && (
-        <>
-          {/* search */}
-          <div className="flex items-center gap-2 rounded-full border border-white/[0.12] bg-white/[0.05] px-4 py-3">
-            <Search size={16} className="flex-shrink-0 text-ink/45" />
+          <label className="search-well mt-6 !h-14 max-w-2xl">
+            <Search size={19} strokeWidth={2.4} className="flex-shrink-0 text-ink/75" aria-hidden />
             <input
+              type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setTab("lookup");
+              }}
               placeholder="Search a song or artist…"
               aria-label="Search a song or artist"
-              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink/35 focus:outline-none"
+              className="h-full min-w-0 flex-1 bg-transparent text-[17px] font-medium text-ink placeholder:text-ink/60 focus:outline-none"
             />
-            {busy && <Loader2 size={15} className="animate-spin text-sony" />}
-          </div>
+            {busy && <Loader2 size={18} className="animate-spin text-ink/80 motion-reduce:animate-none" aria-hidden />}
+          </label>
+        </div>
+        <div className="housing-trim" aria-hidden />
+      </section>
 
-          {suggest(query).length > 0 && (
-            <div className="mt-3 space-y-1">
-              {suggest(query).map((r) => (
-                <button
-                  key={`${r.artist}-${r.title}`}
-                  onClick={() => lookup(r.artist, r.title, "artwork_url" in r ? r.artwork_url : undefined)}
-                  className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-white/10 px-3 py-2 text-left transition-colors hover:bg-white/[0.06]"
+      {/* the ways in: one strip, which scrolls sideways when it doesn't fit */}
+      <div className="border-b border-white/10 bg-deck-800">
+        <div role="group" aria-label="Explore samples" className="scrollbar-none mx-auto flex max-w-5xl gap-1 overflow-x-auto px-3 py-2 md:px-6">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              aria-pressed={tab === id}
+              className={`flex min-h-11 flex-shrink-0 items-center gap-2 rounded-[8px] px-3.5 text-[15px] font-semibold transition-colors duration-instant ${
+                tab === id ? "bg-chrome-100 text-deck" : "text-ink/75 hover:text-ink active:bg-white/[0.08]"
+              }`}
+            >
+              <Icon size={16} strokeWidth={2.2} aria-hidden /> {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-5xl px-4 pb-24 pt-7 md:px-7">
+        {/* Lookup feedback lives outside the tabs: Connect, Artist, Canon and
+            People all call lookup() too, and a miss from any of them has to
+            say which track it was. */}
+        <div aria-live="polite">
+          {busy && lastLookup && <p className="mb-5 text-[15px] text-ink/80">Looking up {lastLookup.title}…</p>}
+          {notFound && lastLookup && (
+            <div className="mb-7 max-w-2xl">
+              <p className="text-[18px] font-bold leading-snug">
+                No documented samples for {lastLookup.title} by {lastLookup.artist}
+              </p>
+              <p className="mt-1.5 text-[15px] leading-relaxed text-ink/80">
+                Well-known records resolve and deep cuts often don&rsquo;t: the data is a hand-checked catalogue plus
+                MusicBrainz.{" "}
+                <a
+                  href={`https://www.whosampled.com/search/?q=${encodeURIComponent(`${lastLookup.artist} ${lastLookup.title}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-ink underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-bold text-ink">{r.title}</span>
-                    <span className="block truncate text-[11px] text-ink/50">{r.artist}</span>
-                  </span>
-                  <AudioLines size={14} className="flex-shrink-0 text-sony/70" />
-                </button>
-              ))}
+                  Look it up on WhoSampled
+                </a>
+              </p>
             </div>
           )}
-
-        </>
-      )}
-
-      {tab === "connect" && (
-        <ConnectPanel suggest={suggest} lookup={lookup} />
-      )}
-
-      {tab === "canon" && (
-        <CanonPanel artists={artists} decades={decades} />
-      )}
-
-      {tab === "artist" && (
-        <ArtistPanel suggest={suggest} lookup={lookup} />
-      )}
-
-      {tab === "people" && (
-        <PeoplePanel releases={releases} />
-      )}
-
-      {/* most sampled leaderboard */}
-      <section className="mt-12">
-        <h2 className="mb-3 flex items-center gap-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.24em] text-ink/40">
-          <Trophy size={11} className="text-sony/70" /> Most sampled sources
-        </h2>
-        <div className="space-y-1">
-          {leaders.map((row, i) => (
-            <button
-              key={`${row.artist}-${row.title}`}
-              onClick={() => lookup(row.artist, row.title)}
-              className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-left transition-colors hover:border-sony/40 hover:bg-sony/[0.08]"
-            >
-              <span className="w-6 flex-shrink-0 text-center font-mono text-[13px] font-bold text-sony/80">
-                {i + 1}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-bold text-ink">
-                  {row.title}
-                </span>
-                <span className="block truncate text-[11px] text-ink/50">
-                  {row.artist}
-                  {row.year ? ` · ${row.year}` : ""}
-                </span>
-              </span>
-              <span className="flex-shrink-0 rounded-full bg-sony/15 px-2 py-1 text-[10px] font-bold text-sony">
-                {row.count}×
-              </span>
-            </button>
-          ))}
         </div>
-      </section>
 
-      {/* curated picks — songs that flip the most sources */}
-      <section className="mt-10">
-        <h2 className="mb-3 flex items-center gap-1.5 px-1 text-[10px] font-bold uppercase tracking-[0.24em] text-ink/40">
-          <Sparkles size={11} className="text-tps/70" /> Deep diggers — most sources flipped
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {picks.map((p) => (
-            <button
-              key={`${p.artist}-${p.title}`}
-              onClick={() => lookup(p.artist, p.title)}
-              className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] text-ink/70 transition-colors hover:border-tps/40 hover:text-ink"
-            >
-              {p.artist} — {p.title}
-              <span className="ml-1.5 text-tps/80">{p.sources} src</span>
-            </button>
+        {tab === "lookup" &&
+          (matches.length > 0 ? (
+            <section>
+              <h2 className="album-h">Matches</h2>
+              <ul className="-mx-2 grid grid-cols-1 gap-x-8 md:grid-cols-2">
+                {matches.map((r) => (
+                  <SourceRow
+                    key={`${r.artist}-${r.title}`}
+                    artist={r.artist}
+                    title={r.title}
+                    unit="sample"
+                    count={lookupCatalog(r.artist, r.title).length}
+                    artwork={"artwork_url" in r ? r.artwork_url : undefined}
+                    busy={looking(r.artist, r.title)}
+                    onOpen={() => lookup(r.artist, r.title, "artwork_url" in r ? r.artwork_url : undefined)}
+                  />
+                ))}
+              </ul>
+            </section>
+          ) : (
+            <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-12">
+              <section>
+                <h2 className="album-h">The records everyone samples</h2>
+                <ol className="-mx-2">
+                  {leaders.map((row) => (
+                    <SourceRow
+                      key={`${row.artist}-${row.title}`}
+                      artist={row.artist}
+                      title={row.title}
+                      year={row.year}
+                      count={row.count}
+                      unit="song"
+                      busy={looking(row.artist, row.title)}
+                      onOpen={() => lookup(row.artist, row.title)}
+                    />
+                  ))}
+                </ol>
+              </section>
+              <section>
+                <h2 className="album-h">Songs built from the most</h2>
+                <ol className="-mx-2">
+                  {picks.map((p) => (
+                    <SourceRow
+                      key={`${p.artist}-${p.title}`}
+                      artist={p.artist}
+                      title={p.title}
+                      count={p.sources}
+                      unit="sample"
+                      busy={looking(p.artist, p.title)}
+                      onOpen={() => lookup(p.artist, p.title)}
+                    />
+                  ))}
+                </ol>
+              </section>
+            </div>
           ))}
-        </div>
-      </section>
 
-      <p className="mt-12 flex flex-wrap items-center justify-center gap-1.5 text-center text-[11px] text-ink/30">
-        <ArrowDownRight size={11} /> Sample chain data from MusicBrainz · Artwork from the Cover Art
-        Archive · <Link href="/" className="underline hover:text-ink/60">back to the grid</Link>
-      </p>
+        {tab === "connect" && <ConnectPanel suggest={suggest} lookup={lookup} />}
+        {tab === "canon" && <CanonPanel artists={artists} decades={decades} />}
+        {tab === "artist" && <ArtistPanel suggest={suggest} lookup={lookup} />}
+        {tab === "people" && <PeoplePanel releases={releases} />}
+
+        <p className="mt-14 text-[14px] text-ink/70">
+          Sample data from a hand-checked catalogue and MusicBrainz, artwork from the Cover Art Archive.
+        </p>
+      </div>
 
       {/* full breakdown overlay */}
       <AnimatePresence>

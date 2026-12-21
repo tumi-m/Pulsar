@@ -1,4 +1,151 @@
-/* ─── chrome.css — chrome: navbar hide and show ───
-   Owner: W2-G (chrome). docs/redesign.md §4.4, §7.1 W2-G.
-   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
-   globals.css. Created empty by W1-1; only its owner writes here. */
+/* ─── chrome.css: the navbar and the faceplate ───
+   Owner: W2-G. docs/redesign.md §4.5.
+   Plain CSS, imported from app/layout.tsx after globals.css. No @layer.
+
+   The navbar and the home page's faceplate are one painted panel. The trim
+   that closes it belongs to the faceplate while that is on screen, and to the
+   navbar once it has gone: html[data-hero-out] is set by an observer in
+   HeroSection, and :has() gets the first paint right without it. */
+
+.site-nav {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.site-nav-trim {
+  position: absolute;
+  inset: 100% 0 auto;
+  box-shadow: 0 6px 14px rgb(0 0 0 / 0.35);
+}
+html:not([data-hero-out]):has(.hero-plate) .site-nav-trim {
+  display: none;
+}
+
+/* ── The faceplate ─────────────────────────────────────────── */
+.hero-plate {
+  position: relative;
+}
+/* Printed lettering, set to the width of the word: a short title is expanded,
+   a long one condensed, the way lettering is fitted to a cassette spine. */
+.hero-title {
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  /* The clamp clips at the box; leave room for descenders. */
+  padding-bottom: 0.08em;
+}
+
+/* ── The cassette window ─────────────────────────────────────
+   A dark well behind glass, in a chrome bezel, with the record's sleeve and
+   its tape side by side. The reels are the same ones a coverless tile has
+   (.jcard-window) and turn while this record plays. */
+.deck-window {
+  position: relative;
+  border-radius: 16px;
+  padding: 10px;
+  background: #07090b;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.55),
+    0 0 0 4px #cfd5da,
+    0 0 0 5px rgb(0 0 0 / 0.35),
+    0 14px 30px rgb(0 0 0 / 0.28),
+    inset 0 6px 18px rgb(0 0 0 / 0.9);
+}
+.deck-window-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: 7px;
+  background: #12161a;
+}
+.tape {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 9px;
+  padding: 9px 11px 0;
+  background: linear-gradient(180deg, #353e48 0%, #232a31 60%, #1b2127 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 0 0 1px rgb(0 0 0 / 0.5);
+}
+.tape-label {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 5px;
+  padding: 19px 11px 9px;
+  color: #171310;
+  background: linear-gradient(180deg, #f5edda 0%, #e6d9bb 100%);
+  overflow: hidden;
+}
+.tape-label::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 11px;
+  background: var(--jcard-accent, #f2662c);
+}
+.tape .jcard-window {
+  flex: none;
+  height: 46px;
+  width: 74%;
+  margin: auto auto 0;
+}
+/* The trapezoid at the foot of a cassette, where the head goes in. */
+.tape-foot {
+  height: 15px;
+  width: 66%;
+  margin: 9px auto 0;
+  clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, #3d4751, #2a323a);
+}
+
+/* ── Panel headers ───────────────────────────────────────────
+   Every panel opens with the same strip: a title (or tabs) and its keys. */
+.panel-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 8px 10px 8px 20px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+}
+.panel-head > .panel-key:first-child {
+  margin-left: -12px;
+}
+.panel-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 18px;
+  font-weight: 750;
+  font-stretch: 108%;
+}
+.panel-key {
+  display: flex;
+  flex: none;
+  height: 44px;
+  width: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: rgb(var(--ink-100-rgb) / 0.8);
+  transition: color var(--dur-instant) var(--ease-out);
+}
+.panel-key:active {
+  background: rgb(255 255 255 / 0.08);
+}
+@media (hover: hover) {
+  .panel-key:hover {
+    color: rgb(var(--ink-100-rgb));
+  }
+}

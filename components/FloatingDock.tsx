@@ -1,33 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { motion, AnimatePresence } from "motion/react";
-import { Heart, X, Trash2, Sparkles, Shuffle, Play, Share2, Upload, Plus, Pencil, Clapperboard } from "lucide-react";
-import { CrateIcon } from "./CrateIcon";
 import type { Release } from "@/lib/types";
-import type { MediaFormat } from "@/lib/format";
-import {
-  getFavorites,
-  getPlaylist,
-  toggleFavorite,
-  getCrates,
-  createCrate,
-  renameCrate,
-  deleteCrate,
-  removeFromCrate,
-  type Crate,
-} from "@/lib/collection";
-import { PhysicalMedia } from "./PhysicalMedia";
+import { getFavorites, getCrates, type Crate } from "@/lib/collection";
 import { PLATFORMS } from "./platforms";
-import { usePlayer } from "./player/PlayerProvider";
-import { useScrollLock } from "@/lib/useScrollLock";
-import { useDialog } from "@/lib/useDialog";
 import { useBackClose } from "@/lib/useBackClose";
-import { DUR, useReducedMotion } from "@/lib/motion";
+import { useReducedMotion } from "@/lib/motion";
 import { Portal } from "./Portal";
-import { useIsTouch } from "@/lib/useIsTouch";
 import { PlaylistBuildOverlay } from "./PlaylistBuildOverlay";
-import { ExportSheet } from "./ExportSheet";
 import {
   exportCrate,
   handleDspRedirect,
@@ -39,24 +21,26 @@ import {
 } from "@/lib/dsp";
 import { readPending } from "@/lib/dsp/shared";
 import { playSfx } from "@/lib/sfx";
-import { emit, onRequest, request } from "@/lib/events";
+import { emit, onRequest } from "@/lib/events";
 // The recap video sheet: its frame is light and drawn at once; Remotion's
 // Player and the composition inside it are fetched the first time Video is
 // pressed (or hovered), and a failed fetch is a retryable message in the
 // sheet rather than an error that takes the page down.
-import { CrateVideoFrame, preloadCrateVideo } from "./CrateVideoFrame";
+import { CrateVideoFrame } from "./CrateVideoFrame";
+
+// The panel and its export view are only drawn once asked for: their code
+// follows the page.
+const CratePanel = dynamic(() => import("./CratePanel").then((m) => m.CratePanel), { ssr: false });
+const ExportSheet = dynamic(() => import("./ExportSheet").then((m) => m.ExportSheet), { ssr: false });
 
 interface FloatingDockProps {
-  format: MediaFormat;
   onOpen: (r: Release) => void;
+  /** Records an empty crate offers to start with. */
+  suggestions?: readonly Release[];
 }
 
 type Panel = "favorites" | "playlist" | null;
 
-/**
- * Floating 3D dock (bottom-right): heart, playlist, share. Opens a
- * "crate" panel where the collection is displayed as physical media.
- */
 /** Where each service's own fixes live — linked from the export error card. */
 const DEV_CONSOLE: Record<string, { url: string; label: string } | undefined> = {
   spotify: { url: "https://developer.spotify.com/dashboard", label: "Open Spotify dashboard" },
@@ -68,36 +52,22 @@ const DEV_CONSOLE: Record<string, { url: string; label: string } | undefined> = 
 /** Thrown from the progress callback to stop a build the user cancelled. */
 class BuildCancelled extends Error {}
 
-export function FloatingDock({ format, onOpen }: FloatingDockProps) {
-  const { shuffle, toggleShuffle, play } = usePlayer();
+/**
+ * The collection's engine room: opens the crate panel (CratePanel), runs its
+ * exports and shows how they went. It has no floating keys of its own any
+ * more; the crate key is in the navbar, and on a phone in the search dock.
+ */
+export function FloatingDock({ onOpen, suggestions = [] }: FloatingDockProps) {
   const reduceMotion = useReducedMotion();
   // Each build gets an id; Cancel marks THAT build. A single boolean was reset
   // by the next build, which un-cancelled a build still running.
   const buildSeq = useRef(0);
   const cancelledBuild = useRef(0);
   const [panel, setPanel] = useState<Panel>(null);
-  // Lock background scroll while the crate sheet is open (mobile).
-  useScrollLock(Boolean(panel));
-  const dialogRef = useDialog<HTMLDivElement>(Boolean(panel));
-  useBackClose(Boolean(panel), () => setPanel(null));
-  // Hover never fires on touch, so play / favourite / share / remove would be
-  // permanently hidden on a phone — reveal them instead.
-  const isTouch = useIsTouch();
-  const reveal = isTouch ? "opacity-100" : "opacity-0 group-hover:opacity-100";
 
-  // Tell the navbar the crate sheet is open so its buttons move clear of the
-  // panel's header (otherwise Crate/Selector sit on top of Export).
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("pulsar-crate-open", { detail: Boolean(panel) }));
-  }, [panel]);
   const [favs, setFavs] = useState<Release[]>([]);
-  const [list, setList] = useState<Release[]>([]);
   const [crates, setCrates] = useState<Crate[]>([]);
   const [activeCrateId, setActiveCrateId] = useState<string>("default");
-  const [renaming, setRenaming] = useState(false);
-  // When the navbar hides on scroll-down, the Selector + Shuffle buttons
-  // relocate here, stacking above the dock buttons.
-  const [navHidden, setNavHidden] = useState(false);
   // Crate → playlist export sheet.
   const [exporting, setExporting] = useState(false);
   // Crate → recap video sheet (it owns its own Back/Escape entry). Holds the
@@ -126,10 +96,9 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
     releases: Release[];
     name: string;
   } | null>(null);
-  // The sheet and the result/error cards sit OVER the crate panel. Without
+  // The result and error cards sit OVER the crate panel. Without
   // their own entries, Escape and Back skipped them and closed the panel
   // underneath while they stayed on screen.
-  useBackClose(exporting, () => setExporting(false));
   useBackClose(Boolean(built), () => setBuilt(null));
   useBackClose(Boolean(buildError), () => setBuildError(null));
   // The tape-deck chime for a playlist that landed, the buzz for one that
@@ -144,9 +113,6 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
   useEffect(() => {
     if (buildError) playSfx("error");
   }, [buildError]);
-  // Hide the floating dock while the album/tracklist panel is open so it never
-  // covers the tracklist's text/icons (especially on mobile).
-  const [detailOpen, setDetailOpen] = useState(false);
 
   // Re-check the live DSP config each time the export sheet opens — a client
   // id set in Vercel since page load should light up "Creates playlist" right
@@ -171,7 +137,6 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
 
   const refresh = () => {
     setFavs(getFavorites());
-    setList(getPlaylist());
     const cs = getCrates();
     setCrates(cs);
     setActiveCrateId((id) => (cs.some((c) => c.id === id) ? id : cs[0]?.id ?? "default"));
@@ -271,19 +236,13 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
   useEffect(() => {
     refresh();
     const h = () => refresh();
-    const onNavHidden = (e: Event) => setNavHidden((e as CustomEvent<boolean>).detail);
-    const onDetail = (e: Event) => setDetailOpen((e as CustomEvent<boolean>).detail);
     window.addEventListener("pulsar-collection-change", h);
     // The navbar's Crate key and the sidebar. onRequest also takes a navbar
     // press made before this mounted (lib/events).
     const offOpenCrate = onRequest("pulsar-open-crate", (which) => setPanel(which));
-    window.addEventListener("pulsar-nav-hidden", onNavHidden);
-    window.addEventListener("pulsar-detail-open", onDetail);
     return () => {
       window.removeEventListener("pulsar-collection-change", h);
       offOpenCrate();
-      window.removeEventListener("pulsar-nav-hidden", onNavHidden);
-      window.removeEventListener("pulsar-detail-open", onDetail);
     };
   }, []);
 
@@ -292,7 +251,6 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
   // export — so the panel could read "Empty crate" while exporting two records.
   // A coverless record is drawn as a cassette J-card now (see <Artwork>).
   const items = panel === "favorites" ? favs : activeCrate?.releases ?? [];
-  const favIds = new Set(favs.map((f) => f.id));
   // The video sheet is about the crate it was opened on. Closing the panel,
   // switching crate or to Favorites, or emptying the crate closes it for good;
   // a bare flag outlived all of those and reopened the sheet by itself the
@@ -447,418 +405,62 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
 
   return (
     <>
-      {/* the dock — rides higher when the bottom search bar is showing, and
-          hides entirely while the album panel is open so it never overlaps the
-          tracklist's text/icons */}
-      <div
-        className={`fixed right-4 z-40 flex flex-col items-end gap-2 transition-all duration-300 ${
-          detailOpen || panel ? "pointer-events-none translate-x-6 opacity-0" : "opacity-100"
-        } ${
-          // Offsets from the transport's measured height, not a guess at it.
-          navHidden ? "bottom-[calc(var(--player-h,0px)_+_128px)]" : "bottom-[calc(var(--player-h,0px)_+_20px)]"
-        }`}
+      <CratePanel
+        tab={panel}
+        onTab={(t) => {
+          setExporting(false);
+          setPanel(t);
+        }}
+        onClose={() => {
+          setExporting(false);
+          setPanel(null);
+        }}
+        onOpen={onOpen}
+        crates={crates}
+        crateId={activeCrateId}
+        onCrate={(id) => {
+          refresh();
+          setActiveCrateId(id);
+        }}
+        favorites={favs}
+        items={items}
+        name={crateName()}
+        suggestions={suggestions}
+        exporting={exporting}
+        onExport={() => setExporting(true)}
+        onExportDone={() => setExporting(false)}
+        onVideo={() => setVideoFor(videoKey)}
+        onShare={shareRelease}
+        exportSheet={
+          <ExportSheet
+            count={items.length}
+            crateName={crateName()}
+            // The share card draws exactly these. Without them it had to find
+            // the crate in storage by name and count, and "Crate 3" can exist
+            // twice after a delete.
+            records={items}
+            cfgTick={cfgTick}
+            onPick={exportTo}
+            onCopy={copyList}
+            onCsv={() => {
+              downloadCsv();
+              flash("CSV downloaded");
+            }}
+            onCopyRedirect={() => {
+              navigator.clipboard
+                ?.writeText(`${window.location.origin}/`)
+                .then(() => flash("Redirect URI copied"))
+                .catch(() => {});
+            }}
+          />
+        }
       >
-        {/* Curator flies in when the navbar hides. Shuffle also lives here on
-            touch permanently — the navbar reveals it on a 2s hover, which a
-            phone can never perform. */}
         <AnimatePresence>
-          {(navHidden || isTouch) && (
-            <>
-              {navHidden && (
-              <motion.button
-                key="curator"
-                initial={{ opacity: 0, y: -18, scale: 0.6 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -18, scale: 0.6 }}
-                transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                onClick={() => request("pulsar-ai-activate")}
-                aria-label="Curator"
-                className="flex h-14 w-14 items-center justify-center rounded-full"
-                style={{
-                  background: "var(--grad-transport)",
-                  boxShadow: "0 6px 18px rgba(242,102,44,0.5), inset 0 1px 0 rgba(255,255,255,0.3)",
-                }}
-              >
-                <Sparkles size={22} className="text-deck" />
-              </motion.button>
-              )}
-              <motion.button
-                key="shuffle"
-                initial={{ opacity: 0, y: -14, scale: 0.6 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -14, scale: 0.6 }}
-                transition={{ type: "spring", stiffness: 500, damping: 30, delay: 0.04 }}
-                onClick={() => toggleShuffle()}
-                aria-label="Shuffle to your top picks"
-                aria-pressed={shuffle}
-                className="flex h-14 w-14 items-center justify-center rounded-full"
-                style={{
-                  background: shuffle
-                    ? "linear-gradient(160deg, #f4d780, #d4af37)"
-                    : "linear-gradient(160deg, #3a3320, #201c10)",
-                  boxShadow: shuffle
-                    ? "0 6px 18px rgba(212,175,55,0.6), inset 0 1px 0 rgba(255,255,255,0.4)"
-                    : "0 6px 16px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.12)",
-                }}
-              >
-                <Shuffle size={20} className={shuffle ? "text-[#2a2410]" : "text-[#e8c66a]"} />
-              </motion.button>
-            </>
+          {videoOpen && items.length > 0 && (
+            <CrateVideoFrame key="video" crateName={crateName()} releases={items} onClose={() => setVideoFor(null)} />
           )}
         </AnimatePresence>
-
-        <DockButton
-          label="Your crate"
-          count={list.length}
-          active={panel === "playlist"}
-          reduce={reduceMotion}
-          onClick={() => setPanel(panel === "playlist" ? null : "playlist")}
-        >
-          {(active) => <CrateIcon size={22} filled className={active ? "text-[#7a4a1f]" : "text-[#c08a4e]"} />}
-        </DockButton>
-        <DockButton
-          label="Your favorites"
-          count={favs.length}
-          active={panel === "favorites"}
-          reduce={reduceMotion}
-          onClick={() => setPanel(panel === "favorites" ? null : "favorites")}
-        >
-          {(active) => <Heart size={22} className={active ? "text-deck" : "text-ink/85"} />}
-        </DockButton>
-      </div>
-
-      {/* crate panel — portalled to <body> so it escapes `main`'s z-10
-          stacking context and genuinely sits above the navbar / player bar */}
-      <Portal>
-      <AnimatePresence>
-        {panel && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setPanel(null)}
-              className="fixed inset-0 z-[54] bg-deck/80 backdrop-blur-md"
-            />
-            <motion.div
-              ref={dialogRef}
-              role="dialog"
-              aria-label="Your crate"
-              // Under reduced motion the panel fades in where it sits instead
-              // of rising from below the screen.
-              initial={reduceMotion ? { opacity: 0 } : { y: "100%" }}
-              animate={reduceMotion ? { opacity: 1 } : { y: 0 }}
-              exit={reduceMotion ? { opacity: 0 } : { y: "100%" }}
-              transition={reduceMotion ? { duration: DUR.instant } : { type: "spring", stiffness: 340, damping: 36 }}
-              // Grows while the export or video sheet is open: at 55% of a phone
-              // screen the sheet's four services, CSV keys and setup notes were a
-              // cramped scroll inside a scroll, and the preview a postage stamp.
-              className={`crate-weave fixed inset-x-0 bottom-0 z-[55] flex transition-[height] duration-300 ease-settle ${exporting || videoOpen ? "h-[92dvh]" : "h-[55dvh]"} flex-col rounded-t-2xl border-t-2 border-[#5a3d24]/70 pb-[env(safe-area-inset-bottom)] lg:inset-x-auto lg:right-0 lg:top-0 lg:h-full lg:w-1/2 lg:rounded-none lg:border-l-2 lg:border-t-0 lg:pb-0`}
-            >
-              <div className="border-b border-white/10 px-5 py-4">
-                <div className="flex items-center justify-between">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[9px] font-bold uppercase tracking-[0.3em] text-ink/40">
-                      {panel === "favorites" ? "Favorites" : "Crate"}
-                    </p>
-                    {panel === "favorites" ? (
-                      <h3 className="text-lg font-bold uppercase tracking-tight text-ink">
-                        Loved · {items.length}
-                      </h3>
-                    ) : renaming ? (
-                      <input
-                        autoFocus
-                        defaultValue={activeCrate?.name}
-                        onBlur={(e) => {
-                          renameCrate(activeCrateId, e.target.value);
-                          setRenaming(false);
-                          refresh();
-                        }}
-                        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                        className="w-full rounded-md border border-white/20 bg-white/[0.06] px-2 py-1 text-lg font-bold uppercase tracking-tight text-ink focus:outline-none"
-                      />
-                    ) : (
-                      <button
-                        onClick={() => setRenaming(true)}
-                        // max-w-full: a button sizes to its content, so without it the
-                        // name ran under the header's buttons instead of truncating.
-                        className="flex max-w-full items-center gap-2 text-left text-lg font-bold uppercase tracking-tight text-ink"
-                      >
-                        <span className="truncate">{activeCrate?.name ?? "Crate"} · {items.length}</span>
-                        <Pencil size={12} className="flex-shrink-0 text-ink/30" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-shrink-0 items-center gap-2">
-                    {items.length > 0 && (
-                      <button
-                        onClick={() => setVideoFor(videoKey)}
-                        // Start the ~270 kB of Player and composition on the
-                        // way to the tap, so the preview is usually there by
-                        // the time the sheet is. Not on focus: opening
-                        // Favorites focuses this key (the first control in the
-                        // header), which would fetch it on every open.
-                        onPointerEnter={preloadCrateVideo}
-                        aria-label={`Make a recap video of ${items.length} record${items.length === 1 ? "" : "s"}`}
-                        // Icon-only on a phone: with Export and Close beside it there
-                        // is no room left for the crate's name otherwise.
-                        className="relative z-10 flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-sony/50 bg-sony/15 px-3 py-2.5 text-[11px] font-bold uppercase tracking-widest text-sony transition-colors hover:bg-sony/25 active:scale-95 sm:px-3.5"
-                      >
-                        <Clapperboard size={15} />
-                        <span className="hidden sm:inline">Video</span>
-                      </button>
-                    )}
-                    {items.length > 0 && (
-                      <button
-                        onClick={() => setExporting(true)}
-                        aria-label={`Export ${items.length} to a playlist`}
-                        className="relative z-10 flex min-h-[44px] items-center gap-1.5 rounded-full border border-lcd/50 bg-lcd/15 px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest text-lcd transition-colors hover:bg-lcd/25 active:scale-95"
-                      >
-                        <Upload size={15} />
-                        Export
-                      </button>
-                    )}
-                    <button
-                      onClick={() => setPanel(null)}
-                      aria-label="Close"
-                      className="flex h-11 w-11 items-center justify-center rounded-full text-ink/60 hover:bg-white/10 hover:text-ink"
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* crate tabs — switch between your many crates + new / delete */}
-                {panel === "playlist" && (
-                  <div className="scrollbar-none mt-3 flex items-center gap-1.5 overflow-x-auto">
-                    {crates.map((c) => (
-                      <button
-                        key={c.id}
-                        onClick={() => setActiveCrateId(c.id)}
-                        className={`relative flex-shrink-0 rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wide transition-colors ${
-                          c.id === activeCrateId
-                            ? "border-[#c08a4e]/60 text-[#e0b070]"
-                            : "border-white/[0.12] text-ink/50 hover:text-ink"
-                        }`}
-                      >
-                        {/* the lit tab slides between crates */}
-                        {c.id === activeCrateId && (
-                          <motion.span
-                            layoutId={reduceMotion ? undefined : "crate-tab"}
-                            className="absolute inset-0 rounded-full bg-[#c08a4e]/15"
-                            transition={{ type: "spring", stiffness: 480, damping: 38 }}
-                          />
-                        )}
-                        <span className="relative">{c.name}</span>
-                        <span className="relative ml-1.5 text-ink/40">{c.releases.length}</span>
-                      </button>
-                    ))}
-                    <button
-                      onClick={() => {
-                        const c = createCrate(`Crate ${crates.length + 1}`);
-                        refresh();
-                        setActiveCrateId(c.id);
-                      }}
-                      aria-label="New crate"
-                      className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-white/15 text-ink/60 hover:border-white/40 hover:text-ink"
-                    >
-                      <Plus size={14} />
-                    </button>
-                    {crates.length > 1 && (
-                      <button
-                        onClick={() => {
-                          deleteCrate(activeCrateId);
-                          refresh();
-                        }}
-                        aria-label="Delete this crate"
-                        className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-white/15 text-ink/50 hover:border-vu/50 hover:text-vu"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* export → playlist sheet */}
-              <AnimatePresence>
-                {exporting && (
-                  <>
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      onClick={() => setExporting(false)}
-                      className="absolute inset-0 z-10 bg-deck/70 backdrop-blur-sm"
-                    />
-                    <motion.div
-                      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-                      transition={reduceMotion ? { duration: DUR.instant } : { type: "spring", stiffness: 460, damping: 34 }}
-                      role="dialog"
-                      aria-label="Export this crate"
-                      className="absolute inset-x-3 bottom-3 top-16 z-20 overflow-y-auto overscroll-contain rounded-2xl border border-chrome-700/60 bg-[#151b21]/[0.98] p-4 backdrop-blur-2xl sm:inset-x-4 sm:bottom-auto sm:top-20 sm:max-h-[calc(100%-6rem)]"
-                      style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.3), 0 24px 60px rgba(0,0,0,0.6)" }}
-                    >
-                      <ExportSheet
-                        count={items.length}
-                        crateName={crateName()}
-                        // The share card draws exactly these. Without them it
-                        // had to find the crate in storage by name and count,
-                        // and "Crate 3" can exist twice after a delete.
-                        records={items}
-                        cfgTick={cfgTick}
-                        onPick={exportTo}
-                        onCopy={copyList}
-                        onCsv={() => {
-                          downloadCsv();
-                          flash("CSV downloaded");
-                        }}
-                        onCopyRedirect={() => {
-                          navigator.clipboard
-                            ?.writeText(`${window.location.origin}/`)
-                            .then(() => flash("Redirect URI copied"))
-                            .catch(() => {});
-                        }}
-                      />
-                    </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
-
-              {/* crate → recap video sheet */}
-              <AnimatePresence>
-                {videoOpen && items.length > 0 && (
-                  <CrateVideoFrame
-                    key="video"
-                    crateName={crateName()}
-                    releases={items}
-                    onClose={() => setVideoFor(null)}
-                  />
-                )}
-              </AnimatePresence>
-
-              {items.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-                  <p className="text-sm font-bold uppercase tracking-widest text-ink/40">
-                    Empty {panel === "favorites" ? "loved" : "crate"}
-                  </p>
-                  {/* The instruction said "hover any album" — read almost
-                      always on a phone, where there is no hover and the
-                      controls are shown outright. It described a gesture the
-                      reader could not perform. */}
-                  <p className="max-w-[16rem] text-xs leading-relaxed text-ink/35">
-                    {isTouch ? "Tap the " : "Hover any album and tap the "}
-                    <span className="text-ink/60">
-                      {panel === "favorites" ? "♥ heart" : "＋ plus"}
-                    </span>
-                    {isTouch ? " on any album" : ""} to add it here.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-4 sm:grid-cols-3">
-                  <AnimatePresence mode="popLayout">
-                  {items.map((r, i) => (
-                    <motion.div
-                      key={`${panel}-${activeCrateId}-${r.id}`}
-                      layout={!reduceMotion}
-                      // Records deal in when the panel opens or the crate tab
-                      // changes; removing one shrinks it out and the rest close
-                      // the gap instead of jumping.
-                      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.94 }}
-                      animate={{
-                        opacity: 1,
-                        y: 0,
-                        scale: 1,
-                        transition: { type: "spring", stiffness: 420, damping: 34, delay: Math.min(i, 12) * 0.025 },
-                      }}
-                      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8, transition: { duration: 0.18 } }}
-                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                      className="group relative"
-                    >
-                      <button
-                        onClick={() => {
-                          setPanel(null);
-                          onOpen(r);
-                        }}
-                        className="block w-full"
-                      >
-                        <div className="relative aspect-square w-full overflow-hidden rounded-lg">
-                          <PhysicalMedia
-                            src={r.artwork_url}
-                            artist={r.artist}
-                            title={r.title}
-                            format={format}
-                            hovered={false}
-                          />
-                        </div>
-                        <p className="mt-1 truncate text-[10px] font-bold uppercase text-ink">
-                          {r.title}
-                        </p>
-                        <p className="truncate text-[9px] text-ink/50">{r.artist}</p>
-                      </button>
-
-                      {/* liquid-glass play triangle — like the home tiles */}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          play(r);
-                        }}
-                        aria-label={`Play ${r.title}`}
-                        // A small transport key in the corner. Centred, it sat on
-                        // top of the cassette's label — on touch screens, where the
-                        // controls are always shown, every title was covered.
-                        className={`absolute bottom-[calc(2.4rem+6px)] right-1.5 flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#b84516] bg-transport text-deck shadow-key transition-opacity active:translate-y-px active:shadow-keyed ${reveal}`}
-                      >
-                        <Play size={14} className="ml-0.5" fill="currentColor" />
-                      </button>
-
-                      {/* home-style actions: heart · share · remove */}
-                      <div className={`absolute right-1.5 top-1.5 flex gap-1 transition-opacity ${reveal}`}>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFavorite(r);
-                          }}
-                          aria-label={favIds.has(r.id) ? `Remove ${r.title} from favourites` : `Favourite ${r.title}`}
-                          aria-pressed={favIds.has(r.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-[9px] border border-chrome-700/70 bg-deck/85 text-ink/70 backdrop-blur hover:text-vu"
-                        >
-                          <Heart size={13} className={favIds.has(r.id) ? "fill-vu text-vu" : ""} />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            shareRelease(r);
-                          }}
-                          aria-label={`Share ${r.title}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-[9px] border border-chrome-700/70 bg-deck/85 text-ink/70 backdrop-blur hover:text-ink"
-                        >
-                          <Share2 size={13} />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (panel === "favorites") toggleFavorite(r);
-                            else removeFromCrate(activeCrateId, r.id);
-                          }}
-                          aria-label={`Remove ${r.title} from ${panel === "favorites" ? "favourites" : "this crate"}`}
-                          className="flex h-8 w-8 items-center justify-center rounded-[9px] border border-chrome-700/70 bg-deck/85 text-ink/60 backdrop-blur hover:text-vu"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </motion.div>
-                  ))}
-                  </AnimatePresence>
-                </div>
-              )}
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-      </Portal>
+      </CratePanel>
 
       {/* live playlist build progress (any DSP) */}
       <Portal>
@@ -894,14 +496,14 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setBuilt(null)}
-              className="fixed inset-0 z-[70] flex items-center justify-center bg-deck/85 backdrop-blur-md"
+              className="fixed inset-0 z-[70] flex items-center justify-center bg-deck/85"
             >
               <motion.div
                 initial={{ scale: 0.9, y: 10 }}
                 animate={{ scale: 1, y: 0 }}
                 exit={{ scale: 0.9, opacity: 0 }}
                 onClick={(e) => e.stopPropagation()}
-                className="w-[min(88vw,360px)] rounded-2xl border bg-[#1a2027]/[0.97] p-6 text-center"
+                className="w-[min(88vw,360px)] rounded-2xl border bg-deck-800 p-6 text-center"
                 style={{ borderColor: `${color}66`, boxShadow: "0 24px 60px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.15)" }}
               >
                 {/* celebratory burst behind the badge */}
@@ -938,7 +540,7 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
                   initial={reduceMotion ? false : { opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.22, duration: 0.3 }}
-                  className="text-base font-bold uppercase tracking-wide text-ink"
+                  className="text-base font-bold text-ink"
                 >
                   Playlist created
                 </motion.p>
@@ -946,7 +548,7 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
                   initial={reduceMotion ? false : { opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.3, duration: 0.3 }}
-                  className="mt-1 text-[12px] leading-relaxed text-ink/55"
+                  className="mt-1 text-[13px] leading-relaxed text-ink/70"
                 >
                   “{built.name}” is now on your {label} with{" "}
                   <span style={{ color }}>
@@ -957,17 +559,17 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
                 </motion.p>
                 {/* It stopped early but kept what it made (a quota ran out). */}
                 {built.note && (
-                  <p className="mt-2 rounded-lg border border-sport/30 bg-sport/10 px-3 py-2 text-left text-[11px] leading-relaxed text-sport">
+                  <p className="mt-2 rounded-lg border border-sport/30 bg-sport/10 px-3 py-2 text-left text-[13px] leading-relaxed text-sport">
                     {built.note}
                   </p>
                 )}
                 {/* "3 not found" told you there was a gap but not where. */}
                 {built.unmatched && built.unmatched.length > 0 && (
                   <details className="mt-2 text-left">
-                    <summary className="cursor-pointer text-[11px] font-bold uppercase tracking-widest text-ink-400 hover:text-ink">
+                    <summary className="cursor-pointer text-[13px] font-semibold text-ink-400 hover:text-ink">
                       {built.unmatched.length} not found on {label}
                     </summary>
-                    <ul className="mt-1.5 max-h-32 space-y-0.5 overflow-y-auto pl-1 text-[11px] text-ink-400">
+                    <ul className="mt-1.5 max-h-32 space-y-0.5 overflow-y-auto pl-1 text-[13px] text-ink-400">
                       {built.unmatched.map((u) => (
                         <li key={u} className="truncate">· {u}</li>
                       ))}
@@ -979,14 +581,14 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
                     href={built.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex-1 rounded-full py-2.5 text-[11px] font-bold uppercase tracking-widest text-deck transition-transform hover:scale-105"
+                    className="flex-1 rounded-full py-2.5 text-[13px] font-semibold text-deck transition-transform hover:scale-105"
                     style={{ backgroundColor: color }}
                   >
                     Open in {label}
                   </a>
                   <button
                     onClick={() => setBuilt(null)}
-                    className="rounded-full border border-white/15 px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest text-ink/60 hover:text-ink"
+                    className="rounded-full border border-white/15 px-4 py-2.5 text-[13px] font-semibold text-ink/75 hover:text-ink"
                   >
                     Done
                   </button>
@@ -1005,7 +607,7 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setBuildError(null)}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-deck/85 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-deck/85 p-4"
           >
             <motion.div
               initial={{ scale: 0.92, y: 10 }}
@@ -1014,13 +616,13 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
               transition={{ x: { duration: 0.45, delay: 0.12 }, default: { type: "spring", stiffness: 420, damping: 30 } }}
               exit={{ scale: 0.92, opacity: 0 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-[min(92vw,380px)] rounded-2xl border border-vu/40 bg-[#1a2027]/[0.97] p-6 text-center"
+              className="w-[min(92vw,380px)] rounded-2xl border border-vu/40 bg-deck-800 p-6 text-center"
               style={{ boxShadow: "0 24px 60px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.15)" }}
             >
-              <p className="text-base font-bold uppercase tracking-wide text-ink">
+              <p className="text-base font-bold text-ink">
                 {buildError.label} export failed
               </p>
-              <p className="mt-2 text-[12px] leading-relaxed text-ink/60">
+              <p className="mt-2 text-[13px] leading-relaxed text-ink/75">
                 {buildError.message}
               </p>
               {/* A permission/session failure can't be retried with the same
@@ -1035,7 +637,7 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
                   href={DEV_CONSOLE[buildError.key]!.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-3 inline-block text-[11px] font-bold uppercase tracking-widest underline decoration-dotted underline-offset-4"
+                  className="mt-3 inline-block text-[13px] font-semibold underline decoration-dotted underline-offset-4"
                   style={{ color: buildError.color }}
                 >
                   {DEV_CONSOLE[buildError.key]!.label} ↗
@@ -1050,7 +652,7 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
                       setBuildError(null);
                       buildDsp(e.key, e.label, e.color, e.releases, e.name);
                     }}
-                    className="min-h-[44px] rounded-full py-2.5 text-[11px] font-bold uppercase tracking-widest text-deck transition-transform hover:scale-105"
+                    className="min-h-[44px] rounded-full py-2.5 text-[13px] font-semibold text-deck transition-transform hover:scale-105"
                     style={{ backgroundColor: buildError.color }}
                   >
                     Reconnect to {buildError.label}
@@ -1062,7 +664,7 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
                     setBuildError(null);
                     buildDsp(e.key, e.label, e.color, e.releases, e.name);
                   }}
-                  className="min-h-[44px] rounded-full border py-2.5 text-[11px] font-bold uppercase tracking-widest transition-colors hover:bg-white/[0.06]"
+                  className="min-h-[44px] rounded-full border py-2.5 text-[13px] font-semibold transition-colors hover:bg-white/[0.06]"
                   style={{ borderColor: `${buildError.color}66`, color: buildError.color }}
                 >
                   Try again
@@ -1073,13 +675,13 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
                     setBuildError(null);
                     csvFallback(e.key, e.label, e.releases, e.name);
                   }}
-                  className="min-h-[44px] rounded-full border border-white/15 py-2.5 text-[11px] font-bold uppercase tracking-widest text-ink/70 hover:text-ink"
+                  className="min-h-[44px] rounded-full border border-white/15 py-2.5 text-[13px] font-semibold text-ink/70 hover:text-ink"
                 >
                   Download CSV instead
                 </button>
                 <button
                   onClick={() => setBuildError(null)}
-                  className="py-1 text-[10px] font-bold uppercase tracking-widest text-ink/40 hover:text-ink/70"
+                  className="py-1 text-[13px] font-semibold text-ink/65 hover:text-ink/70"
                 >
                   Cancel
                 </button>
@@ -1101,7 +703,7 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="max-w-[min(92vw,26rem)] rounded-2xl border border-lcd/40 bg-deck/95 px-4 py-2 text-center text-[11px] font-bold tracking-wide text-lcd backdrop-blur"
+              className="max-w-[min(92vw,26rem)] rounded-2xl border border-lcd/40 bg-deck/95 px-4 py-2 text-center text-[13px] font-bold tracking-wide text-lcd"
             >
               {toast}
             </motion.div>
@@ -1110,105 +712,5 @@ export function FloatingDock({ format, onOpen }: FloatingDockProps) {
       </AnimatePresence>
       </Portal>
     </>
-  );
-}
-
-/**
- * A dock key. When its count goes up — a record dropped into the crate from
- * anywhere in the app — the key hops and a "+1" floats off it, so adding
- * something gives feedback where the thing actually went. The count itself
- * rolls over rather than silently changing.
- */
-function DockButton({
-  label,
-  count,
-  active,
-  reduce,
-  onClick,
-  children,
-}: {
-  label: string;
-  count: number;
-  active: boolean;
-  reduce: boolean | null;
-  onClick: () => void;
-  children: (active: boolean) => React.ReactNode;
-}) {
-  const prev = useRef(count);
-  const mountedAt = useRef(0);
-  const [bump, setBump] = useState(0);
-  useEffect(() => {
-    mountedAt.current = Date.now();
-  }, []);
-  useEffect(() => {
-    // Only growth is news. The first read from storage also "grows" the count
-    // from 0 shortly after mount; that isn't the listener adding anything.
-    if (count > prev.current && Date.now() - mountedAt.current > 800) setBump((b) => b + 1);
-    prev.current = count;
-  }, [count]);
-
-  return (
-    <button
-      onClick={onClick}
-      aria-label={count > 0 ? `${label} (${count})` : label}
-      className="glass group relative flex h-14 w-14 items-center justify-center rounded-full ring-1 ring-white/45 transition-transform hover:scale-110 active:scale-95"
-      style={{
-        background: active ? "rgba(255,255,255,0.92)" : "rgba(24,24,34,0.78)",
-        boxShadow:
-          "0 8px 24px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.4), inset 0 -2px 6px rgba(0,0,0,0.3)",
-      }}
-    >
-      <motion.span
-        key={bump}
-        className="flex"
-        initial={bump && !reduce ? { scale: 1, rotate: 0, y: 0 } : false}
-        animate={bump && !reduce ? { scale: [1, 1.32, 0.92, 1], rotate: [0, -12, 8, 0], y: [0, -5, 0, 0] } : undefined}
-        transition={{ duration: 0.55, ease: "easeOut" }}
-      >
-        {children(active)}
-      </motion.span>
-      {/* the ripple ring and the floating +1 */}
-      <AnimatePresence>
-        {bump > 0 && !reduce && (
-          <motion.span
-            key={`ring-${bump}`}
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-[#e0a45c]"
-            initial={{ scale: 1, opacity: 0.8 }}
-            animate={{ scale: 1.7, opacity: 0 }}
-            transition={{ duration: 0.6, ease: "easeOut" }}
-          />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {bump > 0 && !reduce && (
-          <motion.span
-            key={`plus-${bump}`}
-            aria-hidden
-            className="pointer-events-none absolute -top-2 left-1/2 -ml-3 w-6 text-center font-mono text-[11px] font-bold text-sport drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
-            initial={{ y: 0, opacity: 0 }}
-            animate={{ y: -22, opacity: [0, 1, 0] }}
-            transition={{ duration: 0.9, ease: "easeOut" }}
-          >
-            +1
-          </motion.span>
-        )}
-      </AnimatePresence>
-      {count > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center overflow-hidden rounded-full bg-vu px-1 text-[9px] font-bold text-deck">
-          <AnimatePresence initial={false} mode="popLayout">
-            <motion.span
-              key={count}
-              initial={reduce ? { opacity: 0 } : { y: 9, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={reduce ? { opacity: 0 } : { y: -9, opacity: 0 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {count}
-            </motion.span>
-          </AnimatePresence>
-        </span>
-      )}
-    </button>
   );
 }

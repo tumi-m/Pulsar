@@ -298,10 +298,10 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
           onClick={() => setWithAudio((v) => !v)}
           aria-pressed={withAudio}
           disabled={busy}
-          className="flex min-h-11 items-center justify-between rounded-xl border border-chrome-700/50 bg-deck-700/70 px-3 text-left text-[11px] font-bold uppercase tracking-widest text-ink shadow-key transition-colors hover:bg-deck-600 active:translate-y-px active:shadow-keyed disabled:opacity-50"
+          className="flex min-h-11 items-center justify-between rounded-xl border border-chrome-700/50 bg-deck-700/70 px-3 text-left text-[13px] font-semibold text-ink shadow-key transition-colors hover:bg-deck-600 active:translate-y-px active:shadow-keyed disabled:opacity-50"
         >
           Soundtrack
-          <span className="flex items-center gap-2 font-mono text-[10px] text-ink-400">
+          <span className="flex items-center gap-2 font-mono text-[13px] text-ink-400">
             {withAudio ? "On" : "Off"}
             <span
               aria-hidden
@@ -312,10 +312,10 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
 
         {phase.kind === "rendering" || phase.kind === "checking" ? (
           <div className="rounded-xl border border-sony/30 bg-deck-700/70 p-3">
-            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-widest text-ink">
+            <div className="flex items-center justify-between text-[13px] font-semibold text-ink">
               <span>{phase.kind === "checking" ? "Checking encoder…" : `Rendering ${Math.round(phase.progress * 100)}%`}</span>
               {phase.kind === "rendering" && (
-                <span className="font-mono text-[10px] font-normal text-ink-400">
+                <span className="font-mono text-[13px] font-normal text-ink-400">
                   {phase.frames}/{durationInFrames}
                 </span>
               )}
@@ -336,7 +336,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
             <button
               ref={cancelRef}
               onClick={cancel}
-              className="mt-3 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[10px] font-bold uppercase tracking-widest text-ink shadow-key active:translate-y-px active:shadow-keyed"
+              className="mt-3 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
             >
               <Square size={11} fill="currentColor" /> Cancel
             </button>
@@ -347,7 +347,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
             data-dialog-autofocus
             onClick={render}
             disabled={!canEncode}
-            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#b84516] bg-transport text-[12px] font-bold uppercase tracking-widest text-deck shadow-key transition-[box-shadow,transform] active:translate-y-px active:shadow-keyed disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#b84516] bg-transport text-[13px] font-semibold text-deck shadow-key transition-[box-shadow,transform] active:translate-y-px active:shadow-keyed disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download size={15} />
             {phase.kind === "done" ? "Render again" : "Download video"}
@@ -362,11 +362,11 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
             transition={{ duration: reduce ? DUR.instant : DUR.base, ease: EASE.out }}
             className="rounded-xl border border-lcd/30 bg-lcd/10 p-3"
           >
-            <p className="text-[11px] font-bold uppercase tracking-widest text-lcd">Video ready</p>
-            <p className="mt-0.5 truncate font-mono text-[10.5px] text-ink-400">
+            <p className="text-[13px] font-semibold text-lcd">Video ready</p>
+            <p className="mt-0.5 truncate font-mono text-[13px] text-ink-400">
               {phase.filename} · {mb(phase.size)}
             </p>
-            {phase.note && <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">{phase.note}</p>}
+            {phase.note && <p className="mt-1.5 text-[13px] leading-relaxed text-ink-400">{phase.note}</p>}
             <div className={`mt-2 grid gap-2 ${canShareFile ? "grid-cols-2" : "grid-cols-1"}`}>
               {/* A real link, not only the automatic save: a browser that blocked
                   the download, or a visitor who dismissed it, can save again. */}
@@ -374,14 +374,14 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
                 ref={saveAgainRef}
                 href={phase.url}
                 download={phase.filename}
-                className="flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[10px] font-bold uppercase tracking-widest text-ink shadow-key active:translate-y-px active:shadow-keyed"
+                className="flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
               >
                 <Download size={12} /> Save again
               </a>
               {canShareFile ? (
                 <button
                   onClick={() => share(phase.blob, phase.filename)}
-                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[10px] font-bold uppercase tracking-widest text-ink shadow-key active:translate-y-px active:shadow-keyed"
+                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
                 >
                   <Share2 size={12} /> Share
                 </button>
@@ -391,20 +391,20 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
         )}
 
         {(phase.kind === "failed" || !canEncode) && (
-          <p role="alert" className="rounded-xl border border-vu/40 bg-vu/10 px-3 py-2.5 text-[11px] leading-relaxed text-ink">
+          <p role="alert" className="rounded-xl border border-vu/40 bg-vu/10 px-3 py-2.5 text-[13px] leading-relaxed text-ink">
             {phase.kind === "failed"
               ? phase.message
               : "This browser can't encode video (it has no WebCodecs). The preview still plays; to download, use recent Chrome, Edge or Firefox, or Safari 26."}
           </p>
         )}
-        {phase.kind === "cancelled" && <p className="text-[11px] text-ink-400">Cancelled — nothing was saved.</p>}
+        {phase.kind === "cancelled" && <p className="text-[13px] text-ink-400">Cancelled — nothing was saved.</p>}
         {/* Mounted from the start: a live region that appears with its text
             in it is often not read at all. */}
         <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           {announcement}
         </p>
 
-        <p className="text-[10px] leading-relaxed text-ink-600">
+        <p className="text-[13px] leading-relaxed text-ink-600">
           Made on this device — the video isn&apos;t uploaded anywhere. Keep this sheet open while it renders.
         </p>
       </div>

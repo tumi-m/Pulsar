@@ -25,6 +25,26 @@ export function setCrateTargetSelector(selector: string) {
   crateTargetSelector = selector;
 }
 
+/**
+ * The crate key the visitor can actually see. Several are mounted at once (the
+ * player bar's, the phone dock's, the navbar's); data-crate-target ranks them,
+ * and one that is hidden or off-screen is no place to land.
+ */
+function pickTarget(): Element | null {
+  let best: Element | null = null;
+  let bestRank = -1;
+  for (const el of document.querySelectorAll(crateTargetSelector)) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.bottom <= 0 || r.top >= window.innerHeight) continue;
+    const rank = Number(el.getAttribute("data-crate-target")) || 0;
+    if (rank > bestRank) {
+      best = el;
+      bestRank = rank;
+    }
+  }
+  return best;
+}
+
 function prefersReducedMotion(): boolean {
   try {
     return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -48,7 +68,7 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
   if (prefersReducedMotion()) return land();
   if (!source) return land();
 
-  const target = document.querySelector(crateTargetSelector);
+  const target = pickTarget();
   if (!target) return land(); // crate not on screen — nothing to fly to
 
   const from = source.getBoundingClientRect();
@@ -69,7 +89,7 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
     // Above every panel, below nothing — it is a transient overlay.
     zIndex: "90",
     pointerEvents: "none",
-    backgroundColor: "#1a1726",
+    backgroundColor: "#1a2027",
     backgroundImage: img ? `url(${JSON.stringify(img).slice(1, -1)})` : "none",
     backgroundSize: "cover",
     backgroundPosition: "center",

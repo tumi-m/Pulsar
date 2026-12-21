@@ -742,7 +742,7 @@ export function SampleGraph({
   };
 
   return (
-    <div className="relative h-[420px] w-full overflow-hidden rounded-2xl border border-white/10 bg-[#12161a]/60 md:h-[480px]">
+    <div className="relative h-[420px] w-full overflow-hidden rounded-2xl border border-white/10 bg-deck-800 md:h-[480px]">
       <svg
         ref={svgRef}
         className="h-full w-full touch-none"
@@ -841,7 +841,7 @@ export function SampleGraph({
       {!ready && (
         <div className="absolute inset-0 flex items-center justify-center bg-[#12161a]/80">
           <Loader2 size={22} className="animate-spin text-sony" />
-          <span className="ml-3 text-[11px] font-bold uppercase tracking-[0.2em] text-ink/50">
+          <span className="ml-3 text-[13px] font-semibold text-ink/70">
             Tracing sample DNA…
           </span>
         </div>
@@ -854,16 +854,16 @@ export function SampleGraph({
             initial={{ opacity: 0, y: reduced ? 0 : 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduced ? 0 : 12 }}
-            className="absolute bottom-3 left-3 right-3 rounded-xl border border-white/[0.12] bg-[#12161a]/90 p-3 backdrop-blur-xl md:right-auto md:max-w-sm"
+            className="absolute bottom-3 left-3 right-3 rounded-xl border border-white/[0.12] bg-[#12161a]/90 p-3 md:right-auto md:max-w-sm"
           >
             <p className="truncate text-[13px] font-bold text-ink">{selNode.title}</p>
-            <p className="truncate text-[11px] text-ink/55">{selNode.artist}</p>
+            <p className="truncate text-[13px] text-ink/70">{selNode.artist}</p>
             <div className="mt-1.5 flex items-center gap-2">
               {selNode.year && (
-                <span className="font-mono text-[10px] text-ink/40">{selNode.year}</span>
+                <span className="font-mono text-[13px] text-ink/65">{selNode.year}</span>
               )}
               <span
-                className="rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide"
+                className="rounded-full px-2 py-0.5 text-[13px] font-semibold"
                 style={{
                   background: `${ROLE_COLORS[selNode.level % ROLE_COLORS.length]}30`,
                   color: ROLE_COLORS[selNode.level % ROLE_COLORS.length],
@@ -875,19 +875,19 @@ export function SampleGraph({
             <div className="mt-2.5 flex gap-2">
               <button
                 onClick={() => onPlayNode(selNode.artist, selNode.title)}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-ink transition-colors hover:bg-white/[0.12]"
+                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.12]"
               >
                 <Play size={11} fill="currentColor" /> Play
               </button>
               <button
                 onClick={() => void expandNode(selNode)}
                 disabled={selNode.loading}
-                className="flex items-center gap-1.5 rounded-lg border border-sony/40 bg-sony/15 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-sony transition-colors hover:bg-sony/25 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-lg border border-sony/40 bg-sony/15 px-3 py-1.5 text-[13px] font-semibold text-sony transition-colors hover:bg-sony/25 disabled:opacity-50"
               >
                 {selNode.loading ? "Tracing…" : "Expand chain"}
               </button>
             </div>
-            <p className="mt-2 text-[9px] leading-relaxed text-ink/35">
+            <p className="mt-2 text-[13px] leading-relaxed text-ink/55">
               Drag nodes to rearrange · click &ldquo;Expand chain&rdquo; to trace this song&rsquo;s
               own samples and grow the graph.
             </p>
@@ -897,12 +897,12 @@ export function SampleGraph({
 
       {ready && failed && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-          <p className="text-[11px] leading-relaxed text-ink/50">
+          <p className="text-[13px] leading-relaxed text-ink/70">
             Couldn&rsquo;t reach the sample graph just now.
           </p>
           <button
             onClick={() => setAttempt((n) => n + 1)}
-            className="min-h-9 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-4 text-[11px] font-bold uppercase tracking-[0.16em] text-ink shadow-key active:translate-y-px active:shadow-keyed"
+            className="min-h-9 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-4 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
           >
             Try again
           </button>
@@ -910,7 +910,7 @@ export function SampleGraph({
       )}
       {ready && !failed && nodes.length <= 1 && (
         <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
-          <p className="text-[11px] leading-relaxed text-ink/40">
+          <p className="text-[13px] leading-relaxed text-ink/65">
             No sample chain found for this track via MusicBrainz. Try a track from the curated
             set (e.g. Kanye West — Stronger) for a rich graph.
           </p>

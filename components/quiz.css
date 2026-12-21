@@ -1,0 +1,43 @@
+/* ─── quiz.css: the visual survey's pictures ───
+   Loaded with OnboardingQuiz. Each picture sizes itself from its own frame
+   (cqmin), because a frame is a tall half on a desktop and a wide half on a
+   phone. Movement is transform and opacity only, and stops under reduced
+   motion: every picture is composed to read as a still. */
+.quiz-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+}
+.quiz-pair {
+  animation: quiz-in var(--dur-base) var(--ease-out) both;
+}
+@keyframes quiz-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+.q-bolt { animation: q-bolt 1.8s linear infinite; }
+@keyframes q-bolt {
+  0%, 100% { opacity: 0.25; transform: scaleY(0.55); }
+  50% { opacity: 1; transform: none; }
+}
+.q-swell { animation: q-swell 7s ease-in-out infinite alternate; }
+@keyframes q-swell {
+  from { transform: translateX(-4%); }
+  to { transform: translateX(4%); }
+}
+.q-spin { animation: q-spin 6s linear infinite; }
+@keyframes q-spin { to { transform: rotate(360deg); } }
+.q-road { animation: q-road 1.6s linear infinite; }
+@keyframes q-road { to { transform: translateY(9cqmin); } }
+.q-star { animation: q-star 3s ease-in-out infinite alternate; }
+@keyframes q-star { from { opacity: 0.35; } }
+.q-rise { animation: q-rise 5s ease-in-out infinite alternate; }
+@keyframes q-rise { to { transform: translateY(-9cqh); } }
+.q-tear { animation: q-tear 1.3s steps(5) infinite; }
+@keyframes q-tear { to { transform: translateY(16cqh); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .quiz-pair,
+  .quiz-art * { animation: none; }
+}

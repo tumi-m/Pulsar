@@ -211,6 +211,17 @@ async function elapsed(page: Page): Promise<number> {
   });
 }
 
+/** Fill the crate with the grid's first `n` records, as pressing their Crate keys would. */
+async function seedCrate(page: Page, n: number): Promise<{ artist: string; title: string }[]> {
+  const recs = (await gridRecords(page)).slice(0, n);
+  await page.evaluate((list) => {
+    const releases = list.map((r, i) => ({ id: `crate-${i}`, ...r, type: "album", release_date: "2024-05-01" }));
+    localStorage.setItem("pulsar_crates_v2", JSON.stringify([{ id: "default", name: "Three records", releases }]));
+    window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+  }, recs);
+  return recs;
+}
+
 const LAYOUTS = [
   { name: "desktop 1280", desktop: true, touch: false, use: { viewport: { width: 1280, height: 800 } } },
   {
@@ -296,10 +307,22 @@ for (const L of LAYOUTS) {
       await expectPlaying(page, hits[hits.length - 1]);
     });
 
-    test.fixme("⏭ is unlit at the end of a 3-record crate", async () => {
-      // Crate cassettes play their crate as the queue once W2-H lands (§4.7,
-      // playFrom crate); today a cassette's play adopts the grid's list. The
-      // search-narrowed case above covers the end-of-list rule meanwhile.
+    test("⏭ is unlit at the end of a 3-record crate", async ({ page }) => {
+      await boot(page);
+      const crate = await seedCrate(page, 3);
+      await press(page, page.getByRole("button", { name: /^(your|open) crate/i }).filter({ visible: true }).first(), L.touch);
+      const panel = page.getByRole("dialog", { name: /crate/i });
+      await press(page, panel.getByRole("button", { name: "Play all", exact: true }), L.touch);
+      await expectPlaying(page, crate[0]);
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+      for (const r of crate.slice(1)) {
+        await press(page, key(page, "Next track"), L.touch);
+        await expectPlaying(page, r);
+      }
+      const at = await position(page, L.desktop, L.touch);
+      expect([at.pos, at.len]).toEqual([3, 3]);
+      await expect(key(page, "Next track")).toHaveAttribute("aria-disabled", "true");
     });
 
     test("Shift+N skips, and is ignored while typing in search", async ({ page }) => {

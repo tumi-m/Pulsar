@@ -1,0 +1,167 @@
+/* ─── finish.css: the paint on the machine ───────────────────────────────
+   Pulsar is the Walkman you picked. The top of every page is its painted
+   housing; below is the shelf the tapes stand on. html[data-finish] is set
+   before the first paint (lib/theme.ts FINISH_SCRIPT) and by saveTheme(). The
+   attribute works on any element, which is how the menu's swatches are painted.
+
+     --housing       the paint
+     --housing-hi    the lit upper edge       --housing-lo  the shaded one
+     --housing-ink   what is printed on it (4.5:1 or better on the paint)
+
+   The keys are the same bare aluminium on every finish, and orange is always
+   the one to press: the paint changes, the controls don't. */
+
+:root,
+[data-finish="tps-l2"] {
+  --housing-rgb: 54 98 150;
+  --housing-hi: #5785bb;
+  --housing-lo: #264a75;
+  --housing-ink-rgb: 244 247 250;
+}
+[data-finish="sports"] {
+  --housing-rgb: 247 196 16;
+  --housing-hi: #ffdf62;
+  --housing-lo: #c99600;
+  --housing-ink-rgb: 28 23 10;
+}
+[data-finish="pro"] {
+  --housing-rgb: 34 40 47;
+  --housing-hi: #4a545e;
+  --housing-lo: #14181c;
+  --housing-ink-rgb: 231 235 238;
+}
+[data-finish="dd9"] {
+  --housing-rgb: 199 181 141;
+  --housing-hi: #e6d9b9;
+  --housing-lo: #988560;
+  --housing-ink-rgb: 34 28 16;
+}
+[data-finish="chrome-tape"] {
+  --housing-rgb: 234 222 197;
+  --housing-hi: #fbf4e4;
+  --housing-lo: #bdab87;
+  --housing-ink-rgb: 48 33 23;
+}
+
+/* The paint: flat enamel, lit from above. No gradient sweep: a real housing
+   is one colour, and its shape is told by its edges. */
+.housing {
+  background-color: rgb(var(--housing-rgb));
+  color: rgb(var(--housing-ink-rgb));
+}
+
+/* The aluminium trim that closes the housing, a lathe-turned hairline. */
+.housing-trim {
+  height: 5px;
+  background: linear-gradient(180deg, #f4f6f8 0%, #c3cad1 38%, #8b949d 78%, #4c555e 100%);
+}
+
+/* A bare aluminium key, the same on every finish. */
+.alu-key {
+  color: #171c21;
+  background: linear-gradient(180deg, #f3f5f7 0%, #d5dadf 52%, #bcc4cb 100%);
+  border: 1px solid rgb(0 0 0 / 0.38);
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 0 rgb(255 255 255 / 0.14),
+    0 2px 4px rgb(0 0 0 / 0.32);
+}
+@media (hover: hover) {
+  .alu-key:hover {
+    background: linear-gradient(180deg, #ffffff 0%, #e2e6ea 52%, #c9d0d6 100%);
+  }
+}
+.alu-key:active,
+.alu-key[aria-pressed="true"] {
+  background: linear-gradient(180deg, #b7bfc6 0%, #ccd2d8 60%, #d9dee2 100%);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.38);
+}
+
+/* The orange key: the one thing to press on any surface. */
+.play-key {
+  color: #14100c;
+  background: linear-gradient(180deg, #ff8a4c 0%, #f2662c 48%, #dd5116 100%);
+  border: 1px solid #a13a0c;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 2px 5px rgb(0 0 0 / 0.35);
+}
+@media (hover: hover) {
+  .play-key:hover {
+    background: linear-gradient(180deg, #ff9b63 0%, #f8743b 48%, #e55a1f 100%);
+  }
+}
+.play-key:active {
+  background: linear-gradient(180deg, #d24c12 0%, #e85f26 100%);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.45);
+}
+
+/* Graphite: a key set in the dark half of the machine. */
+.deck-key {
+  color: rgb(var(--ink-100-rgb));
+  background: linear-gradient(180deg, #2f3842 0%, #222931 100%);
+  border: 1px solid rgb(0 0 0 / 0.6);
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.13),
+    0 2px 4px rgb(0 0 0 / 0.4);
+}
+@media (hover: hover) {
+  .deck-key:hover {
+    background: linear-gradient(180deg, #3a4550 0%, #2a333c 100%);
+  }
+}
+.deck-key:active,
+.deck-key[aria-pressed="true"],
+.deck-key[aria-expanded="true"] {
+  background: linear-gradient(180deg, #171c21 0%, #1f262d 100%);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.6);
+}
+
+/* Lettering. The width axis does what tracking used to: a key's legend is
+   expanded, a cassette label condensed. */
+.font-wide {
+  font-stretch: 116%;
+}
+.font-narrow {
+  font-stretch: 78%;
+}
+.key-legend {
+  font-size: 12.5px;
+  font-weight: 700;
+  font-stretch: 108%;
+  line-height: 1;
+}
+
+/* A readout: dark glass, green ink. */
+.lcd {
+  color: rgb(var(--lcd-green-rgb));
+  background: linear-gradient(180deg, #06120d 0%, #0b1c15 100%);
+  border: 1px solid rgb(0 0 0 / 0.75);
+  border-radius: 7px;
+  box-shadow:
+    inset 0 2px 5px rgb(0 0 0 / 0.8),
+    0 1px 0 rgb(255 255 255 / 0.18);
+}
+
+/* A finish in the menu: a small housing with its trim along the foot. */
+.finish-swatch {
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.6),
+    0 0 0 2px rgb(255 255 255 / 0.16);
+}
+.finish-swatch::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: linear-gradient(180deg, #f4f6f8, #8b949d);
+}
+.finish-swatch[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px rgb(var(--deck-800-rgb)),
+    0 0 0 4px rgb(var(--ink-100-rgb));
+}

@@ -134,17 +134,15 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
     // No key={cfgTick}: remounting on every config refresh snapped the owner
     // section shut and replayed the rows mid-tap. cfgTick as a prop re-renders.
     <div data-cfg={cfgTick}>
-      <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-ink-400">Export</p>
-      <p className="mt-0.5 truncate text-[15px] font-bold text-ink">
-        {crateName} · {count} record{count === 1 ? "" : "s"}
-      </p>
-      <p className="mt-1 text-[11px] leading-relaxed text-ink-400">
+      <p className="font-wide truncate text-[22px] font-extrabold leading-tight tracking-[-0.015em] text-ink">{crateName}</p>
+      <p className="mt-1 text-[15px] leading-relaxed text-ink/80">
+        {count} record{count === 1 ? "" : "s"}.{" "}
         {anyLive
-          ? "Services marked with a green lamp build the playlist on your account."
+          ? "Services with a green lamp build the playlist on your account."
           : "Pick a service to copy the tracklist and get a CSV for it."}
       </p>
 
-      <div className="mt-3 grid grid-cols-1 gap-1.5">
+      <div className="mt-5 grid grid-cols-1 gap-2">
         {PLATFORMS.map((p, i) => {
           const live = providerConfigured(p.key);
           return (
@@ -154,9 +152,7 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.04 * i, duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
               onClick={() => onPick(p.key, p.label)}
-              className={`flex min-h-[56px] items-center gap-3 rounded-xl border px-3 py-2.5 text-left shadow-key transition-[background-color,box-shadow,transform] active:translate-y-px active:shadow-keyed ${
-                live ? "border-lcd/30 bg-deck-600 hover:bg-[#2c353f]" : "border-chrome-700/50 bg-deck-700/70 hover:bg-deck-600"
-              }`}
+              className="deck-key press-key flex min-h-[64px] items-center gap-3.5 px-3.5 py-2.5 text-left"
             >
               <span
                 className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg"
@@ -165,21 +161,21 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
                 <p.Icon />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-ink">{p.label}</span>
-                <span className="block truncate text-[10.5px] text-ink-400">
+                <span className="block text-[16px] font-semibold leading-snug text-ink">{p.label}</span>
+                <span className="block truncate text-[14px] text-ink/75">
                   {!live
-                    ? "Copies the tracklist + a CSV"
+                    ? "Copies the tracklist and saves a CSV"
                     : p.key === "youtube_music"
                       ? count > 60
-                        ? "Creates it · YouTube's quota covers ~65 records a day — this may stop early"
-                        : "Creates the playlist · about 65 records a day"
+                        ? "Creates the playlist. YouTube allows about 65 a day, so it may stop early"
+                        : "Creates the playlist, up to about 65 records a day"
                       : "Creates the playlist on your account"}
                 </span>
               </span>
               <span
                 aria-label={live ? "Ready" : "Tracklist only"}
                 className={`h-2 w-2 flex-shrink-0 rounded-full ${
-                  live ? "lamp-live bg-lcd shadow-[0_0_8px_rgba(126,217,174,0.85)]" : "bg-deck-600 ring-1 ring-chrome-700"
+                  live ? "lamp-live bg-lcd " : "bg-deck-600 ring-1 ring-chrome-700"
                 }`}
               />
             </motion.button>
@@ -187,7 +183,7 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
         })}
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2">
         {/* Full width above the pair: three keys across don't fit their labels
             at phone width, and this keeps the CSV note under the CSV key. */}
         {/* aria-disabled, not disabled: disabling the focused key drops focus
@@ -197,26 +193,26 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
           onClick={shareCard}
           aria-disabled={drawing}
           aria-busy={drawing}
-          className="col-span-2 flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[10px] font-bold uppercase tracking-widest text-ink shadow-key active:translate-y-px active:shadow-keyed aria-disabled:cursor-wait aria-disabled:opacity-70 aria-disabled:active:translate-y-0 aria-disabled:active:shadow-key"
+          className="col-span-2 deck-key press-key flex min-h-12 items-center justify-center gap-2 text-[14px] font-semibold aria-disabled:cursor-wait aria-disabled:opacity-70"
         >
           {drawing ? (
-            <Loader2 size={12} className="animate-spin motion-reduce:animate-none" />
+            <Loader2 size={16} className="animate-spin motion-reduce:animate-none" />
           ) : (
-            <Share2 size={12} className="text-sony" />
+            <Share2 size={16} className="text-sony" />
           )}
           {drawing ? "Drawing card…" : "Share card"}
         </button>
         <button
           onClick={onCopy}
-          className="flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[10px] font-bold uppercase tracking-widest text-ink shadow-key active:translate-y-px active:shadow-keyed"
+          className="deck-key press-key flex min-h-12 items-center justify-center gap-2 text-[14px] font-semibold"
         >
-          <Copy size={12} /> Copy tracklist
+          <Copy size={16} /> Copy tracklist
         </button>
         <button
           onClick={onCsv}
-          className="flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[10px] font-bold uppercase tracking-widest text-ink shadow-key active:translate-y-px active:shadow-keyed"
+          className="deck-key press-key flex min-h-12 items-center justify-center gap-2 text-[14px] font-semibold"
         >
-          <Download size={12} /> Download CSV
+          <Download size={16} /> Download CSV
         </button>
       </div>
       {/* Always mounted, so screen readers announce the text when it changes.
@@ -227,7 +223,7 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
           drawing
             ? "sr-only"
             : card.msg
-              ? `mt-2 text-[10.5px] leading-relaxed ${card.state === "error" ? "text-vu" : "text-lcd"}`
+              ? `mt-2 text-[13px] leading-relaxed ${card.state === "error" ? "text-vu" : "text-lcd"}`
               : undefined
         }
       >
@@ -235,33 +231,33 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
       </p>
       {/* Honest about what a CSV is for: the old copy implied each service
           would take it directly, and none of them does. */}
-      <p className="mt-2 text-[10px] leading-relaxed text-ink-600">
+      <p className="mt-4 text-[14px] leading-relaxed text-ink/75">
         No streaming service imports a CSV by itself. Use it with an importer such as{" "}
-        <a href="https://www.tunemymusic.com" target="_blank" rel="noopener noreferrer" className="text-ink-400 underline decoration-dotted underline-offset-2">
+        <a href="https://www.tunemymusic.com" target="_blank" rel="noopener noreferrer" className="text-ink/80 underline decoration-dotted underline-offset-2">
           TuneMyMusic
         </a>{" "}
         or{" "}
-        <a href="https://soundiiz.com" target="_blank" rel="noopener noreferrer" className="text-ink-400 underline decoration-dotted underline-offset-2">
+        <a href="https://soundiiz.com" target="_blank" rel="noopener noreferrer" className="text-ink/80 underline decoration-dotted underline-offset-2">
           Soundiiz
         </a>
         .
       </p>
 
       {/* ── For the site owner ─────────────────────────────────────── */}
-      <details className="group mt-3 rounded-xl border border-white/10 bg-black/20">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 text-[10px] font-bold uppercase tracking-widest text-ink-400 hover:text-ink">
-          Set up one-tap export · site owner
+      <details className="group mt-5 border-t border-white/10">
+        <summary className="flex cursor-pointer list-none items-center min-h-12 justify-between text-[14px] font-semibold text-ink/80 hover:text-ink">
+          Set up one-tap export (site owner)
           <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
         </summary>
-        <div className="space-y-3 px-3 pb-3">
+        <div className="space-y-3 pb-3">
           <div>
-            <p className="text-[10px] text-ink-400">Redirect URI to register (trailing slash included):</p>
+            <p className="text-[13px] text-ink/80">Redirect URI to register (trailing slash included):</p>
             <button
               onClick={onCopyRedirect}
               className="mt-1 flex w-full items-center gap-2 overflow-hidden rounded-lg border border-white/[0.12] bg-white/[0.04] px-2.5 py-2 text-left hover:border-white/25"
             >
-              <Copy size={11} className="flex-shrink-0 text-ink-400" />
-              <span className="truncate font-mono text-[10px] text-ink">{origin}</span>
+              <Copy size={11} className="flex-shrink-0 text-ink/80" />
+              <span className="truncate font-mono text-[13px] text-ink">{origin}</span>
             </button>
           </div>
           {PLATFORMS.filter((p) => SETUP[p.key]).map((p) => {
@@ -270,15 +266,15 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
             const setup = SETUP[p.key];
             return (
               <div key={p.key} className="border-t border-white/[0.06] pt-2.5">
-                <p className="flex items-center gap-2 text-[11px] font-bold text-ink">
+                <p className="flex items-center gap-2 text-[13px] font-bold text-ink">
                   <span className={`h-1.5 w-1.5 rounded-full ${live ? "bg-lcd" : "bg-vu"}`} />
                   {p.label}
-                  <span className={`text-[10px] font-normal ${live ? "text-lcd" : "text-ink-400"}`}>
+                  <span className={`text-[13px] font-normal ${live ? "text-lcd" : "text-ink/80"}`}>
                     {live ? "ready" : missing.length ? `missing ${missing.join(", ")}` : "not configured"}
                   </span>
                 </p>
                 {!live && (
-                  <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[10px] leading-relaxed text-ink-400">
+                  <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[13px] leading-relaxed text-ink/80">
                     {setup.steps.map((s) => (
                       <li key={s}>{s}</li>
                     ))}
@@ -288,14 +284,14 @@ export function ExportSheet({ count, crateName, cfgTick, onPick, onCopy, onCsv, 
                   href={setup.console}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1 inline-block text-[10px] text-tps underline decoration-dotted underline-offset-2"
+                  className="mt-1 inline-block text-[13px] text-tps underline decoration-dotted underline-offset-2"
                 >
                   {setup.consoleLabel} ↗
                 </a>
               </div>
             );
           })}
-          <p className="border-t border-white/[0.06] pt-2.5 text-[10px] leading-relaxed text-ink-600">
+          <p className="border-t border-white/[0.06] pt-2.5 text-[13px] leading-relaxed text-ink/70">
             Vercel applies environment variable changes only to new deployments — redeploy after
             setting them.
           </p>

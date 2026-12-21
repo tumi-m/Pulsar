@@ -382,4 +382,9 @@ describe("the J-card fallback", () => {
     const spread = new Set(["kendrick lamar", "jamie xx", "doechii", "charli xcx", "peggy gou", "fontaines d.c."].map(jcardAccent));
     expect(spread.size).toBeGreaterThanOrEqual(3);
   });
+
+  it("looks the cover up for a record saved without artwork, instead of crashing", () => {
+    render(<Artwork src={undefined} artist="Fontaines D.C." title="Romance" />);
+    expect(document.querySelector("img")?.getAttribute("src")).toBe("/api/artwork?artist=Fontaines%20D.C.&title=Romance");
+  });
 });
