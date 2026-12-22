@@ -126,6 +126,16 @@ const base = { system: "You are a test.", messages: [{ role: "user" as const, co
 /* ── request shape ──────────────────────────────────────────────── */
 
 describe("runToolLoop: the request", () => {
+  it("names the model the way the host does: the -cloud tag is only for a local Ollama", async () => {
+    const { modelName } = await import("@/lib/ai/config");
+    const at = (baseUrl: string, model: string) => modelName({ baseUrl, model, apiKey: "k" });
+    expect(at("https://ollama.com", "deepseek-v4.1-flash:1214-cloud")).toBe("deepseek-v4.1-flash:1214");
+    expect(at("https://ollama.com", "gemma4:cloud")).toBe("gemma4");
+    expect(at("https://ollama.com", "gpt-oss:120b")).toBe("gpt-oss:120b");
+    expect(at("http://localhost:11434", "gpt-oss:120b-cloud")).toBe("gpt-oss:120b-cloud");
+    expect(at("https://notollama.com", "x:cloud")).toBe("x:cloud");
+  });
+
   it("defaults to DeepSeek-V4.1-Flash-1214 and sends the tools as Ollama functions", async () => {
     const { sent } = model(textTurn("hi"));
     const tool = lookup();
