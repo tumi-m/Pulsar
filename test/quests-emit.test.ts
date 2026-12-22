@@ -5,11 +5,12 @@ import { on, type PulsarEventName } from "@/lib/events";
 import {
   createCrate,
   getCrates,
-  mergeCollections,
   toggleFavorite,
   toggleInCrate,
   togglePlaylist,
+  replaceCollection,
 } from "@/lib/collection";
+import { mergeCollections } from "@/lib/sync-merge";
 import {
   LISTEN_AFTER_S,
   PlayerProvider,
@@ -146,10 +147,7 @@ describe("lib/collection", () => {
       { favorites: [r("1")], crates: [{ id: "a", name: "A", releases: [r("1")] }] },
       { favorites: [r("2")], crates: [{ id: "b", name: "A", releases: [r("3")] }, { id: "c", name: "C", releases: [r("4")] }] }
     );
-    // SyncBridge's writeLocal: straight into storage, never through a toggle.
-    localStorage.setItem("pulsar_favorites_v1", JSON.stringify(merged.favorites));
-    localStorage.setItem("pulsar_crates_v2", JSON.stringify(merged.crates));
-    window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    replaceCollection(merged.favorites, merged.crates);
     expect(merged.crates[0].releases).toHaveLength(2);
     expect(added).toEqual([]);
     expect(faved).toEqual([]);

@@ -16,8 +16,8 @@ import {
   togglePlaylist,
   removeFromPlaylist,
   removeFromCrate,
-  mergeCollections,
 } from "@/lib/collection";
+import { mergeCollections } from "@/lib/sync-merge";
 import type { Release } from "@/lib/types";
 
 const r = (id: string): Release =>

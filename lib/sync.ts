@@ -7,9 +7,9 @@
  *
  * Design: localStorage remains the OFFLINE-FIRST source of truth — the UI
  * reads/writes it exactly as before (lib/collection.ts). When a user is
- * signed in, this module mirrors every change up to Supabase and pulls the
- * remote copy down on sign-in, so the collection follows them across devices.
- * Nothing breaks when signed out or offline; the next sign-in re-syncs.
+ * signed in, this module sends every change up to Supabase and brings other
+ * devices' changes down (on sign-in, and on coming back to the tab), so the
+ * collection follows them. Nothing breaks when signed out or offline.
  *
  * Auth is Supabase magic-link (email) — no password, no OAuth app to
  * configure. A user only ever sees their own rows (RLS in schema.sql).
@@ -17,7 +17,8 @@
 
 import { supabase } from "./supabase";
 import type { Release } from "./types";
-import { getCrates, getFavorites } from "./collection";
+import { collectionIntact, getCrates, getFavorites, replaceCollection, type Crate } from "./collection";
+import { changesSince, mergeCollections, type Collection, type SyncBase } from "./sync-merge";
 
 /** Is the sync layer configured (Supabase present + auth available)? */
 export function syncConfigured(): boolean {
@@ -28,12 +29,17 @@ export function syncConfigured(): boolean {
   );
 }
 
-/** Currently signed-in user id, or null. */
+/**
+ * Currently signed-in user id, or null. From the session this browser holds:
+ * asking the server each time cost a request per counted play, and answered
+ * "signed out" whenever the connection dropped. Row security checks the token
+ * on every write either way.
+ */
 export async function currentUserId(): Promise<string | null> {
   if (!syncConfigured()) return null;
   try {
-    const { data } = await supabase.auth.getUser();
-    return data?.user?.id ?? null;
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.user?.id ?? null;
   } catch {
     return null;
   }
@@ -73,7 +79,13 @@ export function onAuthChange(fn: (userId: string | null) => void): () => void {
   return () => data.subscription.unsubscribe();
 }
 
-// ── Push: local → Supabase ─────────────────────────────────────────
+// ── The collection, both ways ──────────────────────────────────────
+//
+// The rules live in lib/sync-merge.ts. In short: this device keeps the BASE,
+// what the server held when it last looked, so a record missing from one side
+// can be told apart as removed or not yet added. Nothing is ever sent before
+// a pull has succeeded, because a push without one can't tell an empty device
+// from a listener who deleted everything.
 
 /**
  * The client-side `supabase` proxy carries no generated Database generic, so
@@ -85,188 +97,210 @@ export function onAuthChange(fn: (userId: string | null) => void): () => void {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const table = (name: string) => supabase.from(name) as any;
 
-/**
- * Mirror the local collection up to Supabase for `userId`.
- *
- * MERGE, never replace: remote rows are upserted on the existing unique
- * constraints (crates.name per user, favorites/crate_items per release id),
- * and local-only deletions are reconciled explicitly by id list. A crashed
- * push can never wipe the remote collection the way delete-all+reinsert
- * could — every step is additive or an exact keyed delete.
- */
-export async function pushCollection(userId: string): Promise<void> {
-  if (!syncConfigured()) return;
+const BASE_KEY = "pulsar_sync_base_v1";
+/** The server hands out this many rows at most, whatever is asked for. */
+const PAGE = 1000;
+/** Ids in one delete: they travel in the URL. */
+const IDS = 80;
+const ROWS = 400;
+
+function readBase(user: string): SyncBase | null {
   try {
-    // ── Favorites ────────────────────────────────────────────────
-    const favs = getFavorites();
-    const favIds = favs.map((r) => r.id);
-    // Remote rows not present locally were removed on this device → delete.
-    const { data: remoteFavIds } = await table("favorites")
-      .select("release->>'id' as rid")
-      .eq("user_id", userId);
-    const localFavSet = new Set(favIds);
-    const staleFavs = (remoteFavIds ?? [])
-      .map((r: { rid?: string }) => r.rid)
-      .filter((id?: string) => id && !localFavSet.has(id));
-    if (staleFavs.length) {
-      await table("favorites")
-        .delete()
-        .eq("user_id", userId)
-        .in("release->>'id'", staleFavs);
-    }
-    for (const chunk of chunked(favs, 500)) {
-      const { error } = await table("favorites").upsert(
-        chunk.map((release) => ({ user_id: userId, release })),
-        { onConflict: "user_id,release_id", ignoreDuplicates: false } // needs migration 0004
-      );
-      if (error) console.warn("[sync] favorites upsert:", error.message);
-    }
-
-    // ── Crates ───────────────────────────────────────────────────
-    const crates = getCrates();
-    const { data: remoteCrates } = await table("crates")
-      .select("id, name")
-      .eq("user_id", userId);
-    const remoteCrateRows = (remoteCrates ?? []) as { id: string; name: string }[];
-
-    // Upsert crate metadata keyed by (user_id, name). Local crate ids are
-    // client-generated, so reuse the remote id when the name matches — that
-    // keeps crate_items linked across devices.
-    const remoteByName = new Map(remoteCrateRows.map((c) => [c.name, c]));
-    const crateIdFor = new Map<string, string>();
-    for (const c of crates) {
-      const remote = remoteByName.get(c.name);
-      const id = remote?.id ?? c.id;
-      crateIdFor.set(c.id, id);
-    }
-    const staleCrates = remoteCrateRows.filter((c) => {
-      // Remote crate whose name no longer exists locally (renamed/deleted).
-      return !crates.some((c2) => crateIdFor.get(c2.id) === c.id);
-    });
-    if (staleCrates.length) {
-      await table("crates")
-        .delete()
-        .in("id", staleCrates.map((c) => c.id))
-        .eq("user_id", userId);
-    }
-    // Crates the server already has (matched by name) keep their uuid. New
-    // ones are INSERTED WITHOUT AN ID so Postgres generates one: this used to
-    // upsert with the client id — "crate-lx3k2-1" — into a `uuid` primary key,
-    // which Postgres rejects, and the error went to console.warn. No crate
-    // ever reached the server, so cross-device crates never worked at all.
-    const unsynced = crates.filter((c) => !remoteByName.has(c.name));
-    for (const chunk of chunked(unsynced, 100)) {
-      const { data: created, error } = await table("crates")
-        .insert(chunk.map((c) => ({ user_id: userId, name: c.name })))
-        .select("id, name");
-      if (error) {
-        console.warn("[sync] crates insert:", error.message);
-        for (const c of chunk) crateIdFor.delete(c.id); // don't push items for a crate that doesn't exist
-        continue;
-      }
-      // Pair each returned row back to its local crate by name, first-come,
-      // so two local crates with the same name each get their own uuid.
-      const pending = [...chunk];
-      for (const row of (created ?? []) as { id: string; name: string }[]) {
-        const i = pending.findIndex((c) => c.name === row.name);
-        if (i !== -1) crateIdFor.set(pending.splice(i, 1)[0].id, row.id);
-      }
-    }
-
-    // ── Crate items ──────────────────────────────────────────────
-    for (const c of crates) {
-      const crateId = crateIdFor.get(c.id);
-      // A client id means the crate never made it to the server; its items
-      // would only violate the foreign key.
-      if (!crateId || crateId === c.id) continue;
-      const { data: remoteItems } = await table("crate_items")
-        // PostgREST's own syntax — alias:column->>key. The SQL form
-        // "release->>'id' as rid" is a parse error, so remoteItems was always
-        // null and stale items were never removed.
-        .select("rid:release->>id")
-        .eq("crate_id", crateId);
-      const localSet = new Set(c.releases.map((r) => r.id));
-      const staleItems = (remoteItems ?? [])
-        .map((r: { rid?: string }) => r.rid)
-        .filter((id?: string) => id && !localSet.has(id));
-      if (staleItems.length) {
-        await table("crate_items")
-          .delete()
-          .eq("crate_id", crateId)
-          .in("release->>'id'", staleItems);
-      }
-      for (const chunk of chunked(c.releases, 500)) {
-        const { error } = await table("crate_items").upsert(
-          chunk.map((release) => ({ crate_id: crateId, release })),
-          { onConflict: "crate_id,release_id" } // needs migration 0004
-        );
-        if (error) console.warn("[sync] crate_items upsert:", error.message);
-      }
-    }
-  } catch (err) {
-    console.warn(
-      "[sync] push failed (offline/RLS) — local copy stays authoritative:",
-      err instanceof Error ? err.message : err
-    );
+    const b = JSON.parse(localStorage.getItem(BASE_KEY) ?? "null") as SyncBase | null;
+    if (!b || b.user !== user || !Array.isArray(b.favorites) || !Array.isArray(b.crates)) return null;
+    // Without the lists it was made from, it would read as "everything was deleted".
+    return collectionIntact() ? b : null;
+  } catch {
+    return null;
   }
 }
 
+function saveBase(base: SyncBase): void {
+  try {
+    localStorage.setItem(BASE_KEY, JSON.stringify(base));
+  } catch {
+    /* storage full: the next sync starts from the older base, or a union */
+  }
+}
+
+/** One sync at a time, across tabs too: they share the base. */
+let queue: Promise<unknown> = Promise.resolve();
+function alone<T>(work: () => Promise<T>): Promise<T> {
+  const run = () =>
+    typeof navigator !== "undefined" && navigator.locks
+      ? (navigator.locks.request("pulsar-sync", work) as Promise<T>)
+      : work();
+  const next = queue.then(run, run);
+  queue = next.catch(() => {});
+  return next;
+}
+
 /** Split a list into fixed-size batches (Supabase payload safety). */
-function chunked<T>(arr: T[], size: number): T[][] {
+function chunked<T>(arr: readonly T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
   return out;
 }
 
-// ── Pull: Supabase → local ─────────────────────────────────────────
-
-interface RemoteCrateRow {
-  id: string;
-  name: string;
+interface Answer<T> {
+  data: T[] | null;
+  error: { message: string } | null;
+  count?: number | null;
 }
 
 /**
- * Fetch the remote collection for `userId`. Returns null when the user has
- * nothing stored remotely (so the caller keeps the local copy untouched).
+ * Every row of a query. The client reports failure in the answer, never by
+ * throwing, and stops at a page: both used to read as "nothing there".
  */
-export async function pullCollection(userId: string): Promise<{
-  favorites: Release[];
-  crates: { id: string; name: string; releases: Release[] }[];
-} | null> {
-  if (!syncConfigured()) return null;
-  try {
-    const { data: favRows } = await supabase
-      .from("favorites")
-      .select("release")
-      .eq("user_id", userId)
-      .order("added_at", { ascending: false });
-    const favorites = (favRows ?? []).map((r) => (r as { release: Release }).release);
-
-    const { data: crateRows } = await supabase
-      .from("crates")
-      .select("id, name")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: true });
-    const cratesMeta = (crateRows as RemoteCrateRow[] | null) ?? [];
-    if (!favRows?.length && !cratesMeta.length) return null;
-
-    const crates = [];
-    for (const c of cratesMeta) {
-      const { data: items } = await supabase
-        .from("crate_items")
-        .select("release")
-        .eq("crate_id", c.id)
-        .order("added_at", { ascending: false });
-      crates.push({
-        id: c.id,
-        name: c.name,
-        releases: (items ?? []).map((i) => (i as { release: Release }).release),
-      });
-    }
-    return { favorites, crates };
-  } catch {
-    return null;
+async function every<T>(page: (from: number, to: number) => PromiseLike<Answer<T>>): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, error, count } = await page(rows.length, rows.length + PAGE - 1);
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("no answer");
+    rows.push(...data);
+    if (!data.length || (typeof count === "number" && rows.length >= count)) return rows;
   }
+}
+
+async function sent(what: string, request: PromiseLike<{ error: { message: string } | null }>): Promise<void> {
+  const { error } = await request;
+  if (error) throw new Error(`${what}: ${error.message}`);
+}
+
+/** What the server holds. Throws when it couldn't all be read. */
+async function pull(user: string): Promise<Collection> {
+  const [favs, crateRows] = await Promise.all([
+    every<{ release: Release }>((from, to) =>
+      table("favorites")
+        .select("release", { count: "exact" })
+        .eq("user_id", user)
+        .order("added_at", { ascending: false })
+        .order("id")
+        .range(from, to)
+    ),
+    every<{ id: string; name: string }>((from, to) =>
+      table("crates")
+        .select("id, name", { count: "exact" })
+        .eq("user_id", user)
+        .order("created_at", { ascending: true })
+        .order("id")
+        .range(from, to)
+    ),
+  ]);
+  const crates: Crate[] = crateRows.map((c) => ({ id: c.id, name: c.name, releases: [] }));
+  const byId = new Map(crates.map((c) => [c.id, c]));
+  for (const some of chunked(crates, IDS)) {
+    const items = await every<{ crate_id: string; release: Release }>((from, to) =>
+      table("crate_items")
+        .select("crate_id, release", { count: "exact" })
+        .in("crate_id", some.map((c) => c.id))
+        .order("added_at", { ascending: false })
+        .order("id")
+        .range(from, to)
+    );
+    for (const i of items) byId.get(i.crate_id)?.releases.push(i.release);
+  }
+  return { favorites: favs.map((r) => r.release), crates };
+}
+
+/**
+ * Rows in the order they are shown. The server only knows order by time, and
+ * a batch written together shares one, so each gets its own millisecond.
+ */
+const inOrder = (releases: readonly Release[], owner: Record<string, string>) => {
+  const now = Date.now();
+  return releases.map((release, i) => ({ ...owner, release, added_at: new Date(now - i).toISOString() }));
+};
+
+/** Send what changed here since `base`, noting each piece as it lands. */
+async function send(user: string, base: SyncBase): Promise<void> {
+  const local = { favorites: getFavorites(), crates: getCrates() };
+  const { favorites, crates } = changesSince(base, local);
+  const land = (step: () => void) => {
+    step();
+    saveBase(base);
+  };
+
+  for (const some of chunked(inOrder(favorites.add, { user_id: user }), ROWS)) {
+    await sent("favorites", table("favorites").upsert(some, { onConflict: "user_id,release_id" })); // needs migration 0004
+    land(() => base.favorites.unshift(...some.map((r) => r.release.id)));
+  }
+  for (const some of chunked(favorites.remove, IDS)) {
+    await sent("favorites", table("favorites").delete().eq("user_id", user).in("release_id", some));
+    const gone = new Set(some);
+    land(() => (base.favorites = base.favorites.filter((id) => !gone.has(id))));
+  }
+
+  // One at a time, so each new crate is known by its own id even when two
+  // share a name. The server makes the id: ours isn't a uuid.
+  const fill = [...crates.fill];
+  for (const crate of crates.create) {
+    const { data, error } = (await table("crates")
+      .insert({ user_id: user, name: crate.name })
+      .select("id")
+      .single()) as { data: { id: string } | null; error: { message: string } | null };
+    if (error || !data) throw new Error(`crates: ${error?.message ?? "no id"}`);
+    land(() => base.crates.push({ id: data.id, local: crate.id, name: crate.name, releases: [] }));
+    if (crate.releases.length) fill.push({ id: data.id, crate, remove: [] });
+  }
+  for (const { id, name } of crates.rename) {
+    await sent("crates", table("crates").update({ name }).eq("id", id).eq("user_id", user));
+    land(() => (base.crates.find((b) => b.id === id)!.name = name));
+  }
+  for (const { id, crate, remove } of fill) {
+    for (const some of chunked(inOrder(crate.releases, { crate_id: id }), ROWS))
+      await sent("crate_items", table("crate_items").upsert(some, { onConflict: "crate_id,release_id" })); // 0004 again
+    for (const some of chunked(remove, IDS))
+      await sent("crate_items", table("crate_items").delete().eq("crate_id", id).in("release_id", some));
+    land(() => (base.crates.find((b) => b.id === id)!.releases = crate.releases.map((r) => r.id)));
+  }
+  // Last, so records that moved out of a crate are safe before it goes.
+  for (const some of chunked(crates.remove, IDS)) {
+    await sent("crates", table("crates").delete().eq("user_id", user).in("id", some));
+    const gone = new Set(some);
+    land(() => (base.crates = base.crates.filter((b) => !gone.has(b.id))));
+  }
+}
+
+const quietly = async (what: string, work: () => Promise<void>): Promise<boolean> => {
+  try {
+    await work();
+    return true;
+  } catch (err) {
+    console.warn(`[sync] ${what} didn't finish; this device keeps its copy:`, err instanceof Error ? err.message : err);
+    return false;
+  }
+};
+
+async function both(user: string): Promise<void> {
+  const remote = await pull(user);
+  // Read after the wait, so a record saved meanwhile is part of the merge.
+  const known = readBase(user);
+  const local = { favorites: getFavorites(), crates: getCrates() };
+  const { favorites, crates, base } = mergeCollections(local, remote, known);
+  if (JSON.stringify({ favorites, crates }) !== JSON.stringify(local) && !replaceCollection(favorites, crates))
+    throw new Error("this browser's storage is full");
+  const next = { user, ...base };
+  saveBase(next);
+  await send(user, next);
+}
+
+/** Pull, merge, and send back what the server lacks. False when it couldn't. */
+export async function syncCollection(user: string): Promise<boolean> {
+  if (!syncConfigured()) return false;
+  return alone(() => quietly("sync", () => both(user)));
+}
+
+/** Send what changed on this device. Pulls first if this device never has. */
+export async function pushCollection(user: string): Promise<boolean> {
+  if (!syncConfigured()) return false;
+  return alone(() =>
+    quietly("push", () => {
+      const base = readBase(user);
+      return base ? send(user, base) : both(user);
+    })
+  );
 }
 
 /** Record a listen for the taste/daily-mix history (best-effort). */

@@ -1,0 +1,306 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Release } from "@/lib/types";
+
+/* ── a small Supabase: tables, a row limit, and a line that can drop ── */
+
+type Row = Record<string, unknown> & { id: string };
+const db = vi.hoisted(() => ({
+  tables: {} as Record<string, Row[]>,
+  /** "table.op" that answers with an error, or "*". */
+  fail: new Set<string>(),
+  log: [] as string[],
+  seq: 0,
+}));
+
+vi.mock("@/lib/supabase", () => {
+  const rid = (r: Row) => (r.release as { id?: string } | undefined)?.id;
+  const from = (name: string) => {
+    let op = "select";
+    let body: Record<string, unknown>[] = [];
+    let conflict: string[] = [];
+    let range: [number, number] = [0, 999];
+    let single = false;
+    const keep: ((r: Row) => boolean)[] = [];
+    const value = (r: Row, col: string) => (col === "release_id" ? rid(r) : r[col]);
+    const answer = () => {
+      db.log.push(`${name}.${op}`);
+      if (db.fail.has("*") || db.fail.has(`${name}.${op}`)) return { data: null, error: { message: "network down" }, count: null };
+      const rows = (db.tables[name] ??= []);
+      const hit = rows.filter((r) => keep.every((k) => k(r)));
+      if (op === "select") {
+        if (name !== "crates") hit.sort((a, b) => String(b.added_at).localeCompare(String(a.added_at)));
+        // Never more than a thousand rows, whatever is asked for.
+        return { data: structuredClone(hit.slice(range[0], Math.min(range[1] + 1, range[0] + 1000))), error: null, count: hit.length };
+      }
+      if (op === "delete") {
+        db.tables[name] = rows.filter((r) => !hit.includes(r));
+        if (name === "crates")
+          db.tables.crate_items = (db.tables.crate_items ?? []).filter((i) => !hit.some((c) => c.id === i.crate_id));
+      }
+      if (op === "update") for (const r of hit) Object.assign(r, body[0]);
+      if (op === "insert" || op === "upsert") {
+        const made: Row[] = [];
+        for (const b of body) {
+          if (name === "crate_items" && !(db.tables.crates ?? []).some((c) => c.id === b.crate_id))
+            return { data: null, error: { message: "violates foreign key" }, count: null };
+          const next = { id: `uuid-${++db.seq}`, ...structuredClone(b) } as Row;
+          const old = op === "upsert" ? rows.find((r) => conflict.every((c) => value(r, c) === value(next, c))) : undefined;
+          if (old) Object.assign(old, structuredClone(b));
+          else rows.push(next);
+          made.push(old ?? next);
+        }
+        return { data: single ? structuredClone(made[0]) : structuredClone(made), error: null, count: null };
+      }
+      return { data: null, error: null, count: null };
+    };
+    const q: Record<string, unknown> = {
+      select: () => q,
+      insert: (b: Record<string, unknown> | Record<string, unknown>[]) => ((op = "insert"), (body = [b].flat()), q),
+      upsert: (b: Record<string, unknown>[], o: { onConflict: string }) => (
+        (op = "upsert"), (body = b), (conflict = o.onConflict.split(",")), q
+      ),
+      update: (b: Record<string, unknown>) => ((op = "update"), (body = [b]), q),
+      delete: () => ((op = "delete"), q),
+      eq: (col: string, v: unknown) => (keep.push((r) => value(r, col) === v), q),
+      in: (col: string, v: unknown[]) => (keep.push((r) => v.includes(value(r, col))), q),
+      order: () => q,
+      range: (a: number, b: number) => ((range = [a, b]), q),
+      single: () => ((single = true), q),
+      then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(answer()).then(ok, bad),
+    };
+    return q;
+  };
+  return { supabase: { from } };
+});
+
+import {
+  createCrate,
+  deleteCrate,
+  getCrates,
+  getFavorites,
+  importCrate,
+  renameCrate,
+  toggleFavorite,
+  toggleInCrate,
+} from "@/lib/collection";
+import { pushCollection, syncCollection } from "@/lib/sync";
+
+const r = (id: string) => ({ id, artist: `Artist ${id}`, title: `Title ${id}`, type: "album", tags: [] }) as unknown as Release;
+
+/* ── two devices, one browser storage swapped between them ── */
+
+const devices: Record<string, Record<string, string>> = {};
+let current = "";
+function on(device: string) {
+  if (current) devices[current] = { ...localStorage };
+  localStorage.clear();
+  for (const [k, v] of Object.entries(devices[device] ?? {})) localStorage.setItem(k, v);
+  current = device;
+}
+const favs = () => getFavorites().map((x) => x.id);
+const crates = () => Object.fromEntries(getCrates().map((c) => [c.name, c.releases.map((x) => x.id)]));
+const crateId = (name: string) => getCrates().find((c) => c.name === name)!.id;
+const serverFavs = () => (db.tables.favorites ?? []).map((x) => (x.release as Release).id).sort();
+
+beforeEach(() => {
+  localStorage.clear();
+  for (const k of Object.keys(devices)) delete devices[k];
+  current = "";
+  db.tables = {};
+  db.fail.clear();
+  db.log.length = 0;
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://x.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+/** A laptop with a collection, synced, and a phone that has just signed in. */
+async function pair() {
+  on("laptop");
+  toggleFavorite(r("f1"));
+  toggleFavorite(r("f2"));
+  const c = createCrate("Late night");
+  for (const id of ["a", "b", "c"]) toggleInCrate(c.id, r(id));
+  await syncCollection("me");
+  on("phone");
+  await syncCollection("me");
+}
+
+describe("a collection on two devices", () => {
+  it("arrives whole and in order, without the empty crate a new device starts with twice over", async () => {
+    await pair();
+    expect(favs()).toEqual(["f2", "f1"]);
+    expect(crates()["Late night"]).toEqual(["c", "b", "a"]);
+    expect(getCrates().filter((c) => c.name === "My Crate")).toHaveLength(1);
+  });
+
+  it("sends back what is added on the second device to a crate that came from the first", async () => {
+    await pair();
+    toggleInCrate(crateId("Late night"), r("d"));
+    await pushCollection("me");
+    on("laptop");
+    await syncCollection("me");
+    expect(crates()["Late night"]).toEqual(["d", "c", "b", "a"]);
+  });
+
+  it("lets a removal stay removed on both", async () => {
+    await pair();
+    toggleFavorite(r("f1"));
+    toggleInCrate(crateId("Late night"), r("b"));
+    await pushCollection("me");
+    expect(serverFavs()).toEqual(["f2"]);
+    on("laptop");
+    await syncCollection("me");
+    expect(favs()).toEqual(["f2"]);
+    expect(crates()["Late night"]).toEqual(["c", "a"]);
+  });
+
+  it("doesn't take away what the other device added in the meantime", async () => {
+    await pair();
+    toggleFavorite(r("phone-only"));
+    await pushCollection("me");
+    on("laptop"); // hasn't heard about it yet
+    toggleFavorite(r("laptop-only"));
+    await pushCollection("me");
+    expect(serverFavs()).toEqual(["f1", "f2", "laptop-only", "phone-only"]);
+    await syncCollection("me");
+    expect(favs().sort()).toEqual(["f1", "f2", "laptop-only", "phone-only"]);
+  });
+
+  it("renames and deletes a crate everywhere, rather than leaving a copy", async () => {
+    await pair();
+    renameCrate(crateId("Late night"), "Later night");
+    await pushCollection("me");
+    on("laptop");
+    await syncCollection("me");
+    expect(Object.keys(crates()).sort()).toEqual(["Later night", "My Crate"]);
+    deleteCrate(crateId("Later night"));
+    await pushCollection("me");
+    on("phone");
+    await syncCollection("me");
+    expect(Object.keys(crates())).toEqual(["My Crate"]);
+    expect(db.tables.crate_items).toEqual([]);
+  });
+
+  it("keeps a deleted crate if the other device has added to it since", async () => {
+    await pair();
+    toggleInCrate(crateId("Late night"), r("new"));
+    await pushCollection("me");
+    on("laptop");
+    deleteCrate(crateId("Late night"));
+    await syncCollection("me");
+    expect(crates()["Late night"]).toContain("new");
+  });
+
+  it("keeps a playlist in its own order", async () => {
+    await pair();
+    importCrate("Side A", ["3", "1", "2"].map(r));
+    await pushCollection("me");
+    on("laptop");
+    await syncCollection("me");
+    expect(crates()["Side A"]).toEqual(["3", "1", "2"]);
+  });
+
+  it("folds together a crate the server holds twice", async () => {
+    db.tables.crates = [
+      { id: "u1", user_id: "me", name: "Dusty" },
+      { id: "u2", user_id: "me", name: "Dusty" },
+    ];
+    db.tables.crate_items = [
+      { id: "i1", crate_id: "u1", release: r("a"), added_at: "2026-01-02" },
+      { id: "i2", crate_id: "u2", release: r("b"), added_at: "2026-01-01" },
+    ];
+    await syncCollection("me");
+    expect(crates().Dusty).toEqual(["a", "b"]);
+    expect(db.tables.crates.filter((c) => c.name === "Dusty").map((c) => c.id)).toEqual(["u1"]);
+    expect(db.tables.crate_items.map((i) => (i.release as Release).id).sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("when something goes wrong", () => {
+  it("sends nothing at all if the server couldn't be read", async () => {
+    await pair();
+    on("new phone");
+    for (const part of ["favorites.select", "crates.select", "crate_items.select"]) {
+      db.fail = new Set([part]);
+      db.log.length = 0;
+      expect(await syncCollection("me")).toBe(false);
+      expect(await pushCollection("me")).toBe(false);
+      expect(db.log.filter((l) => !l.endsWith(".select"))).toEqual([]);
+    }
+    db.fail.clear();
+    expect(await syncCollection("me")).toBe(true);
+    expect(crates()["Late night"]).toEqual(["c", "b", "a"]);
+    expect(serverFavs()).toEqual(["f1", "f2"]);
+  });
+
+  it("tries a failed push again, and only what is left of it", async () => {
+    await pair();
+    toggleFavorite(r("f3"));
+    toggleInCrate(crateId("Late night"), r("d"));
+    db.fail.add("crate_items.upsert");
+    expect(await pushCollection("me")).toBe(false);
+    db.fail.clear();
+    db.log.length = 0;
+    expect(await pushCollection("me")).toBe(true);
+    expect(db.log).toEqual(["crate_items.upsert"]);
+    expect(await pushCollection("me")).toBe(true);
+    expect(db.log).toHaveLength(1); // nothing left to say
+  });
+
+  it("doesn't read a wiped or broken list as everything deleted", async () => {
+    await pair();
+    localStorage.removeItem("pulsar_favorites_v1");
+    localStorage.setItem("pulsar_crates_v2", "{oops");
+    await pushCollection("me");
+    expect(serverFavs()).toEqual(["f1", "f2"]);
+    expect(favs()).toEqual(["f2", "f1"]);
+    expect(crates()["Late night"]).toEqual(["c", "b", "a"]);
+  });
+
+  it("changes nothing when this browser has no room for the merged copy", async () => {
+    await pair();
+    on("full");
+    getCrates();
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k === "pulsar_favorites_v1") throw new DOMException("full", "QuotaExceededError");
+      real.call(this, k, v);
+    });
+    expect(await syncCollection("me")).toBe(false);
+    expect(serverFavs()).toEqual(["f1", "f2"]);
+    expect(localStorage.getItem("pulsar_sync_base_v1")).toBeNull();
+  });
+
+  it("reads past the server's row limit", async () => {
+    db.tables.favorites = Array.from({ length: 2300 }, (_, i) => ({
+      id: `f${i}`,
+      user_id: "me",
+      release: r(`x${i}`),
+      added_at: new Date(1e12 - i).toISOString(),
+    }));
+    await syncCollection("me");
+    expect(favs()).toHaveLength(2300);
+    await syncCollection("me");
+    expect(favs()).toHaveLength(2300);
+    expect(db.tables.favorites).toHaveLength(2300);
+  });
+
+  it("two syncs at once make one of each crate", async () => {
+    const c = createCrate("Once");
+    toggleInCrate(c.id, r("a"));
+    await Promise.all([syncCollection("me"), syncCollection("me"), pushCollection("me")]);
+    expect(db.tables.crates.filter((x) => x.name === "Once")).toHaveLength(1);
+    expect(db.tables.crate_items).toHaveLength(1);
+  });
+
+  it("another listener on the same device is not taken for the first", async () => {
+    await pair();
+    await syncCollection("you");
+    expect(serverFavs().filter((x) => x === "f1")).toHaveLength(2); // one each; nobody's was removed
+  });
+});

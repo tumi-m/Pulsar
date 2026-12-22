@@ -63,8 +63,8 @@ export function toggleFavorite(release: Release): boolean {
   }
   list.unshift(release);
   // The listener's own act, so the quest engine hears it. Every favourite
-  // added anywhere comes through here; the sign-in merge writes storage
-  // directly and, rightly, doesn't.
+  // added anywhere comes through here; the sync writes storage directly and,
+  // rightly, doesn't.
   if (write(FAV_KEY, list)) emit("pulsar-favorited", release);
   return true;
 }
@@ -169,7 +169,7 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
   // Every user-initiated crate add funnels through here — the picker, a new
   // crate's first record, the one-tap add and the Selector's "crate all" (via
   // togglePlaylist) — so this is the one place it's announced, once per add.
-  // The sign-in merge (mergeCollections → SyncBridge) bypasses it on purpose:
+  // The sync (lib/sync-merge → SyncBridge) bypasses it on purpose:
   // records arriving from another device aren't the listener acting now.
   if (writeCrates(crates)) emit("pulsar-crate-added", release);
   return true;
@@ -249,36 +249,27 @@ export function removeFromPlaylist(id: string): void {
   writeCrates(crates);
 }
 
+/** Put a whole synced collection in place, saying so once. Never announces a favourite or an add. */
+export function replaceCollection(favorites: Release[], crates: Crate[]): boolean {
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify(favorites));
+    localStorage.setItem(CRATES_KEY, JSON.stringify(crates));
+    window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Combine the local collection with the one pulled from the server on sign-in.
- *
- * SyncBridge used to write the remote copy straight over localStorage — "if
- * they have one, it becomes local truth". But pullCollection returns a remote
- * copy as soon as ANY favourite exists, and crates were never reaching the
- * server (see lib/sync.ts), so the remote copy's crate list was always empty:
- * signing in deleted every crate on the device, the one thing the feature
- * exists to protect. Even with sync working, anything saved while signed out
- * would have been thrown away.
- *
- * Nothing is ever removed here. Favourites are a union by release id; crates
- * match by name and take the union of their releases; crates that exist on
- * only one side are kept. Local order wins where both have an item.
+ * Are both lists really there? A missing or unreadable one reads as empty
+ * everywhere else, which is right for showing it and wrong for syncing it: an
+ * empty list says "the listener removed everything".
  */
-export function mergeCollections(
-  local: { favorites: Release[]; crates: Crate[] },
-  remote: { favorites: Release[]; crates: Crate[] }
-): { favorites: Release[]; crates: Crate[] } {
-  const unionById = (a: Release[], b: Release[]) => {
-    const seen = new Set(a.map((r) => r.id));
-    return [...a, ...b.filter((r) => !seen.has(r.id))];
-  };
-
-  const crates: Crate[] = local.crates.map((c) => ({ ...c, releases: [...c.releases] }));
-  for (const rc of remote.crates) {
-    const match = crates.find((c) => c.name.trim().toLowerCase() === rc.name.trim().toLowerCase());
-    if (match) match.releases = unionById(match.releases, rc.releases);
-    else crates.push({ ...rc, releases: [...rc.releases] });
+export function collectionIntact(): boolean {
+  try {
+    return [FAV_KEY, CRATES_KEY].every((k) => Array.isArray(JSON.parse(localStorage.getItem(k) ?? "null")));
+  } catch {
+    return false;
   }
-  return { favorites: unionById(local.favorites, remote.favorites), crates };
 }
