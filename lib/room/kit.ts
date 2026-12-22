@@ -38,6 +38,8 @@ export interface View {
   sky: [number, number, number];
   /** Which evening it is: where in the clouds, how many of them, how many stars, and whether the galaxy is up. */
   place: [number, number, number, number];
+  /** What is sharp, and how fast sharpness goes: a far-off point as a share of the height of the picture. */
+  lens?: { on: [number, number, number]; wide: number };
 }
 
 export interface Act {
@@ -138,8 +140,8 @@ ${NOISE}
 // One size of star: a few to a patch of sky, most of them faint, and each its own colour.
 vec3 stars(vec2 p, float cell, float some, float size, float a){
   vec2 g = p * cell, id = floor(g), o = vec2(h21(id + uPlace.x), h21(id + 7.7)) - 0.5; float r = length(fract(g) - 0.5 - o * 0.7) / cell;
-  float has = step(1.0 - some, h21(id + 3.3)), big = pow(h21(id + 9.1), 5.0), hue = h21(id + 5.5); float s = size * (0.5 + big);
-  float core = smoothstep(s, s * 0.25, r) * (0.22 + big * 2.4), air = big * 0.16 * exp(-r / (s * 2.6));
+  float has = step(1.0 - some, h21(id + 3.3)), big = pow(h21(id + 9.1), 9.0), hue = h21(id + 5.5); float s = size * (0.5 + big);
+  float core = smoothstep(s, s * 0.25, r) * (0.22 + big * 2.4), air = big * 0.2 * exp(-r / (s * 1.7)) * smoothstep(0.3, 0.1, r * cell);
   return mix(mix(vec3(1.0, 0.8, 0.66), vec3(1.0, 0.97, 0.92), smoothstep(0.0, 0.3, hue)), vec3(0.72, 0.8, 1.0), smoothstep(0.6, 1.0, hue)) * has * (core + air) * (0.75 + 0.25 * sin(a * (3.0 + floor(hue * 9.0)) + hue * 40.0)); }
 void main(){
   vec2 p = vec2(vP.x * uAspect, vP.y) + uLook; float y = p.y - uLine, a = uRound * 6.28318; vec2 s = vec2(uPlace.x, uPlace.x * 0.37);

@@ -24,6 +24,10 @@ const SHELLS = [
   { e: 0.86, n: 25, arc: 0.6, from: 0.12 },
 ];
 const THICK = 0.036;
+/** Where it is looked at from, and what is across and up from there. */
+const [YAW, PITCH] = [0.5, 0.62];
+const RIGHT = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
+const UP = new THREE.Vector3(-Math.sin(YAW) * Math.sin(PITCH), Math.cos(PITCH), -Math.cos(YAW) * Math.sin(PITCH));
 
 /** A turn that keeps the family of circles a family: a unit quaternion, or a pair of complex numbers. */
 type Q = [number, number, number, number];
@@ -73,7 +77,7 @@ export class Fourth implements Act {
   private touched = 0;
   /** Where the middle of it is, and how far it goes from there: it opens to one side. */
   private mean = new THREE.Vector3();
-  private reach = 2.4;
+  private half = [2.2, 2.2];
   private side = 1;
   private uni = { uBack: { value: new THREE.Matrix4() }, uRun: { value: 0 }, uKick: { value: 0 }, uHot: { value: new THREE.Color() } };
 
@@ -153,7 +157,7 @@ export class Fourth implements Act {
 
   view(aspect: number): View {
     const tall = aspect < 0.85;
-    return { at: [this.mean.x, this.mean.y, this.mean.z], yaw: 0.5, pitch: 0.62, high: this.reach * 1.02, wide: this.reach * (tall ? 0.98 : 1.1), fov: 28, yaws: 3, pitches: [-0.6, 0.8], sky: [-1.25, 0.35, 0.66], place: [41.7, 0.55, 1.5, 1] };
+    return { at: [this.mean.x, this.mean.y, this.mean.z], yaw: YAW, pitch: PITCH, high: this.half[1] * 1.2, wide: this.half[0] * (tall ? 1.1 : 1.3), fov: 28, yaws: 3, pitches: [-0.6, 0.8], sky: [-1.25, 0.35, 0.66], place: [41.7, 0.55, 1.5, 1], lens: { on: [this.mean.x + Math.sin(YAW) * 0.8, this.mean.y + 0.5, this.mean.z + Math.cos(YAW) * 0.8], wide: 0.004 } };
   }
 
   /** A hand turns it through the fourth dimension, and it goes on turning when let go. */
@@ -211,19 +215,27 @@ export class Fourth implements Act {
       this.u.setXYZW(i, ab.x, ab.y, ab.z, THICK * (0.86 + 0.75 * loud) * (1 + this.swell.x) * seen);
       this.v.setXYZW(i, ac.x, ac.y, ac.z, loud);
     });
-    // The camera keeps the ones you can see all of in the middle.
-    n.set(0, 0, 0);
-    let all = 0;
+    // The camera frames what it can see all of: how far the circles go across the picture, and up it.
+    let any = false;
+    const box = [Infinity, -Infinity, Infinity, -Infinity];
     for (let i = 0; i < this.rings.length; i++) {
-      const w = this.u.getW(i) ? 1 / (1 + this.mid.getW(i) ** 2 * 0.12) : 0;
-      n.addScaledVector(c.fromBufferAttribute(this.mid, i), w);
-      all += w;
+      const size = this.mid.getW(i);
+      if (size > 4) continue;
+      any = true;
+      c.fromBufferAttribute(this.mid, i);
+      n.set(this.u.getX(i), this.u.getY(i), this.u.getZ(i)).cross(ac.set(this.v.getX(i), this.v.getY(i), this.v.getZ(i)));
+      [RIGHT, UP].forEach((axis, k) => {
+        const [m, r] = [c.dot(axis), size * Math.sqrt(Math.max(0, 1 - n.dot(axis) ** 2))];
+        box[k * 2] = Math.min(box[k * 2], m - r);
+        box[k * 2 + 1] = Math.max(box[k * 2 + 1], m + r);
+      });
     }
-    n.multiplyScalar(1 / Math.max(all, 1e-6)).clampLength(0, 1.6);
-    let far = 0;
-    for (let i = 0; i < this.rings.length; i++) if (this.mid.getW(i) < 3.6) far = Math.max(far, c.fromBufferAttribute(this.mid, i).distanceTo(n) + this.mid.getW(i));
-    this.mean.lerp(n, follow);
-    this.reach = mix(this.reach, clamp(far, 2, 4.2), follow);
+    if (any) {
+      n.copy(RIGHT).multiplyScalar((box[0] + box[1]) / 2).addScaledVector(UP, (box[2] + box[3]) / 2);
+      this.mean.lerp(n, follow);
+      this.half[0] = mix(this.half[0], clamp((box[1] - box[0]) / 2, 1.6, 4), follow);
+      this.half[1] = mix(this.half[1], clamp((box[3] - box[2]) / 2, 1.6, 4), follow);
+    }
     this.mid.needsUpdate = this.u.needsUpdate = this.v.needsUpdate = true;
   }
 

@@ -243,7 +243,7 @@ export class Sand implements Act {
   }
   view(aspect: number): View {
     const tall = aspect < 0.85;
-    return { at: [0, tall ? -0.5 : -0.62, 0.1], yaw: tall ? 0.16 : 0.62, pitch: tall ? 0.7 : 0.4, high: 1.95, wide: tall ? 2.62 : 3.3, fov: 26, yaws: 3, pitches: [-0.26, 0.8], sky: [0.42, 0.5, 0.85], place: [18.9, 1, 0.8, 0] };
+    return { at: [0, tall ? -0.5 : -0.62, 0.1], yaw: tall ? 0.16 : 0.62, pitch: tall ? 0.7 : 0.4, high: 1.95, wide: tall ? 2.62 : 3.3, fov: 26, yaws: 3, pitches: [-0.26, 0.8], sky: [0.42, 0.5, 0.85], place: [18.9, 1, 0.8, 0], lens: { on: [0, 0, 0.5], wide: 0.009 } };
   }
   /** A tap brings it to the next figure. */
   tap() {

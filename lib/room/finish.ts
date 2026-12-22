@@ -23,6 +23,17 @@ void main(){ vec3 c = texture2D(uMap, vUv).rgb * 4.0;
   c += (texture2D(uMap, vUv + vec2(1,0)*uPx).rgb + texture2D(uMap, vUv - vec2(1,0)*uPx).rgb + texture2D(uMap, vUv + vec2(0,1)*uPx).rgb + texture2D(uMap, vUv - vec2(0,1)*uPx).rgb) * 2.0;
   c += texture2D(uMap, vUv + uPx).rgb + texture2D(uMap, vUv - uPx).rgb + texture2D(uMap, vUv + vec2(1,-1)*uPx).rgb + texture2D(uMap, vUv + vec2(-1,1)*uPx).rgb;
   gl_FragColor = vec4(c / 16.0 * uGain, 1.0); }`;
+/** A lens: sharp at one distance, and a disc of light for every point that isn't there (after Gustafsson). */
+const LENS = `varying vec2 vUv; uniform sampler2D uMap, uDepth; uniform vec2 uSize, uNear; uniform float uFocus, uWide;
+float away(vec2 uv){ float d = texture2D(uDepth, uv).r; return uNear.x * uNear.y / (uNear.y - d * (uNear.y - uNear.x)); }
+float disc(float z){ return min(uWide * abs(z - uFocus) / z, uWide * 1.3) * uSize.y; }
+void main(){
+  float z = away(vUv), own = disc(z); vec3 c = texture2D(uMap, vUv).rgb; float n = 1.0; vec2 px = 1.0 / uSize;
+  // As far as anything near here could reach.
+  float reach = own; for (int i = 0; i < 6; i++) { float a = float(i) * 1.0472; float y = away(vUv + vec2(cos(a), sin(a)) * uWide * 0.7 * uSize.y * px); if (y < z) reach = max(reach, disc(y)); }
+  if (reach > 0.6) { float r = 0.5; for (int i = 0; i < 48; i++) { float k = sqrt((float(i) + 0.5) / 48.0), a = float(i) * 2.39996; r = k * reach; vec2 uv = vUv + vec2(cos(a), sin(a)) * r * px; float y = away(uv), s = disc(y);
+    if (y > z) s = min(s, own * 2.0); float m = smoothstep(r - 0.7, r + 0.7, s); vec3 t = min(texture2D(uMap, uv).rgb, vec3(16.0)); c += mix(c / n, t, m); n += 1.0; } }
+  gl_FragColor = vec4(c / n, 1.0); }`;
 const LAST = `varying vec2 vUv; uniform sampler2D uMap, uGlow; uniform float uGrain, uBloom, uSeed, uDim; uniform vec2 uSize;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 glow;
@@ -49,6 +60,9 @@ void main(){
 
 export class Finish {
   private main: THREE.WebGLRenderTarget;
+  /** The same, through a lens. Only where there is a graphics chip to spare. */
+  private seen: THREE.WebGLRenderTarget | null = null;
+  private lens: THREE.ShaderMaterial | null = null;
   private steps: THREE.WebGLRenderTarget[] = [];
   private quad: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private stage = new THREE.Scene();
@@ -58,7 +72,7 @@ export class Finish {
   readonly last: THREE.ShaderMaterial;
   private frame = 0;
 
-  constructor(samples: number) {
+  constructor(samples: number, lens = false) {
     const half = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...half, samples });
     for (let i = 0; i < 5; i++) this.steps.push(new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false }));
@@ -69,6 +83,11 @@ export class Finish {
     this.down = make(DOWN, { uMap: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
     this.up = make(UP, { uMap: { value: null }, uPx: { value: new THREE.Vector2() }, uGain: { value: 1 } }, true);
     this.last = make(LAST, { uMap: { value: null }, uGlow: { value: null }, uGrain: { value: 0.022 }, uBloom: { value: 0.42 }, uSeed: { value: 0 }, uDim: { value: 1 }, uSize: { value: new THREE.Vector2() } });
+    if (lens) {
+      this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+      this.seen = new THREE.WebGLRenderTarget(4, 4, { ...half, depthBuffer: false });
+      this.lens = make(LENS, { uMap: { value: null }, uDepth: { value: this.main.depthTexture }, uSize: { value: new THREE.Vector2() }, uNear: { value: new THREE.Vector2() }, uFocus: { value: 1 }, uWide: { value: 0 } });
+    }
     this.quad = new THREE.Mesh(g, this.down);
     this.quad.frustumCulled = false;
     this.stage.add(this.quad);
@@ -76,11 +95,14 @@ export class Finish {
 
   resize(w: number, h: number) {
     this.main.setSize(w, h);
+    this.seen?.setSize(w, h);
+    this.lens?.uniforms.uSize.value.set(w, h);
     this.steps.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
     this.last.uniforms.uSize.value.set(w, h);
   }
 
-  render(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  /** `focus` is how far off things are sharp, `wide` how big a far-off point gets, against the height of the picture. */
+  render(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, focus = 1, wide = 0) {
     r.setRenderTarget(this.main);
     r.render(scene, camera);
     const pass = (m: THREE.ShaderMaterial, from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget | null) => {
@@ -92,9 +114,18 @@ export class Finish {
     };
     const auto = r.autoClear;
     r.autoClear = false;
+    let picture = this.main;
+    if (this.lens && this.seen && wide > 0) {
+      const u = this.lens.uniforms;
+      u.uNear.value.set(camera.near, camera.far);
+      u.uFocus.value = focus;
+      u.uWide.value = wide;
+      pass(this.lens, this.main, this.seen);
+      picture = this.seen;
+    }
     this.steps.forEach((t, i) => {
       this.down.uniforms.uFirst.value = i ? 0 : 1;
-      pass(this.down, i ? this.steps[i - 1] : this.main, t);
+      pass(this.down, i ? this.steps[i - 1] : picture, t);
     });
     for (let i = this.steps.length - 1; i > 0; i--) {
       this.up.uniforms.uGain.value = 0.85;
@@ -103,12 +134,15 @@ export class Finish {
     this.last.uniforms.uGlow.value = this.steps[0].texture;
     // Grain at the rate film ran, not the screen's.
     this.last.uniforms.uSeed.value = (this.frame++ % 61) * 3.7;
-    pass(this.last, this.main, null);
+    pass(this.last, picture, null);
     r.autoClear = auto;
   }
 
   dispose() {
+    this.main.depthTexture?.dispose();
     this.main.dispose();
+    this.seen?.dispose();
+    this.lens?.dispose();
     this.steps.forEach((t) => t.dispose());
     this.quad.geometry.dispose();
     [this.down, this.up, this.last].forEach((m) => m.dispose());

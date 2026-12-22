@@ -45,7 +45,7 @@ export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActNam
         }
         l.slow = l.count = 0;
       }
-      r.tick(getSound(), Math.min(0.05, took / 1000));
+      r.tick(getSound(), Math.min(0.05, took / 1000), Math.min(0.5, took / 1000));
       r.render();
       want.current.onMarks(r.marks());
       if (!want.current.still && !document.hidden) l.raf = requestAnimationFrame(frame);

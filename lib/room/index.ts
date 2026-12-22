@@ -89,7 +89,7 @@ export class Room {
     r.outputColorSpace = THREE.LinearSRGBColorSpace; // Finish does the last step.
     r.shadowMap.enabled = !o.light;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.finish = new Finish(o.light ? 2 : 4);
+    this.finish = new Finish(o.light ? 2 : 4, !o.light);
     this.scene.add(this.sky.mesh, this.key, this.key.target, this.rimWarm, this.rimCool);
     this.key.position.set(-5, 11, 5);
     this.rimWarm.position.set(7, 1.5, -6);
@@ -201,8 +201,8 @@ export class Room {
   }
   private quiet = true;
 
-  /** `sound` is what the player says is on; null when it is saying nothing. */
-  tick(sound: Sound | null, dt: number) {
+  /** `sound` is what the player says is on; null when it is saying nothing. `past` is how long it has really been, if `dt` was cut short. */
+  tick(sound: Sound | null, dt: number, past = dt) {
     const f = this.feed;
     this.time += dt;
     f.dt = dt;
@@ -222,7 +222,8 @@ export class Room {
       f.at = this.quietAt;
     }
     if (this.next && this.shown < 0.01) this.change();
-    this.shown = this.o.still ? 1 : clamp(this.shown + (this.next ? -dt * 3.2 : dt * 1.5));
+    // By the clock on the wall: a slow machine mustn't sit in the dark.
+    this.shown = this.o.still ? 1 : clamp(this.shown + (this.next ? -past * 3.2 : past * 1.5));
     this.act.step(f);
 
     // ── Camera ──
@@ -281,7 +282,8 @@ export class Room {
   }
 
   render() {
-    this.finish.render(this.renderer, this.scene, this.camera);
+    const { lens, at } = this.view;
+    this.finish.render(this.renderer, this.scene, this.camera, this.v.set(...(lens?.on ?? at)).distanceTo(this.camera.position), lens?.wide ?? 0);
   }
 
   dispose() {
