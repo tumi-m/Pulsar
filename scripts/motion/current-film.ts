@@ -66,6 +66,11 @@ const SAID: [from: number, to: number, name: string, says: string][] = [
   [15.7, 19.6, "Music", "is what gets out"],
 ];
 
+/** The board's own name would lie under "Switches". It comes off and goes back on while the camera can't see it. */
+export function dress(act: { printed: (on: boolean) => void }, t: number) {
+  act.printed(t < 5.5 || t > 9.8);
+}
+
 export function caption(ink: OffscreenCanvasRenderingContext2D, w: number, h: number, t: number) {
   for (const [from, to, name, says] of SAID) {
     const on = Math.min(1, Math.max(0, (t - from) / 0.5)) * Math.min(1, Math.max(0, (to - t) / 0.4));

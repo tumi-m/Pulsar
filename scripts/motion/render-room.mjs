@@ -60,6 +60,7 @@ async function open(w, h, act, song) {
       const ink = plate.getContext("2d");
       window.shoot = async ({ t, shutter, moments: least }) => {
         const moments = window.films[act]?.opened(t % 24, h, least) ?? least;
+        window.films[act]?.dress(room.act, t % 24);
         for (let k = 0; k < moments; k++) {
           window.go(t + (k / moments) * shutter, 1 / 60);
           const v = window.room.camera.view;

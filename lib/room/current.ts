@@ -189,6 +189,8 @@ export class Current implements Act {
   private pastMap = new THREE.DataTexture(this.past, PAST, 3, THREE.RGBAFormat, THREE.FloatType);
   private lamp = new THREE.PointLight("#fff", 0, 4.2, 1.7);
   private meter!: THREE.ShaderMaterial;
+  /** The name on the board, on or off: the film leaves it off while its own words are there. */
+  printed!: (on: boolean) => void;
   private dye: { mat: THREE.MeshStandardMaterial; of: (l: Look) => THREE.Color }[] = [];
   private push = new Spring(4.2, 0.34);
   private hop = new Spring(1.7, 0.3);
@@ -541,14 +543,29 @@ export class Current implements Act {
     }
     for (const x of [-1, 1]) for (const z of [-1, 1]) for (let k = 0; k < 4; k++) pad(x * 2.02, z * 1.02 + (k - 1.5) * 0.1, 0.16, 0.06);
     // Printing.
-    g.fillStyle = "rgba(251,238,222,0.86)";
-    g.font = `800 ${0.15 * P}px Archivo, sans-serif`;
-    g.fillText("PULSAR", X(-0.42), Y(1.36));
-    g.font = `500 ${0.07 * P}px Archivo, sans-serif`;
-    g.fillText("SIDE A  ·  REV 4", X(-0.42), Y(1.2));
+    const [bx, by, bw, bh] = [X(-0.46), Y(1.08), 1.1 * P, 0.34 * P].map(Math.round);
+    const [bare, b] = canvas(bw, bh);
+    b.drawImage(c, bx, by, bw, bh, 0, 0, bw, bh);
+    const name = () => {
+      g.fillStyle = "rgba(251,238,222,0.86)";
+      g.textAlign = "start";
+      g.font = `800 ${0.15 * P}px Archivo, sans-serif`;
+      g.fillText("PULSAR", X(-0.42), Y(1.36));
+      g.font = `500 ${0.07 * P}px Archivo, sans-serif`;
+      g.fillText("SIDE A  ·  REV 4", X(-0.42), Y(1.2));
+    };
+    name();
     g.textAlign = "center";
     for (const [t, x, z] of [["C1", -1.42, -1.28], ["C2", 1.42, -1.28], ["R7", -0.74, -1.02], ["Q3", 0.76, -1.02], ["+", -1.88, -1.32], ["+", 1.88, 1.42], ["–", 1.88, -1.32], ["–", -1.88, 1.42]] as const) g.fillText(t, X(x), Y(z));
     const map = colourTexture(c, 16);
+    let on = true;
+    this.printed = (want) => {
+      if (want === on) return;
+      on = want;
+      if (on) name();
+      else g.drawImage(bare, bx, by);
+      map.needsUpdate = true;
+    };
     const rough = new THREE.CanvasTexture(mc);
     rough.anisotropy = 8;
     const mat = std("#fff", 1, 1, { map, roughnessMap: rough, metalnessMap: rough });
