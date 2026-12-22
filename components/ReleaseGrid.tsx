@@ -267,27 +267,57 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   }, [query, archiveAsk]);
 
   // Typed at the top of the page, a search looked as if it had found nothing at
-  // all: what it found was below the fold. It comes up at the first pause, not
-  // the first letter, because the next letter stops a scroll that is under way.
-  // So does the wall changing height under it, so it is seen to have landed,
-  // unless a hand has taken the page somewhere else meanwhile.
+  // all: what it found was below the fold. It comes up at the first pause, and
+  // again if something late pushes it down, unless a hand has taken the page
+  // somewhere else meanwhile.
+  //
+  // By hand, a frame at a time, from where the wall really is. The browser's own
+  // smooth scroll aims once, at a wall that is still changing height; and Chrome
+  // adds a jump made while one is running to the end of it, so on a slow machine
+  // the page flew six hundred pixels past what had been found.
   useEffect(() => {
     if (!query.trim()) return;
-    const bringUp = (behavior: ScrollBehavior) => {
-      const grid = gridRef.current;
-      if (!grid) return;
-      const top = grid.getBoundingClientRect().top;
-      if (top < (window.visualViewport?.height ?? window.innerHeight) * 0.45) return;
-      window.scrollBy({ top: top - (parseFloat(getComputedStyle(grid).scrollMarginTop) || 0), behavior });
+    let frame = 0;
+    const away = () => (gridRef.current ? gridRef.current.getBoundingClientRect().top - (parseFloat(getComputedStyle(gridRef.current).scrollMarginTop) || 0) : 0);
+    const bringUp = () => {
+      const top = gridRef.current?.getBoundingClientRect().top ?? 0;
+      if (frame || top < (window.visualViewport?.height ?? window.innerHeight) * 0.45) return;
+      let last = performance.now();
+      const step = (now: number) => {
+        const left = away();
+        const by = reducedRef.current || Math.abs(left) < 1.5 ? left : left * (1 - Math.exp(-(now - last) / 95));
+        const from = window.scrollY;
+        window.scrollTo({ top: from + by, behavior: "instant" });
+        // Landed, or as far as the page goes.
+        frame = Math.abs(by - left) < 0.01 || Math.abs(window.scrollY - from) < 0.05 ? 0 : requestAnimationFrame(step);
+        last = now;
+      };
+      // Already a frame in, or the first one would go nowhere and look like the end.
+      last -= 16;
+      frame = requestAnimationFrame(step);
     };
-    const timers = [setTimeout(() => bringUp(reducedRef.current ? "instant" : "smooth"), 240), setTimeout(() => bringUp("instant"), 1_400)];
+    const late = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(bringUp);
+    const timers = [
+      setTimeout(() => {
+        bringUp();
+        late?.observe(document.body);
+      }, 240),
+      setTimeout(() => late?.disconnect(), 9_000),
+    ];
     const stop = () => {
       timers.forEach(clearTimeout);
+      cancelAnimationFrame(frame);
+      late?.disconnect();
       window.removeEventListener("wheel", stop);
       window.removeEventListener("touchmove", stop);
+      window.removeEventListener("pointerdown", stop);
+      window.removeEventListener("keydown", stop);
     };
     window.addEventListener("wheel", stop, { passive: true });
     window.addEventListener("touchmove", stop, { passive: true });
+    // The scroll bar, a record, Page Down. Another letter starts all this again.
+    window.addEventListener("pointerdown", stop);
+    window.addEventListener("keydown", stop);
     return stop;
   }, [query]);
 

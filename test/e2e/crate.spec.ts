@@ -36,7 +36,8 @@ for (const { name, viewport } of SIZES) {
       await page.goto("/");
       await page.getByRole("button", { name: crateKey }).filter({ visible: true }).first().click();
       const panel = page.getByRole("dialog", { name: "Your crate" });
-      await expect(panel.getByText("Boadicea", { exact: true })).toBeVisible();
+      // By its row: the sleeve printed for it says its name too, and some say it five times.
+      await expect(panel.getByRole("button", { name: "Boadicea Enya" })).toBeVisible();
       await expect(panel.getByRole("button", { name: "Export 1 to a playlist" })).toBeVisible();
     });
   });
