@@ -36,7 +36,8 @@ export function Header({ crateName, timeline }: { crateName: string; timeline: R
   const { fps } = useVideoConfig();
   // It is still fading when the last record has gone: it stays on that one.
   const n = frame >= timeline.outroStart ? timeline.recordCount : Math.max(1, recordIndexAt(frame, timeline));
-  const showAt = timeline.intro - 0.1 * fps;
+  // Once the intro's sleeves have gone past where it stands.
+  const showAt = timeline.intro + 0.3 * fps;
   const hideAt = timeline.outroStart - 0.1 * fps;
   const opacity = interpolate(frame, [showAt, showAt + 0.4 * fps, hideAt, hideAt + 0.3 * fps], [0, 1, 1, 0], {
     ...clamp,

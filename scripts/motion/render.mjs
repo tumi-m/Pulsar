@@ -18,7 +18,8 @@
  * Headless Shell. (For sandboxes and CI images that can't download.) The
  * headless shell comes first because it's what Remotion targets: full
  * Chromium 141 under SwiftShader froze mid-render in 2 of 4 runs here, the
- * shell didn't, and it was ~25% faster. A full Chrome no longer has the old
+ * shell didn't, and it was ~25% faster; a later one tore 4 frames of 312 into
+ * strips (motion:review looks for that in every frame). A full Chrome no longer has the old
  * headless mode Remotion launches by default, so anything that isn't a
  * headless shell runs as "chrome-for-testing" (--headless=new).
  * REMOTION_CHROME_MODE overrides.
@@ -51,7 +52,10 @@ function browserExecutable() {
     ? readdirSync(PLAYWRIGHT_BROWSERS)
         .filter((d) => d.startsWith("chromium_headless_shell-"))
         .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]))
-        .map((d) => path.join(PLAYWRIGHT_BROWSERS, d, "chrome-linux", "headless_shell"))
+        // Newer Playwrights name the folder and the file differently.
+        .flatMap((d) =>
+          [["chrome-headless-shell-linux64", "chrome-headless-shell"], ["chrome-linux", "headless_shell"]].map((at) => path.join(PLAYWRIGHT_BROWSERS, d, ...at))
+        )
         .filter((p) => existsSync(p))
     : [];
   if (shells.length) return shells[0];

@@ -11,6 +11,8 @@
  *   - duration (and frame count) within a frame or two of what was rendered
  *   - an audio stream when one was expected, and that it isn't silence
  *   - no blank frames among the sampled ones (a scene that failed to draw)
+ *   - no broken frame anywhere: one that is unlike both the frame before it and
+ *     the frame after it, while those two are alike (a capture that tore)
  *
  * Expectations come from the manifest scripts/motion/render.mjs writes next to
  * the video (<video>.json); flags override it. It then lays evenly spaced
@@ -130,6 +132,24 @@ function frameStats(rgb) {
   return { mean: Number(mean.toFixed(1)), spread: Number(Math.sqrt(Math.max(0, sumSq / n - mean * mean)).toFixed(1)) };
 }
 
+/** Frames unlike both their neighbours while the neighbours are like each other. Every frame, small and grey. */
+function tornFrames(w, h, dir) {
+  const out = path.join(dir, "all.gray");
+  const res = remotion("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", file, "-an", "-vf", `scale=${w}:${h}`, "-c:v", "rawvideo", "-pix_fmt", "gray", "-f", "image2pipe", out]);
+  if (res.code !== 0 || !existsSync(out)) return null;
+  const all = readFileSync(out);
+  const size = w * h;
+  const total = Math.floor(all.length / size);
+  const apart = (a, b) => {
+    let sum = 0;
+    for (let i = 0; i < size; i++) sum += Math.abs(all[a * size + i] - all[b * size + i]);
+    return sum / size;
+  };
+  const torn = [];
+  for (let i = 1; i < total - 1; i++) if (Math.min(apart(i, i - 1), apart(i, i + 1)) > 1.5 * apart(i - 1, i + 1) + 2) torn.push(i);
+  return { torn, total };
+}
+
 /* ── review ────────────────────────────────────────────────────── */
 
 const checks = [];
@@ -210,7 +230,9 @@ function main() {
   const picks = Array.from({ length: frameCount }, (_, i) => Math.min(total - 1, Math.round(((i + 0.5) / frameCount) * total)));
   const tmp = mkdtempSync(path.join(os.tmpdir(), "motion-review-"));
   const tiles = [];
+  let every = null;
   try {
+    every = tornFrames(180, 2 * Math.round((180 * video.height) / video.width / 2), tmp);
     for (const [i, n] of picks.entries()) {
       const out = path.join(tmp, `${i}.rgb`);
       const res = remotion("ffmpeg", [
@@ -229,6 +251,7 @@ function main() {
   const blank = picks.filter((_, i) => !stats[i] || stats[i].spread < 4);
   check("sampled frames decoded", tiles.every(Boolean), `${tiles.filter(Boolean).length}/${tiles.length}`, `${tiles.length}/${tiles.length}`);
   check("no blank frames", blank.length === 0, blank.length ? blank : "none", "none", "luma spread < 4 = a flat frame");
+  check("no broken frames", every && !every.torn.length && Math.abs(every.total - total) <= 1, every ? (every.torn.length ? every.torn : "none") : "not decoded", "none", `all ${every?.total ?? 0} frames looked at`);
 
   // Contact sheet: up to six across, then a second row.
   const cols = frameCount <= 6 ? frameCount : Math.ceil(frameCount / 2);
