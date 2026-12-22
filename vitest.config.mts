@@ -16,14 +16,13 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["lib/**"],
-      // Exclude pure data dumps, the perf harness, and browser-only hooks/UI
+      // Exclude pure data dumps and browser-only hooks/UI
       // modules that aren't unit-testable logic (they need a real DOM / Supabase
       // session). Logic modules stay in coverage.
       exclude: [
         "lib/types.ts",
         "lib/catalog*.ts",
         "lib/grammy-artists.ts",
-        "lib/perf-harness.ts",
         "lib/palette.ts",
         "lib/theme.ts",
         "lib/useBackClose.ts",
@@ -31,7 +30,6 @@ export default defineConfig({
         "lib/useIsTouch.ts",
         "lib/useScrollLock.ts",
         "lib/audio-engine.ts",
-        "lib/capabilities.ts",
         "lib/sync.ts",
         // DSP API clients — OAuth flows and live fetch calls to Spotify /
         // Apple / YouTube. Only their shared pure helpers (lib/dsp/shared.ts)
