@@ -96,7 +96,7 @@ function refusal(name: string, err: z.ZodError): string {
   return `${name}: ${parts.join("; ")}`;
 }
 
-function parser<S extends z.ZodTypeAny>(name: string, schema: S): (args: unknown) => ToolParse<z.output<S>> {
+function parser<S extends z.ZodType>(name: string, schema: S): (args: unknown) => ToolParse<z.output<S>> {
   return (args) => {
     const r = schema.safeParse(args ?? {});
     return r.success ? { ok: true, value: r.data } : { ok: false, error: refusal(name, r.error) };
@@ -133,7 +133,7 @@ const optionalText = (max: number) =>
 
 const requiredText = (max: number, what: string) =>
   z
-    .string({ required_error: `${what} is required`, invalid_type_error: `${what} must be a string` })
+    .string({ error: (i) => (i.input === undefined ? `${what} is required` : `${what} must be a string`) })
     .max(500, "is far too long")
     .transform((s) => cleanQuestText(s).slice(0, max))
     .refine((s) => s.length > 0, `${what} is required`);
@@ -143,7 +143,7 @@ const clampedInt = (min: number, max: number) =>
   z.preprocess(
     numberish,
     z
-      .number({ invalid_type_error: "must be a whole number" })
+      .number({ error: "must be a whole number" })
       .int("must be a whole number")
       .transform((n) => Math.min(max, Math.max(min, n)))
       .optional()
@@ -152,7 +152,7 @@ const clampedInt = (min: number, max: number) =>
 const moodArg = z.preprocess(
   (v) => blank(typeof v === "string" ? v.trim().toLowerCase() : v),
   z.enum(QUEST_MOODS as [MoodTag, ...MoodTag[]], {
-    errorMap: () => ({ message: `must be one of ${QUEST_MOODS.join(", ")}` }),
+    error: `must be one of ${QUEST_MOODS.join(", ")}`,
   }).optional()
 );
 
@@ -160,7 +160,7 @@ const moodArg = z.preprocess(
 const decadeArg = z.preprocess(
   numberish,
   z
-    .number({ invalid_type_error: "must be the first year of a decade, e.g. 1990" })
+    .number({ error: "must be the first year of a decade, e.g. 1990" })
     .int("must be a year, e.g. 1990")
     .min(1900, "must be 1900 or later")
     .max(2100, "must be a year, e.g. 1990")
@@ -280,7 +280,7 @@ const NAME_TEXT_MAX = 120;
  */
 const weightsSchema = (keep: number, allowed?: readonly string[]) =>
   z
-    .record(z.string().max(200), z.number({ invalid_type_error: "weights must be numbers" }).finite())
+    .record(z.string().max(200), z.number({ error: "weights must be numbers" }))
     .refine((o) => Object.keys(o).length <= 64, "has too many entries")
     .transform((o) => {
       const rows = Object.entries(o)
@@ -314,7 +314,7 @@ const nameList = (keep: number, hardMax: number) =>
     .max(hardMax, `has more than ${hardMax} entries`)
     .transform((a) => a.filter(Boolean).slice(0, keep));
 
-const optionalField = <T extends z.ZodTypeAny>(schema: T) => schema.nullish().transform((v) => v ?? undefined);
+const optionalField = <T extends z.ZodType>(schema: T) => schema.nullish().transform((v) => v ?? undefined);
 
 /**
  * The TasteSummary a client may send (lib/quests/types documents the sizes).
@@ -322,7 +322,7 @@ const optionalField = <T extends z.ZodTypeAny>(schema: T) => schema.nullish().tr
  * are clamped: a client a release behind may send 12 top artists, and that
  * is not an attack. Every string is cleaned to plain single-line text.
  */
-export const tasteSummarySchema: z.ZodType<TasteSummary, z.ZodTypeDef, unknown> = z
+export const tasteSummarySchema: z.ZodType<TasteSummary> = z
   .object({
     genres: optionalField(weightsSchema(24)),
     moods: optionalField(weightsSchema(QUEST_MOODS.length, QUEST_MOODS)),
@@ -456,10 +456,10 @@ const parseFind = parser(
     })
     .refine((a) => a.records?.length || a.search, "give records, a search, or both")
 );
-const parseTaste = parser("listener_taste", z.object({}).passthrough());
+const parseTaste = parser("listener_taste", z.looseObject({}));
 const parseSubmit = parser(
   "submit_quest",
-  z.record(z.unknown(), { invalid_type_error: "send the quest as one JSON object with title, blurb, badge and steps" })
+  z.record(z.string(), z.unknown(), { error: "send the quest as one JSON object with title, blurb, badge and steps" })
 );
 
 /**

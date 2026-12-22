@@ -15,14 +15,15 @@ const nextConfig: NextConfig = {
   images: {
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 86400,
+    // Only places that hold covers. Not a host where anyone can put a file
+    // (it was open to all of CloudFront and Supabase storage): every picture
+    // allowed here is one a stranger can have resized on this site's account.
+    // A cover from anywhere else is looked up by name instead (Artwork).
     remotePatterns: [
       { protocol: "https", hostname: "i.scdn.co" },
       { protocol: "https", hostname: "**.mzstatic.com" },
-      { protocol: "https", hostname: "**.cloudfront.net" },
-      { protocol: "https", hostname: "**.supabase.co" },
       { protocol: "https", hostname: "**.bcbits.com" },
       { protocol: "https", hostname: "**.ytimg.com" },
-      { protocol: "https", hostname: "lh3.googleusercontent.com" },
       { protocol: "https", hostname: "upload.wikimedia.org" },
       { protocol: "https", hostname: "**.dzcdn.net" },
       { protocol: "https", hostname: "coverartarchive.org" },

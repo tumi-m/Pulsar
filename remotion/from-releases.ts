@@ -18,11 +18,8 @@ import { MAX_RECORDS } from "./tokens";
 export const IMAGE_HOSTS = [
   "i.scdn.co",
   "**.mzstatic.com",
-  "**.cloudfront.net",
-  "**.supabase.co",
   "**.bcbits.com",
   "**.ytimg.com",
-  "lh3.googleusercontent.com",
   "upload.wikimedia.org",
   "**.dzcdn.net",
   "coverartarchive.org",

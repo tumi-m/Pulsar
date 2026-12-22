@@ -88,7 +88,7 @@ function withTimeout<T>(p: PromiseLike<T>, ms: number): Promise<T | "timeout"> {
 
 /* ── what a stored row must look like ───────────────────────────── */
 
-const ref = z.object({ artist: z.string().min(1), title: z.string().min(1) }).passthrough();
+const ref = z.object({ artist: z.string().min(1), title: z.string().min(1) }).loose();
 
 /**
  * Enough of a Quest to render and track: the row was written by our own
@@ -102,10 +102,10 @@ const storedStep = z
     label: z.string().min(1).max(400),
     release: ref.optional(),
     song: ref.optional(),
-    filter: z.record(z.unknown()).optional(),
+    filter: z.record(z.string(), z.unknown()).optional(),
     count: z.number().int().min(1).optional(),
   })
-  .passthrough()
+  .loose()
   .refine((s) => {
     if (s.kind === "listen" || s.kind === "crate" || s.kind === "favorite") return Boolean(s.release);
     if (s.kind === "open_samples") return Boolean(s.song);
@@ -126,7 +126,7 @@ const storedQuest = z
     createdAt: z.string(),
     day: z.string(),
   })
-  .passthrough();
+  .loose();
 
 /** The stored quest for `day` if it is one, else null. */
 export function parseStoredQuest(value: unknown, day: string): Quest | null {

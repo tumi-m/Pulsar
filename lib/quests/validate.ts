@@ -238,24 +238,22 @@ const lower = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : 
 
 /** Text whose real limit is checked after cleaning. */
 const textOf = (limit: number) => z.string().max(RAW_MAX, `is far too long; the limit is ${limit} characters`);
-const optional = <T extends z.ZodTypeAny>(schema: T) => schema.nullish().transform((v) => v ?? undefined);
+const optional = <T extends z.ZodType>(schema: T) => schema.nullish().transform((v) => v ?? undefined);
 
-const filterSchema = z
-  .object({
-    genre: optional(textOf(FILTER_TEXT_MAX)),
-    mood: z.preprocess((v) => blank(lower(v)), z.enum(QUEST_MOODS as [MoodTag, ...MoodTag[]]).optional()),
-    // 0 is how a model that fills every field writes "no decade".
-    decade: z.preprocess(
-      (v) => {
-        const n = numberish(v);
-        return n === 0 ? undefined : n;
-      },
-      z.number({ invalid_type_error: "must be the first year of a decade, e.g. 1990" }).optional()
-    ),
-    artist: optional(textOf(FILTER_TEXT_MAX)),
-    label: optional(textOf(FILTER_TEXT_MAX)),
-  })
-  .strict();
+const filterSchema = z.strictObject({
+  genre: optional(textOf(FILTER_TEXT_MAX)),
+  mood: z.preprocess((v) => blank(lower(v)), z.enum(QUEST_MOODS as [MoodTag, ...MoodTag[]]).optional()),
+  // 0 is how a model that fills every field writes "no decade".
+  decade: z.preprocess(
+    (v) => {
+      const n = numberish(v);
+      return n === 0 ? undefined : n;
+    },
+    z.number({ error: "must be the first year of a decade, e.g. 1990" }).optional()
+  ),
+  artist: optional(textOf(FILTER_TEXT_MAX)),
+  label: optional(textOf(FILTER_TEXT_MAX)),
+});
 
 /**
  * A step with only the fields its kind takes. A listen step's filter or an
@@ -291,12 +289,12 @@ const stepSchema = z.preprocess(
     artist: optional(nameText),
     title: optional(nameText),
     filter: z.preprocess(blank, filterSchema.optional()),
-    count: z.preprocess(numberish, z.number({ invalid_type_error: "must be a whole number" }).optional()),
+    count: z.preprocess(numberish, z.number({ error: "must be a whole number" }).optional()),
   })
 );
 
 /** The submit_quest arguments, shape only. validateQuestDraft does the rest. */
-export const questDraftSchema: z.ZodType<QuestDraft, z.ZodTypeDef, unknown> = z.object({
+export const questDraftSchema: z.ZodType<QuestDraft> = z.object({
   title: textOf(TEXT_LIMITS.title),
   blurb: textOf(TEXT_LIMITS.blurb),
   badge: z.object({
@@ -366,14 +364,14 @@ const MAX_ERRORS = 20;
 const UNMATCHABLE = "can't be recognised when it's played: its name has no letters or digits to match on;";
 
 /** "step 3 filter.decade: …" — steps numbered from 1, the way the model counts them. */
-function issueText(issue: z.ZodIssue): string {
+function issueText(issue: z.core.$ZodIssue): string {
   const path = issue.path;
   let where = path.length ? path.join(".") : "quest";
   if (path[0] === "steps" && typeof path[1] === "number") {
     const rest = path.slice(2).join(".");
     where = `step ${path[1] + 1}${rest ? ` ${rest}` : ""}`;
   }
-  if (issue.code === "invalid_type" && issue.received === "undefined") return `${where}: required`;
+  if (issue.code === "invalid_type" && "input" in issue && issue.input === undefined) return `${where}: required`;
   if (issue.code === "unrecognized_keys" && path[path.length - 1] === "filter") {
     return `${where}: ${issue.message}. A filter takes only genre, mood, decade, artist and label.`;
   }
@@ -457,7 +455,7 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
     }
   }
 
-  const parsed = questDraftSchema.safeParse(input);
+  const parsed = questDraftSchema.safeParse(input, { reportInput: true });
   if (!parsed.success) {
     return { ok: false, errors: parsed.error.issues.slice(0, MAX_ERRORS).map(issueText) };
   }
