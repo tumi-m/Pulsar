@@ -43,7 +43,7 @@ async function seed() {
       continue;
     }
 
-    const { error } = await supabase.from("releases").insert(release);
+    const { error } = await supabase.from("releases").insert(release as Record<string, unknown>);
 
     if (error) {
       console.error(`  ❌ Error saving ${release.artist} — ${release.title}: ${error.message}`);

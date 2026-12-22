@@ -18,9 +18,9 @@ then, but `next build` emits all three, so every deployment serves them.
 
 | Package (MPL-2.0, unmodified) | Library compiled into its wasm | Library licence |
 |---|---|---|
-| `@mediabunny/aac-encoder@1.61.3` | FFmpeg's AAC encoder: libavcodec and libavutil, reporting `Lavc62.23.103` | LGPL-2.1-or-later |
-| `@mediabunny/mp3-encoder@1.61.3` | LAME 3.100 (libmp3lame, built with `--disable-decoder`) | LGPL-2.0-or-later |
-| `@mediabunny/flac-encoder@1.61.3` | libFLAC, reporting `git-3f1ecff8 20260304` | BSD-3-Clause |
+| `@mediabunny/aac-encoder@1.66.8` | FFmpeg's AAC encoder: libavcodec and libavutil, reporting `Lavc63.25.101` | LGPL-2.1-or-later |
+| `@mediabunny/mp3-encoder@1.66.8` | LAME 3.100 (libmp3lame, built with `--disable-decoder`) | LGPL-2.0-or-later |
+| `@mediabunny/flac-encoder@1.66.8` | libFLAC, reporting `git-3f1ecff8 20260304` | BSD-3-Clause |
 
 The packages themselves are Mediabunny's, MPL-2.0, from
 https://github.com/Vanilagy/mediabunny (`packages/aac-encoder`,
@@ -36,10 +36,10 @@ GNU Lesser General Public License version 2.1 or later. The full text is
 developers.
 
 - **Build:** configured with `--disable-everything --enable-avcodec
-  --enable-encoder=aac` and without `--enable-gpl` or `--enable-nonfree`, so
-  no GPL or non-free part of FFmpeg is included.
+  --enable-encoder=aac` and without `--enable-gpl`, `--enable-version3` or
+  `--enable-nonfree`, so no GPL or non-free part of FFmpeg is included.
 - **Source:** https://github.com/FFmpeg/FFmpeg (also https://ffmpeg.org/download.html).
-  The binary reports libavcodec 62.23.103. Mediabunny's build steps clone
+  The binary reports libavcodec 63.25.101. Mediabunny's build steps clone
   FFmpeg without pinning a commit, so that version string is the closest
   identifier available.
 

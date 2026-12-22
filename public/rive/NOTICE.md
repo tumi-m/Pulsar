@@ -52,11 +52,11 @@ as `OFL-DigitalNumbers.txt`, copied from
 https://github.com/s-a/digital-numbers-font (`OFL.txt` at commit
 `6c52a4a7c0ccb60ee0834ea680fe890224fc3a58`).
 
-## rive-2.44.0.wasm
+## rive-2.61.0.wasm
 
 - **What:** the WebAssembly renderer of the `@rive-app/canvas` runtime, which
   `@rive-app/react-canvas` uses. It is byte-identical to
-  `node_modules/@rive-app/canvas/rive.wasm` at version 2.44.0, and
+  `node_modules/@rive-app/canvas/rive.wasm` at version 2.61.0, and
   `test/rive-deck.test.ts` fails if the two drift apart.
 - **Why it is copied here:** by default the runtime fetches this file from
   unpkg, then jsDelivr. A decoration should not depend on a third-party CDN, and

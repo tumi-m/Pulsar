@@ -66,10 +66,13 @@ describe("public/licenses: the exporter's audio encoders", () => {
   });
 
   it("records the LAME version the MP3 encoder compiles in", () => {
-    const b64 = bundle("@mediabunny/mp3-encoder").match(/AGFzbQ[A-Za-z0-9+/=]+/)?.[0];
-    expect(b64).toBeTruthy();
-    const wasm = Buffer.from(b64!, "base64").toString("latin1");
-    const versions = [...wasm.matchAll(/\0(3\.\d{2,3})\0/g)].map((m) => m[1]);
+    // The wasm is written into the script as escaped text ("\\x003.100\\0");
+    // it was base64 before 1.66, and either form gives up its version string.
+    const text = bundle("@mediabunny/mp3-encoder");
+    const b64 = text.match(/AGFzbQ[A-Za-z0-9+/=]+/)?.[0];
+    const versions = b64
+      ? [...Buffer.from(b64, "base64").toString("latin1").matchAll(/\0(3\.\d{2,3})\0/g)].map((m) => m[1])
+      : [...text.matchAll(/\\(?:x00|0)(3\.\d{2,3})\\+(?:x00|0)/g)].map((m) => m[1]);
     expect(versions.length).toBeGreaterThan(0);
     for (const v of versions) expect(notice).toContain(`LAME ${v}`);
     expect(notice).toContain("https://lame.sourceforge.io/");

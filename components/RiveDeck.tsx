@@ -41,7 +41,7 @@ const SRC = "/rive/digital_music_player.riv";
  * and fails behind a strict network. The CDN fallback is switched off for the
  * same reason. test/rive-deck.test.ts checks this file is the installed one.
  */
-export const RIVE_WASM = "/rive/rive-2.44.0.wasm";
+export const RIVE_WASM = "/rive/rive-2.61.0.wasm";
 const STATE_MACHINE = "State Machine 1";
 /** Below this the bar has no width to spare (see NowPlayingBar). */
 const WIDE = "(min-width: 1024px)";
