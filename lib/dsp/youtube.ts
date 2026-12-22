@@ -11,6 +11,7 @@
  */
 
 import type { Release } from "../types";
+import { bestHit, squash, type Snippet } from "../youtubeMatch";
 import {
   base64url,
   cleanUrl,
@@ -81,7 +82,7 @@ function clearVerifier() {
  * because Google's Web-application client type requires the client secret on
  * the exchange and a secret must never reach the browser.
  */
-async function beginAuth() {
+export async function beginAuth() {
   const verifier = randomString(48);
   const challenge = base64url(await sha256(verifier));
   setVerifier(verifier);
@@ -115,7 +116,7 @@ async function errorReason(res: Response): Promise<string> {
   }
 }
 
-async function api(path: string, token: string, init?: RequestInit) {
+export async function api(path: string, token: string, init?: RequestInit) {
   const res = await fetch(`https://www.googleapis.com/youtube/v3${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
@@ -157,44 +158,21 @@ async function api(path: string, token: string, init?: RequestInit) {
   if (!res.ok) throw new Error(`YouTube API ${res.status}`);
   return res.json();
 }
-
-const norm = (x: string) =>
-  x
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "");
-
-/**
- * Is this search hit plausibly the record? The video title should contain the
- * song title, and the artist should appear in the video title or be the
- * channel ("Artist - Topic", "ArtistVEVO"). The top hit used to be taken
- * whatever it was.
- */
-function looksLikeRecord(r: Release, snippet: { title?: string; channelTitle?: string } | undefined): boolean {
-  const title = norm(plainTitle(r));
-  const artist = norm(r.artist);
-  const vt = norm(snippet?.title ?? "");
-  const ch = norm(snippet?.channelTitle ?? "");
-  if (!title || !vt.includes(title)) return false;
-  return Boolean(artist) && (vt.includes(artist) || ch.includes(artist) || artist.includes(ch.replace(/topic$|vevo$/, "")));
-}
-
 /**
  * Videos already found, by record. A search costs 100 of the day's 10,000 quota
  * units and everything else costs next to nothing, so exporting a crate again
  * after adding two records should spend two searches, not forty.
  */
 const FOUND_KEY = "pulsar_yt_found_v1";
-const foundKey = (r: Release) => `${norm(r.artist)}|${norm(plainTitle(r))}`;
-function foundBefore(r: Release): string | null {
+const foundKey = (r: Release) => `${squash(r.artist)}|${squash(plainTitle(r))}`;
+export function foundBefore(r: Release): string | null {
   try {
     return JSON.parse(localStorage.getItem(FOUND_KEY) || "{}")[foundKey(r)] ?? null;
   } catch {
     return null;
   }
 }
-function rememberFound(r: Release, id: string) {
+export function rememberFound(r: Release, id: string) {
   try {
     const all = Object.entries(JSON.parse(localStorage.getItem(FOUND_KEY) || "{}"));
     localStorage.setItem(FOUND_KEY, JSON.stringify(Object.fromEntries([...all.slice(-499), [foundKey(r), id]])));
@@ -213,8 +191,8 @@ async function videoIdFor(r: Release, token: string): Promise<string | null> {
     `/search?part=snippet&type=video&videoCategoryId=10&maxResults=5&q=${q}`,
     token
   );
-  const items = (found?.items ?? []) as { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } }[];
-  const id = items.find((it) => looksLikeRecord(r, it.snippet))?.id?.videoId ?? null;
+  const items = (found?.items ?? []) as { id?: { videoId?: string }; snippet?: Snippet }[];
+  const id = bestHit(r.artist, plainTitle(r), items)?.id?.videoId ?? null;
   if (id) rememberFound(r, id);
   return id;
 }

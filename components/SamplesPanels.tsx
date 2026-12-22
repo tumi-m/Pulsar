@@ -293,7 +293,7 @@ export function ArtistPanel({
                     <h3 className="album-h">Who sampled them</h3>
                     <ul className="-mx-2">
                       {profile.sampledBy.map((e, i) => (
-                        <SourceRow key={`b-${i}`} artist={e.artist} title={e.title} note={e.note} onOpen={() => lookup(e.artist, e.title)} />
+                        <SourceRow key={`b-${i}`} artist={e.artist} title={e.title} year={e.year} note={e.note} onOpen={() => lookup(e.artist, e.title)} />
                       ))}
                     </ul>
                   </section>

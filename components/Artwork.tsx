@@ -11,6 +11,8 @@ interface ArtworkProps {
   sizes?: string;
   priority?: boolean;
   className?: string;
+  /** Search for a cover when there isn't one. Off for things that aren't records, like a playlist. */
+  lookup?: boolean;
   /** Fired when no artwork could be resolved (stored URL + proxy both failed). */
   onUnavailable?: () => void;
 }
@@ -71,6 +73,7 @@ export function Artwork({
   sizes = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw",
   priority = false,
   className = "object-cover",
+  lookup = true,
   onUnavailable,
 }: ArtworkProps) {
   const proxied = `/api/artwork?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
@@ -88,7 +91,7 @@ export function Artwork({
   }
 
   const isProxySrc = src.startsWith("/api/");
-  const exhausted = stage >= 2 || (stage === 1 && isProxySrc);
+  const exhausted = stage >= 2 || (stage === 1 && isProxySrc) || (!lookup && (stage > 0 || !given));
   /** The source actually being drawn — its key in artCache. */
   const shownSrc = isProxySrc || stage === 0 ? src : proxied;
 

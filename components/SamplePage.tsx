@@ -37,12 +37,12 @@ import {
 import { sameArtist, sameSong } from "@/lib/samples-match";
 import type { RelationRole, SampleRef } from "@/lib/sample-ref";
 import { Portal } from "./Portal";
-import { usePlayer } from "./player/PlayerProvider";
+import { usePlayer, useTransport } from "./player/PlayerProvider";
 import { MiniPlayer } from "./player/MiniPlayer";
 import { SampleGraph } from "./SampleGraph";
 import { relatedSongs } from "@/lib/samples-graph";
 import { parseCredits, type Credit } from "@/lib/credits";
-import { emit } from "@/lib/events";
+import { emit, request } from "@/lib/events";
 import type { Release } from "@/lib/types";
 
 export type { RelationRole, SampleRef };
@@ -199,6 +199,49 @@ export function PairRow({
       </button>
     </div>
   );
+}
+
+/** Seconds of the source before the flip comes in: about four bars. */
+const FLIP_AFTER_S = 9;
+
+/**
+ * The two moments back to back: the source where it was taken from, then the
+ * song where it lands. That comparison is what a sample page is for.
+ */
+function HearFlip({ source, from, start, flip }: { source: Release; from: number; start: () => boolean; flip: () => void }) {
+  const [on, setOn] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOn(start())} className="deck-key press-key ml-auto h-9 flex-shrink-0 px-3 text-[14px] font-semibold">
+        Hear the flip
+      </button>
+      {on && (
+        <FlipWatch
+          source={source}
+          at={from + FLIP_AFTER_S}
+          onReached={() => {
+            setOn(false);
+            flip();
+          }}
+          onLeft={() => setOn(false)}
+        />
+      )}
+    </>
+  );
+}
+/** Mounted only while the source plays, so nothing else follows the clock. */
+function FlipWatch({ source, at, onReached, onLeft }: { source: Release; at: number; onReached: () => void; onLeft: () => void }) {
+  const { elapsed } = useTransport();
+  const { current, playing } = usePlayer();
+  const left = current !== null && current.id !== source.id;
+  const reached = !left && playing && elapsed >= at && elapsed < at + 5;
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || !(left || reached)) return;
+    done.current = true;
+    (reached ? onReached : onLeft)();
+  }, [left, reached, onReached, onLeft]);
+  return null;
 }
 
 /** Where the times come from, and any later moments that are cut differently. */
@@ -398,6 +441,21 @@ function SampleCard({
 
   const player = usePlayer();
   const [showVideo, setShowVideo] = useState(false);
+
+  /**
+   * Hear a record from a moment in it: in Pulsar's own player when a service is
+   * connected, in the video when there is one, and otherwise by offering to
+   * connect a service. A 30-second preview can't: nobody says where in the song
+   * it was cut from. True when Pulsar's player took it.
+   */
+  const hearAt = (target: "other" | "subject", release: Release, seconds: number): boolean => {
+    if (player.playAt(release, seconds)) return true;
+    if (target === "other" ? videoId : subjectVideoId) {
+      setShowVideo(true);
+      jumpTo(target, seconds);
+    } else request("pulsar-open-services", { play: release, at: seconds });
+    return false;
+  };
   const hasVideo = Boolean(videoId || subjectVideoId);
 
   const otherCover =
@@ -478,7 +536,7 @@ function SampleCard({
             player={player}
             mark={topMark}
             markBy={markBy(topSide)}
-            onMarkJump={topMark != null ? () => jumpTo(topSide, topMark) : undefined}
+            onMarkJump={topMark != null ? () => hearAt(topSide, top.release, topMark) : undefined}
           />
           <div className="flex items-center gap-3 border-y border-white/[0.08] px-3 py-1.5">
             {/* The cover column, kept clear for the cable drawn over it; the
@@ -487,6 +545,14 @@ function SampleCard({
             <span className={`text-balance text-[14px] font-semibold ${connectorTone}`}>
               {connector}
             </span>
+            {topMark != null && bottomMark != null && (
+              <HearFlip
+                source={bottom.release}
+                from={bottomMark}
+                flip={() => hearAt(topSide, top.release, topMark)}
+                start={() => hearAt(bottomSide, bottom.release, bottomMark)}
+              />
+            )}
           </div>
           <PairRow
             {...bottom}
@@ -494,7 +560,7 @@ function SampleCard({
             player={player}
             mark={bottomMark}
             markBy={markBy(bottomSide)}
-            onMarkJump={bottomMark != null ? () => jumpTo(bottomSide, bottomMark) : undefined}
+            onMarkJump={bottomMark != null ? () => hearAt(bottomSide, bottom.release, bottomMark) : undefined}
           />
           {/* The cable from the source's cover up into the flip's — the way
               the sound went. Plain SVG, drawn in full: this is the finished

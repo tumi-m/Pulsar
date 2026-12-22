@@ -133,3 +133,66 @@
     background-color: rgb(255 255 255 / 0.06);
   }
 }
+
+/* ── playing from a service ────────────────────────────────────── */
+.service-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 13px;
+  background: rgb(255 255 255 / 0.045);
+}
+.service-row.is-on {
+  background: rgb(var(--lcd-green-rgb) / 0.12);
+}
+
+/* YouTube's own player. Its terms: at least 200px each way, in view, nothing
+   on top of it. So it takes the corner above the bar, and other corner things
+   move up while it is there. */
+.video-well {
+  position: fixed;
+  z-index: 50;
+  right: 16px;
+  bottom: calc(var(--player-h, 0px) + 16px);
+  width: 356px;
+  height: 200px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+  box-shadow: 0 20px 44px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+.video-well.is-docked {
+  right: auto;
+  bottom: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+.video-well iframe { display: block; width: 100%; height: 100%; border: 0; }
+@media (max-width: 639px) {
+  .video-well { right: 12px; left: 12px; width: auto; height: 210px; bottom: calc(var(--player-h, 0px) + 84px); }
+}
+html[data-video-well] { --well-h: 216px; }
+@media (max-width: 639px) { html[data-video-well] { --well-h: 226px; } }
+
+/* A moment in a song, on the sample pages: a counter you can press. */
+.time-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 9px;
+  border: 1px solid rgb(0 0 0 / 0.7);
+  border-radius: 7px;
+  color: rgb(var(--lcd-green-rgb));
+  background: linear-gradient(180deg, #06120d 0%, #0b1c15 100%);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 255 255 / 0.16);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.time-chip::after { content: ""; position: absolute; inset: -8px -6px; }
+@media (hover: hover) {
+  .time-chip:hover { background: linear-gradient(180deg, #0a1c14 0%, #123023 100%); }
+}

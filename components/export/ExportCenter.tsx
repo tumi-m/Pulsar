@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ExternalLink, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, TriangleAlert, X } from "lucide-react";
 import { Artwork } from "../Artwork";
 import { PLATFORMS } from "../platforms";
 import {
@@ -14,7 +14,7 @@ import {
   type BuildResult,
 } from "@/lib/dsp";
 import { readPending, saveTrip, takeTrip } from "@/lib/dsp/shared";
-import { emit, on, onRequest, type ExportJob } from "@/lib/events";
+import { emit, onRequest, request, type ExportJob } from "@/lib/events";
 import { DUR, EASE, useReducedMotion } from "@/lib/motion";
 import { playSfx } from "@/lib/sfx";
 import { saveSongs } from "@/lib/exportFiles";
@@ -117,7 +117,7 @@ export function ExportCenter() {
 
   useEffect(() => {
     const offJob = onRequest("pulsar-export", (job) => void run(job));
-    const offToast = on("pulsar-toast", say);
+    const offToast = onRequest("pulsar-toast", say);
     return () => {
       offJob();
       offToast();
@@ -147,7 +147,7 @@ export function ExportCenter() {
       if (!outcome) return;
       if ("connected" in outcome) {
         const name = platformOf(outcome.connected)?.label ?? "the service";
-        if (trip.listen) emit("pulsar-service-connected", outcome.connected);
+        if (trip.listen) request("pulsar-service-connected", outcome.connected);
         else say(`Connected to ${name}. Export your crate again to make the playlist.`);
       } else if ("failed" in outcome) {
         const label = platformOf(outcome.failed)?.label ?? "The service";
@@ -178,7 +178,7 @@ export function ExportCenter() {
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--player-h,0px)+var(--dock-h,0px)+12px)] z-toast flex justify-center sm:inset-x-auto sm:right-4 sm:justify-end">
+      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--player-h,0px)+var(--well-h,0px)+80px)] sm:bottom-[calc(var(--player-h,0px)+var(--well-h,0px)+16px)] z-toast flex justify-center sm:inset-x-auto sm:right-4 sm:justify-end">
         <AnimatePresence mode="wait" initial={false}>
           {card && (
             <motion.section
@@ -276,8 +276,9 @@ export function ExportCenter() {
                   {made.note && <p className="mt-3 rounded-lg bg-sport/15 px-3 py-2 text-[14px] leading-snug text-sport">{made.note}</p>}
                   {made.unmatched && made.unmatched.length > 0 && (
                     <details className="mt-2.5">
-                      <summary className="flex min-h-10 cursor-pointer items-center text-[14px] font-semibold text-ink/80 hover:text-ink">
+                      <summary className="group flex min-h-10 cursor-pointer list-none items-center gap-1.5 text-[14px] font-semibold text-ink/80 hover:text-ink">
                         {made.unmatched.length} not found on {label}
+                        <ChevronDown size={15} aria-hidden className="transition-transform duration-fast [details[open]_&]:rotate-180" />
                       </summary>
                       <ul className="max-h-36 space-y-1 overflow-y-auto pb-1 text-[14px] leading-snug text-ink/75">
                         {made.unmatched.map((u) => (
@@ -364,7 +365,7 @@ export function ExportCenter() {
           free to move it. */}
       <div
         role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--player-h,0px)+var(--dock-h,0px)+16px)] z-toast flex justify-center px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--player-h,0px)+84px)] sm:bottom-[calc(var(--player-h,0px)+20px)] z-toast flex justify-center px-4"
       >
         <AnimatePresence>
           {toast && (

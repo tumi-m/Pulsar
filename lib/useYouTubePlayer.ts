@@ -18,7 +18,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
  */
 
 /** Only the surface we actually call. */
-interface YTPlayer {
+export interface YTPlayer {
+  getDuration(): number;
+  getPlayerState(): number;
+  stopVideo(): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   getCurrentTime(): number;
   playVideo(): void;
@@ -31,7 +34,7 @@ interface YTNamespace {
   Player: new (el: HTMLElement, opts: Record<string, unknown>) => YTPlayer;
 }
 
-type WindowWithYT = Window & {
+export type WindowWithYT = Window & {
   YT?: YTNamespace;
   onYouTubeIframeAPIReady?: () => void;
 };
@@ -39,7 +42,7 @@ type WindowWithYT = Window & {
 let apiPromise: Promise<boolean> | null = null;
 
 /** Load the IFrame API once per page. Resolves false when it can't be had. */
-function loadApi(): Promise<boolean> {
+export function loadYouTubeApi(): Promise<boolean> {
   if (apiPromise) return apiPromise;
   apiPromise = new Promise<boolean>((resolve) => {
     if (typeof window === "undefined") {
@@ -113,7 +116,7 @@ export function useYouTubePlayer(
     let cancelled = false;
     setStatus((s) => (s === "ready" ? s : "loading"));
 
-    loadApi().then((ok) => {
+    loadYouTubeApi().then((ok) => {
       if (cancelled) return;
       const host = hostRef.current;
       const YT = (window as WindowWithYT).YT;

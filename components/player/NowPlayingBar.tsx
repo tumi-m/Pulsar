@@ -10,12 +10,14 @@ import {
   LayoutGrid,
   ListMusic,
   Maximize2,
+  Radio,
   Shuffle,
   SkipForward,
   Sparkles,
   X,
 } from "lucide-react";
 import { usePlayerActions, usePlayerState, useTransport, type QueueInfo } from "./PlayerProvider";
+import { serviceLabel, type ServiceId } from "@/lib/connect/store";
 import { TransportKeys } from "./TransportKeys";
 import { CrateIcon } from "../CrateIcon";
 import { inAnyCrate } from "@/lib/collection";
@@ -159,7 +161,7 @@ const UTIL_KEY =
 
 export function NowPlayingBar() {
   const atHome = useAtHome();
-  const { current, playing, shuffle, mode, queue, lastMove, moveSeq } = usePlayerState();
+  const { current, playing, shuffle, mode, queue, lastMove, moveSeq, service } = usePlayerState();
   const { stop, ensureGraph, getAnalyser, toggleShuffle, setMode, next } = usePlayerActions();
   const desktop = useMediaQuery(MD_QUERY);
   const lg = useMediaQuery(LG_QUERY);
@@ -380,6 +382,17 @@ export function NowPlayingBar() {
                   </MenuRow>
 
                   <MenuRow
+                    icon={<Radio size={15} />}
+                    tone="bg-sony/20 text-sony"
+                    onClick={() => {
+                      closeMenu();
+                      request("pulsar-open-services", null);
+                    }}
+                  >
+                    {service ? `Listening with ${serviceLabel(service)}` : "Hear the whole song"}
+                  </MenuRow>
+
+                  <MenuRow
                     icon={<Shuffle size={15} />}
                     tone="bg-sport/15 text-sport"
                     pressed={shuffle}
@@ -534,6 +547,8 @@ export function NowPlayingBar() {
                   is fetched. */}
               {desktop && xl && <DeckGlass scrub={scrub} />}
 
+              {desktop && lg && <SourceKey service={service} />}
+
               {desktop && (
                 <Lcd
                   queue={queue}
@@ -633,6 +648,26 @@ export function NowPlayingBar() {
         }}
       />
     </>
+  );
+}
+
+/** What is playing: a preview, or the whole song and where from. Opens "Listen with". */
+function SourceKey({ service }: { service: ServiceId | null }) {
+  const label = service ? serviceLabel(service) : "Preview";
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        playSfx("key");
+        request("pulsar-open-services", null);
+      }}
+      aria-label={service ? `Whole songs from ${label}. Change` : "Playing a 30-second preview. Hear whole songs"}
+      title={service ? "Listen with" : "Hear whole songs"}
+      className="press-key flex h-11 flex-shrink-0 items-center gap-2 rounded-[10px] px-3 text-[14px] font-semibold text-ink/80 hover:text-ink"
+    >
+      <span className={`h-2 w-2 rounded-full ${service ? "bg-lcd" : "bg-chrome-500"}`} aria-hidden />
+      {label}
+    </button>
   );
 }
 

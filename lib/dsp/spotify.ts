@@ -181,7 +181,7 @@ async function beginAuth(scopes: string) {
 }
 
 /** Thrown when the session is dead — callers must stop, not silently skip. */
-class SpotifyAuthError extends Error {}
+export class SpotifyAuthError extends Error {}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -250,7 +250,7 @@ export async function spotifyApi(
       if (fresh && fresh.access_token !== token) return spotifyApi(path, fresh.access_token, init, opts, attempt + 1);
     }
     clearToken("spotify");
-    throw new SpotifyAuthError("Spotify session expired — tap export again to reconnect.");
+    throw new SpotifyAuthError("Your Spotify sign-in has expired. Reconnect to carry on.");
   }
   if (res.status === 403 && !opts.allowlist403) {
     // Still fatal — retrying with this token can't help — but not described as
@@ -279,7 +279,13 @@ export async function spotifyApi(
   }
   if (!res.ok) throw new SpotifyHttpError(res.status, path);
   // 204 = no content (some POSTs) — callers only branch on `?.id` etc.
-  return res.status === 204 ? {} : ((await res.json()) as Record<string, unknown>);
+  // The player endpoints answer 200 and 202 with an empty or non-JSON body too.
+  const text = res.status === 204 ? "" : await res.text();
+  try {
+    return text ? (JSON.parse(text) as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }
 
 const normalise = (s: string) =>

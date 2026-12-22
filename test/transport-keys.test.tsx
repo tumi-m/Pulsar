@@ -46,6 +46,7 @@ const base: PlayerState = {
   lastMove: "jump",
   moveSeq: 1,
   skipNote: null,
+    service: null,
 };
 
 let state: PlayerState = base;

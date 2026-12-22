@@ -87,6 +87,8 @@ export interface PulsarEventMap {
   "pulsar-toast": string;
   /** Signed in to a service in order to play whole songs from it. */
   "pulsar-service-connected": string;
+  /** Open "Listen with": connect a service, and then maybe play this from here. */
+  "pulsar-open-services": { play?: Release; at?: number } | null;
   /** Open the quests panel. */
   "pulsar-open-quests": undefined;
   /** A quest was completed. */
@@ -146,6 +148,8 @@ export type PulsarRequestName =
   | "pulsar-show-discography"
   | "pulsar-crate-picker"
   | "pulsar-export"
+  | "pulsar-service-connected"
+  | "pulsar-open-services"
   | "pulsar-toast";
 
 /**

@@ -12,7 +12,7 @@ import {
 } from "react";
 import type { Release } from "@/lib/types";
 import { currentUserId, recordListen } from "@/lib/sync";
-import { emit } from "@/lib/events";
+import { emit, request } from "@/lib/events";
 import {
   AUTO_SKIP_DELAY_MS,
   SINGLE_LABEL,
@@ -42,6 +42,8 @@ import {
 } from "@/lib/queue";
 import { publishTrack } from "@/lib/playerStore";
 import type { SessionActions } from "@/lib/mediaSession";
+import { listeningWith, serviceLabel, setConnect, useConnect, type ServiceId } from "@/lib/connect/store";
+import type { ListenEngine } from "@/lib/connect/types";
 import { cachePreview, getCachedPreview, pendingPreview, prefetchPreview, previewLookupUrl } from "@/lib/previewCache";
 
 /** lib/mediaSession, loaded the first time something plays — the home page doesn't pay for it. */
@@ -52,6 +54,14 @@ const loadMediaSession = (): Promise<MediaSessionModule> =>
 /** Media Session present: it routes the media keys itself (see the keyboard listener). */
 const hasMediaSession = () => typeof navigator !== "undefined" && "mediaSession" in navigator;
 
+/** The streaming services' players, loaded only for a listener who has connected one. */
+let servicesLoading: Promise<typeof import("@/lib/connect")> | null = null;
+const loadServices = () =>
+  (servicesLoading ??= import("@/lib/connect").catch((e) => {
+    servicesLoading = null; // a chunk that didn't arrive can be asked for again
+    throw e;
+  }));
+
 export type { PlayMode, QueueInfo, QueueInit, QueueSource };
 
 /**
@@ -59,6 +69,10 @@ export type { PlayMode, QueueInfo, QueueInit, QueueSource };
  * Now-Playing bar (Apple/Spotify/Tidal-style). Any tile can start a 30s
  * preview inline while the user keeps browsing. One <audio> element;
  * the Now-Playing bar and quick-play buttons all read this context.
+ *
+ * With a streaming service connected (lib/connect), the same actions play the
+ * whole song from it instead, and fall back to the preview when the service
+ * doesn't have it.
  *
  * Next/previous (docs/redesign.md §5): the queue, the history and the forward
  * stack live in refs and follow lib/queue's rules; what the UI needs of them is
@@ -81,6 +95,11 @@ export interface PlayerActions {
    */
   playDirect(display: Release, url: string, o?: PlayOptions | Release): void;
   playFrom(q: QueueInit, index: number): void;
+  /**
+   * Play the whole song from a moment in it. Only a connected service can: a
+   * preview is thirty seconds from somewhere unknown. False when none is.
+   */
+  playAt(r: Release, seconds: number): boolean;
   next(): void;
   previous(): void;
   toggle(): void;
@@ -119,6 +138,8 @@ export interface PlayerState {
   moveSeq: number;
   /** "No preview — skipped N" while next/previous passes over records with no preview. */
   skipNote: string | null;
+  /** The service the whole song is playing from, or null for a preview. */
+  service: ServiceId | null;
 }
 
 /**
@@ -286,6 +307,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   /** When the lookup in flight started, for the tile's loading grace. */
   const loadingSinceRef = useRef<{ id: string | null; at: number } | null>(null);
   const reqIdRef = useRef(0);
+  /** The streaming service playing now; null while the <audio> element is. */
+  const engineRef = useRef<ListenEngine | null>(null);
+  const [service, setService] = useState<ServiceId | null>(null);
+  const connected = useConnect();
+  /** The listener picked Loop or Continuous themselves. */
+  const modePickedRef = useRef(false);
   const ctxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
@@ -312,6 +339,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const skipsRef = useRef(0);
   const skipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** What a tick of playback, and a song's end, do: the <audio> element's events and a service's both use them. */
+  const tickRef = useRef<(at: number, length: number) => void>(() => {});
+  const endRef = useRef<() => void>(() => {});
   /** next()/previous() for the audio listeners and the auto-skip timer, which outlive a render. */
   const stepRef = useRef<(dir: 1 | -1, move: Move) => boolean>(() => false);
 
@@ -489,13 +519,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       return !src || src === SILENT_WAV;
     };
 
-    const onTime = () => {
+    const onTime = () => tickRef.current(audio.currentTime || 0, audio.duration || 0);
+    tickRef.current = (at, length) => {
       // Count a listen once a few seconds have really played: for everyone on
       // the bus (quests), and in the listen history for signed-in users (it
       // feeds the taste engine). It used to be logged as soon as the source
       // was assigned — before play() had even been attempted — so blocked,
       // dead and immediately-skipped previews all counted as taste.
-      const pending = takeCountedListen(pendingListenRef, audio.currentTime || 0);
+      const pending = takeCountedListen(pendingListenRef, at);
       if (pending) {
         currentUserId()
           .then((uid) => {
@@ -503,13 +534,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           })
           .catch(() => {});
       }
-      setElapsed(audio.currentTime || 0);
-      if (audio.duration) {
-        setDuration(audio.duration);
-        setProgress(audio.currentTime / audio.duration);
+      setElapsed(at);
+      if (length) {
+        setDuration(length);
+        setProgress(at / length);
       }
     };
-    const onEnd = () => {
+    const onEnd = () => endRef.current();
+    endRef.current = () => {
       setPlaying(false);
       setProgress(0);
       // Shuffle or CONT: advance (§5.2). With nothing next it simply stops at
@@ -530,7 +562,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       mediaSessionModule?.setMediaPosition(audio);
     };
     const onPause = () => {
-      if (priming()) return;
+      // The preview giving way to a service's song is not a pause.
+      if (priming() || engineRef.current) return;
       setPlaying(false);
       // A pause of the loaded track ends a start; the lookup's own pause of
       // the outgoing one (nothing loaded yet) doesn't.
@@ -545,7 +578,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // element's `error` event fires when the (proxied) MP3 502s or is
     // truncated — a top cause of "sometimes music doesn't play".
     const onError = () => {
-      if (reqIdRef.current === 0) return;
+      if (reqIdRef.current === 0 || engineRef.current) return;
       setError("Couldn’t load this preview");
       setHasAudio(false);
       setPlaying(false);
@@ -574,6 +607,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     };
   }, [setHasAudio]);
 
+  /** Hand the speakers back to the <audio> element. */
+  const leaveService = useCallback(() => {
+    engineRef.current?.stop();
+    engineRef.current = null;
+    setService(null);
+  }, []);
+
   /**
    * Play a specific, already-resolved preview URL — playDirect's body, now
    * also next()/previous() whenever the URL is known (album tracks, the
@@ -591,6 +631,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const reqId = ++reqIdRef.current;
       abortRef.current?.abort();
       abortRef.current = null;
+      leaveService();
       setCurrent(display);
       setStarting(display.id);
       recordRef.current = record;
@@ -620,7 +661,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         });
       });
     },
-    [setCurrent, setHasAudio, unlockAudio]
+    [leaveService, setCurrent, setHasAudio, unlockAudio]
   );
 
   /**
@@ -652,6 +693,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const audio = audioRef.current;
       if (!audio) return;
       const reqId = ++reqIdRef.current;
+      leaveService();
       setCurrent(release);
       setStarting(release.id);
       recordRef.current = record;
@@ -723,17 +765,129 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (reqId === reqIdRef.current) setLoading(false);
       }
     },
-    [autoSkip, setCurrent, setHasAudio]
+    [autoSkip, leaveService, setCurrent, setHasAudio]
+  );
+
+  const setMode = useCallback(
+    (m: PlayMode) => {
+      modeRef.current = m;
+      setModeState(m);
+      const audio = audioRef.current;
+      if (audio) audio.loop = loopAudio(m, shuffleRef.current);
+      syncInfo();
+    },
+    [syncInfo]
+  );
+
+  /**
+   * Play the whole song from the connected service, or `preview` when there is
+   * no service, or it doesn't have the song. The outgoing sound stops at once,
+   * and the bar shows the new song while the service is asked for it.
+   */
+  const viaService = useCallback(
+    (release: Release, record: Release | null, at: number, preview: () => void): boolean => {
+      const id = listeningWith();
+      if (!id) return false;
+      // Still inside the tap: let whichever player ends up with the song make
+      // a sound once it has been found.
+      const unlocking = unlockAudio();
+      const reqId = ++reqIdRef.current;
+      abortRef.current?.abort();
+      const ctl = new AbortController();
+      abortRef.current = ctl;
+      const outgoing = engineRef.current;
+      outgoing?.unlock?.();
+      outgoing?.pause();
+      pendingListenRef.current = null;
+      setCurrent(release);
+      setStarting(release.id);
+      recordRef.current = record;
+      urlRef.current = null;
+      setLoading(true);
+      setHasAudio(false);
+      setPlaying(false);
+      setProgress(0);
+      setElapsed(at);
+      setDuration(0);
+      setError(null);
+      const live = () => reqId === reqIdRef.current;
+      void (async () => {
+        try {
+          const services = await loadServices();
+          const engine = services.engineFor(id);
+          engine.unlock?.();
+          engine.events = {
+            playing: (on) => {
+              if (engineRef.current !== engine) return;
+              setPlaying(on);
+              if (!on) return;
+              setStarting(null);
+              setError(null);
+            },
+            ended: () => {
+              if (engineRef.current !== engine) return;
+              if (advanceOnEnd(modeRef.current, shuffleRef.current)) endRef.current();
+              else {
+                engine.seek(0);
+                engine.play();
+              }
+            },
+            failed: (message) => {
+              if (engineRef.current !== engine) return;
+              setError(message);
+              setPlaying(false);
+              setStarting(null);
+            },
+          };
+          await unlocking.catch(() => {});
+          if (!live()) return;
+          audioRef.current?.pause();
+          engineRef.current = engine;
+          const found = await engine.start(release, at, ctl.signal);
+          if (!live()) return;
+          if (!found) {
+            preview();
+            setSkipNote(`Not on ${serviceLabel(id)}. Playing a preview`);
+            noteTimerRef.current = setTimeout(() => setSkipNote(null), SKIP_NOTE_MS);
+            return;
+          }
+          // A preview loops because it is thirty seconds long. A whole song
+          // going round again is only right when it was asked for.
+          if (!modePickedRef.current) setMode("cont");
+          setService(id);
+          setHasAudio(true);
+          setLoading(false);
+          setPlaying(engine.isPlaying());
+          setStarting(null);
+          pendingListenRef.current = { played: release, record };
+        } catch (e) {
+          if (!live() || ctl.signal.aborted) return;
+          const { message, signIn } = (await loadServices().catch(() => null))?.explain(e) ?? { message: "", signIn: false };
+          if (!live()) return;
+          // The service can't be used: say why once, where it can be put right,
+          // and carry on with previews rather than fail on every song.
+          preview();
+          if (!message) return;
+          if (signIn || /Premium|protected audio/.test(message)) setConnect({ service: null, status: "off", problem: message });
+          request("pulsar-toast", message);
+        }
+      })();
+      return true;
+    },
+    [setCurrent, setHasAudio, setMode, unlockAudio]
   );
 
   /** Start an entry: synchronously when its URL is known (queue or cache), else via the lookup. */
   const load = useCallback(
     (t: Entry) => {
-      const known = t.url ?? getCachedPreview(t.release.id);
-      if (known) playUrl(t.release, known, t.record);
-      else void lookup(t.release, t.record, unlockedRef.current ? null : unlockAudio());
+      const preview = () => {
+        const known = t.url ?? getCachedPreview(t.release.id);
+        if (known) playUrl(t.release, known, t.record);
+        else void lookup(t.release, t.record, unlockedRef.current ? null : unlockAudio());
+      };
+      if (!viaService(t.release, t.record, 0, preview)) preview();
     },
-    [lookup, playUrl, unlockAudio]
+    [lookup, playUrl, unlockAudio, viaService]
   );
 
   /**
@@ -755,17 +909,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
     return makeQueue({ source: "single", label: SINGLE_LABEL, items: [release] }, 0, shuffleRef.current);
   }, []);
-
-  const setMode = useCallback(
-    (m: PlayMode) => {
-      modeRef.current = m;
-      setModeState(m);
-      const audio = audioRef.current;
-      if (audio) audio.loop = loopAudio(m, shuffleRef.current);
-      syncInfo();
-    },
-    [syncInfo]
-  );
 
   /**
    * A play that isn't next/previous (a "jump"): install the queue — explicit,
@@ -855,14 +998,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // Read from the element at press time — but only when it holds THIS
     // record: during a lookup (or after a miss) it still has the previous
     // record's src and position, which must not turn ⏮ into a restart.
-    const loaded = hasAudioRef.current && urlRef.current !== null;
+    const engine = engineRef.current;
+    const loaded = hasAudioRef.current && (urlRef.current !== null || engine !== null);
     const plan = planPrevious(q, {
-      currentTime: loaded ? audio.currentTime || 0 : 0,
+      currentTime: !loaded ? 0 : engine ? engine.position().at : audio.currentTime || 0,
       shuffle: shuffleRef.current,
       history: historyRef.current.length,
     });
     if (plan.kind === "restart") {
-      if (loaded) audio.currentTime = 0;
+      if (loaded && engine) engine.seek(0);
+      else if (loaded) audio.currentTime = 0;
       setProgress(0);
       setElapsed(0);
       markMove("restart");
@@ -922,6 +1067,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const queued = q.items[q.index]?.id === release.id ? urlAt(q, q.index) : undefined;
         const known = typeof queued === "string" ? queued : getCachedPreview(release.id);
         syncInfo();
+        const preview = () => (known ? playUrl(release, known, record) : void lookup(release, record, null));
+        if (viaService(release, record, 0, preview)) return;
         if (known) {
           playUrl(release, known, record);
           return;
@@ -937,6 +1084,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const unlocking = unlockedRef.current ? null : unlockAudio();
 
       if (sameTrack) {
+        const engine = engineRef.current;
+        if (engine) {
+          if (engine.isPlaying()) engine.pause();
+          else engine.play();
+          return;
+        }
         if (audio.paused) {
           // This is also where the Retry button lands. It used to swallow the
           // rejection, so a failed retry changed nothing on screen, and a
@@ -954,7 +1107,24 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
       await lookup(release, record, unlocking);
     },
-    [beginJump, lookup, playUrl, syncInfo, unlockAudio]
+    [beginJump, lookup, playUrl, syncInfo, unlockAudio, viaService]
+  );
+
+  const playAt = useCallback(
+    (release: Release, seconds: number): boolean => {
+      if (!listeningWith()) return false;
+      const engine = engineRef.current;
+      if (engine && currentRef.current?.id === release.id && hasAudioRef.current) {
+        engine.seek(seconds);
+        engine.play();
+        return true;
+      }
+      const q = beginJump(release);
+      const record = recordFor(release, q);
+      syncInfo();
+      return viaService(release, record, seconds, () => void lookup(release, record, null));
+    },
+    [beginJump, lookup, syncInfo, viaService]
   );
 
   // Play a specific, already-resolved preview URL (e.g. an album track).
@@ -964,10 +1134,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // The tracklist's original call names the record as the third argument.
       const named = o && "id" in o ? (o as Release) : null;
       const q = beginJump(display, named ? undefined : (o as PlayOptions | undefined));
-      playUrl(display, previewUrl, named ?? recordFor(display, q));
+      const record = named ?? recordFor(display, q);
+      const preview = () => playUrl(display, previewUrl, record);
+      if (!viaService(display, record, 0, preview)) preview();
       syncInfo();
     },
-    [beginJump, playUrl, syncInfo]
+    [beginJump, playUrl, syncInfo, viaService]
   );
 
   /**
@@ -1006,6 +1178,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const toggle = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || !hasAudioRef.current) return;
+    const engine = engineRef.current;
+    if (engine) {
+      if (engine.isPlaying()) engine.pause();
+      else {
+        engine.unlock?.();
+        engine.play();
+      }
+      return;
+    }
     if (ctxRef.current?.state === "suspended") ctxRef.current.resume().catch(() => {});
     if (!audio.paused) {
       audio.pause();
@@ -1070,6 +1251,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     abortRef.current?.abort();
     abortRef.current = null;
     resetSkips();
+    leaveService();
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
@@ -1094,9 +1276,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setLastMove(null);
     syncInfo();
     mediaSessionModule?.clearMediaSession();
-  }, [resetSkips, setCurrent, setHasAudio, syncInfo]);
+  }, [leaveService, resetSkips, setCurrent, setHasAudio, syncInfo]);
 
   const seek = useCallback((fraction: number) => {
+    const engine = engineRef.current;
+    if (engine) {
+      const { duration: length } = engine.position();
+      if (!length) return;
+      const to = Math.max(0, Math.min(1, fraction)) * length;
+      engine.seek(to);
+      setElapsed(to);
+      setProgress(to / length);
+      return;
+    }
     const audio = audioRef.current;
     if (audio && audio.duration) {
       audio.currentTime = Math.max(0, Math.min(1, fraction)) * audio.duration;
@@ -1140,14 +1332,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (!audio) return;
         if (!hasAudioRef.current) {
           if (currentRef.current) void play(currentRef.current);
-        } else if (audio.paused) toggle();
+        } else if (engineRef.current ? !engineRef.current.isPlaying() : audio.paused) toggle();
       },
       pause: () => {
+        if (engineRef.current) return engineRef.current.pause();
         const audio = audioRef.current;
         if (audio && !audio.paused) audio.pause();
       },
       stop,
       seekTo: (s: number) => {
+        if (engineRef.current) return engineRef.current.seek(s);
         const audio = audioRef.current;
         if (audio && audio.getAttribute("src")) audio.currentTime = Math.max(0, s);
       },
@@ -1165,13 +1359,40 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (!live) return; // a newer state is syncing
         ms.syncMediaSession(state, sessionActions);
         const audio = audioRef.current;
-        if (audio && audio.getAttribute("src") && current) ms.setMediaPosition(audio);
+        const pos = engineRef.current?.position();
+        if (pos) ms.setMediaPosition({ currentTime: pos.at, duration: pos.duration, playbackRate: 1 });
+        else if (audio && audio.getAttribute("src") && current) ms.setMediaPosition(audio);
       })
       .catch(() => {});
     return () => {
       live = false;
     };
   }, [current, playing, queue, sessionActions]);
+
+  // A service's player has no `timeupdate`: ask it where it is, as often.
+  useEffect(() => {
+    if (!service || !playing) return;
+    const tick = () => {
+      const pos = engineRef.current?.position();
+      if (pos) tickRef.current(pos.at, pos.duration);
+    };
+    tick();
+    const t = setInterval(tick, 250);
+    return () => clearInterval(t);
+  }, [service, playing]);
+
+  // Disconnected from the panel mid-song: the song goes with it.
+  useEffect(() => {
+    if (service && connected.service !== service) stop();
+  }, [connected.service, service, stop]);
+
+  // Connected on an earlier visit: have its player ready for the first tap.
+  useEffect(() => {
+    const id = listeningWith();
+    if (!id) return;
+    const t = setTimeout(() => void loadServices().then((m) => m.engineFor(id)).catch(() => {}), 1500);
+    return () => clearTimeout(t);
+  }, [connected.status]);
 
   // Keyboard (§5.6): Shift+N / Shift+P, and the media keys only where Media
   // Session is missing (it already routes them, and twice would skip two).
@@ -1203,6 +1424,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const up = queue?.upNext;
     if (!playing || !up) return;
+    if (engineRef.current) return engineRef.current.prepare?.(up);
     const q = queueRef.current;
     const i = q ? indexOfId(q.items, up.id) : -1;
     if (q && i >= 0 && typeof urlAt(q, i) === "string") return;
@@ -1220,6 +1442,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const pickMode = useCallback(
+    (m: PlayMode) => {
+      modePickedRef.current = true;
+      setMode(m);
+    },
+    [setMode]
+  );
+
   const transportValue = { progress, elapsed, duration };
 
   // Identity-stable: every action reads refs, so this object is built once.
@@ -1228,13 +1458,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       play: (r, o) => void play(r, o),
       playDirect,
       playFrom,
+      playAt,
       next,
       previous,
       toggle,
       stop,
       seek,
       toggleShuffle,
-      setMode,
+      setMode: pickMode,
       setContextProvider,
       setShufflePool,
       setNextProvider: setShufflePool,
@@ -1242,7 +1473,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       getAnalyser,
     }),
     [
-      play, playDirect, playFrom, next, previous, toggle, stop, seek, toggleShuffle, setMode,
+      play, playDirect, playFrom, playAt, next, previous, toggle, stop, seek, toggleShuffle, pickMode,
       setContextProvider, setShufflePool, ensureGraph, getAnalyser,
     ]
   );
@@ -1254,8 +1485,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   // re-rendered with it. The Transport context split exists to prevent exactly
   // that; the fresh literal defeated it.
   const state = useMemo<PlayerState>(
-    () => ({ current, playing, loading, hasAudio, shuffle, error, mode, queue, lastMove, moveSeq, skipNote }),
-    [current, playing, loading, hasAudio, shuffle, error, mode, queue, lastMove, moveSeq, skipNote]
+    () => ({ current, playing, loading, hasAudio, shuffle, error, mode, queue, lastMove, moveSeq, skipNote, service }),
+    [current, playing, loading, hasAudio, shuffle, error, mode, queue, lastMove, moveSeq, skipNote, service]
   );
 
   return (

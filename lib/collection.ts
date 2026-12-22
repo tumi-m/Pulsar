@@ -175,6 +175,23 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
   return true;
 }
 
+/**
+ * Bring a playlist in as a crate, in its own order. A crate that already has
+ * the name takes what it lacks, so doing it twice doesn't make two. No
+ * "added to crate" is announced: nobody picked these records one by one.
+ */
+export function importCrate(name: string, releases: readonly Release[]): { crate: Crate; added: number } {
+  const crates = readCrates();
+  const label = (name || "").trim() || "New Crate";
+  let crate = crates.find((c) => c.name.toLowerCase() === label.toLowerCase());
+  if (!crate) crates.push((crate = { id: newId(), name: label, releases: [] }));
+  const have = new Set(crate.releases.map((r) => r.id));
+  const fresh = releases.filter((r) => !have.has(r.id) && have.add(r.id));
+  crate.releases.push(...fresh);
+  writeCrates(crates);
+  return { crate, added: fresh.length };
+}
+
 export function removeFromCrate(crateId: string, releaseId: string): void {
   const crates = readCrates();
   const crate = crates.find((c) => c.id === crateId);
