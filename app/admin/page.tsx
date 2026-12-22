@@ -38,7 +38,7 @@ export default function AdminPage() {
 
   return (
     <div className="mx-auto flex min-h-[88svh] w-full max-w-md flex-col justify-center px-5 py-24">
-      <h1 className="hero-title">Discovery agent</h1>
+      <h1 className="font-wide text-[34px] font-light leading-tight tracking-[-0.012em] sm:text-[42px]">Discovery agent</h1>
       <p className="mt-3 text-[16px] leading-relaxed text-ink/80">It looks for new releases every day by itself. This sends it out now.</p>
 
       <form

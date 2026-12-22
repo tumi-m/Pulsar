@@ -74,6 +74,10 @@ export function loadYouTubeApi(): Promise<boolean> {
     };
     document.head.appendChild(script);
   });
+  // A dropped connection isn't an answer for the rest of the visit.
+  void apiPromise.then((ok) => {
+    if (!ok) apiPromise = null;
+  });
   return apiPromise;
 }
 

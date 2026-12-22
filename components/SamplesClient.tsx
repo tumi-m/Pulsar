@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { Search, Loader2, Link2, BarChart3, Users, Mic2 } from "lucide-react";
-import { SamplePage, type SampleRef, type SampleSubject } from "./SamplePage";
+import { SamplePage } from "./SamplePage";
 import { ConnectPanel, CanonPanel, ArtistPanel, PeoplePanel } from "./SamplesPanels";
 import { SourceRow } from "./SourceRow";
 import { usePlate } from "@/lib/usePlate";
+import { useSampleLookup } from "@/lib/useSampleLookup";
 import { mostSampledSources, catalogSamplers, lookupCatalog } from "@/lib/samples-catalog";
 import { catalogSongs, mostSampledArtists, sourceDecades, type SongKey } from "@/lib/samples-graph";
 import type { Release } from "@/lib/types";
@@ -40,13 +41,8 @@ export function SamplesClient({
   const plate = useRef<HTMLElement>(null);
   usePlate(plate);
   const [tab, setTab] = useState<Tab>("lookup");
-  /** What the most recent lookup was for — feedback names it, whichever tab fired it. */
-  const [lastLookup, setLastLookup] = useState<{ artist: string; title: string } | null>(null);
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [, setResult] = useState<{ subject: SampleSubject; samples: SampleRef[] } | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [viewing, setViewing] = useState<{ subject: SampleSubject; samples: SampleRef[] } | null>(null);
+  const { viewing, looking: lookingUp, miss, lookup, close, isLooking: looking } = useSampleLookup();
 
   const leaders = useMemo(() => mostSampledSources(10), []);
   const picks = useMemo(() => catalogSamplers(10), []);
@@ -79,45 +75,13 @@ export function SamplesClient({
     };
   }, [releases, songs]);
 
-  async function lookup(artist: string, title: string, artwork?: string) {
-    setLastLookup({ artist, title });
-    setBusy(true);
-    setNotFound(false);
-    setResult(null);
-    try {
-      const res = await fetch(
-        `/api/samples?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
-      );
-      const data = await res.json();
-      const samples: SampleRef[] = Array.isArray(data.samples) ? data.samples : [];
-      if (samples.length) {
-        const subject: SampleSubject = {
-          artist,
-          title,
-          artwork_url:
-            artwork ?? `/api/artwork?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`,
-        };
-        setResult({ subject, samples });
-        setViewing({ subject, samples });
-      } else {
-        setNotFound(true);
-      }
-    } catch {
-      setNotFound(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   // Deep link: ?artist=&title= opens the breakdown straight away.
   useEffect(() => {
-    if (initial) lookup(initial.artist, initial.title);
+    if (initial) void lookup(initial.artist, initial.title);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const matches = suggest(query);
-  const looking = (artist: string, title: string) =>
-    busy && lastLookup?.artist === artist && lastLookup.title === title;
 
   return (
     <div className="relative z-10">
@@ -143,7 +107,7 @@ export function SamplesClient({
               aria-label="Search a song or artist"
               className="h-full min-w-0 flex-1 bg-transparent text-[17px] font-medium text-ink placeholder:text-ink/60 focus:outline-none"
             />
-            {busy && <Loader2 size={18} className="animate-spin text-ink/80 motion-reduce:animate-none" aria-hidden />}
+            {lookingUp && <Loader2 size={18} className="animate-spin text-ink/80 motion-reduce:animate-none" aria-hidden />}
           </label>
         </div>
       </section>
@@ -170,17 +134,25 @@ export function SamplesClient({
             People all call lookup() too, and a miss from any of them has to
             say which track it was. */}
         <div aria-live="polite">
-          {busy && lastLookup && <p className="mb-5 text-[15px] text-ink/80">Looking up {lastLookup.title}…</p>}
-          {notFound && lastLookup && (
+          {lookingUp && !viewing && <p className="mb-5 text-[15px] text-ink/80">Looking up {lookingUp.title}…</p>}
+          {miss?.why === "lost" && (
+            <div className="mb-7 flex max-w-2xl flex-wrap items-center gap-x-5 gap-y-3">
+              <p className="text-[18px] font-semibold leading-snug">Couldn&rsquo;t look up &ldquo;{miss.title}&rdquo; just now</p>
+              <button type="button" onClick={() => void lookup(miss.artist, miss.title)} className="deck-key press-key h-11 px-5 text-[15px] font-medium">
+                Try again
+              </button>
+            </div>
+          )}
+          {miss?.why === "none" && (
             <div className="mb-7 max-w-2xl">
               <p className="text-[18px] font-semibold leading-snug">
-                No documented samples for {lastLookup.title} by {lastLookup.artist}
+                No documented samples for {miss.title} by {miss.artist}
               </p>
               <p className="mt-1.5 text-[15px] leading-relaxed text-ink/80">
                 Well-known records resolve and deep cuts often don&rsquo;t: the data is a hand-checked catalogue plus
                 MusicBrainz.{" "}
                 <a
-                  href={`https://www.whosampled.com/search/?q=${encodeURIComponent(`${lastLookup.artist} ${lastLookup.title}`)}`}
+                  href={`https://www.whosampled.com/search/?q=${encodeURIComponent(`${miss.artist} ${miss.title}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-medium text-ink underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
@@ -266,7 +238,7 @@ export function SamplesClient({
             subject={viewing.subject}
             samples={viewing.samples}
             releases={releases}
-            onClose={() => setViewing(null)}
+            onClose={close}
             onLookup={(artist, title) => lookup(artist, title)}
           />
         )}

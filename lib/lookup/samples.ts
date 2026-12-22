@@ -1,6 +1,6 @@
 import { creditName, musicbrainz, quoted } from "../musicbrainz";
 import type { RelationRole, SampleRef } from "../sample-ref";
-import { lookupCatalog } from "../samples-catalog";
+import { knownSamples } from "../samples-known";
 import { lookupKey, sameArtist, sameSong } from "../samples-match";
 import { lookupTiming } from "../samples-media";
 
@@ -40,24 +40,9 @@ export async function sampleLinks(artist: string, title: string): Promise<{ samp
   // Seed with hand-checked connections first: MusicBrainz's sample graph misses
   // a great many famous, exhaustively-documented samples, and these entries are
   // richer (they say what was actually taken).
-  for (const hit of lookupCatalog(artist, title)) {
-    const key = `${hit.role}|${lookupKey(hit.artist, hit.title)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const byline = hit.artist ? ` by ${hit.artist}` : "";
-    samples.push({
-      role: hit.role,
-      title: hit.title,
-      artist: hit.artist,
-      year: hit.year,
-      partial: hit.partial,
-      timing: hit.timing,
-      description:
-        hit.note ??
-        (hit.role === "samples"
-          ? `Samples \u201C${hit.title}\u201D${byline}`
-          : `Sampled in \u201C${hit.title}\u201D${byline}`),
-    });
+  for (const hit of knownSamples(artist, title)) {
+    seen.add(`${hit.role}|${lookupKey(hit.artist ?? "", hit.title)}`);
+    samples.push(hit);
   }
 
   try {

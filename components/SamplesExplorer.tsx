@@ -8,7 +8,8 @@ import { X, Search, Loader2, ArrowRight } from "lucide-react";
 import { SourceRow } from "./SourceRow";
 import { useSheetModule } from "@/lib/useSheetModule";
 import { onRequest } from "@/lib/events";
-import { SamplePage, readMarks, type SampleRef, type SampleSubject } from "./SamplePage";
+import { SamplePage, readMarks } from "./SamplePage";
+import { useSampleLookup } from "@/lib/useSampleLookup";
 import { mostSampledSources, catalogSamplers, lookupCatalog } from "@/lib/samples-catalog";
 import { catalogSongs, type SongKey } from "@/lib/samples-graph";
 import type { Release } from "@/lib/types";
@@ -36,10 +37,10 @@ const SampleExplainer = dynamic(
 export function SamplesExplorer({ releases }: { releases: Release[] }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [notFound, setNotFound] = useState(false);
   const [marked, setMarked] = useState<{ subject: string; sample: string; mark: string }[]>([]);
-  const [viewing, setViewing] = useState<{ subject: SampleSubject; samples: SampleRef[] } | null>(null);
+  // Stand down once a breakdown opens. This panel covers a phone: left up, it
+  // hid the breakdown underneath and nothing appeared to happen.
+  const { viewing, looking, miss, lookup, close, forgetMiss, isLooking: busyFor } = useSampleLookup(() => setOpen(false));
 
   const sheet = useSheetModule();
 
@@ -73,42 +74,6 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
       })
     );
   }, [open]);
-
-  /** Look up a track and go straight into the breakdown — one tap, not two. */
-  async function lookup(artist: string, title: string, artwork?: string) {
-    setBusy(`${artist}::${title}`);
-    setNotFound(false);
-    try {
-      const res = await fetch(
-        `/api/samples?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
-      );
-      const data = await res.json();
-      const samples: SampleRef[] = Array.isArray(data.samples) ? data.samples : [];
-      if (samples.length) {
-        setViewing({
-          subject: {
-            artist,
-            title,
-            artwork_url:
-              artwork ??
-              `/api/artwork?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`,
-          },
-          samples,
-        });
-        // Stand down so the breakdown is actually visible. This panel is
-        // `fixed inset-0` and fully opaque on a phone; leaving it up rendered
-        // the entire breakdown underneath it and nothing appeared to happen —
-        // which is exactly the "samples still doesn't work" report.
-        setOpen(false);
-      } else {
-        setNotFound(true);
-      }
-    } catch {
-      setNotFound(true);
-    } finally {
-      setBusy(null);
-    }
-  }
 
   // Suggestions span BOTH the Pulsar catalogue and every song in the sample
   // graph. Searching "Edwin Birdsong" or "Chic" used to dead-end because those
@@ -151,7 +116,6 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
   // the search read as broken rather than as empty-handed.
   const noSuggestions = query.trim().length >= 2 && suggestions.length === 0;
 
-  const busyFor = (artist: string, title: string) => busy === `${artist}::${title}`;
 
 
   return (
@@ -179,19 +143,21 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
-                  setNotFound(false);
+                  forgetMiss();
                 }}
                 placeholder="Search a song or artist…"
                 aria-label="Search a song or artist"
                 className="h-full min-w-0 flex-1 bg-transparent text-[16px] font-medium text-ink placeholder:text-ink/60 focus:outline-none"
               />
-              {busy && <Loader2 size={17} className="animate-spin text-ink/80 motion-reduce:animate-none" aria-hidden />}
+              {looking && <Loader2 size={17} className="animate-spin text-ink/80 motion-reduce:animate-none" aria-hidden />}
             </label>
 
-            {(notFound || noSuggestions || allSuggestionsEmpty) && !busy && (
+            {(miss || noSuggestions || allSuggestionsEmpty) && !looking && (
               <p role="status" className="mt-4 text-[15px] leading-relaxed text-ink/80">
-                {notFound
-                  ? "No documented samples for that track yet. "
+                {miss
+                  ? miss.why === "lost"
+                    ? `Couldn’t look up “${miss.title}” just now. Try it again, or `
+                    : "No documented samples for that track yet. "
                   : noSuggestions
                     ? `Nothing in the catalogue matches “${query.trim()}”. Try the artist’s name on its own, or `
                     : "None of these have documented samples yet. "}
@@ -201,7 +167,7 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
                   rel="noopener noreferrer"
                   className="font-medium text-ink underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
                 >
-                  {noSuggestions && !notFound ? "look it up on WhoSampled" : "Look it up on WhoSampled"}
+                  {(miss ? miss.why === "lost" : noSuggestions) ? "look it up on WhoSampled" : "Look it up on WhoSampled"}
                 </a>
               </p>
             )}
@@ -299,7 +265,7 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
             samples={viewing.samples}
             releases={releases}
             onClose={() => {
-              setViewing(null);
+              close();
               setOpen(true);
             }}
           />

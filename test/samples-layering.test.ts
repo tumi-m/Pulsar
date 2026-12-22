@@ -44,15 +44,9 @@ describe("samples panel layering", () => {
   });
 
   it("closes the explorer when it opens a breakdown", () => {
-    // setViewing({...}) must be accompanied by setOpen(false) in the same block.
-    const idx = explorer.indexOf("setViewing({");
-    expect(idx, "expected SamplesExplorer to open a breakdown via setViewing").toBeGreaterThan(-1);
-    const block = explorer.slice(idx, idx + 900);
-    expect(
-      /setOpen\(false\)/.test(block),
-      "SamplesExplorer must call setOpen(false) when it opens a breakdown, " +
-        "or the breakdown renders underneath a full-screen opaque panel."
-    ).toBe(true);
+    // Left up, a full-screen opaque panel hides the breakdown under it. The
+    // look-up calls this back whenever it opens one (test/sample-lookup.test.tsx).
+    expect(explorer).toMatch(/useSampleLookup\(\(\) => setOpen\(false\)\)/);
   });
 
   it("never leaves a sample card with no way to reach the record", () => {

@@ -33,6 +33,16 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
   animation: roomIn 700ms var(--ease-out) both;
 }
 @keyframes roomIn { from { opacity: 0; } }
+/* On a phone the photograph ends where the words begin, as the live scene does,
+   and melts into the page's own sky. --words is how much of the foot they take. */
+@media (max-width: 767px) {
+  .room-still {
+    height: calc(100% - var(--words, 300px) + 28px);
+    -webkit-mask: linear-gradient(#000 calc(100% - 96px), transparent);
+    mask: linear-gradient(#000 calc(100% - 96px), transparent);
+  }
+  .room-still[src*="groove"] { object-position: 68% 50%; } /* its needle stands right of the middle */
+}
 
 /* The names of the layers, beside the layers. */
 .room-names {
@@ -64,6 +74,7 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
 }
 
 .room-words {
+  isolation: isolate; /* or the night behind the words goes behind the picture too */
   position: absolute;
   left: var(--side);
   bottom: var(--foot);

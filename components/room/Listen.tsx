@@ -103,6 +103,7 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
       const keys = window.innerHeight - (acts.current?.getBoundingClientRect().top ?? window.innerHeight);
       const bar = Math.max(0, window.innerHeight - (acts.current?.getBoundingClientRect().bottom ?? window.innerHeight) - 14);
       const narrow = window.innerWidth < 768;
+      el.parentElement?.style.setProperty("--words", `${Math.round(window.innerHeight - el.getBoundingClientRect().top)}px`);
       foot(narrow ? (still ? bar : window.innerHeight - el.getBoundingClientRect().top - 12) : still ? bar * 0.7 : keys, narrow ? (act === "current" && opened ? -0.085 * window.innerWidth : 0) : still ? 0 : Math.max(0, 0.13 * (window.innerWidth - 600)));
     };
     measure();
@@ -183,7 +184,7 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
       <canvas ref={canvas} className="room-view" data-on={room.state === "live" ? "" : undefined} aria-hidden="true" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (hand.current = null)} />
       {room.state === "flat" && (
         <picture key={act}>
-          <source media="(max-aspect-ratio: 85/100)" srcSet={`/room/${act}-tall.webp`} />
+          <source media="(min-width: 768px) and (max-aspect-ratio: 85/100)" srcSet={`/room/${act}-tall.webp`} />
           <img src={`/room/${act}-wide.webp`} alt="" className="room-still" />
         </picture>
       )}

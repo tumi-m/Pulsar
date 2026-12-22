@@ -103,11 +103,23 @@ const sampleQueue: (() => void)[] = [];
 function pumpSamples() {
   while (sampleActive < 3 && sampleQueue.length) sampleQueue.shift()!();
 }
-function fetchSamples(artist: string, title: string): Promise<SampleRef[]> {
+/** `early` gets what Pulsar has checked itself, at once: MusicBrainz takes one question a second. */
+function fetchSamples(artist: string, title: string, early: (s: SampleRef[]) => void): Promise<SampleRef[]> {
   const key = `${artist}|${title}`.toLowerCase();
   const cached = sampleCache.get(key);
   if (cached) return Promise.resolve(cached);
-  return new Promise((resolve) => {
+  let answered = false;
+  void import("@/lib/samples-known")
+    .then(({ knownSamples }) => {
+      const known = knownSamples(artist, title);
+      if (known.length && !answered) early(known);
+    })
+    .catch(() => {});
+  return new Promise((settle) => {
+    const resolve = (s: SampleRef[]) => {
+      answered = true;
+      settle(s);
+    };
     sampleQueue.push(async () => {
       sampleActive++;
       try {
@@ -120,7 +132,8 @@ function fetchSamples(artist: string, title: string): Promise<SampleRef[]> {
         if (res.ok) sampleCache.set(key, s);
         resolve(s);
       } catch {
-        resolve([]);
+        // Unanswered, what is already known still stands.
+        resolve(await import("@/lib/samples-known").then((m) => m.knownSamples(artist, title)).catch(() => []));
       } finally {
         sampleActive--;
         pumpSamples();
@@ -201,9 +214,10 @@ function TrackRow({
           io.disconnect();
           // Guard the async resolve: the row can scroll away / unmount before
           // the sample lookup returns, which would setState on a gone node.
-          fetchSamples(release.artist, track.title).then((s) => {
+          const show = (s: SampleRef[]) => {
             if (!cancelled) setSamples(s);
-          });
+          };
+          fetchSamples(release.artist, track.title, show).then(show);
         }
       },
       { rootMargin: "150px" }
@@ -292,7 +306,7 @@ function VisualiseKey({ release, on, onPress }: { release: Release; on: boolean;
       onClick={onPress}
       aria-pressed={on}
       data-playing={playing}
-      className="deck-key press-key flex h-11 items-center gap-2.5 px-4"
+      className="deck-key press-key flex h-11 items-center justify-center gap-2.5 max-sm:w-11 sm:px-4"
     >
       <span className="flex h-[15px] items-end gap-[2px]" aria-hidden>
         <span className="eq-bar" />
@@ -305,8 +319,8 @@ function VisualiseKey({ release, on, onPress }: { release: Release; on: boolean;
   );
 }
 
-/** The one orange key: the album in order, or the record's preview. */
-function PlayKey({ release, onPlay, label }: { release: Release; onPlay: () => void; label: string }) {
+/** The one light key: the album in order, or the record's preview. */
+function PlayKey({ release, onPlay, album }: { release: Release; onPlay: () => void; album: boolean }) {
   const actions = usePlayerActions();
   const track = useTrackState(release.id);
   const playing = track === "playing";
@@ -315,10 +329,14 @@ function PlayKey({ release, onPlay, label }: { release: Release; onPlay: () => v
       type="button"
       onClick={() => (track ? actions.toggle() : onPlay())}
       aria-busy={track === "loading" || undefined}
-      className="play-key press-key flex h-11 items-center gap-2 px-5"
+      className="play-key press-key flex h-11 items-center gap-2 px-4 sm:px-5"
     >
       {playing ? <Pause size={16} fill="currentColor" aria-hidden /> : <Play size={16} fill="currentColor" aria-hidden />}
-      <span className="key-legend">{playing ? "Pause" : label}</span>
+      <span className="key-legend">
+        {playing ? "Pause" : "Play"}
+        {/* Five keys share a phone's one row. */}
+        {!playing && album && <span className="max-sm:sr-only"> album</span>}
+      </span>
     </button>
   );
 }
@@ -332,10 +350,10 @@ function KeepKeys({ release }: { release: Release }) {
         type="button"
         onClick={() => request("pulsar-crate-picker", release)}
         aria-label={inList ? "In your crate. Add to another" : "Add to a crate"}
-        className="deck-key press-key flex h-11 items-center gap-2 px-4"
+        className="deck-key press-key flex h-11 min-w-11 items-center justify-center gap-2 px-3.5 max-[374px]:px-0 sm:px-4"
       >
         <CrateIcon size={18} filled={inList} className="text-peach" />
-        <span className="key-legend">Crate</span>
+        <span className="key-legend max-[374px]:sr-only">Crate</span>
       </button>
       <button
         type="button"
@@ -490,9 +508,10 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   useEffect(() => {
     if (release.type !== "single") return;
     let cancelled = false;
-    fetchSamples(release.artist, release.title).then((s) => {
+    const show = (s: SampleRef[]) => {
       if (!cancelled) setSingleSamples(s);
-    });
+    };
+    fetchSamples(release.artist, release.title, show).then(show);
     return () => {
       cancelled = true;
     };
@@ -694,10 +713,10 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="mt-5 flex flex-wrap items-center gap-1.5 sm:gap-2">
           <PlayKey
             release={release}
-            label={albumQueue && firstPlayable >= 0 ? "Play album" : "Play"}
+            album={Boolean(albumQueue) && firstPlayable >= 0}
             onPlay={() =>
               albumQueue && firstPlayable >= 0
                 ? actions.playFrom({ ...albumQueue, mode: "cont" }, firstPlayable)

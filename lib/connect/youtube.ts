@@ -111,15 +111,17 @@ export function youtubeEngine(): ListenEngine {
       show(true);
       cancelAnimationFrame(track);
       follow();
-      const played = new Promise<boolean>((resolve) => {
-        settle = resolve;
-        // Some phones won't start a video without a tap on it. It is on
-        // screen, so leave it there to be tapped.
-        setTimeout(() => resolve(true), 5_000);
-      });
+      let mine: (ok: boolean) => void = () => {};
+      const played = new Promise<boolean>((resolve) => (mine = resolve));
+      settle = mine;
+      // Some phones won't start a video without a tap on it. It is on
+      // screen, so leave it there to be tapped.
+      const patience = setTimeout(() => mine(true), 5_000);
       p.loadVideoById({ videoId: id, startSeconds: Math.max(0, at) });
       const ok = await played;
-      settle = null;
+      clearTimeout(patience);
+      // A skip has already put the next song's here: leave that one alone.
+      if (settle === mine) settle = null;
       if (!ok && !signal.aborted) show(false);
       return ok;
     },
