@@ -125,6 +125,31 @@ export class Ear {
       this.live(sound.analyser ?? null, dt);
       return m;
     }
+    this.say(s);
+    return m;
+  }
+
+  /** The same, straight from a score at `at`, for when there is no player to ask. */
+  recite(score: Score, at: number, dt: number): Moment {
+    const m = this.now;
+    m.kick = m.snap = 0;
+    m.beat = -1;
+    if (score !== this.score || at < this.clock || at > this.clock + dt * 2 + 0.05) this.was = at + this.lead - dt;
+    if (score !== this.score) {
+      this.score = score;
+      this.url = null;
+      this.beats = score.sure >= SURE ? score.beats.map((t) => ({ t })) : [];
+    }
+    this.clock = at;
+    m.at = at;
+    m.running = m.known = true;
+    this.say(score);
+    return m;
+  }
+
+  /** Reads the score where the clock is. */
+  private say(s: Score) {
+    const m = this.now;
     const i = this.clock / STEP;
     m.level = lerp(s.level, i);
     m.bass = lerp(s.bass, i);
@@ -146,7 +171,6 @@ export class Ear {
       if (a > this.was && a <= to) m.beat = four;
     } else m.bpm = m.phase = m.bar = 0;
     this.was = Math.max(this.was, to);
-    return m;
   }
 
   /** The hardest of them since last time. */

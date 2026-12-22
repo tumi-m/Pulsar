@@ -1,0 +1,146 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { usePlayerActions } from "@/components/player/PlayerProvider";
+import { loadWithRetry } from "@/lib/lazyPanel";
+import { asked, insisted, skyOf, welcome } from "@/lib/orbit/page";
+import type { ActName, Mark, Room } from "@/lib/room";
+
+export interface RoomHandle {
+  /** `pending` until we know; `flat` when this machine gets the photographs. */
+  state: "pending" | "live" | "flat";
+  drag(dx: number, dy: number): void;
+  tap(x: number, y: number): void;
+  /** How much of the foot of the page is spoken for, in pixels. */
+  foot(px: number): void;
+}
+
+/** The live room behind the page (lib/room), and what keeps it going. */
+export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActName, still: boolean, onMarks: (m: Mark[]) => void): RoomHandle {
+  const [state, setState] = useState<RoomHandle["state"]>("pending");
+  const { getSound } = usePlayerActions();
+  const live = useRef<Room | null>(null);
+  const want = useRef({ act, still, onMarks, foot: 0 });
+  const loop = useRef({ raf: 0, last: 0, slow: 0, count: 0, dpr: 1 });
+
+  const wake = useCallback(() => {
+    const l = loop.current;
+    if (l.raf || document.hidden || !live.current) return;
+    l.last = 0;
+    const frame = (now: number) => {
+      l.raf = 0;
+      const r = live.current;
+      if (!r) return;
+      const took = l.last ? now - l.last : 16;
+      l.last = now;
+      if (took > 28) l.slow++;
+      if (++l.count === 50) {
+        // It can't keep up: fewer pixels, then fewer still. If even that isn't
+        // enough, a photograph of it is better than a slide show.
+        if (l.slow > 25 && l.dpr > 0.7) r.resize(r.renderer.domElement.clientWidth, r.renderer.domElement.clientHeight, (l.dpr = l.dpr > 1.5 ? 1.5 : l.dpr > 1 ? 1 : 0.7));
+        else if (l.slow > 40 && took > 60 && !insisted()) {
+          live.current = null;
+          r.dispose();
+          return setState("flat");
+        }
+        l.slow = l.count = 0;
+      }
+      r.tick(getSound(), Math.min(0.05, took / 1000));
+      r.render();
+      want.current.onMarks(r.marks());
+      if (!want.current.still && !document.hidden) l.raf = requestAnimationFrame(frame);
+    };
+    l.raf = requestAnimationFrame(frame);
+  }, [getSound]);
+
+  useEffect(() => {
+    const cv = canvas.current;
+    if (!cv) return;
+    let gone = false;
+    const undo: (() => void)[] = [];
+    const l = loop.current;
+    void (async () => {
+      await Promise.resolve();
+      if (!welcome()) return setState("flat");
+      const [mod] = await Promise.all([loadWithRetry(() => import("@/lib/room"), null), document.fonts?.ready]);
+      if (gone) return;
+      if (!mod) return setState("flat");
+      const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+      // Everything here is soft or moving: past about two and a half million, more pixels only cost.
+      l.dpr = asked() === "low" ? 0.5 : Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.6e6 / Math.max(1, cv.clientWidth * cv.clientHeight)));
+      let r: Room;
+      try {
+        r = new mod.Room(cv, skyOf(), want.current.act, { dpr: l.dpr, light: small, still: want.current.still });
+      } catch {
+        return setState("flat"); // No WebGL here.
+      }
+      live.current = r;
+      const fit = () => {
+        r.resize(cv.clientWidth, cv.clientHeight, l.dpr);
+        r.setFoot(want.current.foot);
+        if (want.current.still) {
+          r.tick(null, 0);
+          r.render();
+          want.current.onMarks(r.marks());
+        } else wake();
+      };
+      fit();
+      const ro = new ResizeObserver(fit);
+      ro.observe(cv);
+      const recolour = () => {
+        r.setSky(skyOf());
+        wake();
+      };
+      const lost = (e: Event) => {
+        e.preventDefault();
+        live.current = null;
+        setState("flat");
+      };
+      document.addEventListener("visibilitychange", wake);
+      window.addEventListener("pulsar-theme-change", recolour);
+      cv.addEventListener("webglcontextlost", lost);
+      undo.push(
+        () => ro.disconnect(),
+        () => document.removeEventListener("visibilitychange", wake),
+        () => window.removeEventListener("pulsar-theme-change", recolour),
+        () => cv.removeEventListener("webglcontextlost", lost)
+      );
+      setState("live");
+      wake();
+    })();
+    return () => {
+      gone = true;
+      undo.forEach((f) => f());
+      cancelAnimationFrame(l.raf);
+      l.raf = 0;
+      live.current?.dispose();
+      live.current = null;
+    };
+  }, [canvas, wake]);
+
+  useEffect(() => {
+    Object.assign(want.current, { act, still, onMarks });
+    live.current?.show(act);
+    wake();
+  }, [act, still, onMarks, wake]);
+
+  const does = useMemo(
+    () => ({
+      drag(dx: number, dy: number) {
+        live.current?.drag(dx, dy);
+        wake();
+      },
+      foot(px: number) {
+        want.current.foot = px;
+        live.current?.setFoot(px);
+        if (want.current.still) wake();
+      },
+      tap(x: number, y: number) {
+        live.current?.tap(x, y);
+        wake();
+      },
+    }),
+    [wake]
+  );
+  return useMemo(() => ({ state, ...does }), [state, does]);
+}

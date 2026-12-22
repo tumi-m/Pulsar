@@ -26,14 +26,15 @@ export const drifter = (r: Release): Drifter => ({ id: r.id, title: r.title, art
  * else on the page. Asked once.
  */
 let chip: boolean | null = null;
-/** Asked for by hand, however slowly it goes: localStorage pulsar_3d = "on". */
-export const insisted = (): boolean => {
+/** Asked for by hand, however slowly it goes: localStorage pulsar_3d = "on", or "low" for as few pixels as will show it. */
+export const asked = (): string | null => {
   try {
-    return localStorage.getItem("pulsar_3d") === "on";
+    return localStorage.getItem("pulsar_3d");
   } catch {
-    return false; // No storage.
+    return null; // No storage.
   }
 };
+export const insisted = (): boolean => /^(on|low)$/.test(asked() ?? "");
 function graphics(): boolean {
   if (chip !== null) return chip;
   if (insisted()) return (chip = true);

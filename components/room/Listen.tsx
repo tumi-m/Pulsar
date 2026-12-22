@@ -1,0 +1,212 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as Press } from "react";
+import { Play } from "lucide-react";
+import { usePlayerActions, usePlayerState } from "@/components/player/PlayerProvider";
+import { useReducedMotion } from "@/lib/motion";
+import type { ActName, Mark } from "@/lib/room";
+import { ACTS, isAct } from "@/lib/room/words";
+import { serviceLabel } from "@/lib/connect/store";
+import type { Release } from "@/lib/types";
+import { useRoom } from "./useRoom";
+
+const KEEP = "pulsar_room";
+const noSubscribe = () => () => {};
+/** The scene in the address, or the one they left on. */
+const first = (): ActName => {
+  const asked = new URLSearchParams(location.search).get("scene");
+  if (isAct(asked)) return asked;
+  try {
+    const kept = localStorage.getItem(KEEP);
+    return isAct(kept) ? kept : "current";
+  } catch {
+    return "current";
+  }
+};
+
+/** The words leave after this long with nothing touched, and come back at a touch. */
+const QUIET_MS = 6000;
+
+export function Listen({ pool }: { pool: readonly Release[] }) {
+  const start = useSyncExternalStore<ActName | null>(noSubscribe, first, () => null);
+  const [picked, setPicked] = useState<ActName | null>(null);
+  const act = picked ?? start ?? "current";
+  const reduced = Boolean(useReducedMotion());
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const names = useRef<HTMLDivElement>(null);
+  const { current, playing, service } = usePlayerState();
+  const { playFrom, toggle } = usePlayerActions();
+
+  // The names of the layers ride beside them. Sixty times a second, so not through React.
+  const onMarks = useCallback((marks: Mark[]) => {
+    const el = names.current;
+    if (!el) return;
+    const by = new Map(marks.map((m) => [m.name, m]));
+    const edge = el.clientWidth;
+    for (const c of Array.from(el.children) as HTMLElement[]) {
+      const m = by.get(c.dataset.name!);
+      c.style.opacity = m ? String(m.show) : "0";
+      if (!m) continue;
+      const w = c.offsetWidth;
+      c.style.transform = `translate3d(${Math.round(Math.min(m.x, edge - w - 10) * 2) / 2}px, ${Math.round((m.y - 12) * 2) / 2}px, 0)`;
+    }
+  }, []);
+  const room = useRoom(canvas, act, reduced, onMarks);
+
+  const show = useCallback((id: ActName) => {
+    setPicked(id);
+    try {
+      localStorage.setItem(KEEP, id);
+    } catch {
+      // No storage: it opens on the first one next time.
+    }
+  }, []);
+
+  // ── Quiet ──
+  const [quiet, setQuiet] = useState(false);
+  const timer = useRef(0);
+  const stir = useCallback(() => {
+    setQuiet(false);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setQuiet(true), QUIET_MS);
+  }, []);
+  useEffect(() => {
+    const t = timer;
+    t.current = window.setTimeout(() => setQuiet(true), QUIET_MS * 2);
+    return () => window.clearTimeout(t.current);
+  }, []);
+
+  // The scene sits above the words on a phone, and has the page to itself when they go.
+  const said = useRef<HTMLDivElement>(null);
+  const { foot } = room;
+  useEffect(() => {
+    const measure = () => {
+      const el = said.current;
+      if (!el) return;
+      const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--player-h")) || 0;
+      const narrow = window.innerWidth < 768;
+      foot(narrow ? (quiet ? bar : window.innerHeight - el.getBoundingClientRect().top - 12) : bar * 0.7);
+    };
+    measure();
+    const late = window.setTimeout(measure, 480);
+    const ro = new ResizeObserver(measure);
+    if (said.current) ro.observe(said.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearTimeout(late);
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [foot, quiet, act, current]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || document.documentElement.hasAttribute("data-overlay")) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]")) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= ACTS.length) {
+        show(ACTS[n - 1].id);
+        stir();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [show, stir]);
+
+  // ── A hand on it ──
+  const hand = useRef<{ id: number; x: number; y: number; from: [number, number]; vx: number; vy: number; at: number } | null>(null);
+  const glide = useRef(0);
+  const down = (e: Press) => {
+    if (e.button) return;
+    cancelAnimationFrame(glide.current);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    hand.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], vx: 0, vy: 0, at: e.timeStamp };
+    stir();
+  };
+  const move = (e: Press) => {
+    const h = hand.current;
+    if (!h || h.id !== e.pointerId) return;
+    const [dx, dy] = [e.clientX - h.x, e.clientY - h.y];
+    const dt = Math.max(1, e.timeStamp - h.at);
+    h.vx += ((dx / dt) * 16 - h.vx) * 0.4;
+    h.vy += ((dy / dt) * 16 - h.vy) * 0.4;
+    h.x = e.clientX;
+    h.y = e.clientY;
+    h.at = e.timeStamp;
+    room.drag(dx, dy);
+  };
+  const up = (e: Press) => {
+    const h = hand.current;
+    if (!h || h.id !== e.pointerId) return;
+    hand.current = null;
+    stir();
+    if (Math.hypot(e.clientX - h.from[0], e.clientY - h.from[1]) < 6) return room.tap(e.clientX, e.clientY);
+    // Let go of while moving, it carries on, and slows.
+    if (reduced || e.timeStamp - h.at > 60) return;
+    let [vx, vy] = [h.vx, h.vy];
+    const on = () => {
+      vx *= 0.94;
+      vy *= 0.94;
+      room.drag(vx, vy);
+      if (Math.hypot(vx, vy) > 0.15) glide.current = requestAnimationFrame(on);
+    };
+    glide.current = requestAnimationFrame(on);
+  };
+  useEffect(() => () => cancelAnimationFrame(glide.current), []);
+
+  const words = ACTS.find((a) => a.id === act)!;
+  const play = () => {
+    if (current) return toggle();
+    const i = Math.floor(Math.random() * pool.length);
+    playFrom({ source: "grid", label: "LISTENING ROOM", items: pool, mode: "cont" }, i);
+  };
+
+  return (
+    <div className="room" data-quiet={quiet && !reduced ? "" : undefined} data-bar={current ? "" : undefined} data-ready={start ? "" : undefined} onPointerMove={stir} onFocusCapture={stir}>
+      <canvas ref={canvas} className="room-view" data-on={room.state === "live" ? "" : undefined} aria-hidden="true" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (hand.current = null)} />
+      {room.state === "flat" && (
+        <picture key={act}>
+          <source media="(max-aspect-ratio: 85/100)" srcSet={`/room/${act}-tall.webp`} />
+          <img src={`/room/${act}-wide.webp`} alt="" className="room-still" />
+        </picture>
+      )}
+      <div ref={names} className="room-names" aria-hidden="true">
+        {["Electrons", "Switches", "Numbers", "Sound", "Core", "Music"].map((n) => (
+          <span key={n} data-name={n} style={{ opacity: 0 }}>
+            {n}
+          </span>
+        ))}
+      </div>
+
+      <div ref={said} className="room-words" aria-live="polite">
+        <h1 key={act} className="room-title font-wide">
+          {words.title}
+        </h1>
+        <p key={`${act}-says`} className="room-says">
+          {words.says}
+        </p>
+        {service && playing ? (
+          <p className="room-hint">{serviceLabel(service)} keeps its sound to itself, so this drifts instead of following the beat.</p>
+        ) : (
+          room.state === "live" && !reduced && <p className="room-hint">{words.hint}</p>
+        )}
+      </div>
+
+      <div className="room-keys">
+        <div role="group" aria-label="Scene" className="room-acts">
+          {ACTS.map((a) => (
+            <button key={a.id} type="button" aria-pressed={act === a.id} onClick={() => show(a.id)} className="pick press-key room-act">
+              {a.name}
+            </button>
+          ))}
+        </div>
+        {!playing && (
+          <button type="button" onClick={play} className="play-key press-key room-play">
+            <Play size={17} fill="currentColor" strokeWidth={0} aria-hidden />
+            {current ? "Play" : "Put a record on"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
