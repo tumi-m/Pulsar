@@ -15,7 +15,7 @@ import { FORMATS, loadFormat, saveFormat, type MediaFormat } from "@/lib/format"
 import { THEMES, loadTheme, saveTheme } from "@/lib/theme";
 import { getFavorites, getPlaylist } from "@/lib/collection";
 import { useSfxEnabled } from "@/lib/sfx";
-import { currentUserId, onAuthChange, signInWithEmail, signOut, syncConfigured } from "@/lib/sync";
+import { onAuthChange, signInWithEmail, signOut, syncConfigured } from "@/lib/sync";
 import {
   loadAiMode,
   saveAiMode,
@@ -85,11 +85,9 @@ export function Sidebar() {
     const offToggle = onRequest("pulsar-toggle-sidebar", toggle);
     window.addEventListener("pulsar-collection-change", change);
     // Sync auth state (only when Supabase is configured).
-    if (syncConfigured()) {
-      currentUserId().then(setSyncUser);
-      onAuthChange(setSyncUser);
-    }
+    const offAuth = onAuthChange(setSyncUser);
     return () => {
+      offAuth();
       offToggle();
       window.removeEventListener("pulsar-collection-change", change);
     };

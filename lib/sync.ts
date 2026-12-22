@@ -15,7 +15,6 @@
  * configure. A user only ever sees their own rows (RLS in schema.sql).
  */
 
-import { supabase } from "./supabase";
 import type { Release } from "./types";
 import { collectionIntact, getCrates, getFavorites, replaceCollection, type Crate } from "./collection";
 import { changesSince, mergeCollections, type Collection, type SyncBase } from "./sync-merge";
@@ -29,6 +28,29 @@ export function syncConfigured(): boolean {
   );
 }
 
+// ── The account client, only for people with an account ────────────
+//
+// It is sixty kilobytes, compressed, and it used to ride in every page's
+// first load for the few visitors who have signed in. Now it is fetched for
+// someone who has a session here, is coming back from the link in their
+// email, or asks to sign in.
+
+type Accounts = typeof import("./supabase");
+let loaded: Accounts | null = null;
+const accounts = async (): Promise<Accounts["supabase"]> => (loaded ??= await import("./supabase")).supabase;
+
+/** A session kept in this browser, or one arriving in the address from a magic link. */
+export function mayBeSignedIn(): boolean {
+  if (!syncConfigured()) return false;
+  if (loaded) return true;
+  if (/[#&](access_token|error_description)=/.test(window.location.hash)) return true;
+  try {
+    return Object.keys(localStorage).some((k) => /^sb-.+-auth-token/.test(k));
+  } catch {
+    return false; // no storage, no session kept
+  }
+}
+
 /**
  * Currently signed-in user id, or null. From the session this browser holds:
  * asking the server each time cost a request per counted play, and answered
@@ -36,24 +58,29 @@ export function syncConfigured(): boolean {
  * on every write either way.
  */
 export async function currentUserId(): Promise<string | null> {
-  if (!syncConfigured()) return null;
+  if (!mayBeSignedIn()) return null;
   try {
-    const { data } = await supabase.auth.getSession();
+    const { data } = await (await accounts()).auth.getSession();
     return data?.session?.user?.id ?? null;
   } catch {
     return null;
   }
 }
 
+/** Those waiting to hear who signs in, until there is a client to ask. */
+const waiting = new Set<() => void>();
+const tellWaiting = () => [...waiting].forEach((listen) => listen());
+
 /** Send a magic-link email. Returns true if the request was accepted. */
 export async function signInWithEmail(email: string): Promise<boolean> {
   if (!syncConfigured()) return false;
   try {
-    const redirectTo =
-      typeof window !== "undefined" ? window.location.origin : undefined;
-    const { error } = await supabase.auth.signInWithOtp({
+    const client = await accounts();
+    // The link may be opened in another tab; this one hears of it through the client.
+    tellWaiting();
+    const { error } = await client.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: redirectTo },
+      options: { emailRedirectTo: window.location.origin },
     });
     return !error;
   } catch {
@@ -62,9 +89,9 @@ export async function signInWithEmail(email: string): Promise<boolean> {
 }
 
 export async function signOut(): Promise<void> {
-  if (!syncConfigured()) return;
+  if (!mayBeSignedIn()) return;
   try {
-    await supabase.auth.signOut();
+    await (await accounts()).auth.signOut();
   } catch {
     /* noop */
   }
@@ -73,10 +100,36 @@ export async function signOut(): Promise<void> {
 /** Listen for auth state changes; returns an unsubscribe fn. */
 export function onAuthChange(fn: (userId: string | null) => void): () => void {
   if (!syncConfigured()) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-    fn(session?.user?.id ?? null);
-  });
-  return () => data.subscription.unsubscribe();
+  let gone = false;
+  let off = () => {};
+  const listen = () => {
+    waiting.delete(listen);
+    accounts()
+      .then((client) => {
+        if (gone) return;
+        const { data } = client.auth.onAuthStateChange((_event, session) => fn(session?.user?.id ?? null));
+        off = () => data.subscription.unsubscribe();
+      })
+      .catch(() => {
+        if (!gone) waiting.add(listen); // no connection: the next chance tries again
+      });
+  };
+  // Signed in from another tab, or back on a connection after the client
+  // couldn't be fetched.
+  const maybe = () => {
+    if (waiting.has(listen) && mayBeSignedIn()) listen();
+  };
+  if (mayBeSignedIn()) listen();
+  else waiting.add(listen);
+  window.addEventListener("storage", maybe);
+  window.addEventListener("online", maybe);
+  return () => {
+    gone = true;
+    waiting.delete(listen);
+    window.removeEventListener("storage", maybe);
+    window.removeEventListener("online", maybe);
+    off();
+  };
 }
 
 // ── The collection, both ways ──────────────────────────────────────
@@ -95,7 +148,7 @@ export function onAuthChange(fn: (userId: string | null) => void): () => void {
  * supabaseAdmin() which compiles cleanly.)
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const table = (name: string) => supabase.from(name) as any;
+const table = (name: string) => loaded!.supabase.from(name) as any;
 
 const BASE_KEY = "pulsar_sync_base_v1";
 /** The server hands out this many rows at most, whatever is asked for. */
@@ -289,14 +342,15 @@ async function both(user: string): Promise<void> {
 /** Pull, merge, and send back what the server lacks. False when it couldn't. */
 export async function syncCollection(user: string): Promise<boolean> {
   if (!syncConfigured()) return false;
-  return alone(() => quietly("sync", () => both(user)));
+  return alone(() => quietly("sync", async () => void (await accounts(), await both(user))));
 }
 
 /** Send what changed on this device. Pulls first if this device never has. */
 export async function pushCollection(user: string): Promise<boolean> {
   if (!syncConfigured()) return false;
   return alone(() =>
-    quietly("push", () => {
+    quietly("push", async () => {
+      await accounts();
       const base = readBase(user);
       return base ? send(user, base) : both(user);
     })
@@ -307,6 +361,7 @@ export async function pushCollection(user: string): Promise<boolean> {
 export async function recordListen(userId: string, release: Release): Promise<void> {
   if (!syncConfigured()) return;
   try {
+    await accounts();
     await table("listen_history").insert({ user_id: userId, release });
   } catch {
     /* non-fatal */
