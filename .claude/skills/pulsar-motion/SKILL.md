@@ -54,7 +54,7 @@ Workflow({ name: "motion-loop", args: { brief: "a 15s vertical teaser of the Sam
 | SVG path drawing, small staggered reveals | **Anime.js** via `loadAnime()` in `lib/animeLoader.ts` | GSAP just for one dash offset |
 | Vector animation bound to app state | **Rive** (`@rive-app/react-canvas`, state-machine inputs) | hand-rolled canvas |
 | Designer-made looping illustrations | **dotLottie** (`components/TapeLoader.tsx` pattern; generate shape-only Lottie in code like `scripts/motion/build-lottie.ts`) | GIFs/videos |
-| 3D scenes | **Three.js** through **React Three Fiber** + **Drei**; physics with **React Three Rapier**; finish with **React Postprocessing** (`/experience`) | raw three in React |
+| 3D scenes | **Three.js** through **React Three Fiber** + **Drei**; physics with **React Three Rapier**; finish with **React Postprocessing** (`/experience`: scene in `lib/shop`, canvas in `components/three`) | raw three in React |
 | Clean SVGs | **SVGO** — `npm run motion:svg`, config in `svgo.config.mjs` (a test fails on unoptimised SVGs in `public/`) | committing editor exports |
 | Generated cards / title frames | **Satori** — `lib/cards/*`, `POST /api/card`, `npm run motion:cards` | screenshots of DOM |
 | Interface sound, fades | **Howler.js** behind `lib/sfx.ts` | `new Audio()` per click |

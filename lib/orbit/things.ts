@@ -45,6 +45,9 @@ function lay(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: number)
   const w = img.naturalWidth * s;
   const h = img.naturalHeight * s;
   ctx.imageSmoothingQuality = "high";
+  // One with holes in it is on white card, not on whatever was here before.
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, size, size);
   ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
 }
 

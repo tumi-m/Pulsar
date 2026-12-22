@@ -135,7 +135,6 @@ All budgets are counts, measured as medians of 3 or more runs on the audit's har
   - a static radial glow;
   - a pre-rendered CSS star-dot texture, with the existing noise and vignette.
 - No canvas, and no JS loops.
-- It renders nothing on `/experience`.
 - The `pulseGlow`, `bubbleRise`, `tileFloat`, `rainbowPan`, `artSheen` and `auroraDrift` keyframes are deleted.
 - Any loop that survives anywhere carries `animation-play-state: paused` under `html[data-scrolling]`, `html[data-overlay]` and `html[data-hidden]`.
 
@@ -260,7 +259,7 @@ All budgets are counts, measured as medians of 3 or more runs on the audit's har
   - Defaults to Bars, and pauses the preview only once a video actually starts.
   - Opens only after the track menu's exit completes.
   - With `follow`, it follows `current` on next, previous and auto-advance.
-- **/experience.** The FPS/FX HUD shows only behind `?debug`. The footer becomes one human line. There is no 2D canvas.
+- **/experience.** Rebuilt since: your own crate in 3D, see [`look.md`](look.md). None of what this document says about its HUD or footer is there any more.
 
 ---
 

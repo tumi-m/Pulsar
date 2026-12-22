@@ -110,7 +110,7 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        {/* The sky every page hangs in; nothing on /experience, which has its own. */}
+        {/* The sky every page hangs in. */}
         <Ambient />
 
         <PlayerProvider>

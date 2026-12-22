@@ -58,10 +58,10 @@ with licences and caveats in `.claude/skills/THIRD_PARTY.md`. Pulsar's own
 | # | Repo | Job |
 |---|---|---|
 | 11 | [mrdoob/three.js](https://github.com/mrdoob/three.js) | renderer, geometry, canvas-drawn sleeves/discs/tapes; `lib/orbit` uses it directly, `/experience` through R3F |
-| 12 | [pmndrs/react-three-fiber](https://github.com/pmndrs/react-three-fiber) | the scene as React (`components/three/*`) |
-| 13 | [pmndrs/drei](https://github.com/pmndrs/drei) | two performance helpers only, in `Experience3D.tsx`: `<AdaptiveDpr>`, and the `<PerformanceMonitor>` that drops DPR to 1 when frames decline (back to the tier cap when they recover) and, if it keeps flip-flopping, drops the fx tier to lite (no postprocessing). The camera rig (`Observatory.tsx`) and the crate's contact shadow (`CrateScene.tsx`) are hand-written on R3F/three, not Drei. |
-| 14 | [pmndrs/react-three-rapier](https://github.com/pmndrs/react-three-rapier) | "dig the crate": the visitor's own records drop into a crate and can be flicked (`RecordsPhysics.tsx`; wasm loads only when the set-piece starts) |
-| 15 | [pmndrs/react-postprocessing](https://github.com/pmndrs/react-postprocessing) | bloom, vignette, grain finish (`Finish.tsx`), skipped on low-tier devices (`lib/three/quality.ts`) |
+| 12 | [pmndrs/react-three-fiber](https://github.com/pmndrs/react-three-fiber) | `/experience`: the canvas, its frame loop (on demand with reduced motion) and the pointer (`components/three/Crate3D.tsx`). The scene itself is plain three in `lib/shop`, so it can be photographed without React |
+| 13 | [pmndrs/drei](https://github.com/pmndrs/drei) | `<PerformanceMonitor>` only: when frames decline it steps down (finish off, then fewer pixels), and past the last step the flat crate comes up (`lib/three/quality.ts`) |
+| 14 | [pmndrs/react-three-rapier](https://github.com/pmndrs/react-three-rapier) | the sleeves afloat knock into each other, the crate and the record (`Knocks.tsx`). `lib/shop` says where each wants to be; rapier says what is in the way. The wasm loads after the scene is up, which works without it |
+| 15 | [pmndrs/react-postprocessing](https://github.com/pmndrs/react-postprocessing) | bloom on the brightest things, vignette, grain (`Finish.tsx`), left out on small machines |
 
 ### Assets
 

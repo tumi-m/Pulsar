@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, ChevronLeft, Clapperboard, Heart, Pause, Pencil, Play, Plus, Share2, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { Box, Check, ChevronLeft, Clapperboard, Heart, Pause, Pencil, Play, Plus, Share2, Sparkles, Trash2, Upload, X } from "lucide-react";
 import type { Release } from "@/lib/types";
 import {
   createCrate,
@@ -16,6 +16,7 @@ import {
 import { request } from "@/lib/events";
 import { useTrackState } from "@/lib/playerStore";
 import { useSheetModule } from "@/lib/useSheetModule";
+import { PanelLink } from "@/components/ui/PanelLink";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { Artwork } from "./Artwork";
 import { CrateFlip } from "./crate/CrateFlip";
@@ -363,6 +364,16 @@ export function CratePanel(props: CratePanelProps) {
                           <Clapperboard size={16} className="text-peach" aria-hidden />
                           <span className="key-legend">Video</span>
                         </button>
+                        <PanelLink
+                          href={`/experience?crate=${encodeURIComponent(shown === "favorites" ? "favorites" : crate?.id ?? "")}`}
+                          onLeave={onClose}
+                          prefetch={false}
+                          aria-label={`Dig through ${shown === "favorites" ? "your favorites" : crate?.name ?? "this crate"} in 3D`}
+                          className="deck-key press-key flex h-11 items-center gap-2 px-4"
+                        >
+                          <Box size={16} className="text-lilac" aria-hidden />
+                          <span className="key-legend">3D</span>
+                        </PanelLink>
                         {shown === "playlist" && crate && (
                           <button
                             type="button"

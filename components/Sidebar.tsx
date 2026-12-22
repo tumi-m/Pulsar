@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AudioLines, CassetteTape, X, Heart, CloudUpload, Check, ListChecks, Orbit } from "lucide-react";
+import { AudioLines, Box, CassetteTape, Check, CloudUpload, Heart, ListChecks, Orbit, X } from "lucide-react";
 import { Segmented } from "./Segmented";
 import { useSheetModule } from "@/lib/useSheetModule";
 import { useAtHome } from "@/lib/useAtHome";
+import { PanelLink } from "@/components/ui/PanelLink";
 import { afterClose } from "@/lib/useBackClose";
 import { onRequest, request } from "@/lib/events";
 import { useQuests } from "@/lib/quests/store";
@@ -112,9 +112,9 @@ export function Sidebar() {
   return (
     <SidePanel open={open} onClose={() => setOpen(false)} label="Menu" side="left" width="min(92vw, 400px)" top="0px" modal>
       <div className="panel-head">
-        <Link href="/" onClick={() => setOpen(false)} className="wordmark flex-1" aria-label="Pulsar home">
+        <PanelLink href="/" onLeave={() => setOpen(false)} className="wordmark flex-1" aria-label="Pulsar home">
           Pulsar
-        </Link>
+        </PanelLink>
         <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="panel-key">
           <X size={20} aria-hidden />
         </button>
@@ -152,13 +152,20 @@ export function Sidebar() {
               </span>
             </span>
           </button>
-          <Link href="/listen" onClick={() => setOpen(false)} className="deck-key is-card press-key col-span-2 flex h-[76px] items-center gap-3 px-4 text-left">
+          <PanelLink href="/listen" onLeave={() => setOpen(false)} className="deck-key is-card press-key col-span-2 flex h-[76px] items-center gap-3 px-4 text-left">
             <Orbit size={23} strokeWidth={1.8} className="flex-shrink-0 text-peach" aria-hidden />
             <span>
               <span className="block text-[16px] font-semibold leading-tight">Listening room</span>
               <span className="block text-[14px] text-ink/75">Look inside the song that&rsquo;s on</span>
             </span>
-          </Link>
+          </PanelLink>
+          <PanelLink href="/experience" prefetch={false} onLeave={() => setOpen(false)} className="deck-key is-card press-key col-span-2 flex h-[76px] items-center gap-3 px-4 text-left">
+            <Box size={23} strokeWidth={1.8} className="flex-shrink-0 text-lilac" aria-hidden />
+            <span>
+              <span className="block text-[16px] font-semibold leading-tight">Zero gravity</span>
+              <span className="block text-[14px] text-ink/75">Your crate, with nothing holding it down</span>
+            </span>
+          </PanelLink>
           <button
             type="button"
             onClick={() => {
@@ -173,7 +180,7 @@ export function Sidebar() {
               <span className="block text-[14px] text-ink/75">Songs built from other records</span>
             </span>
           </button>
-          <Link href="/mixtapes" onClick={() => setOpen(false)} className="deck-key is-card press-key relative col-span-2 flex h-[76px] items-center gap-3 overflow-hidden px-4 text-left">
+          <PanelLink href="/mixtapes" onLeave={() => setOpen(false)} className="deck-key is-card press-key relative col-span-2 flex h-[76px] items-center gap-3 overflow-hidden px-4 text-left">
             <CassetteTape size={23} strokeWidth={1.8} className="flex-shrink-0 text-lilac" aria-hidden />
             <span>
               <span className="block text-[16px] font-semibold leading-tight">Mixtapes</span>
@@ -181,7 +188,7 @@ export function Sidebar() {
             </span>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/tapes/kitchen-light.avif" alt="" width={760} height={540} loading="lazy" className="absolute -right-3 top-1/2 w-[132px] -translate-y-[42%] rotate-6" />
-          </Link>
+          </PanelLink>
         </nav>
 
         {/* Each swatch is the sky itself, painted by the same rule that paints the

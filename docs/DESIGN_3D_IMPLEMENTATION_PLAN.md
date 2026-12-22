@@ -2,7 +2,7 @@
 
 > "Somewhere, something incredible is waiting to be known." — a music library built like a cathedral to the cosmos.
 
-**Status:** proposal · **Owner:** design-eng · **Build model:** GLM 5.2 (agent execution) · **Token budget:** ~2,000,000 output tokens · **Target:** a cutting-edge, immersive 3D redesign of the Pulsar music-discovery experience.
+**Status:** superseded. What is built is in [`look.md`](look.md), and the files named below are gone · **Owner:** design-eng · **Build model:** GLM 5.2 (agent execution) · **Token budget:** ~2,000,000 output tokens · **Target:** a cutting-edge, immersive 3D redesign of the Pulsar music-discovery experience.
 
 ---
 

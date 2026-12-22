@@ -64,6 +64,26 @@ Its camera, its captions and how long the shutter stays open are in
 Whatever is in a layer has to fit under the layer above it when the player is
 shut (`SHUT`, `CELL`), or it comes through as the lid lifts.
 
+## The crate in 3D
+
+`/experience`: your own crate, on the label of a record, over the clouds. It is
+there for a second, and then the gravity goes. A key puts it back on.
+
+- `lib/shop/places.ts` is the arithmetic, with no three in it: where each sleeve
+  stands, how they lean from a finger, the way back in over the rim, and where
+  they float. `test/shop-places.test.ts` holds it to not passing one through
+  another, or through the wood.
+- `lib/shop/index.ts` is the scene, `lib/shop/crate.ts` the crate. The sky, the
+  light and the vinyl are the listening room's.
+- `components/three` puts it on a canvas and gives it physics and a finish. Each
+  of those comes after it, and it works without them.
+- `components/shop/CrateRoom.tsx` is the page. Everything in the scene can also
+  be got at by keyboard, from a list that isn't drawn. Without a graphics chip
+  the same records come up in `CrateFlip`.
+- `?crate=<id>` or `?crate=favorites` picks what is in it. Empty, it lends some.
+
+A link out of a panel that closes behind it is a `PanelLink`, not a `Link`.
+
 ## Weight
 
 `lib/physics.ts`: what is thrown falls (`throwPath`), what is hit rings and

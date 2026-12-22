@@ -172,6 +172,8 @@ void main(){
     vec3 deep = mix(uTop * 0.55, mix(uMid, uLow, 0.45), far * 0.8); vec3 sea = mix(deep, mix(mix(uCool, uLow, 0.45) * 0.55, mix(uLow, uSun, 0.4), far), top * (0.3 + 0.7 * far));
     k = mix(k, sea, under); }
   gl_FragColor = vec4(k * uGlowAll, 1.0);
+  // Nothing, on the way to a finish; the last step, straight on to a screen.
+  #include <colorspace_fragment>
 }`,
         uniforms: {
           uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uCool: { value: new THREE.Color() },

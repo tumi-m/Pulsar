@@ -3,12 +3,11 @@
 import { Component, type ReactNode } from "react";
 
 /**
- * Wraps an optional lazy layer of the Observatory (the finish, the crate,
- * the physics). If its chunk fails to load — a flaky connection, a deploy
- * mid-visit — the scene carries on without it (or with `fallback`) instead
- * of the error unmounting the whole Canvas.
+ * Round a part of the scene it can do without: the finish, the physics. If its
+ * chunk doesn't arrive (a flaky connection, a deploy mid-visit) the scene goes
+ * on without it, rather than the error taking the whole canvas down.
  */
-export class ChunkBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, { failed: boolean }> {
+export class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -16,10 +15,10 @@ export class ChunkBoundary extends Component<{ children: ReactNode; fallback?: R
   }
 
   componentDidCatch(error: unknown) {
-    console.warn("[observatory] optional layer unavailable:", error);
+    console.warn("[crate] going on without a part of the scene:", error);
   }
 
   render() {
-    return this.state.failed ? (this.props.fallback ?? null) : this.props.children;
+    return this.state.failed ? null : this.props.children;
   }
 }

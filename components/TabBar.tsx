@@ -10,7 +10,7 @@ import { useAtHome } from "@/lib/useAtHome";
 import { useCrateCount } from "@/lib/useCrateCount";
 
 /** Pages that are a screen of their own. */
-const ALONE = ["/clips", "/experience", "/admin"];
+const ALONE = ["/clips", "/admin"];
 
 /**
  * Below lg: where you can go, at the foot of the page, each with its name. It

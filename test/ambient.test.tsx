@@ -9,11 +9,8 @@ import { THEMES } from "@/lib/theme";
  * scripts, and every frame of it was paid for while somebody scrolled. This one
  * may drift, and only like this: painted layers, moved by CSS transforms alone,
  * held still while the page scrolls, while a panel is open and while the tab is
- * hidden, and absent on /experience, which draws its own scene.
+ * hidden. A page that paints a sky of its own puts this one out (room.css).
  */
-
-let pathname = "/";
-vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 import { Ambient } from "@/components/Ambient";
 
@@ -22,7 +19,6 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
 beforeEach(() => {
-  pathname = "/";
   localStorage.clear();
 });
 afterEach(() => vi.restoreAllMocks());
@@ -62,21 +58,6 @@ describe("<Ambient/>", () => {
     }
   });
 
-  it("renders nothing on /experience, which draws its own scene", () => {
-    for (const p of ["/experience", "/experience/anything"]) {
-      pathname = p;
-      const { container, unmount } = render(<Ambient />);
-      expect(container.innerHTML, p).toBe("");
-      unmount();
-    }
-    // …and only there.
-    for (const p of ["/", "/samples", "/experiences"]) {
-      pathname = p;
-      const { container, unmount } = render(<Ambient />);
-      expect(container.querySelector(".sky"), p).not.toBeNull();
-      unmount();
-    }
-  });
 });
 
 describe("sky.css", () => {
