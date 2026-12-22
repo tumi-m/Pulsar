@@ -72,7 +72,7 @@ function useGo(close: () => void) {
             return atHome(() => request("pulsar-open-release", step.release));
           case "listen_matching":
           case "crate_matching":
-            return atHome(() => request("pulsar-ai-ask", filterPrompt(step.filter)));
+            return request("pulsar-ai-ask", filterPrompt(step.filter));
           case "export":
             return atHome(() => request("pulsar-open-crate", "playlist"));
           case "open_samples": {

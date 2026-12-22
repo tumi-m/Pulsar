@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, ChevronLeft, Clapperboard, Heart, Pause, Pencil, Play, Plus, Share2, Trash2, Upload, X } from "lucide-react";
+import { Check, ChevronLeft, Clapperboard, Heart, Pause, Pencil, Play, Plus, Share2, Sparkles, Trash2, Upload, X } from "lucide-react";
 import type { Release } from "@/lib/types";
 import {
   createCrate,
@@ -12,6 +12,7 @@ import {
   togglePlaylist,
   type Crate,
 } from "@/lib/collection";
+import { request } from "@/lib/events";
 import { useTrackState } from "@/lib/playerStore";
 import { useSheetModule } from "@/lib/useSheetModule";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
@@ -343,6 +344,20 @@ export function CratePanel(props: CratePanelProps) {
                           <Clapperboard size={16} className="text-peach" aria-hidden />
                           <span className="key-legend">Video</span>
                         </button>
+                        {shown === "playlist" && crate && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              request("pulsar-ai-ask", { crate: crate.name });
+                            }}
+                            aria-label={`Ask the Selector about ${crate.name}`}
+                            className="deck-key press-key flex h-11 items-center gap-2 px-4"
+                          >
+                            <Sparkles size={16} className="text-peach" aria-hidden />
+                            <span className="key-legend">Ask</span>
+                          </button>
+                        )}
                       </>
                     )}
                   </div>

@@ -114,7 +114,17 @@ first, de-duplicated.
 
 ---
 
-## Open-model curation (Ollama)
+## AI (Ollama)
+
+One model does all of it, set by `OLLAMA_MODEL`; the default is
+`deepseek-v4.1-flash:1214-cloud`. The **Selector** talks, looks things up,
+reads pictures, plays records and makes crates on any page
+([docs/look.md](docs/look.md#the-selector)); **quests** are written by it
+([docs/quests.md](docs/quests.md)); and the ingest job uses it for the notes
+below. On a deployed site set `OLLAMA_BASE_URL=https://ollama.com` and
+`OLLAMA_API_KEY`. Without them everything still works, matched by keyword.
+
+### Curator notes
 
 The ingest job can enrich each release with an editorial **curator note** and
 **mood** using an open model via Ollama — no paid API. It only generates
@@ -123,15 +133,14 @@ there is zero risk of hallucinated links.
 
 ```bash
 # Local Ollama
-ollama pull llama3.1
+ollama signin         # the default model is a -cloud one; or name one you've pulled
 export OLLAMA_BASE_URL=http://localhost:11434
-export OLLAMA_MODEL=llama3.1
 npm run ingest        # releases are saved with AI curator notes + mood
 
 # Ollama Cloud / Turbo instead of local
 export OLLAMA_BASE_URL=https://ollama.com
 export OLLAMA_API_KEY=your-ollama-key
-export OLLAMA_MODEL=gpt-oss:120b   # or any model your plan offers
+export OLLAMA_MODEL=deepseek-v4.1-flash:1214-cloud   # or any model your plan offers
 npm run ingest
 ```
 

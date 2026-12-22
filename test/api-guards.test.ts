@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
 /**
- * Two credentialed routes the audit found unguarded, exercised through their
- * real handlers rather than mirrored helpers.
+ * A credentialed route the audit found unguarded, exercised through its real
+ * handler rather than a mirrored helper.
  */
 
 beforeEach(() => {
@@ -67,45 +67,5 @@ describe("/api/youtube-token only exchanges for this site", () => {
     );
     expect(res.status).toBe(200);
     expect((await res.json()).access_token).toBe("tok");
-  });
-});
-
-describe("/api/rerank is metered, and degrades rather than failing", () => {
-  it("stops calling the model past the per-IP ceiling but still answers 200", async () => {
-    vi.stubEnv("OLLAMA_BASE_URL", "https://model.example");
-    vi.stubEnv("OLLAMA_API_KEY", "k");
-    const model = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      new Response(JSON.stringify({ message: { content: '{"order":[0],"drop":[]}' } }), { status: 200 })
-    );
-    const { POST } = await import("@/app/api/rerank/route");
-    const body = { prompt: "late night", candidates: [{ artist: "A", title: "B" }] };
-
-    let last: Response | null = null;
-    for (let i = 0; i < 61; i++) last = await POST(post("https://pulsar.example/api/rerank", body));
-
-    expect(model).toHaveBeenCalledTimes(60);
-    expect(last!.status).toBe(200);
-    const json = await last!.json();
-    expect(json.order).toBeNull(); // the Selector keeps its keyword ranking
-    expect(json.reason).toBe("rate-limited");
-  });
-
-  it("bounds what a caller can put into the billed prompt", async () => {
-    vi.stubEnv("OLLAMA_BASE_URL", "https://model.example");
-    vi.stubEnv("OLLAMA_API_KEY", "k");
-    let sent = "";
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) => {
-      sent = String((init as RequestInit).body);
-      return new Response(JSON.stringify({ message: { content: '{"order":[],"drop":[]}' } }), { status: 200 });
-    });
-    const { POST } = await import("@/app/api/rerank/route");
-    const huge = "x".repeat(50_000);
-    await POST(
-      post("https://pulsar.example/api/rerank", {
-        prompt: "p",
-        candidates: [{ artist: huge, title: huge, genre: huge, tags: Array(50).fill(huge) }],
-      })
-    );
-    expect(sent.length).toBeLessThan(6_000);
   });
 });

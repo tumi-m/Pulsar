@@ -134,8 +134,8 @@ export function Navbar() {
           </button>
           <button
             type="button"
-            onClick={() => open(() => request("pulsar-ai-activate"))}
-            aria-label="Selector: pick music by chat or visual survey"
+            onClick={() => request("pulsar-ai-activate")}
+            aria-label="Selector: pick music by talking, a picture or the survey"
             className="play-key press-key flex h-10 items-center gap-2 px-4"
           >
             <Sparkles size={15} strokeWidth={2} aria-hidden />

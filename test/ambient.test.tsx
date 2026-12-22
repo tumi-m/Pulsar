@@ -190,11 +190,12 @@ describe("app/layout.tsx", () => {
       "styles/chrome.css",
       "styles/dock.css",
       "styles/search.css",
+      "styles/selector.css",
     ]);
   });
 
   it("no partial uses @layer", () => {
-    for (const name of ["sky", "controls", "grid", "tiles", "album", "player", "chrome", "dock", "search"])
+    for (const name of ["sky", "controls", "grid", "tiles", "album", "player", "chrome", "dock", "search", "selector"])
       expect(stripComments(read(`app/styles/${name}.css`)), name).not.toMatch(/@layer/);
   });
 });

@@ -1,0 +1,285 @@
+/* The Selector (components/selector): the person behind the counter. */
+
+.dig-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 64rem);
+  height: min(88dvh, 44rem);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 32px;
+  color: rgb(var(--ink-100-rgb));
+  outline: none;
+  box-shadow: 0 40px 120px rgb(4 2 16 / 0.6);
+}
+@media (min-width: 1536px) { .dig-panel { width: min(88vw, 72rem); height: min(88dvh, 50rem); } }
+
+/* ── The conversation ────────────────────────────────────── */
+.dig-thread {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px;
+  outline: none;
+  /* It is as wide as its panel, not the window: the clip chat is narrow on any screen. */
+  container: counter / inline-size;
+  /* The words go out softly under the foot. */
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 10px, #000 calc(100% - 26px), transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 10px, #000 calc(100% - 26px), transparent);
+}
+.dig-turn { padding: 10px 0 34px; }
+/* Room for the newest question to stand at the top while its answer is written. */
+.dig-turn[data-last] { min-height: calc(100% - 4px); }
+.dig-asked { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-bottom: 20px; }
+.dig-asked p {
+  max-width: 85%;
+  padding: 11px 18px;
+  border-radius: 24px 24px 8px 24px;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  background: rgb(var(--ink-100-rgb) / 0.12);
+}
+.dig-asked img {
+  width: auto;
+  max-width: min(72%, 260px);
+  max-height: 200px;
+  padding: 7px 7px 22px;
+  border-radius: 5px;
+  background: #f6eddd;
+  box-shadow: 0 14px 34px rgb(4 2 16 / 0.45);
+  transform: rotate(1.6deg);
+}
+
+.dig-working { display: flex; align-items: center; gap: 18px; min-height: 76px; }
+.dig-working ul, .dig-lookups ul { display: grid; gap: 7px; min-width: 0; font-size: 15.5px; line-height: 1.35; }
+.dig-step { display: flex; align-items: flex-start; gap: 9px; color: rgb(var(--ink-100-rgb) / 0.72); }
+.dig-working .dig-step { animation: digIn var(--dur-base) var(--ease-out) backwards; }
+.dig-step[data-state="on"] { color: rgb(var(--ink-100-rgb)); }
+.dig-step > svg { flex: none; margin-top: 2px; }
+.dig-step[data-state="done"] > svg { color: rgb(var(--peach-rgb)); }
+.dig-spin { animation: digSpin 1.8s linear infinite; }
+@keyframes digSpin { to { transform: rotate(1turn); } }
+@keyframes digIn { from { opacity: 0; transform: translateY(6px); } }
+
+.dig-reply {
+  max-width: 36em;
+  font-size: clamp(18px, 1.1vw + 14px, 22px);
+  font-weight: 340;
+  font-stretch: 106%;
+  line-height: 1.42;
+  letter-spacing: -0.012em;
+  text-wrap: pretty;
+}
+.dig-reply[data-going] span { animation: digWord 420ms var(--ease-out) backwards; }
+@keyframes digWord { from { opacity: 0; } }
+.dig-note { margin-top: 12px; font-size: 14px; color: rgb(var(--ink-100-rgb) / 0.7); }
+
+.dig-done { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 16px; font-size: 15px; color: rgb(var(--ink-100-rgb) / 0.86); animation: digIn var(--dur-base) var(--ease-out) backwards; }
+.dig-done b { font-weight: 600; color: rgb(var(--ink-100-rgb)); }
+.dig-done button { min-height: 40px; padding: 0 6px; font-weight: 600; color: rgb(var(--peach-rgb)); }
+.dig-done svg { flex: none; }
+
+/* ── Records on the counter ──────────────────────────────── */
+.dig-set { margin-top: 26px; }
+.dig-set > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.dig-set h3 { margin-right: auto; padding-right: 12px; font-size: 19px; font-weight: 420; font-stretch: 112%; letter-spacing: -0.02em; }
+.dig-set > header .deck-key, .dig-next .deck-key { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 15px; font-size: 14px; font-weight: 520; }
+@container counter (max-width: 519px) { .dig-set h3 { flex-basis: 100%; } }
+.dig-set ol { display: grid; gap: 4px 20px; }
+.dig-set ol[data-one] { max-width: 560px; }
+.dig-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 8px 0;
+  animation: digLay 460ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i) * 45ms);
+}
+@keyframes digLay { from { opacity: 0; transform: translateY(16px); } }
+
+/* The sleeve, and the record in it: it slides out when it plays. */
+.dig-sleeve { position: relative; width: 68px; aspect-ratio: 1; flex: none; }
+.dig-art { position: absolute; inset: 0; overflow: hidden; border-radius: 3px; box-shadow: 0 6px 18px rgb(4 2 16 / 0.42); }
+.dig-disc {
+  position: absolute;
+  inset: 3%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #0b0818 0 3.5%, rgb(var(--peach-rgb)) 4% 17%, #171029 17.6% 19%, transparent 19.6%),
+    conic-gradient(from 20deg, transparent 0 8%, rgb(255 255 255 / 0.2) 13%, transparent 19% 54%, rgb(255 255 255 / 0.14) 61%, transparent 68%),
+    repeating-radial-gradient(circle, #0d0a1b 0 1.1%, #1a1430 1.6% 2.1%);
+  transition: transform var(--spring-pop-ms) var(--spring-pop);
+}
+.dig-row[data-state="playing"] .dig-disc, .dig-row[data-state="loading"] .dig-disc { transform: translateX(26%); }
+.dig-row[data-state="playing"] .dig-disc { animation: digSpinOut 1.8s linear infinite; }
+@keyframes digSpinOut { from { transform: translateX(26%) rotate(0); } to { transform: translateX(26%) rotate(1turn); } }
+.dig-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  width: 34px;
+  height: 34px;
+  margin: -17px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.dig-row[data-state] .dig-play { color: #1c1238; background: rgb(var(--peach-rgb)); box-shadow: none; }
+.dig-sleeve:active .dig-play { translate: 0 1px; }
+
+.dig-words { min-width: 0; }
+.dig-row:is([data-state="playing"], [data-state="loading"]) .dig-words { padding-left: 12px; }
+.dig-words, .dig-row .dig-words { transition: padding 420ms var(--ease-out); }
+.dig-words > button { display: block; max-width: 100%; min-height: 40px; text-align: left; }
+.dig-words b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 16px; font-weight: 580; line-height: 1.22; letter-spacing: -0.01em; }
+.dig-words small { display: block; overflow: hidden; margin-top: 2px; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: rgb(var(--ink-100-rgb) / 0.76); }
+.dig-words small span { margin-left: 8px; color: rgb(var(--ink-100-rgb) / 0.66); font-variant-numeric: tabular-nums; }
+.dig-words p { margin-top: 1px; font-size: 14.5px; line-height: 1.35; color: rgb(var(--cream-rgb)); text-wrap: pretty; }
+.dig-row[data-state] .dig-words b { color: rgb(var(--peach-rgb)); }
+@media (hover: hover) { .dig-words > button:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } }
+.dig-keep { margin-right: -6px; }
+
+/* The first pick stands up front. */
+.dig-row[data-lead] .dig-sleeve { width: 132px; }
+.dig-row[data-lead] .dig-words b { font-size: 21px; font-weight: 440; font-stretch: 110%; letter-spacing: -0.02em; -webkit-line-clamp: 3; }
+.dig-row[data-lead] .dig-words p { margin-top: 6px; font-size: 15.5px; }
+.dig-row[data-lead] .dig-play { width: 44px; height: 44px; }
+.dig-row[data-lead]:is([data-state="playing"], [data-state="loading"]) .dig-words { padding-left: 30px; }
+/* Its key stands in the corner, off the picture. */
+.dig-row[data-lead] .dig-play { left: auto; right: 10px; top: auto; bottom: 10px; margin: 0; }
+@media (min-width: 1024px) { .dig-panel .dig-thread { padding: 0 40px; } }
+@container counter (min-width: 760px) {
+  /* A picture stands beside what is said about it. */
+  .dig-asked:has(img) { float: right; max-width: 300px; margin: 0 0 16px 40px; }
+  .dig-asked:has(img) p { max-width: 100%; }
+  .dig-asked:has(img) ~ :is(.dig-working, .dig-reply) { padding-top: 12px; }
+  .dig-set, .dig-tape { clear: both; }
+  .dig-set ol { grid-template-columns: 1fr 1fr; }
+  .dig-set ol[data-one] { grid-template-columns: 1fr; }
+  .dig-set ol[data-one] .dig-sleeve { width: 210px; }
+  .dig-set ol[data-one] .dig-row { gap: 26px; }
+  .dig-set ol[data-one] .dig-row:is([data-state="playing"], [data-state="loading"]) .dig-words { padding-left: 46px; }
+  /* The first stands in a column of its own, its words underneath. */
+  .dig-set ol[data-front] { --front: 184px; grid-template-columns: var(--front) 1fr 1fr; column-gap: 34px; }
+  .dig-set ol[data-front] > [data-lead] {
+    grid-row: 1 / span 5;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    align-self: start;
+    gap: 14px 6px;
+    padding-top: 6px;
+  }
+  .dig-set ol[data-front] > [data-lead] .dig-sleeve { grid-column: 1 / -1; width: 100%; }
+  .dig-set ol[data-front] > [data-lead] .dig-words { padding-left: 0; }
+  .dig-set ol[data-front] > [data-lead] .dig-keep { align-self: start; margin-top: -6px; }
+}
+@container counter (min-width: 1100px) { .dig-set ol[data-front] { --front: 236px; } }
+
+/* A tape it made: the cassette, with its name on it, set down on the counter. */
+.dig-tape { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 4px 18px; margin: 14px 0 6px; }
+.dig-tape .named-tape { margin: -8px -4px -8px -14px; animation: digTape var(--spring-pop-ms) var(--spring-pop) backwards 120ms; }
+@keyframes digTape { from { opacity: 0; transform: translateY(-34px) rotate(-9deg); } }
+.dig-tape h3 { font-size: 22px; font-weight: 400; font-stretch: 112%; line-height: 1.15; letter-spacing: -0.025em; text-wrap: balance; }
+.dig-tape p { margin-top: 3px; font-size: 14.5px; color: rgb(var(--ink-100-rgb) / 0.76); }
+.dig-tape-keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.dig-tape-keys button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 15px; font-size: 14px; font-weight: 540; }
+@container counter (min-width: 760px) {
+  .dig-tape { grid-template-columns: 218px minmax(0, 1fr); gap: 4px 26px; }
+  .dig-tape h3 { font-size: 28px; font-weight: 340; }
+}
+
+.dig-lookups { margin-top: 20px; }
+.dig-lookups button { min-height: 40px; font-size: 14px; color: rgb(var(--ink-100-rgb) / 0.7); text-decoration: underline; text-decoration-color: rgb(var(--ink-100-rgb) / 0.3); text-underline-offset: 4px; }
+.dig-lookups ul { padding: 4px 0 6px; font-size: 14.5px; }
+.dig-next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.dig-next .deck-key { max-width: 100%; text-align: left; }
+.dig-next svg { flex: none; opacity: 0.7; }
+
+/* ── Writing to it ───────────────────────────────────────── */
+.dig-foot { flex: none; padding: 4px 14px calc(14px + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) { .dig-panel .dig-foot { padding: 4px 32px 24px; } }
+.dig-foot > .overflow-hidden, .dig-foot > [role=region] { margin-bottom: 8px; }
+.dig-write { border-radius: 28px; }
+.dig-write textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  padding: 16px 20px 4px;
+  background: none;
+  font-size: 17px;
+  line-height: 1.4;
+  color: rgb(var(--ink-100-rgb));
+  outline: none;
+}
+.dig-write textarea::placeholder { color: rgb(var(--ink-100-rgb) / 0.62); }
+.dig-keys { display: flex; align-items: center; gap: 4px; padding: 2px 8px 8px 9px; }
+.dig-held { display: flex; align-items: center; gap: 14px; padding: 12px 10px 0 14px; }
+.dig-held img { width: auto; height: 64px; max-width: 110px; padding: 4px 4px 11px; border-radius: 3px; object-fit: cover; background: #f6eddd; transform: rotate(-2deg); }
+.dig-held p { flex: 1; font-size: 14px; line-height: 1.35; color: rgb(var(--ink-100-rgb) / 0.78); }
+.dig-about { display: flex; align-items: center; gap: 9px; width: fit-content; max-width: 100%; margin: 4px 0 8px; padding: 4px 4px 4px 5px; border-radius: 14px; font-size: 14px; background: rgb(var(--ink-100-rgb) / 0.1); }
+.dig-about > span:first-child { position: relative; flex: none; width: 28px; height: 28px; overflow: hidden; border-radius: 3px; }
+.dig-about b { font-weight: 600; }
+.dig-about button { display: flex; flex: none; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 50%; }
+.dig-drop {
+  position: absolute;
+  inset: 10px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgb(var(--peach-rgb) / 0.8);
+  border-radius: 24px;
+  font-size: 24px;
+  font-weight: 320;
+  font-stretch: 112%;
+  background: rgb(var(--deck-900-rgb) / 0.86);
+  pointer-events: none;
+}
+
+/* ── The door's two cards ────────────────────────────────── */
+.dig-card {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 18px 16px 16px;
+  border-radius: 28px;
+  text-align: left;
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+@media (hover: hover) { .dig-card:hover { background: rgb(255 255 255 / 0.09); } }
+.dig-card b { display: block; font-size: 17px; font-weight: 580; line-height: 1.2; }
+.dig-card small { display: block; margin-top: 5px; font-size: 14.5px; line-height: 1.38; color: rgb(var(--ink-100-rgb) / 0.76); text-wrap: pretty; }
+.dig-polaroids { position: relative; display: block; height: 104px; }
+.dig-polaroids > span {
+  position: absolute;
+  width: 74px;
+  padding: 5px 5px 16px;
+  border-radius: 3px;
+  background: #f6eddd;
+  box-shadow: 0 8px 20px rgb(4 2 16 / 0.4);
+  transition: transform var(--spring-pop-ms) var(--spring-pop);
+}
+.dig-polaroids > span > * { position: relative; display: block; aspect-ratio: 1; overflow: hidden; }
+.dig-polaroids > span:first-child { left: 2px; top: 0; transform: rotate(-8deg); }
+.dig-polaroids > span:last-child { right: 0; bottom: 0; transform: rotate(6deg); }
+@media (hover: hover) {
+  .dig-card:hover .dig-polaroids > span:first-child { transform: rotate(-12deg) translate(-2px, -2px); }
+  .dig-card:hover .dig-polaroids > span:last-child { transform: rotate(9deg) translate(2px, 1px); }
+}
+
+html[data-hidden] .dig-spin, html[data-hidden] .dig-disc { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .dig-spin, .dig-working .dig-step, .dig-reply[data-going] span, .dig-done, .dig-tape .named-tape, .dig-row, .dig-row[data-state="playing"] .dig-disc { animation: none; }
+  .dig-disc, .dig-words, .dig-row .dig-words, .dig-polaroids > span { transition: none; }
+}

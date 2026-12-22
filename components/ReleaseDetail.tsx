@@ -16,6 +16,7 @@ import {
   Mic2,
   AudioLines,
   Heart,
+  Sparkles,
 } from "lucide-react";
 import type { Release } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
@@ -25,6 +26,8 @@ import { useSheetModule, type SheetModule } from "@/lib/useSheetModule";
 import { useCollectionState } from "@/lib/useCollectionState";
 import { toggleFavorite } from "@/lib/collection";
 import { emit, onRequest, request } from "@/lib/events";
+import { namedRecord } from "@/lib/clips/feed";
+import { sampleSaid } from "@/lib/sample-ref";
 import { Artwork } from "./Artwork";
 import { CrateIcon } from "./CrateIcon";
 import { PLATFORMS } from "./platforms";
@@ -113,10 +116,10 @@ function fetchSamples(artist: string, title: string): Promise<SampleRef[]> {
         );
         const data = await res.json();
         const s: SampleRef[] = Array.isArray(data.samples) ? data.samples : [];
-        sampleCache.set(key, s);
+        // Only an answer is remembered: a lost connection is asked again.
+        if (res.ok) sampleCache.set(key, s);
         resolve(s);
       } catch {
-        sampleCache.set(key, []);
         resolve([]);
       } finally {
         sampleActive--;
@@ -540,25 +543,31 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   }, []);
   const openLyrics = useCallback((subject: LyricsSubject) => navPush({ kind: "lyrics", subject }), [navPush]);
 
-  const openDiscography = useCallback(async () => {
+  const [discogLost, setDiscogLost] = useState(false);
+  const lookUpDiscography = useCallback(async () => {
     // Remember which release this request belongs to: if the user switches
     // releases while it's in flight, a late response must not repopulate the
     // view with the previous artist's discography under the new header.
     const forId = release.id;
-    navPush({ kind: "discography" });
     setDiscogLoading(true);
+    setDiscogLost(false);
     setDiscog([]);
     try {
       const res = await fetch(`/api/artist?name=${encodeURIComponent(release.artist)}`);
       const data = await res.json();
       if (releaseIdRef.current !== forId) return; // stale — a different release is open
+      if (!res.ok) throw new Error(String(res.status));
       setDiscog(Array.isArray(data.releases) ? data.releases : []);
     } catch {
-      if (releaseIdRef.current === forId) setDiscog([]);
+      if (releaseIdRef.current === forId) setDiscogLost(true);
     } finally {
       if (releaseIdRef.current === forId) setDiscogLoading(false);
     }
-  }, [release.id, release.artist, navPush]);
+  }, [release.id, release.artist]);
+  const openDiscography = useCallback(() => {
+    navPush({ kind: "discography" });
+    void lookUpDiscography();
+  }, [navPush, lookUpDiscography]);
 
   // The now-playing bar can ask us to jump straight to the discography. Only
   // the content on show answers: one leaving in a crossfade does not.
@@ -581,17 +590,19 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
       );
       const data = await res.json();
       if (releaseIdRef.current !== forId) return; // stale
-      if (data.album?.title) {
-        onOpen({
-          ...release,
-          id: `album-${release.id}`,
-          title: data.album.title,
-          type: "album",
-          artwork_url: data.album.artwork ?? release.artwork_url,
-        });
-      }
+      if (!res.ok) throw new Error(String(res.status));
+      if (!data.album?.title) return request("pulsar-toast", `${release.title} doesn’t seem to be on an album.`);
+      // Its own links, label and note belong to the single, not to the album.
+      onOpen({
+        ...namedRecord(release.artist, data.album.title, release.release_date.slice(0, 4)),
+        id: `album-${release.id}`,
+        type: "album",
+        genre: release.genre,
+        mood: release.mood,
+        artwork_url: data.album.artwork ?? release.artwork_url,
+      });
     } catch {
-      /* no parent found */
+      if (releaseIdRef.current === forId) request("pulsar-toast", "The album couldn’t be looked up just now. Try again in a moment.");
     } finally {
       if (releaseIdRef.current === forId) setParentLoading(false);
     }
@@ -737,6 +748,25 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
               </span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() =>
+              request("pulsar-ai-ask", {
+                about: release,
+                facts: [
+                  release.curator_note ?? "",
+                  release.label ? `It came out on ${release.label}.` : "",
+                  tracks?.length ? `Its songs, in order: ${tracks.map((t) => t.title).join(", ")}` : "",
+                  ...(singleSamples ?? []).slice(0, 5).map(sampleSaid),
+                ].filter(Boolean),
+              })
+            }
+            aria-label={`Ask the Selector about ${release.title}`}
+            className="deck-key press-key flex h-11 min-w-11 items-center justify-center gap-2 sm:px-4"
+          >
+            <Sparkles size={16} className="text-peach" aria-hidden />
+            <span className="key-legend hidden sm:inline">Ask</span>
+          </button>
         </div>
 
         {/* The visualiser: a screen under the keys, only once it is asked for. */}
@@ -862,6 +892,13 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
       </div>
       {discogLoading || discog === null ? (
         <ViewPending label="Loading discography…" />
+      ) : discogLost ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+          <p className="text-[15px] text-ink/75">Their records couldn’t be looked up just now.</p>
+          <button type="button" onClick={() => void lookUpDiscography()} className="deck-key press-key h-11 px-5 text-[14px] font-medium">
+            Try again
+          </button>
+        </div>
       ) : discog.length === 0 ? (
         <p className="flex flex-1 items-center justify-center px-6 text-center text-[15px] text-ink/75">
           No other records found for this artist.

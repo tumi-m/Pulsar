@@ -2,17 +2,19 @@
  * Pulsar — talking to the model.
  *
  * Every AI feature reaches DeepSeek through Ollama's POST /api/chat, configured
- * in lib/ai/config.ts. There are two shapes of conversation:
+ * in lib/ai/config.ts. There are three shapes of conversation, two of them here:
  *
- *  • chatJSON — one request, one JSON answer. The Selector (/api/ask), the
- *    reranker (/api/rerank) and the ingest curator (agent/llm.ts) use it.
+ *  • chatJSON — one request, one JSON answer. The ingest curator
+ *    (agent/llm.ts) and the quests' second try use it.
  *  • runToolLoop — the agent loop the quest master runs. The model calls
  *    read-only tools, reads their results, and finishes by calling a terminal
  *    tool (submit_quest) whose answer the SERVER judges. DeepSeek-V4.1-Flash-
  *    1214 can ask for several tools in one turn; those run concurrently, so
  *    five catalogue lookups cost one model round trip, not five.
+ *  • converse (./converse) — the Selector's: tools and pictures, and the
+ *    answer handed over word by word as it is written.
  *
- * Neither throws for anything the network or the model does. Every failure
+ * None of them throws for anything the network or the model does. Every failure
  * comes back as a value the caller falls back on, because a quest or a
  * Selector answer must never depend on the model being up.
  *
@@ -30,10 +32,10 @@ export interface ChatMessage {
   content: string;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /* ── transport ──────────────────────────────────────────────────── */
 
@@ -43,7 +45,7 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
  */
 const isLocal = (cfg: AiConfig) => aiConfigured({ ...cfg, apiKey: undefined });
 
-function requestHeaders(cfg: AiConfig): Record<string, string> {
+export function requestHeaders(cfg: AiConfig): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   // A local Ollama needs no key, and the cloud key has no business on a
   // plain-http localhost port: it goes only to the host it was issued for.
@@ -56,7 +58,7 @@ function requestHeaders(cfg: AiConfig): Record<string, string> {
  * Redact BEFORE any cut: a key straddling the cut loses its tail, no longer
  * matches, and its first characters would go out with the message.
  */
-function redact(text: string, cfg: AiConfig): string {
+export function redact(text: string, cfg: AiConfig): string {
   return cfg.apiKey ? text.split(cfg.apiKey).join("[redacted]") : text;
 }
 
@@ -68,13 +70,13 @@ const MAX_TIMER_MS = 2_147_483_647;
  * limit" with Infinity gets ~24 days, not an instant timeout; NaN is no
  * limit at all, so the default stands.
  */
-function timerMs(ms: number | undefined, fallback: number): number {
+export function timerMs(ms: number | undefined, fallback: number): number {
   if (ms === undefined || Number.isNaN(ms)) return fallback;
   return Math.min(Math.max(0, ms), MAX_TIMER_MS);
 }
 
 /** Reject as soon as `signal` aborts, even if `p` never settles. */
-function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+export function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason ?? new Error("aborted"));
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason ?? new Error("aborted"));
@@ -92,7 +94,7 @@ function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted || ms <= 0) return resolve();
     const finish = () => {
@@ -106,7 +108,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /** Retry-After as milliseconds: delta-seconds or an HTTP date. */
-function retryAfterMs(header: string | null): number | undefined {
+export function retryAfterMs(header: string | null): number | undefined {
   if (!header) return undefined;
   const secs = Number(header);
   if (Number.isFinite(secs)) return Math.max(0, secs * 1000);
@@ -189,7 +191,7 @@ async function postChat(
 }
 
 /** The assistant message of a /api/chat response, or null if it has none. */
-function messageOf(body: unknown): Record<string, unknown> | null {
+export function messageOf(body: unknown): Record<string, unknown> | null {
   return isRecord(body) && isRecord(body.message) ? body.message : null;
 }
 
@@ -417,13 +419,13 @@ export interface ToolLoopResult {
 }
 
 /** Statuses worth one retry: rate limit and gateway trouble pass quickly. */
-const RETRYABLE = new Set([429, 502, 503, 504]);
-const RETRY_DELAY_MS = 500;
-const RETRY_DELAY_CAP_MS = 2_000;
+export const RETRYABLE = new Set([429, 502, 503, 504]);
+export const RETRY_DELAY_MS = 500;
+export const RETRY_DELAY_CAP_MS = 2_000;
 /** Don't retry into a deadline that leaves the retry no time to answer. */
 const RETRY_MIN_REMAINING_MS = 1_000;
 
-interface WireToolCall {
+export interface WireToolCall {
   id?: string;
   function: { index?: number; name: string; arguments: Record<string, unknown> };
 }
@@ -433,7 +435,7 @@ type WireMessage =
   | { role: "assistant"; content: string; thinking?: string; tool_calls?: WireToolCall[] }
   | { role: "tool"; tool_name: string; tool_call_id?: string; content: string };
 
-interface Call {
+export interface Call {
   id?: string;
   index?: number;
   name: string;
@@ -442,7 +444,7 @@ interface Call {
 }
 
 /** Tool calls the response actually names; anything malformed is skipped. */
-function readCalls(message: Record<string, unknown>): Call[] {
+export function readCalls(message: Record<string, unknown>): Call[] {
   if (!Array.isArray(message.tool_calls)) return [];
   const calls: Call[] = [];
   for (const tc of message.tool_calls) {
@@ -460,7 +462,7 @@ function readCalls(message: Record<string, unknown>): Call[] {
 }
 
 /** Arguments as an object or a JSON string — some models double-encode. */
-function readArgs(raw: unknown): ToolParse<unknown> {
+export function readArgs(raw: unknown): ToolParse<unknown> {
   if (raw === undefined || raw === null || raw === "") return { ok: true, value: {} };
   if (typeof raw !== "string") return { ok: true, value: raw };
   try {
@@ -473,7 +475,7 @@ function readArgs(raw: unknown): ToolParse<unknown> {
 }
 
 /** A tool result as the model reads it: JSON, capped, the cut marked. */
-function toContent(result: unknown, max: number): string {
+export function toContent(result: unknown, max: number): string {
   let text: string;
   try {
     text = JSON.stringify(result) ?? "null";

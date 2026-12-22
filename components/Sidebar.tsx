@@ -254,8 +254,8 @@ export function Sidebar() {
           <button
             type="button"
             onClick={() => {
-              window.dispatchEvent(new CustomEvent("pulsar-retake-quiz"));
               setOpen(false);
+              afterClose(() => atHome(() => request("pulsar-retake-quiz", undefined)));
             }}
             className="deck-key press-key mt-3 h-11 px-4 text-[14px] font-medium"
           >

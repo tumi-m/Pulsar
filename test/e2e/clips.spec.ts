@@ -9,7 +9,7 @@ const SIZES = [
 const open = async (page: Page) => {
   await page.addInitScript(() => localStorage.setItem("pulsar_quiz_skipped", "1"));
   await page.route("**/api/preview?*", (r) => r.fulfill({ json: { previewUrl: "/sfx/recap-bed.mp3" } }));
-  await page.route("**/api/record-chat", (r) => r.fulfill({ json: { reply: null, play: [], reason: "no-model" } }));
+  await page.route("**/api/dig", (r) => (r.request().method() === "GET" ? r.fulfill({ json: { on: false } }) : r.fulfill({ body: '{"t":"end","how":"off"}\n' })));
   await page.goto("/clips");
   await expect(page.locator(".clip").first()).toBeVisible();
 };
@@ -59,7 +59,7 @@ for (const { name, viewport } of SIZES) {
       await page.getByPlaceholder("Ask anything about it").fill("What year is it from?");
       await page.keyboard.press("Enter");
       await expect(log.getByText("What year is it from?")).toBeVisible();
-      await expect(log.locator(".chat-turn").last()).toContainText(/\w{3,}/);
+      await expect(log.getByRole("article").last()).toContainText(/came out in \d{4}/);
       await page.keyboard.press("Escape");
       await expect(log).toBeHidden();
     });

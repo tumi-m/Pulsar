@@ -33,6 +33,13 @@ export function looksLikeSong(artist: string, title: string, snippet: Snippet | 
 /** Other versions of a song, when the version itself wasn't asked for. */
 const OTHER = /\b(live|cover|karaoke|instrumental|remix|sped up|slowed|reverb|nightcore|reaction|tutorial|lesson|8d)\b/i;
 
+const LIVE = /\b(live|session|sessions|tiny desk|unplugged|in concert|performs?|performance|festival)\b/i;
+
+/** The song played live by the people who made it, or null: a studio video isn't a performance. */
+export function liveHit<T extends { snippet?: Snippet }>(artist: string, title: string, hits: readonly T[]): T | null {
+  return hits.find((h) => LIVE.test((h.snippet?.title ?? "").toLowerCase().replace(title.toLowerCase(), "")) && !/\b(cover|karaoke|reaction|tutorial|lesson)\b/i.test(h.snippet?.title ?? "") && looksLikeSong(artist, title, h.snippet)) ?? null;
+}
+
 /** The hit to play: a match, preferring the artist's own upload of the song itself. */
 export function bestHit<T extends { snippet?: Snippet }>(artist: string, title: string, hits: readonly T[]): T | null {
   const score = (h: T) => {

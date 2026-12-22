@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parse, buildList, resolveGenres } from "@/lib/selector";
+import { parse, buildList } from "@/lib/selector";
 import type { Release } from "@/lib/types";
 import type { MoodTag } from "@/lib/types";
 
@@ -63,6 +63,14 @@ describe("parse", () => {
     expect(p.genres).toContain("Electronic"); // "dance"
   });
 
+  it("knows a mood by its own name", () => {
+    for (const mood of ["euphoric", "melancholic", "energetic", "ambient", "raw", "cinematic", "hypnotic", "tender"]) expect(parse(`${mood} jazz`)).toMatchObject({ moods: [mood], genres: ["Jazz"] });
+  });
+  it("hears a word with an ending on it, and not one inside another", () => {
+    expect(parse("sadder, jazzy, for dancing")).toMatchObject({ moods: ["melancholic"], genres: ["Electronic", "Jazz"] });
+    expect(parse("relaxing guitars and funky rappers")).toMatchObject({ moods: ["ambient"], genres: ["Hip-Hop", "Soul / R&B", "Rock"] });
+    for (const plain of ["something like Sade", "for breakfast", "sunday brunch", "help me discover", "popular in Alaska", "salt and grapes"]) expect(parse(plain), plain).toMatchObject({ moods: [], genres: [] });
+  });
   it("reads a decade as a prefix covering all ten years, not one", () => {
     // Regression: this pushed "1990", so release_date.startsWith("1990")
     // matched only 1990 itself and "more 80s" returned almost nothing.
@@ -145,46 +153,5 @@ describe("descriptor tags", () => {
     // Most of the catalogue is unenriched; it must not be pushed out.
     const bare = rel("Kerri Chandler", "Spaces and Places", "House", "hypnotic");
     expect(buildList([bare], parse("house"))).toHaveLength(1);
-  });
-});
-
-describe("resolveGenres", () => {
-  it("maps the model's free-form genres onto real buckets", () => {
-    expect(resolveGenres(["boom bap"]).buckets).toEqual(["Hip-Hop"]);
-    expect(resolveGenres(["neo-soul"]).buckets).toEqual(["Soul / R&B"]);
-    expect(resolveGenres(["shoegaze"]).buckets).toEqual(["Rock"]);
-    expect(resolveGenres(["amapiano"]).buckets).toEqual(["Amapiano"]);
-  });
-
-  it("passes bucket names through unchanged", () => {
-    expect(resolveGenres(["House", "Gospel"]).buckets).toEqual(["House", "Gospel"]);
-  });
-
-  it("returns unmappable terms as leftover instead of poisoning the filter", () => {
-    const { buckets, leftover } = resolveGenres(["chillwave"]);
-    expect(buckets).toEqual([]);
-    expect(leftover).toEqual(["chillwave"]);
-  });
-
-  it("never emits duplicates", () => {
-    expect(resolveGenres(["rap", "hip-hop", "trap"]).buckets).toEqual(["Hip-Hop"]);
-  });
-
-  it("stops an unmappable genre from penalising every genred record", () => {
-    // The shipped bug: "chillwave" entered p.genres, matched no bucket, and the
-    // mismatch branch then charged -4 to every record that HAD a genre — so a
-    // genre-less compilation won on a title word alone.
-    const { buckets } = resolveGenres(["chillwave"]);
-    const real = rel("Washed Out", "Within and Without", "Electronic", "hypnotic");
-    const genreless: Release = { ...rel("Various Artists", "Chill Drives", null, null), tags: [] };
-    const out = buildList([genreless, real], {
-      moods: ["hypnotic"],
-      genres: buckets,
-      decades: [],
-      freeText: "dreamy chillwave for a late-night drive",
-    });
-    // With no usable genre signal, neither is penalised — and the record that
-    // actually matches the mood is not beaten by a title coincidence.
-    expect(out[0].artist).toBe("Washed Out");
   });
 });

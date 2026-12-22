@@ -12,6 +12,7 @@ import {
   Clock,
   GitFork,
   Share2,
+  Sparkles,
   Check,
   Crosshair,
   Pencil,
@@ -35,7 +36,8 @@ import {
   type SampleTiming,
 } from "@/lib/samples-media";
 import { sameArtist, sameSong } from "@/lib/samples-match";
-import type { RelationRole, SampleRef } from "@/lib/sample-ref";
+import { namedRecord } from "@/lib/clips/feed";
+import { sampleSaid, type RelationRole, type SampleRef } from "@/lib/sample-ref";
 import { Portal } from "./Portal";
 import { usePlayer, useTransport } from "./player/PlayerProvider";
 import { MiniPlayer } from "./player/MiniPlayer";
@@ -936,6 +938,20 @@ export function SamplePage({
           <ChevronLeft size={20} aria-hidden />
         </button>
         <h2 className="panel-title">Samples</h2>
+        <button
+          type="button"
+          onClick={() =>
+            request("pulsar-ai-ask", {
+              about: { ...namedRecord(subject.artist, subject.title), artwork_url: subject.artwork_url ?? null },
+              facts: samples.slice(0, 8).map(sampleSaid),
+            })
+          }
+          aria-label={`Ask the Selector about ${subject.title}`}
+          title="Ask about this song"
+          className="panel-key"
+        >
+          <Sparkles size={18} aria-hidden />
+        </button>
         <button
           type="button"
           onClick={() => {

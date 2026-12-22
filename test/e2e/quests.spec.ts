@@ -94,14 +94,14 @@ for (const { name, viewport } of SIZES) {
       await expect(album.getByRole("button", { name: "Add to favorites" })).toBeVisible();
     });
 
-    test("from another page, a step to find records opens the Selector with the question asked", async ({ page }) => {
+    test("from another page, a step to find records opens the Selector there, with the question asked", async ({ page }) => {
       const panel = await start(page, "/samples", [
         { id: "s1", kind: "crate_matching", label: "Crate two house records", filter: { genre: "house" }, count: 2 },
       ]);
       await panel.getByRole("button", { name: "Find some: Crate two house records" }).click();
-      await page.waitForURL((u) => u.pathname === "/");
       const selector = page.getByRole("dialog", { name: /selector/i });
       await expect(selector.getByText("house records", { exact: true }).first()).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe("/samples");
     });
   });
 }

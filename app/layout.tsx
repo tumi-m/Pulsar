@@ -12,6 +12,7 @@ import "./styles/player.css";
 import "./styles/chrome.css";
 import "./styles/dock.css";
 import "./styles/search.css";
+import "./styles/selector.css";
 import { Navbar } from "@/components/Navbar";
 import { TabBar } from "@/components/TabBar";
 import { Ambient } from "@/components/Ambient";
@@ -24,6 +25,7 @@ import { QuestEngine } from "@/components/quests/QuestEngine";
 import { LazyCratePicker } from "@/components/LazyCratePicker";
 import { LazyQuests } from "@/components/quests/LazyQuests";
 import { LazyServices } from "@/components/connect/LazyServices";
+import { LazySelector } from "@/components/selector/LazySelector";
 import { LazyExportCenter } from "@/components/export/LazyExportCenter";
 import { EARLY_SCRIPT } from "@/lib/early";
 import { Main } from "@/components/Main";
@@ -135,6 +137,9 @@ export default function RootLayout({
 
             {/* The quests panel, and "step done" wherever you are */}
             <LazyQuests />
+
+            {/* The person behind the counter, on every page */}
+            <LazySelector />
 
             {/* "Add to which crate?", for every crate key on every page */}
             <LazyCratePicker />

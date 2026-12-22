@@ -93,12 +93,31 @@ objects into `public/objects`.
 `/clips` is one record at a time, a few seconds each, a swipe apart.
 `lib/clips/feed.ts` deals them (For you, Samples, By ear) and keeps the same
 artist from coming round twice; `lib/clips/lines.ts` writes the caption;
-`lib/clips/answers.ts` answers the chat from the sleeve notes when there is no
-model behind `/api/record-chat`, or it doesn't answer. Samples plays the two
-records of a pair one after the other. By ear plays one unnamed.
+the chat is the Selector (below) told which record is on, and
+`lib/clips/answers.ts` answers its chips from the sleeve notes, and everything
+else when there is no model. Samples plays the two records of a pair one after
+the other. By ear plays one unnamed.
 
 Previews are thirty seconds from a point nobody publishes, so a sample's
 timestamp is written as a fact. Only a connected service can start there.
+
+## The Selector
+
+The person behind the counter (`components/selector`), on every page. It is
+DeepSeek-V4.1-Flash-1214 with the whole shop in its head: every record with its
+note, every tape, and the sample book with its timestamps, about 35,000 tokens,
+the same for everybody so the host keeps it warm (`lib/dig/shop.ts`). It can only
+name a record by a number it was given, so it can't recommend one that isn't
+there.
+
+- `POST /api/dig` streams one event a line: words, look-ups, records with a reason
+  each, things done (`lib/dig/types.ts`). `lib/ai/converse.ts` runs the model:
+  look-ups in parallel, pictures, and thinking for "Dig deeper".
+- `lib/dig/tools.ts` is what it can look up and do. It plays, makes crates and
+  opens pages. It deletes nothing, and a crate it makes can be undone.
+- With no model, or a busy one, `lib/dig/context.ts` matches by keyword and says so.
+- `request("pulsar-ai-ask", …)` opens it from anywhere, with a question, a record
+  or a crate.
 
 ## Mixtapes
 

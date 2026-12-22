@@ -47,8 +47,12 @@ export interface PulsarEventMap {
   "pulsar-nav-hidden": boolean;
   /** Activate the AI selector. */
   "pulsar-ai-activate": undefined;
-  /** Ask the Selector this, as if it had been typed there. */
-  "pulsar-ai-ask": string;
+  /**
+   * Ask the Selector this, as if it had been typed there; or bring it a record,
+   * with what Pulsar has on it, or one of their crates by name, and leave the
+   * question to them.
+   */
+  "pulsar-ai-ask": string | { about: Release; facts?: string[] } | { crate: string };
   /** Open the samples explorer. */
   "pulsar-open-samples": undefined;
   /** Below lg: bring the search field up, with the keyboard, or the filters. */
@@ -142,6 +146,7 @@ export type PulsarRequestName =
   | "pulsar-toggle-sidebar"
   | "pulsar-ai-activate"
   | "pulsar-ai-ask"
+  | "pulsar-retake-quiz"
   | "pulsar-open-samples"
   | "pulsar-open-search"
   | "pulsar-open-crate"

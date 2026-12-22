@@ -4,34 +4,34 @@ import { genreBucket, type GenreBucket } from "./utils";
 /**
  * The Selector's matching engine: free text in, ranked releases out.
  *
- * Extracted from components/AiChat.tsx so it can be tested directly — the
- * ranking is the part of the feature people judge, and it was wrong in a way
- * that only shows up on real data.
+ * It answers when there is no model to (lib/dig/context.ts). The ranking is the
+ * part of it people judge, and it was once wrong in a way that only shows up on
+ * real data.
  */
 
 // keyword → signal maps (a light, keyless read of the vibe)
 export const MOOD_WORDS: Record<string, string[]> = {
-  euphoric: ["happy", "joy", "euphoric", "uplifting", "party", "hype", "celebrate", "bright"],
-  melancholic: ["sad", "melancholy", "heartbreak", "cry", "blue", "lonely", "rainy", "moody"],
+  euphoric: ["happy", "joy", "euphoric", "uplifting", "party", "hype", "celebrate", "celebration", "bright"],
+  melancholic: ["sad", "melancholy", "heartbreak", "heartbroken", "cry", "blue", "lonely", "loneliness", "rain", "moody"],
   energetic: ["energy", "energetic", "workout", "gym", "run", "pump", "fast", "aggressive"],
-  ambient: ["ambient", "calm", "relax", "chill", "study", "focus", "sleep", "peaceful"],
+  ambient: ["ambient", "calm", "relax", "chill", "chillwave", "chillout", "study", "focus", "sleep", "peaceful"],
   raw: ["raw", "gritty", "angry", "heavy", "loud", "rebellious"],
   cinematic: ["cinematic", "epic", "dramatic", "film", "soundtrack", "grand"],
-  hypnotic: ["hypnotic", "trance", "dreamy", "psychedelic", "trippy", "loop"],
+  hypnotic: ["hypnotic", "trance", "dreamy", "dream", "psychedelic", "psychedelia", "trippy", "loop"],
   tender: ["tender", "love", "romantic", "soft", "gentle", "intimate", "sweet"],
 };
 
 export const GENRE_WORDS: Record<GenreBucket, string[]> = {
-  "Hip-Hop": ["hip hop", "hip-hop", "rap", "trap", "drill", "boom bap"],
+  "Hip-Hop": ["hip hop", "hip-hop", "hiphop", "rap", "rapper", "trap", "drill", "boom bap"],
   Afrobeats: ["afrobeats", "afrobeat", "afropop", "afro-fusion", "naija", "highlife"],
   Amapiano: ["amapiano", "yanos", "log drum"],
   House: ["house", "gqom", "kwaito", "afro house", "deep house"],
-  Electronic: ["electronic", "edm", "techno", "dance", "synth", "disco", "idm", "trance"],
+  Electronic: ["electronic", "edm", "techno", "dance", "synth", "synthwave", "disco", "dubstep", "dnb", "jungle", "idm", "trance"],
   Reggae: ["reggae", "dancehall", "dub", "ska"],
   "Soul / R&B": ["soul", "r&b", "rnb", "funk", "neo-soul"],
   Gospel: ["gospel", "worship", "praise", "christian", "spiritual", "hymn"],
   Pop: ["pop", "synth-pop", "bedroom pop"],
-  Rock: ["rock", "punk", "grunge", "indie", "shoegaze", "alt", "guitar"],
+  Rock: ["rock", "punk", "grunge", "indie", "shoegaze", "alt", "alternative", "guitar"],
   Metal: ["metal", "doom", "sludge", "stoner", "hardcore"],
   Jazz: ["jazz", "bebop", "fusion", "swing"],
   Blues: ["blues", "delta blues", "rhythm and blues"],
@@ -47,14 +47,26 @@ export interface Parsed {
   freeText: string;
 }
 
+/**
+ * A list of words as one test: each from its first letter, with an ending of
+ * its own if it likes ("jazzy", "sadder", "dancing"). Looked for anywhere in
+ * the text, "Sade" was sad, "breakfast" was fast and "discover" was disco.
+ */
+const heard = (words: string[]) => {
+  const one = (w: string) => {
+    const plain = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const stem = w.endsWith("e") ? `(?:${plain}|${plain.slice(0, -1)}(?=ing))` : /[^aeiouyw]$/.test(w) ? `${plain}(?:${w.at(-1)}(?=i|e|y))?` : plain;
+    return `${stem}(?:s|es|y|ing|ed|er|ers|est|ier|iest|ness|ful|l|ly|able)?`;
+  };
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map(one).join("|")})(?![\\p{L}\\p{N}])`, "u");
+};
+const MOODS_HEARD = Object.entries(MOOD_WORDS).map(([mood, words]) => [mood, heard([mood, ...words])] as const);
+const GENRES_HEARD = (Object.entries(GENRE_WORDS) as [GenreBucket, string[]][]).map(([genre, words]) => [genre, heard(words)] as const);
+
 export function parse(text: string): Parsed {
   const q = text.toLowerCase();
-  const moods = Object.entries(MOOD_WORDS)
-    .filter(([, kws]) => kws.some((k) => q.includes(k)))
-    .map(([m]) => m);
-  const genres = (Object.entries(GENRE_WORDS) as [GenreBucket, string[]][])
-    .filter(([, kws]) => kws.some((k) => q.includes(k)))
-    .map(([g]) => g);
+  const moods = MOODS_HEARD.filter(([, said]) => said.test(q)).map(([m]) => m);
+  const genres = GENRES_HEARD.filter(([, said]) => said.test(q)).map(([g]) => g);
   // Decades are matched as a date PREFIX, so they must be three characters —
   // "199" covers 1990-1999. This used to push the full "1990", which matched
   // only records released in the single year 1990: "more 80s" (which is in the
@@ -136,49 +148,4 @@ export function buildList(releases: Release[], p: Parsed, limit = 80): Release[]
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
     .map(({ r }) => r);
-}
-
-/**
- * Map free-form genre names onto the buckets the scorer understands.
- *
- * /api/ask returns whatever the model thinks the genre is — "chillwave",
- * "boom bap", "neo-soul", "shoegaze". Those were cast straight to GenreBucket
- * and merged into the signal list, which broke scoring in both directions at
- * once: nothing could match `p.genres.includes(bucket)`, so NO record earned
- * the genre bonus, and the mismatch branch then penalised every record that
- * had a genre at all. Records with no genre metadata sailed to the top on a
- * coincidental title word — which is how "dreamy chillwave for a late-night
- * drive" returned "Taxi Driver" and "Pop Drive".
- *
- * Anything that maps becomes a real bucket. Anything that doesn't is returned
- * as leftover text rather than discarded, so a term like "shoegaze" can still
- * match a record's descriptor tags instead of silently poisoning the genre
- * filter.
- */
-export function resolveGenres(freeform: string[]): {
-  buckets: GenreBucket[];
-  leftover: string[];
-} {
-  const buckets: GenreBucket[] = [];
-  const leftover: string[] = [];
-  const entries = Object.entries(GENRE_WORDS) as [GenreBucket, string[]][];
-
-  for (const raw of freeform) {
-    const g = raw.trim().toLowerCase();
-    if (!g) continue;
-    // Already a bucket name (the keyword parser emits these directly).
-    const exact = entries.find(([bucket]) => bucket.toLowerCase() === g);
-    if (exact) {
-      if (!buckets.includes(exact[0])) buckets.push(exact[0]);
-      continue;
-    }
-    // Otherwise look it up in each bucket's keyword vocabulary.
-    const viaKeyword = entries.find(([, kws]) => kws.some((k) => g.includes(k) || k.includes(g)));
-    if (viaKeyword) {
-      if (!buckets.includes(viaKeyword[0])) buckets.push(viaKeyword[0]);
-      continue;
-    }
-    leftover.push(g);
-  }
-  return { buckets, leftover };
 }

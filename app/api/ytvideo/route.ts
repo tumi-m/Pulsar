@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pinnedVideoId } from "@/lib/samples-media";
-import { bestHit, type Snippet } from "@/lib/youtubeMatch";
+import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { bestHit, liveHit, type Snippet } from "@/lib/youtubeMatch";
 
 export const runtime = "nodejs";
 
@@ -97,7 +98,7 @@ async function fromDataApi(
     if (!res.ok) return { videoId: null, reason: "api-error" };
     const data = await res.json();
     const items = (data?.items ?? []) as { id?: { videoId?: string }; snippet?: Snippet }[];
-    const id = (kind === "live" ? items[0] : bestHit(artist, title, items))?.id?.videoId;
+    const id = (kind === "live" ? liveHit : bestHit)(artist, title, items)?.id?.videoId;
     return isVideoId(id)
       ? { videoId: id, reason: "api" }
       : { videoId: null, reason: "not-found" };
@@ -146,7 +147,10 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const { videoId, reason } = await fromDataApi(artist, title, kind, key);
+  // A key gets about a hundred searches a day, for everybody: one visitor can't have them all.
+  const { videoId, reason } = rateLimit(`ytvideo:${clientKey(req)}`, { limit: 60, windowMs: 3_600_000 }).ok
+    ? await fromDataApi(artist, title, kind, key)
+    : { videoId: null, reason: "api-error" as const };
 
   return NextResponse.json<YtVideoResponse>(
     { videoId, reason },

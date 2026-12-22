@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
+import { guard } from "@/lib/rate-limit";
 import { isCompilation, pickPreview, previewCaching, previewGoodFor } from "@/lib/preview-match";
 
 interface Preview {
@@ -115,6 +116,10 @@ export async function GET(req: NextRequest) {
   if (!artist || !title) {
     return NextResponse.json({ error: "artist and title required" }, { status: 400 });
   }
+  // iTunes and Deezer count the whole site's look-ups as one caller's. Far more
+  // than anybody can listen to, and an end to a script.
+  const over = guard(req, "preview", { limit: 400, windowMs: 600_000 });
+  if (over) return over;
 
   const preview = (await fromITunes(artist, title)) ?? (await fromDeezer(artist, title));
   if (!preview) {

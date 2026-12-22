@@ -192,6 +192,19 @@ export function importCrate(name: string, releases: readonly Release[]): { crate
   return { crate, added: fresh.length };
 }
 
+/** A new crate with these in it, in this order. A name that is taken gets a number after it. */
+export function newCrate(name: string, releases: readonly Release[]): Crate {
+  const crates = readCrates();
+  const label = (name || "").trim().slice(0, 60) || "New Crate";
+  const taken = new Set(crates.map((c) => c.name.toLowerCase()));
+  let free = label;
+  for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${label} ${n}`;
+  const seen = new Set<string>();
+  const crate: Crate = { id: newId(), name: free, releases: releases.filter((r) => !seen.has(r.id) && seen.add(r.id)) };
+  writeCrates([...crates, crate]);
+  return crate;
+}
+
 export function removeFromCrate(crateId: string, releaseId: string): void {
   const crates = readCrates();
   const crate = crates.find((c) => c.id === crateId);

@@ -27,3 +27,18 @@ export interface SampleRef {
   /** MusicBrainz recording id, for the chain traversal and the cover. */
   mbid?: string | null;
 }
+
+/** The other record's part in it, from this one's side: "it samples …". */
+export const ROLE_SAID: Record<RelationRole, string> = {
+  samples: "it samples",
+  sampledBy: "sampled by",
+  covers: "it covers",
+  coveredBy: "covered by",
+  remixOf: "it remixes",
+  remixedBy: "remixed as",
+};
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
+
+/** One connection as a line of plain words, for the Selector to go by. */
+export const sampleSaid = (s: SampleRef): string =>
+  `${ROLE_SAID[s.role]} ${s.title}${s.artist ? ` by ${s.artist}` : ""}${s.year ? ` (${s.year})` : ""}${s.partial ? ", replayed" : ""}${s.timing ? `, heard at ${clock(s.timing.inSong)} and taken from ${clock(s.timing.inSource)}` : ""}`;

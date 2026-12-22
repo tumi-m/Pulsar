@@ -5,6 +5,10 @@
  * one on the tape's own page (lib/orbit/cassette.ts).
  *
  *   node scripts/motion/render-tapes.mjs [slug …]
+ *   node scripts/motion/render-tapes.mjs blank
+ *
+ * `blank` photographs four with nothing written on them, for tapes people make
+ * themselves, and prints where on each the writing goes (lib/tapes.ts).
  *
  * The handwriting is "Covered By Your Grace" (SIL Open Font License), fetched
  * from Google Fonts here and nowhere else: the page only ever gets a picture.
@@ -50,6 +54,7 @@ function write(c: HTMLCanvasElement, title: string, i: number) {
   // The paper stays plain round the window.
   const sx = w / 2 - ((SLOT.w + 0.36) / 2) * P, sy = h / 2 - SLOT.y * P - ((SLOT.h + 0.36) / 2) * P;
   ctx.fillStyle = "#f7eedb"; ctx.beginPath(); ctx.roundRect(sx, sy, (SLOT.w + 0.36) * P, (SLOT.h + 0.36) * P, ((SLOT.h + 0.36) / 2) * P); ctx.fill();
+  if (!title) return void ctx.restore();
   // Written, not set: a felt pen, a little uphill, never quite on the line.
   const room = w - 1.9 * P; let px = 1.12 * P;
   ctx.textAlign = "left";
@@ -72,6 +77,22 @@ function write(c: HTMLCanvasElement, title: string, i: number) {
   deck.show(i, MIXTAPES[i].plastic, label); deck.render();
   return [deck.renderer.domElement.toDataURL("image/png"), label.toDataURL("image/png")];
 };
+const BLANK = [[0, "#8a78c8"], [3, "#6fb6b8"], [5, "#d9806b"], [6, "#5f6fb0"]] as const;
+(window as any).blank = (k: number) => {
+  const [lean, plastic] = BLANK[k];
+  const label = document.createElement("canvas"); label.width = LABEL.w * LABEL.px; label.height = Math.round(LABEL.h * LABEL.px);
+  write(label, "", k);
+  deck.show(lean, plastic, label); deck.render();
+  // Where the line starts, and a unit along it and down it, in the picture's own pixels.
+  const { tape, camera } = deck as any; tape.group.updateMatrixWorld(true);
+  tape.front.geometry.computeBoundingBox(); const box = tape.front.geometry.boundingBox;
+  const at = (x: number, y: number) => {
+    const p = box.min.clone().set(box.min.x + (x / LABEL.w) * (box.max.x - box.min.x), box.max.y - (y / LABEL.h) * (box.max.y - box.min.y), box.max.z).applyMatrix4(tape.front.matrixWorld).project(camera);
+    return [((p.x + 1) / 2) * FRAME.w, ((1 - p.y) / 2) * FRAME.h];
+  };
+  const o = at(1.42, 1.0), x = at(8.76, 1.0), y = at(1.42, 2.0), r = (n: number) => Math.round(n * 1000) / 1000;
+  return [deck.renderer.domElement.toDataURL("image/png"), [(x[0] - o[0]) / 7.34, (x[1] - o[1]) / 7.34, y[0] - o[0], y[1] - o[1], o[0], o[1]].map(r)];
+};
 `;
 
 const out = await build({ stdin: { contents: scene, resolveDir: root, loader: "ts" }, bundle: true, write: false, format: "iife", minify: true, alias: { "@": root.replace(/\/$/, "") } });
@@ -84,6 +105,16 @@ await page.addScriptTag({ content: out.outputFiles[0].text });
 const slugs = await page.evaluate(() => window.slugs);
 const only = process.argv.slice(2);
 mkdirSync(`${root}public/tapes`, { recursive: true });
+if (only[0] === "blank") {
+  for (let k = 0; k < 4; k++) {
+    const [photo, at] = await page.evaluate((x) => window.blank(x), k);
+    const a = await sharp(Buffer.from(photo.split(",")[1], "base64")).resize(760).avif({ quality: 52, effort: 6 }).toBuffer();
+    writeFileSync(`${root}public/tapes/blank-${k}.avif`, a);
+    console.log(`  [${at.join(", ")}],`, `// ${Math.round(a.length / 1024)} kB`);
+  }
+  slugs.length = 0;
+  only.length = 0;
+}
 for (const slug of only.length ? only : slugs) {
   const [photo, label] = (await page.evaluate((x) => window.shoot(x), slug)).map((u) => sharp(Buffer.from(u.split(",")[1], "base64")));
   const a = await photo.resize(760).avif({ quality: 52, effort: 6 }).toBuffer();

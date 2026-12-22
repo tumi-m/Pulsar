@@ -33,6 +33,7 @@ import { DUR, SPRING, useReducedMotion } from "@/lib/motion";
 import { useLean } from "@/lib/physics";
 import { SlidersHorizontal } from "lucide-react";
 import { on, onRequest, request } from "@/lib/events";
+import { setShelf } from "@/lib/dig/shelf";
 import { lazyPanel } from "@/lib/lazyPanel";
 import { loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
 import {
@@ -48,7 +49,6 @@ import { getFavorites, getPlaylist } from "@/lib/collection";
 // page instead of riding in it. A key pressed before one lands still opens it:
 // lib/events holds the request until its listener mounts (onRequest).
 const OnboardingQuiz = lazyPanel(() => import("./OnboardingQuiz").then((m) => m.OnboardingQuiz));
-const AiChat = lazyPanel(() => import("./AiChat").then((m) => m.AiChat));
 const Visualizer = lazyPanel(() => import("./Visualizer").then((m) => m.Visualizer));
 const SamplesExplorer = lazyPanel(() => import("./SamplesExplorer").then((m) => m.SamplesExplorer));
 
@@ -581,7 +581,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     window.addEventListener("pulsar-collection-change", onChange);
     window.addEventListener("pulsar-format-change", onFormat);
     window.addEventListener("pulsar-type-change", onType);
-    const offSurvey = on("pulsar-retake-quiz", (d) => openSurvey(d?.picked));
+    const offSurvey = onRequest("pulsar-retake-quiz", (d) => openSurvey(d?.picked));
     return () => {
       window.removeEventListener("pulsar-collection-change", onChange);
       window.removeEventListener("pulsar-format-change", onFormat);
@@ -592,6 +592,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       if (discography) clearTimeout(discography);
     };
   }, [freezeTaste, openRelease, openSurvey]);
+
+  // What the Selector finds on the shelf when it has nobody to ask.
+  useEffect(() => setShelf(releases), [releases]);
 
   // Tracks already played this shuffle cycle — so shuffle never repeats a song
   // until the whole pool has been heard.
@@ -1169,7 +1172,6 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       <FloatingDock onOpen={openRelease} suggestions={suggestions} />
 
       {/* AI mood/taste assistant */}
-      <AiChat releases={releases} />
 
       {/* Samples mode — opened from the navbar */}
       <SamplesExplorer releases={releases} />
