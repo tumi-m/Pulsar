@@ -14,7 +14,7 @@
 import * as THREE from "three";
 import { Spring } from "@/lib/beat/spring";
 import { BANDS, STEP } from "@/lib/beat/analyse";
-import { plate, ring, rounded, turned } from "@/lib/orbit/parts";
+import { cap, plate, ring, rounded, turned } from "@/lib/orbit/parts";
 import { canvas, colourTexture, grainTexture } from "@/lib/orbit/textures";
 import { clamp, damp, mix, scrap, sequence, smooth, TAU, type Act, type Feed, type Look, type View } from "./kit";
 
@@ -114,20 +114,23 @@ void main(){ vec3 n = normalize(vN), v = normalize(vV); float nv = max(dot(n, v)
 
 const RING_VERT = /* glsl */ `
 attribute vec4 aWave; attribute vec4 aLow; attribute vec4 aHigh;
-varying float vA, vK, vSide; 
+varying float vA, vK;
 void main(){
   float age = aWave.x; float a = uv.x * 6.28318; float k = uv.y * 6.28318;
+  // Each is a skein: one thread that says it, and finer ones either side that nearly do.
+  float th = aWave.w; float far = abs(th);
   float R = 1.0 + 2.5 * (1.0 - exp(-age * 1.15));
   // The song's own shape at the moment it left, wound once round.
   float w = aLow.x * sin(a * 3.0 + aWave.z) + aLow.y * sin(a * 5.0 - aWave.z * 1.7) + aLow.z * sin(a * 8.0 + aWave.z * 0.6) + aLow.w * sin(a * 13.0 + 1.0)
     + 0.4 * (aHigh.x * sin(a * 21.0 + aWave.z) + aHigh.y * sin(a * 34.0) + aHigh.z * sin(a * 48.0 + aWave.z));
-  float sit = 0.4 + 0.6 * smoothstep(0.0, 0.5, age);
-  R += w * 0.05 * aWave.y * sit; float y = age * 1.75 + w * 0.075 * aWave.y * sit;
-  float thin = 0.006 + 0.017 * aWave.y;
+  float sit = (0.4 + 0.6 * smoothstep(0.0, 0.5, age)) * (1.0 - far * 0.2);
+  R += th * (0.02 + 0.03 * age) * (0.4 + 0.6 * aWave.y);
+  R += w * 0.05 * aWave.y * sit; float y = age * 1.75 + w * 0.075 * aWave.y * sit - far * far * 0.012;
+  float thin = (0.0045 + 0.0075 * aWave.y) / (1.0 + far * 0.55);
   vec3 dir = vec3(cos(a), 0.0, sin(a)); vec3 p = dir * (R + cos(k) * thin) + vec3(0.0, y + sin(k) * thin, 0.0);
-  vSide = cos(k); vK = age; vA = smoothstep(0.0, 0.1, age) * smoothstep(2.5, 0.7, age) * aWave.y;
+  vK = age; vA = smoothstep(0.0, 0.1, age) * smoothstep(2.5, 0.7, age) * aWave.y / (1.0 + far * far * 0.9);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`;
-const RING_FRAG = `uniform vec3 uHot, uCool; varying float vA, vK, vSide; void main(){ vec3 c = mix(uHot, uCool, smoothstep(0.1, 1.7, vK)); gl_FragColor = vec4(c * vA * (2.4 - vK * 0.5), vA); }`;
+const RING_FRAG = `uniform vec3 uHot, uCool; varying float vA, vK; void main(){ vec3 c = mix(uHot, uCool, smoothstep(0.1, 1.5, vK)); gl_FragColor = vec4(c * vA * (1.75 - vK * 0.35), vA); }`;
 
 const PLAIN_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const LIT_VERT = `varying vec3 vN, vV, vP; void main(){ vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`;
@@ -701,7 +704,7 @@ export class Current implements Act {
     };
     const slot = rounded(0.42, 1.7, 0.21, -1.9, 0, new THREE.Path());
     const keys = [-0.62, 0, 0.62];
-    const holes = [round(0, 0, 1.24), slot, ...keys.map((z) => rounded(0.52, 0.36, 0.17, 1.86, -z, new THREE.Path()))];
+    const holes = [round(0, 0, 1.24), slot, ...keys.map((z) => rounded(0.52, 0.36, 0.13, 1.86, -z, new THREE.Path()))];
     this.put("top", flat(plate(BODY.w, BODY.d, 0.55, 0.3, { bevel: 0.07, holes, bevels: 6 })), cream, 0, -0.15, 0);
     // Shut line, trim, grille.
     const trim = std("#e6b978", 0.24, 1);
@@ -737,10 +740,10 @@ export class Current implements Act {
     pane.renderOrder = 60;
     [["#ff9b80", 0], ["#fbeede", 1], ["#a99bff", 2]].forEach(([colour, i]) => {
       const z = keys[i as number];
-      this.put("top", flat(plate(0.47, 0.31, 0.15, 0.3, { bevel: 0.06, bevels: 6 })), std(colour as string, 0.36, 0, { bumpMap: this.grain, bumpScale: 0.3 }), 1.86, -0.02, z);
+      this.put("top", cap(0.47, 0.31, 0.12, 0.3, 0.075, 0.028), std(colour as string, 0.4, 0, { bumpMap: this.grain, bumpScale: 0.12 }), 1.86, -0.02, z);
     });
     const [lc, l] = canvas(512, 96);
-    l.fillStyle = "rgba(60,36,56,0.78)";
+    l.fillStyle = "rgba(52,28,50,0.94)";
     l.font = "300 64px Archivo, sans-serif";
     l.fontStretch = "expanded";
     l.fillText("Pulsar", 8, 68);
@@ -817,14 +820,16 @@ export class Current implements Act {
   }
 
   private readonly out = 22;
+  /** Threads in each ring. */
+  private readonly ply = this.o.light ? 3 : 5;
   private waves() {
     const g = new THREE.InstancedBufferGeometry();
-    const base = new THREE.PlaneGeometry(1, 1, this.o.light ? 220 : 360, 6);
+    const base = new THREE.PlaneGeometry(1, 1, this.o.light ? 220 : 360, 4);
     g.index = base.index;
     g.setAttribute("position", base.attributes.position);
     g.setAttribute("uv", base.attributes.uv);
-    g.instanceCount = this.out;
-    for (const n of ["aWave", "aLow", "aHigh"]) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(this.out * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    g.instanceCount = this.out * this.ply;
+    for (const n of ["aWave", "aLow", "aHigh"]) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(this.out * this.ply * 4), 4).setUsage(THREE.DynamicDrawUsage));
     this.rings = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({ vertexShader: RING_VERT, fragmentShader: RING_FRAG, uniforms: { uHot: { value: this.hot }, uCool: { value: new THREE.Color() } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
@@ -851,10 +856,10 @@ export class Current implements Act {
     const o = smooth(this.open);
     const tall = aspect < 0.85;
     return {
-      at: [tall ? 0.15 : 0.1, mix(0.05, tall ? 0.55 : 0.5, o), 0],
+      at: [tall ? 0.15 : 0.1, mix(0.25, tall ? 0.45 : 0.3, o), 0],
       yaw: 0.5,
       pitch: mix(0.5, 0.2, o),
-      high: mix(2.7, tall ? 4.9 : 4.75, o),
+      high: mix(2.7, tall ? 5.1 : 5.3, o),
       wide: mix(3.3, tall ? 3.15 : 4.2, o),
       fov: 24,
       yaws: 1.5,
@@ -1004,14 +1009,16 @@ export class Current implements Act {
         gone.push({ t, k: 0.06 + 0.3 * s.level[((Math.round((k * every) / STEP) % n) + n) % n] });
       }
     const b = s?.bands;
-    for (let i = 0; i < this.out; i++) {
-      const h = gone[i];
-      if (!h) {
+    for (let i = 0; i < this.out * this.ply; i++) {
+      const h = gone[Math.floor(i / this.ply)];
+      const thread = (i % this.ply) - (this.ply - 1) / 2;
+      // The faint ones between are a single thread.
+      if (!h || (h.k < 0.3 && thread)) {
         wave.setXYZW(i, 0, 0, 0, 0);
         continue;
       }
       const when = f.at + h.t;
-      wave.setXYZW(i, Math.max(0, -h.t), h.k, when * 3.7, 0);
+      wave.setXYZW(i, Math.max(0, -h.t), h.k, when * 3.7, thread);
       if (!b || !n) continue;
       const at = (((Math.round((when + 0.05) / STEP) % n) + n) % n) * BANDS;
       const v = (k: number) => (b[at + k * 3] + b[at + k * 3 + 1] + b[at + k * 3 + 2]) / 765;

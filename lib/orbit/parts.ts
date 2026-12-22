@@ -46,6 +46,47 @@ export function plate(w: number, h: number, r: number, depth: number, { bevel = 
   return toCreasedNormals(g, 0.55);
 }
 
+/** A key cap, lying down: soft all the way over, and dished for a fingertip. `r` can be anything up to half its depth. */
+export function cap(w: number, d: number, r: number, h: number, soft: number, dish: number, around = 80): THREE.BufferGeometry {
+  // One outline, drawn in from the edge: down the side, over the shoulder, and in across the top.
+  const rows: [number, number][] = [[0, 0], [0, h - soft]];
+  for (let i = 1; i <= 8; i++) rows.push([soft * (1 - Math.cos((i / 8) * Math.PI * 0.5)), h - soft + soft * Math.sin((i / 8) * Math.PI * 0.5)]);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const put = (inset: number, y: number, shrink = 1) => {
+    const hw = w / 2 - inset;
+    const hd = d / 2 - inset;
+    const rr = Math.max(0.0005, r - inset);
+    for (let k = 0; k < around; k++) {
+      const a = (k / around) * Math.PI * 2;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const x = (Math.sign(c) * (hw - rr) * Math.min(1, Math.abs(c) * 3) + c * rr) * shrink;
+      const z = (Math.sign(s) * (hd - rr) * Math.min(1, Math.abs(s) * 3) + s * rr) * shrink;
+      pos.push(x, y, z);
+      uv.push(x + 0.5, z + 0.5);
+    }
+  };
+  for (const [inset, y] of rows) put(inset, y);
+  const flatTop = 7;
+  for (let i = 1; i <= flatTop; i++) {
+    const f = 1 - i / flatTop;
+    put(soft, h - dish * (1 - f * f) * (1 - f * f), Math.max(0.001, f));
+  }
+  const idx: number[] = [];
+  const n = rows.length + flatTop;
+  for (let j = 0; j < n - 1; j++)
+    for (let k = 0; k < around; k++) {
+      const [a, b] = [j * around + k, j * around + ((k + 1) % around)];
+      idx.push(a, a + around, b, b, a + around, b + around);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** A body of revolution, its axis along z. `profile` is [radius, height] from the rim in. */
 export function turned(profile: [number, number][], segments = 96): THREE.BufferGeometry {
   const g = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(Math.max(r, 0.0001), z)), segments);

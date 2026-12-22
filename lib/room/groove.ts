@@ -64,10 +64,10 @@ uniform float uBend, uHeat; uniform vec3 uTip, uHot; varying vec2 vG; varying ve
 vec3 gloss(vec3 r, float rough, float up){
   float k = mix(90.0, 10.0, clamp(rough * 2.2, 0.0, 1.0)); float dim = mix(1.0, 0.3, clamp(rough * 2.2, 0.0, 1.0));
   vec3 c = uCool * 5.0 * dim * pow(max(dot(r, normalize(vec3(-0.8, 0.55, -0.25))), 0.0), k * 0.35);
-  c += mix(uSun, uLow, 0.2) * 7.0 * dim * pow(max(dot(r, normalize(vec3(0.66, 0.36, -0.66))), 0.0), k * 0.4);
-  c += mix(uSun, vec3(1.0), 0.5) * 4.0 * dim * exp(-pow((r.y - 0.82) * mix(30.0, 9.0, rough * 2.0), 2.0)) * smoothstep(-0.9, 0.2, r.x);
+  c += mix(uSun, uLow, mix(0.2, 0.85, up)) * 7.0 * dim * pow(max(dot(r, normalize(vec3(0.66, 0.36, -0.66))), 0.0), mix(k * 0.4, 30.0, up)) * mix(1.0, 0.16, up);
+  c += mix(uCool, uLow, 0.45) * 3.4 * dim * exp(-pow((r.y - 0.82) * mix(30.0, 9.0, rough * 2.0), 2.0)) * smoothstep(-0.9, 0.2, r.x) * mix(1.0, 0.16, up);
   // The last of the sun along the horizon, straight ahead.
-  c += mix(uSun, uLow, 0.35) * mix(2.6, 1.25, up) * exp(-pow(max(r.y, 0.0) * mix(6.5, 10.0, up), 1.3)) * pow(max(dot(r, normalize(vec3(0.25, 0.0, -1.0))), 0.0), mix(6.0, 26.0, up)); return c + uMid * 0.12 * (1.0 - r.y); }
+  c += mix(uSun, uLow, mix(0.35, 0.75, up)) * mix(2.6, 0.7, up) * exp(-pow(max(r.y, 0.0) * mix(6.5, 10.0, up), 1.3)) * pow(max(dot(r, normalize(vec3(0.25, 0.0, -1.0))), 0.0), mix(6.0, 26.0, up)); return c + mix(uMid * 0.12 * (1.0 - r.y), mix(uMid, uLow, exp(-max(r.y, 0.0) * 5.0)) * 0.34 * exp(-max(r.y, 0.0) * 2.2), up); }
 void main(){
   float z = vG.y; vec3 v = normalize(cameraPosition - vW); float far = length(cameraPosition - vW);
   float e = 0.005 + far * 0.0011; vec2 at = cut2(vG); float h = at.x;
