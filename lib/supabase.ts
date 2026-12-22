@@ -40,25 +40,39 @@ export const cleanUrl = () => {
   }
 };
 
-// Lazy client — reads env vars at call time so agent/env.ts config() has already run
-let _supabase: ReturnType<typeof createClient> | null = null;
+/**
+ * The library opens a socket for live updates and won't start without one, and
+ * Node had none of its own before 22: on 20 every read and write threw. Pulsar
+ * has no live updates, so where there is no socket it is given one that says so
+ * if it is ever used.
+ */
+class NoSocket {
+  constructor() {
+    throw new Error("Live updates need Node 22 or later.");
+  }
+}
+const open = (key: string | undefined, auth?: { persistSession: boolean }) =>
+  createClient(cleanUrl(), (key ?? "").trim(), {
+    ...(auth ? { auth } : {}),
+    ...(typeof WebSocket === "undefined" ? { realtime: { transport: NoSocket as never } } : {}),
+  });
 
-export const supabase = new Proxy({} as ReturnType<typeof createClient>, {
+// Lazy client — reads env vars at call time so agent/env.ts config() has already run
+let _supabase: ReturnType<typeof open> | null = null;
+
+export const supabase = new Proxy({} as ReturnType<typeof open>, {
   get(_target, prop) {
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
       return () => buildTimeStub;
     }
     if (!_supabase) {
-      _supabase = createClient(cleanUrl(), (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim());
+      _supabase = open(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
     }
     return (_supabase as unknown as Record<string | symbol, unknown>)[prop];
   },
 });
 
-export const supabaseAdmin = () =>
-  createClient(cleanUrl(), (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim(), {
-    auth: { persistSession: false },
-  });
+export const supabaseAdmin = () => open(process.env.SUPABASE_SERVICE_ROLE_KEY, { persistSession: false });
 
 export const MAX_RELEASES_LIMIT = 100;
 export const MAX_SEARCH_LIMIT = 60;
