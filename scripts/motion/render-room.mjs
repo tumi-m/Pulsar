@@ -162,6 +162,6 @@ if (mode === "frames") {
   );
   const run = spawnSync("ffmpeg", ["-v", "error", "-y", "-framerate", String(fps), "-i", `${dir}/%05d.jpg`, "-i", resolve(root, "public/sfx/recap-bed.mp3"), "-t", secs, "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", resolve(root, out)], { stdio: "inherit" });
   if (run.status) process.exit(run.status);
-  rmSync(dir, { recursive: true, force: true });
+  // The frames stay till the next film: delete a few and RESUME=1 to shoot only those again.
   console.log(out);
 }
