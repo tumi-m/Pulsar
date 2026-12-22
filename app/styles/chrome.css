@@ -255,8 +255,9 @@ html:is([data-hidden], [data-scrolling], [data-overlay], [data-hero-out]) .hero-
 
 /* The other pages open on a lower sky: the same dusk, no record. */
 .hero-page {
-  /* The dusk behind it runs on down the page and fades there, with no edge. */
-  overflow: visible;
+  /* The dusk behind it runs on down the page and fades there, with no edge;
+     the glow round the sleeve is wider than a phone, and stops at its sides. */
+  overflow: clip visible;
   padding: 104px 20px 44px;
 }
 /* …under whatever comes next, not over it. */

@@ -74,3 +74,18 @@ test("not now is remembered", async ({ page }) => {
   await expect(page.locator(".hero-title")).toBeVisible();
   await expect(ask).toBeHidden();
 });
+
+test("no page is wider than the phone it is on", async ({ browser }) => {
+  // A phone zooms out to fit whatever sticks out, so the page's own width is what tells.
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await page.goto("/");
+  const id = await page.locator("[data-release-id]").first().getAttribute("data-release-id");
+  for (const path of ["/", `/release/${encodeURIComponent(id!)}`, "/mixtapes", "/samples", "/clips", "/listen"]) {
+    await page.goto(path);
+    await page.waitForTimeout(400);
+    const wide = await page.evaluate(() => [window.innerWidth, document.documentElement.scrollWidth]);
+    expect(wide, path).toEqual([390, 390]);
+  }
+  await context.close();
+});
