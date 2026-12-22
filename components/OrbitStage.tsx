@@ -6,7 +6,9 @@ import type { Release } from "@/lib/types";
 import { emit } from "@/lib/events";
 import { loadWithRetry } from "@/lib/lazyPanel";
 import { useReducedMotion } from "@/lib/motion";
-import { drifter, loudness, skyOf, welcome } from "@/lib/orbit/page";
+import { drifter, skyOf, welcome } from "@/lib/orbit/page";
+import { Ear } from "@/lib/beat/ear";
+import { Artwork } from "./Artwork";
 import { usePlayerActions, usePlayerState } from "./player/PlayerProvider";
 
 
@@ -29,11 +31,12 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
   const reduced = useReducedMotion();
   const actions = usePlayerActions();
   const { current, playing } = usePlayerState();
-  const { getAnalyser } = actions;
+  const { getSound } = actions;
 
   const live = useRef<Orbit | null>(null);
   const loop = useRef({ raf: 0, last: 0, seen: true, touched: 0, slow: 0, count: 0, dpr: 1, frozen: false });
-  const level = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  // The wave leaves the record as the drum lands.
+  const [ear] = useState(() => new Ear(0.035));
   const still = useRef(reduced);
 
   const wake = useCallback(() => {
@@ -45,8 +48,8 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
       const o = live.current;
       if (!o) return;
       const held = document.documentElement.hasAttribute("data-overlay");
-      // Things adrift don't need more than thirty frames a second; a hand does.
-      const gap = now - l.touched < 1600 ? 0 : 30;
+      // Things adrift don't need more than thirty frames a second; a hand does, and so does a drum.
+      const gap = now - l.touched < 1600 || ear.now.running ? 0 : 30;
       if (l.last && now - l.last < gap) {
         l.raf = requestAnimationFrame(frame);
         return;
@@ -62,18 +65,17 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
         }
         l.slow = l.count = 0;
       }
-      o.setLevel(playingNow.current ? loudness(getAnalyser(), level) : 0);
-      const again = o.tick(Math.min(0.05, took / 1000));
+      const dt = Math.min(0.05, took / 1000);
+      o.hear(ear.read(getSound(), took / 1000));
+      const again = o.tick(dt);
       o.render();
       const rest = still.current || held || (l.frozen && now - l.touched > 1600);
       if (again && !rest && l.seen && !document.hidden) l.raf = requestAnimationFrame(frame);
     };
     l.raf = requestAnimationFrame(frame);
-  }, [getAnalyser]);
-  const playingNow = useRef(playing);
+  }, [ear, getSound]);
   useEffect(() => {
     still.current = reduced;
-    playingNow.current = playing;
   });
 
   useEffect(() => {
@@ -211,6 +213,14 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
     <div ref={stage} className="hero-stage" data-ready={ready || undefined} aria-hidden>
       {/* The one for the chosen sky is picked by CSS, before any script runs. */}
       <span className="hero-poster" />
+      {/* The picture's label is blank: the record on it is laid over. Once the
+          live one is up, there is nothing under it to dress. */}
+      <span className="hero-label" data-turning={playing || undefined}>
+        <span className="hero-label-face">
+          <Artwork src={centre.artwork_url} artist={centre.artist} title={centre.title} genre={centre.genre} sizes="420px" />
+        </span>
+        <span className="hero-label-hole" />
+      </span>
       <canvas
         ref={canvas}
         className="hero-canvas"

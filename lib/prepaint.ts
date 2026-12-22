@@ -1,3 +1,4 @@
+import { TASTED_KEYS } from "./taste";
 import {
   COL_BREAKPOINTS,
   COLS_WIDE,
@@ -23,6 +24,7 @@ import {
  *   style --cols     the column count the grid's CSS repeats
  *   data-cols        the same, for selectors
  *   data-group       day | month | year | none (which date headers show)
+ *   data-tasted      the survey was answered or declined (components/TasteInvite)
  *   data-compact     present from COMPACT_MIN columns of under COMPACT_ROOM px (tile controls hide)
  *
  * so the server HTML paints with the right columns and grouping. The grid
@@ -45,6 +47,7 @@ export function buildPrepaintScript(): string {
     "(function(){try{" +
     "var d=document.documentElement,w=innerWidth,z=0;" +
     // parseZoom: a whole number, anything unreadable is 0.
+    `try{if(${TASTED_KEYS.map((k) => `localStorage.getItem(${JSON.stringify(k)})`).join("||")})d.setAttribute("data-tasted","")}catch(e){}` +
     `try{z=Math.round(+localStorage.getItem(${JSON.stringify(ZOOM_KEY)}));if(!isFinite(z))z=0}catch(e){z=0}` +
     `var c=Math.max(${GRID_MIN},Math.min(${GRID_MAX},(${base})+z));` +
     'd.style.setProperty("--cols",String(c));' +

@@ -24,19 +24,20 @@ div{position:absolute;inset:0}
 .dusk{background:linear-gradient(180deg, ${nebula.top} 0%, ${nebula.mid} ${dusk - 34}%, ${nebula.low} ${dusk}%, ${nebula.mid} ${dusk + 22}%)}
 .cloud{-webkit-mask:url(${data("cloud-a.webp", "image/webp")}) center/cover;opacity:.55;background:linear-gradient(110deg,${nebula.cool},${nebula.mid} 45%,${nebula.low})}
 .cloud.b{-webkit-mask-image:url(${data("cloud-b.webp", "image/webp")});opacity:.3;background:linear-gradient(200deg,${nebula.sun},${nebula.low} 40%,${nebula.mid})}
-.stars{background:url(${data("stars.svg", "image/svg+xml")}) 0 0/900px,url(${data("stars.svg", "image/svg+xml")}) 310px 170px/520px;opacity:.8;-webkit-mask-image:linear-gradient(180deg,#000 40%,transparent 72%)}
+.stars{background:url(${data("stars-bright.svg", "image/svg+xml")}) 40px -90px,url(${data("stars-some.svg", "image/svg+xml")}) -120px 60px,url(${data("stars-faint.svg", "image/svg+xml")});opacity:.8;-webkit-mask-image:linear-gradient(180deg,#000 40%,transparent 72%)}
 .planet{background:url(${data(planet, "image/avif")}) center bottom/${size} no-repeat}
 </style><div class="dusk"></div><div class="cloud"></div><div class="cloud b"></div><div class="stars"></div><div class="planet"></div>${over}`;
 
 const browser = await chromium.launch();
 mkdirSync(`${root}public/cards`, { recursive: true });
-for (const [name, width, height, planet, place] of [
+for (const [name, width, height, planet, place, over] of [
   ["crate", 1080, 1350, "planet-nebula-wide.avif", { size: "2000px auto", dusk: 76 }],
   ["video", 1080, 1920, "planet-nebula-wide.avif", { size: "2400px auto", dusk: 79 }],
-  ["title", 1920, 1080, "planet-nebula-wide.avif", { size: "2300px auto", dusk: 66 }],
+  // Wide enough to show the record's near side, which is further from the sun.
+  ["title", 1920, 1080, "planet-nebula-wide.avif", { size: "2300px auto", dusk: 66 }, '<div style="background:linear-gradient(180deg,transparent 78%,rgb(12 10 29/.72))"></div>'],
 ]) {
   const p = await browser.newPage({ viewport: { width, height } });
-  await p.setContent(page(planet, place), { waitUntil: "load" });
+  await p.setContent(page(planet, place, over), { waitUntil: "load" });
   await p.waitForTimeout(300);
   const jpg = await sharp(await p.screenshot()).jpeg({ quality: 76, mozjpeg: true }).toBuffer();
   writeFileSync(`${root}public/cards/sky-${name}.jpg`, jpg);

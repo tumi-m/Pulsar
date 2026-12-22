@@ -1,7 +1,8 @@
 "use client";
 
-import { memo, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useSyncExternalStore } from "react";
 import { relativeDayLabel, type SectionLevel } from "@/lib/grid";
+import { watchHeading } from "@/lib/headings";
 
 interface SectionHeaderProps {
   level: SectionLevel;
@@ -29,7 +30,8 @@ const serverNull = () => null;
  * All three levels are always in the tree while the Latest view is unfiltered
  * by search; CSS shows only the level `html[data-group]` names
  * (app/styles/grid.css), so a pinch that changes the grouping mounts nothing.
- * The band is the shelf's own colour and sticky under the control band.
+ * It sticks under the control band until the next one takes its place
+ * (lib/headings.ts).
  */
 function SectionHeaderBase({ level, bucket, label, count, range }: SectionHeaderProps) {
   const relative = useSyncExternalStore(
@@ -37,8 +39,10 @@ function SectionHeaderBase({ level, bucket, label, count, range }: SectionHeader
     () => (level === "day" && !range ? relativeDayLabel(bucket) : null),
     serverNull,
   );
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => (root.current ? watchHeading(root.current) : undefined), []);
   return (
-    <div className="sec-h col-span-full" data-level={level}>
+    <div ref={root} className="sec-h col-span-full" data-level={level}>
       <h2 className="sec-h-label">
         <span className="sec-h-title">{relative ?? label}</span>
         <span className="sec-h-count">

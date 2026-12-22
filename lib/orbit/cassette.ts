@@ -9,7 +9,11 @@ import { buildTape } from "./things";
 
 export const FRAME = { w: 760, h: 540 };
 /** Each one caught at its own moment of the same slow turn. */
-const LEAN: [number, number, number][] = [[-0.24, 0.34, 0.09], [-0.18, -0.36, -0.08], [-0.3, 0.2, -0.05], [-0.2, -0.24, 0.1]];
+const LEAN: [number, number, number][] = [
+  [-0.24, 0.34, 0.09], [-0.18, -0.36, -0.08], [-0.3, 0.2, -0.05], [-0.2, -0.24, 0.12],
+  [-0.12, 0.4, -0.03], [-0.32, -0.16, 0.05], [-0.22, 0.26, 0.14], [-0.14, -0.42, 0.02],
+  [-0.28, 0.3, 0.01], [-0.2, -0.3, -0.13], [-0.1, 0.22, 0.07], [-0.3, -0.38, 0.06],
+];
 const damp = (from: number, to: number, rate: number, dt: number) => to + (from - to) * Math.exp(-rate * dt);
 
 export class Cassette {

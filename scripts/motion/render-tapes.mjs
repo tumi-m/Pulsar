@@ -42,11 +42,11 @@ function write(c: HTMLCanvasElement, title: string, i: number) {
   ctx.save(); ctx.clearRect(0, 0, w, h); ctx.beginPath(); ctx.roundRect(0, 0, w, h, 0.22 * P); ctx.clip();
   ctx.fillStyle = "#f7eedb"; ctx.fillRect(0, 0, w, h);
   const [a, b, d] = STRIPES[i % STRIPES.length];
-  const foot = 0.3 * P;
+  const foot = 0.26 * P;
   [[d, 0], [b, 1], [a, 2]].forEach(([col, k]) => { ctx.fillStyle = col as string; ctx.fillRect(0, h - 3 * foot + (k as number) * foot, w, foot + 1); });
   ctx.fillStyle = a; ctx.beginPath(); ctx.roundRect(0.34 * P, 0.32 * P, 0.74 * P, 0.74 * P, 0.12 * P); ctx.fill();
   ctx.fillStyle = "#fffaf0"; ctx.font = "800 " + 0.56 * P + "px Archivo, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillText("A", 0.71 * P, 0.9 * P);
-  ctx.fillStyle = "rgba(70, 86, 160, 0.34)"; ctx.fillRect(1.3 * P, 1.08 * P, w - 1.64 * P, 2.5); ctx.fillRect(0.34 * P, 1.36 * P, w - 0.68 * P, 2.5);
+  ctx.fillStyle = "rgba(70, 86, 160, 0.34)"; ctx.fillRect(1.3 * P, 1.08 * P, w - 1.64 * P, 2.5);
   // The paper stays plain round the window.
   const sx = w / 2 - ((SLOT.w + 0.36) / 2) * P, sy = h / 2 - SLOT.y * P - ((SLOT.h + 0.36) / 2) * P;
   ctx.fillStyle = "#f7eedb"; ctx.beginPath(); ctx.roundRect(sx, sy, (SLOT.w + 0.36) * P, (SLOT.h + 0.36) * P, ((SLOT.h + 0.36) / 2) * P); ctx.fill();
@@ -67,7 +67,7 @@ function write(c: HTMLCanvasElement, title: string, i: number) {
 (window as any).shoot = async (slug: string) => {
   await document.fonts.load("60px Hand");
   const i = MIXTAPES.findIndex((t) => t.slug === slug);
-  const label = document.createElement("canvas"); label.width = LABEL.w * LABEL.px; label.height = LABEL.h * LABEL.px;
+  const label = document.createElement("canvas"); label.width = LABEL.w * LABEL.px; label.height = Math.round(LABEL.h * LABEL.px);
   write(label, MIXTAPES[i].title, i);
   deck.show(i, MIXTAPES[i].plastic, label); deck.render();
   return [deck.renderer.domElement.toDataURL("image/png"), label.toDataURL("image/png")];

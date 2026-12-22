@@ -1,5 +1,5 @@
 /**
- * Draws the nebula every page hangs in: two cloud masks and a tile of stars,
+ * Draws the nebula every page hangs in: two cloud masks and three tiles of stars,
  * into public/sky. The clouds are alpha only; app/styles/sky.css pours the
  * chosen sky's colours through them, so seven skies share two small files.
  *
@@ -89,18 +89,37 @@ await cloud("cloud-b", 88, {
   shape: (u, v) => 1.15 * bump(u, v, 0.74, 0.3, 0.26, 0.24) + 0.95 * bump(u, v, 0.24, 0.66, 0.26, 0.24),
 });
 
-// Stars: most of them faint, a few with a halo. One tile, laid twice at two sizes.
-const rnd = random(5);
-let dots = "";
-for (let i = 0; i < 120; i++) {
-  const big = rnd() ** 7;
-  const r = 0.45 + big * 1.25;
-  const x = (rnd() * 800).toFixed(1);
-  const y = (rnd() * 800).toFixed(1);
-  const tint = rnd() < 0.72 ? "#fff" : rnd() < 0.5 ? "#ffd9c2" : "#cfd3ff";
-  if (big > 0.42) dots += `<circle cx="${x}" cy="${y}" r="${(r * 4.4).toFixed(1)}" fill="url(#h)"/>`;
-  dots += `<circle cx="${x}" cy="${y}" r="${r.toFixed(2)}" fill="${tint}" opacity="${(0.22 + rnd() * 0.5 + big * 0.28).toFixed(2)}"/>`;
+/**
+ * Stars, in three tiles whose sizes have nothing to do with one another, so the
+ * sky never lines up with itself: a dust of faint ones, a scatter you can count,
+ * and a handful of bright ones, of which only the brightest have a glow.
+ */
+function stars(name, size, count, seed, { r: [lo, hi], a: [dim, lit], glow = 0 }) {
+  const rnd = random(seed);
+  // Cooler and hotter, as they are: a few amber, most white, some blue.
+  const tint = () => { const t = rnd(); return t < 0.14 ? "#ffc9a3" : t < 0.3 ? "#ffe9d2" : t < 0.74 ? "#fff" : t < 0.9 ? "#dfe4ff" : "#b9c6ff"; };
+  const at = [];
+  // Real ones clump, but two bright ones side by side look like a mistake.
+  while (at.length < count) {
+    const p = [rnd() * size, rnd() * size];
+    if (count > 60 || at.every(([x, y]) => Math.hypot(x - p[0], y - p[1]) > size / Math.sqrt(count) / 1.7)) at.push(p);
+  }
+  let dots = "";
+  let hues = "";
+  at.forEach(([x, y], i) => {
+    const k = rnd() ** 2.6;
+    const r = lo + (hi - lo) * k;
+    const c = tint();
+    if (i < glow) {
+      hues += `<radialGradient id="g${i}"><stop stop-color="${c}" stop-opacity=".5"/><stop offset=".25" stop-color="${c}" stop-opacity=".13"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+      dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(hi * (5 + rnd() * 5)).toFixed(1)}" fill="url(#g${i})"/>`;
+    }
+    dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(i < glow ? hi : r).toFixed(2)}" fill="${c}" opacity="${(i < glow ? 1 : dim + (lit - dim) * rnd()).toFixed(2)}"/>`;
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><defs>${hues}</defs>${dots}</svg>`;
+  writeFileSync(`${OUT}${name}.svg`, svg);
+  console.log(name, `${(svg.length / 1024).toFixed(1)} kB`);
 }
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800"><defs><radialGradient id="h"><stop stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>${dots}</svg>`;
-writeFileSync(`${OUT}stars.svg`, svg);
-console.log("stars", `${Math.round(svg.length / 1024)} kB`);
+stars("stars-faint", 1130, 190, 5, { r: [0.35, 0.7], a: [0.14, 0.5] });
+stars("stars-some", 1490, 58, 17, { r: [0.6, 1.05], a: [0.35, 0.8] });
+stars("stars-bright", 1870, 11, 29, { r: [1, 1.5], a: [0.7, 0.95], glow: 4 });

@@ -10,6 +10,8 @@
  */
 import * as THREE from "three";
 import { discGeometry, vinylMaterial } from "./vinyl";
+import type { Moment } from "@/lib/beat/ear";
+import { Spring } from "@/lib/beat/spring";
 import { buildSleeve, buildTape, dressed, type Drifter } from "./things";
 import { colourTexture } from "./textures";
 import { sequence } from "@/lib/sleeve";
@@ -33,25 +35,24 @@ interface Place {
   turn: [number, number, number];
 }
 
-/** Wide screens: the words are in the middle of the sky, so the middle is left empty. */
+/**
+ * Wide screens: the words are in the middle of the sky, so the middle is left
+ * empty, and so is the strip the menu is in. Near ones first: a narrow window
+ * has room for only those.
+ */
 const WIDE: Place[] = [
-  { kind: "record", at: [-9.1, 3.4, 1.2], size: 4.3, turn: [0.1, 0.5, 0.15] },
-  { kind: "sleeve", at: [9.7, 3.9, 1.4], size: 3.9, turn: [-0.04, -0.52, -0.12] },
-  { kind: "tape", at: [-7.4, -2.6, 6.4], size: 3.1, turn: [-0.42, 0.42, 0.26] },
-  { kind: "tape", at: [11.4, 9.1, -7], size: 3.1, turn: [0.32, -0.5, 0.34] },
-  { kind: "sleeve", at: [-9.2, 9.6, -9], size: 3, turn: [0.3, 0.35, -0.32] },
-  { kind: "record", at: [7.2, -2.2, 6.6], size: 2.7, turn: [-0.3, -0.42, 0.16] },
-  { kind: "sleeve", at: [-15.4, 0.2, -7], size: 3.1, turn: [0.1, 0.7, -0.2] },
-  { kind: "sleeve", at: [16.6, 1.6, -7], size: 2.9, turn: [0.1, -0.7, 0.24] },
-  { kind: "tape", at: [-18.6, 9.4, -14], size: 3.4, turn: [0.3, 0.5, 0.5] },
-  { kind: "sleeve", at: [20.5, 11.4, -16], size: 3.4, turn: [0.2, -0.5, -0.3] },
+  { kind: "record", at: [-9.3, 2.5, 0.6], size: 3.5, turn: [0.1, 0.5, 0.15] },
+  { kind: "sleeve", at: [10.1, 2.9, 0.4], size: 3.3, turn: [-0.04, -0.52, -0.12] },
+  { kind: "tape", at: [-8.3, -2.5, 5.4], size: 2.6, turn: [-0.42, 0.42, 0.26] },
+  { kind: "tape", at: [12.8, 7.9, -7.5], size: 2.9, turn: [0.32, -0.5, 0.34] },
+  { kind: "sleeve", at: [-13.6, 8.4, -10], size: 2.7, turn: [0.3, 0.35, -0.32] },
+  { kind: "record", at: [13.9, -0.7, -9.5], size: 2.3, turn: [0.1, -0.5, 0.2] },
 ];
 /** Tall ones: the words are at the top, the things below and beside the record. */
 const TALL: Place[] = [
   { kind: "record", at: [-2.9, -1, 1.2], size: 2.6, turn: [0.1, 0.42, 0.14] },
   { kind: "tape", at: [3.5, -0.6, -1.5], size: 2.5, turn: [0.3, -0.42, 0.3] },
   { kind: "sleeve", at: [3.2, -2, 4], size: 1.9, turn: [-0.2, -0.42, -0.16] },
-  { kind: "tape", at: [-2.4, -5.4, 5.2], size: 2, turn: [-0.5, 0.4, 0.34] },
   { kind: "sleeve", at: [-7.4, 9.6, -10], size: 2, turn: [0.2, 0.5, -0.26] },
   { kind: "sleeve", at: [6.6, 8.6, -12], size: 1.9, turn: [0.2, -0.5, 0.3] },
 ];
@@ -72,7 +73,21 @@ interface Thing {
   phase: [number, number, number];
   /** 0 to 1: under the pointer. */
   near: number;
+  /** How it rides what the music sends out: along its way from the record, and tipping. */
+  bob: Spring;
+  tip: Spring;
+  /** Slower to move and slower to stop, the bigger it is. */
+  weight: number;
 }
+
+/** A kick, on its way out across the dust and past everything adrift. */
+interface Wave {
+  age: number;
+  strength: number;
+}
+/** How fast one travels, in the scene's centimetres a second, and how many can be out at once. */
+const WAVE = 26;
+const WAVES = 4;
 
 const DUST_VERT = /* glsl */ `
 attribute float aR;
@@ -84,6 +99,9 @@ uniform float uTime;
 uniform float uScale;
 uniform float uLevel;
 uniform float uOpen;
+uniform float uHigh;
+/** Each kick on its way out: how far it has got, in records, and how hard it was. */
+uniform vec2 uWave[${WAVES}];
 uniform vec3 uSun;
 uniform vec3 uCool;
 uniform vec3 uMid;
@@ -94,11 +112,21 @@ void main() {
   float a = aA + uTime * 0.16 * pow(aR, -1.5);
   vec3 p = vec3(cos(a) * aR, aY + sin(a * 3.0 + aC * 40.0) * 0.012, sin(a) * aR);
   p.xz *= mix(0.6, 1.0, uOpen);
+  // The dust is thrown up and out as each one passes under it, and settles.
+  float lift = 0.0;
+  for (int i = 0; i < ${WAVES}; i++) {
+    float d = uWave[i].x - aR;
+    // A steep front with a trough behind it.
+    lift += uWave[i].y * exp(-d * d * (d > 0.0 ? 22.0 : 90.0)) * cos(d * 7.0) * (0.55 + 0.9 * fract(aC * 23.0));
+  }
+  p.y += lift * 0.075;
+  p.xz *= 1.0 + lift * 0.03;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
-  gl_PointSize = clamp(aS * uScale * (1.0 + uLevel * 0.35) / -mv.z, 1.0, 34.0);
-  float tw = 0.72 + 0.28 * sin(uTime * (0.6 + aC * 1.7) + aC * 60.0);
-  vC = aC < 0.55 ? mix(uSun, vec3(1.0), 0.45) : aC < 0.8 ? mix(uCool, vec3(1.0), 0.35) : mix(uMid, vec3(1.0), 0.3);
+  gl_PointSize = clamp(aS * uScale * (1.0 + uLevel * 0.2 + max(0.0, lift) * 0.5) / -mv.z, 1.0, 34.0);
+  // Hats and strings are in the glitter: a few grains at a time catch the light.
+  float tw = 0.72 + 0.28 * sin(uTime * (0.6 + aC * 1.7) + aC * 60.0) + uHigh * 0.7 * step(0.8, fract(aC * 41.0 + floor(uTime * 9.0) * 0.37));
+  vC = aC < 0.6 ? mix(uSun, vec3(1.0), 0.72) : aC < 0.8 ? mix(uCool, vec3(1.0), 0.66) : mix(uMid, vec3(1.0), 0.6);
   vA = tw * uOpen * (0.35 + 0.65 * fract(aC * 17.0)) * smoothstep(1.02, 1.09, aR) * (1.0 - smoothstep(1.55, 2.1, aR));
 }`;
 const DUST_FRAG = /* glsl */ `
@@ -108,7 +136,9 @@ varying float vA;
 void main() {
   float d = length(gl_PointCoord - 0.5) * 2.0;
   float a = pow(max(0.0, 1.0 - d), 1.8) * vA;
-  gl_FragColor = vec4(vC * a, a * 0.55);
+  // Never brighter than it is solid: a picture of this can't hold that, and the
+  // still one (scripts/motion/render-orbit.mjs) has to match.
+  gl_FragColor = vec4(vC * a, a);
 }`;
 
 const GLOW_FRAG = /* glsl */ `
@@ -125,15 +155,21 @@ void main() {
   float core = exp(-dot(p * vec2(2.3, 9.5), p * vec2(2.3, 9.5)));
   float haze = exp(-dot(p * vec2(1.25, 3.1), p * vec2(1.25, 3.1)) * 1.5);
   float edge = (1.0 - smoothstep(0.72, 1.0, abs(p.x))) * (1.0 - smoothstep(0.72, 1.0, abs(p.y)));
-  vec3 c = (uSun * core * (0.6 + uLevel * 0.4) + mix(uLow, uSun, 0.35) * haze * (0.16 + uLevel * 0.16)) * uOpen * edge;
+  vec3 c = (uSun * core * (0.6 + uLevel * 0.4) + mix(uLow, uSun, 0.35) * haze * (0.2 + uLevel * 0.16)) * uOpen * edge;
   c = max(c, 0.0);
   // It takes away as much of the sky as it adds, so it glows and never burns out.
   gl_FragColor = vec4(c, 0.0);
   #include <colorspace_fragment>
-  gl_FragColor.a = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)) * 0.8;
+  gl_FragColor.a = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
   gl_FragColor.rgb += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
 }`;
 const UV_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+/** Card on air: it gives easily and takes its time. */
+const ride = (size: number) => {
+  const weight = 0.7 + size * 0.11;
+  return { bob: new Spring(1.5 / Math.sqrt(weight), 0.24), tip: new Spring(1.15 / Math.sqrt(weight), 0.2), weight };
+};
 
 export interface OrbitOptions {
   dpr: number;
@@ -172,7 +208,15 @@ export class Orbit {
   private spin = 0;
   private push = 0;
   private level = 0;
-  private toLevel = 0;
+  private high = 0;
+  /** The light behind the record, thrown by each kick. */
+  private flare = new Spring(2.6, 0.62);
+  private waves: Wave[] = [];
+  /** Which way the last beat tipped things. */
+  private side = 1;
+  private heard: Moment | null = null;
+  /** Its own clock for drifting: a loud song carries things a little faster. */
+  private drift = 0;
   private scroll = 0;
   private toScroll = 0;
   private aim = { x: 0, y: 0 };
@@ -226,7 +270,7 @@ export class Orbit {
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uLevel: { value: 0 }, uOpen: { value: 1 }, uSun: { value: new THREE.Color() }, uCool: { value: new THREE.Color() }, uMid: { value: new THREE.Color() } },
+      uniforms: { uTime: { value: 0 }, uScale: { value: 1 }, uLevel: { value: 0 }, uHigh: { value: 0 }, uWave: { value: Array.from({ length: WAVES }, () => new THREE.Vector2(-9, 0)) }, uOpen: { value: 1 }, uSun: { value: new THREE.Color() }, uCool: { value: new THREE.Color() }, uMid: { value: new THREE.Color() } },
     }));
     this.dust.frustumCulled = false;
 
@@ -264,7 +308,7 @@ export class Orbit {
     d.uMid.value = c(sky.low).convertLinearToSRGB();
     this.rimLight.color = c(sky.sun);
     this.fill.color = c("#ffffff").lerp(c(sky.cool), 0.22);
-    this.scene.fog = new THREE.Fog(c(sky.mid), 26, 74);
+    this.scene.fog = new THREE.Fog(c(sky.mid), 27, 62);
     this.relight();
     this.paintWax(this.wax, true);
     for (const t of this.things) if (t.disc) this.paintWax(t.disc, false);
@@ -276,7 +320,8 @@ export class Orbit {
     const u = m.uniforms;
     u.uLow.value = c(this.sky.sun, 0.7).lerp(c(this.sky.low), 0.6);
     u.uTop.value = c(this.sky.top, 1.3);
-    u.uWax.value = c(this.sky.top, 0.16);
+    // Black, with only a breath of the sky in it.
+    u.uWax.value = c("#0a0910").lerp(c(this.sky.top, 0.16), 0.35);
     u.uReach.value = planet ? 0.5 : 0.62;
     u.uGraze.value = planet ? 1 : 0;
     // The sun is behind the far edge, so its glint runs down the middle toward you.
@@ -380,7 +425,7 @@ export class Orbit {
         }
       }
       this.scene.add(root);
-      this.things.push({ place, who, root, body, front, reels, disc, phase: [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3], near: 0 });
+      this.things.push({ place, who, root, body, front, reels, disc, phase: [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3], near: 0, ...ride(place.size) });
     });
     this.dirty = true;
   }
@@ -391,9 +436,9 @@ export class Orbit {
     this.playing = on;
     this.dirty = true;
   }
-  /** Loudness, 0 to 1. */
-  setLevel(v: number) {
-    this.toLevel = v;
+  /** What the music is doing this frame (lib/beat/ear.ts). */
+  hear(m: Moment | null) {
+    this.heard = m;
   }
   /** How far the page has been scrolled past it, 0 to 1. */
   setScroll(v: number) {
@@ -472,7 +517,7 @@ export class Orbit {
     this.things.forEach((t, i) => {
       const [x, y, z] = t.place.at;
       const [a, b, c] = t.phase;
-      const s = this.time;
+      const s = this.drift;
       const arrive = smooth(clamp01((e - 0.12 - i * 0.035) / 0.6));
       const out = 1 + (1 - arrive) * 0.75;
       const far = clamp01((z + 14) / 21);
@@ -481,16 +526,21 @@ export class Orbit {
         y * (0.4 + 0.6 * out) - (1 - arrive) * 2 + Math.sin(s * 0.19 + b) * 0.42 + k * (6 + far * 15),
         z + Math.sin(s * 0.11 + c) * 0.5 - (1 - arrive) * 14
       );
+      // Pushed the way the wave was going: up, and away from the record.
+      const away = Math.hypot(x, z) || 1;
+      t.root.position.x += (x / away) * t.bob.x * 0.4;
+      t.root.position.y += t.bob.x;
+      t.root.position.z += (z / away) * t.bob.x * 0.4;
       const near = smooth(t.near);
       const calm = 1 - near * 0.8;
       t.body.rotation.set(
-        t.place.turn[0] * calm + Math.sin(s * 0.17 + c) * 0.13 * calm - k * 0.7,
+        t.place.turn[0] * calm + Math.sin(s * 0.17 + c) * 0.13 * calm - k * 0.7 - t.bob.v * 0.018,
         t.place.turn[1] * calm + Math.sin(s * 0.15 + a) * 0.22 * calm,
-        t.place.turn[2] * calm + Math.sin(s * 0.12 + b) * 0.09 * calm
+        t.place.turn[2] * calm + Math.sin(s * 0.12 + b) * 0.09 * calm + t.tip.x
       );
       t.body.scale.setScalar((1 + near * 0.12) * (0.6 + 0.4 * arrive));
       t.body.position.z = near * 1.2;
-      t.root.visible = arrive > 0.001;
+      t.root.visible = arrive > 0.001 && (tall || this.spread > 0.86 || i < 5);
     });
   }
 
@@ -505,27 +555,74 @@ export class Orbit {
     }
     this.time += dt;
     this.open = Math.min(1, this.open + dt / 2.6);
+    const m = this.heard;
+    // The platter turns when there is sound, not when somebody has asked for it.
+    const on = m ? m.running : this.playing;
     // 33⅓ is 3.49 radians a second; idling, it only drifts.
-    this.speed = damp(this.speed, this.playing ? 3.49 : 0.12, this.playing ? 1.6 : 0.9, dt);
+    this.speed = damp(this.speed, on ? 3.49 : 0.12, on ? 1.6 : 0.9, dt);
     this.push = damp(this.push, 0, 1.5, dt);
     this.spin += (this.speed * 0.42 + this.push) * dt;
-    this.level = damp(this.level, this.toLevel, this.toLevel > this.level ? 16 : 4, dt);
+    this.level = damp(this.level, m?.level ?? 0, (m?.level ?? 0) > this.level ? 30 : 5, dt);
+    this.high = damp(this.high, m?.high ?? 0, 24, dt);
+    this.drift += dt * (1 + this.level * 1.1);
+    this.ripple(m, dt);
     this.scroll = damp(this.scroll, this.toScroll, 9, dt);
     this.at.x = damp(this.at.x, this.aim.x, 2.6, dt);
     this.at.y = damp(this.at.y, this.aim.y, 2.6, dt);
     this.wax.uniforms.uTurn.value = this.spin;
     this.wax.uniforms.uLevel.value = this.level;
     this.dust.material.uniforms.uTime.value = this.time + this.spin * 0.35;
-    this.dust.material.uniforms.uLevel.value = this.level;
-    this.glow.material.uniforms.uLevel.value = this.level;
+    const u = this.dust.material.uniforms;
+    u.uLevel.value = this.level;
+    u.uHigh.value = this.high;
+    const R = this.planet.scale.x || 1;
+    for (let i = 0; i < WAVES; i++) {
+      const w = this.waves[i];
+      (u.uWave.value as THREE.Vector2[])[i].set(w ? 0.9 + (w.age * WAVE) / R / 2.2 : -9, w ? w.strength * Math.exp(-w.age * 1.5) : 0);
+    }
+    this.glow.material.uniforms.uLevel.value = Math.max(0, this.level * 0.45 + this.flare.x);
+    this.rimLight.intensity = 2 + Math.max(0, this.flare.x) * 2.2;
     for (const t of this.things) {
       t.near = damp(t.near, t === this.hovered ? 1 : 0, 8, dt);
-      for (const r of t.reels) r.rotation.z -= dt * (this.playing ? 1.9 : 0.12);
+      for (const r of t.reels) r.rotation.z -= dt * (0.12 + (this.speed - 0.12) * 0.53);
       if (t.disc) t.disc.uniforms.uTurn.value = this.time * 0.3;
     }
     this.place();
     this.dirty = false;
     return true;
+  }
+
+  /** The kick leaves the record as a wave, and reaches each thing when it reaches it. */
+  private ripple(m: Moment | null, dt: number) {
+    // Where nothing is struck there is still a pulse, and it is softer.
+    const push = m ? Math.max(m.kick, m.beat >= 0 ? (m.beat === 0 ? 0.5 : 0.3) * m.level : 0) : 0;
+    if (m && m.beat >= 0) this.side = m.beat % 2 ? -1 : 1;
+    if (push > 0.12 && (!this.waves[0] || this.waves[0].age > 0.09)) {
+      this.waves.unshift({ age: 0, strength: push });
+      this.waves.length = Math.min(this.waves.length, WAVES);
+      this.flare.hit(push * 0.62);
+    }
+    const { x: cx, y: cy, z: cz } = this.planet.position;
+    for (const w of this.waves) {
+      const from = w.age * WAVE;
+      w.age += dt;
+      const to = w.age * WAVE;
+      for (const t of this.things) {
+        const [x, y, z] = t.place.at;
+        // From the record's edge, not its middle.
+        const d = Math.max(0, Math.hypot(x * this.spread - cx, y - cy, z - cz) - this.planet.scale.x * 0.8);
+        if (d < from || d >= to) continue;
+        const k = (w.strength * Math.exp(-d * 0.035)) / t.weight;
+        t.bob.hit(k * 0.62);
+        t.tip.hit(k * 0.075 * this.side * (x < 0 ? -1 : 1));
+      }
+    }
+    while (this.waves.length && this.waves[this.waves.length - 1].age > 1.6) this.waves.pop();
+    this.flare.step(dt);
+    for (const t of this.things) {
+      t.bob.step(dt);
+      t.tip.step(dt);
+    }
   }
 
   render() {

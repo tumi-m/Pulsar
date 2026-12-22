@@ -3,29 +3,9 @@ import { test, expect } from "@playwright/test";
 /**
  * Smoke: the homepage loads, the hero renders, and at least one release tile is
  * on the grid. Driven by the built-in CATALOG via the fetch mock — no network.
- *
- * A fresh CI browser has no localStorage, so the OnboardingQuiz overlay appears
- * on first visit and intercepts grid clicks. Dismiss it first.
  */
-async function dismissQuiz(page: import("@playwright/test").Page) {
-  const skip = page.getByRole("button", { name: /^skip/i }).first();
-  // The quiz mounts client-side AFTER hydration, so an immediate isVisible()
-  // races it: the check runs before the quiz exists, the quiz then mounts and
-  // its fixed overlay intercepts every later click. Wait for the button to
-  // actually appear (or time out when the quiz was already completed).
-  try {
-    await skip.waitFor({ state: "visible", timeout: 6000 });
-    await skip.click();
-    // Give the exit animation time to unmount the overlay.
-    await page.waitForTimeout(500);
-  } catch {
-    /* quiz not shown (localStorage already set from a prior test) */
-  }
-}
-
 test("homepage loads and shows release tiles", async ({ page }) => {
   await page.goto("/");
-  await dismissQuiz(page);
   // Hero headline appears.
   await expect(page.getByText(/PULSAR/i).first()).toBeVisible();
   // A release tile has an <img> with artwork.
@@ -36,7 +16,6 @@ test("homepage loads and shows release tiles", async ({ page }) => {
 
 test("search filters the grid", async ({ page }) => {
   await page.goto("/");
-  await dismissQuiz(page);
   await page.waitForSelector(".release-grid img", { timeout: 15000 });
 
   // The search input is in a floating bar. Scroll to top so it's in view and
@@ -55,4 +34,43 @@ test("search filters the grid", async ({ page }) => {
   await expect(page.locator(".release-grid img").first()).toBeVisible({ timeout: 10000 });
   const visible = await page.locator(".release-grid img").count();
   expect(visible).toBeGreaterThan(0);
+});
+
+test("a first visit is not interrupted, and one picture starts the survey", async ({ page }) => {
+  await page.goto("/");
+  const ask = page.getByRole("heading", { name: "Which one feels like you?" });
+  await expect(ask).toBeVisible();
+  // Long enough for anything that opens by itself to have opened.
+  await page.waitForTimeout(2500);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "The moon over a calm sea" }).click();
+  const survey = page.getByRole("dialog", { name: "Visual survey" });
+  await expect(survey.getByText("2 of 4")).toBeVisible();
+  // Leaving halfway keeps the invitation.
+  await page.keyboard.press("Escape");
+  await expect(survey).toHaveCount(0);
+  await expect(ask).toBeVisible();
+
+  await page.getByRole("button", { name: "The moon over a calm sea" }).click();
+  await survey.getByRole("button", { name: "Low sun on a record" }).click();
+  await survey.getByRole("button", { name: "The Milky Way over dark hills" }).click();
+  await survey.getByRole("button", { name: "Folds of silk" }).click();
+  await expect(survey).toHaveCount(0);
+  await expect(ask).toBeHidden();
+  await expect(page.locator(".release-grid img").first()).toBeInViewport();
+
+  await page.reload();
+  await expect(page.locator(".hero-title")).toBeVisible();
+  await expect(ask).toBeHidden();
+});
+
+test("not now is remembered", async ({ page }) => {
+  await page.goto("/");
+  const ask = page.getByRole("heading", { name: "Which one feels like you?" });
+  await page.getByRole("button", { name: "Not now" }).click();
+  await expect(ask).toBeHidden();
+  await page.reload();
+  await expect(page.locator(".hero-title")).toBeVisible();
+  await expect(ask).toBeHidden();
 });

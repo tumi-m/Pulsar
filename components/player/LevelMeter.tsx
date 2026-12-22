@@ -2,34 +2,28 @@
 
 import { useEffect, useRef } from "react";
 import { AudioEngine } from "@/lib/audio-engine";
+import type { Sound } from "@/lib/beat/ear";
 import { useReducedMotion } from "@/lib/motion";
 
 /**
- * A live level meter for the transport bar.
- *
- * Pulsar is a music app whose UI never once moved in time with the music. This
- * is the smallest honest fix: a strip of bars driven by the real analyser where
- * one exists, and by AudioEngine's synthesised motion where it doesn't — which
- * is every touch device, because routing the <audio> element through an
- * AudioContext broke mobile playback and the graph is deliberately desktop-only.
+ * A live level meter for the transport bar: the bands of the song that is on,
+ * looked up at the moment that is sounding (lib/beat). A connected service won't
+ * say what it is playing, and then it only drifts, and `title` says so.
  *
  * Drawn on a canvas and driven by rAF, so the bars move without React
  * re-rendering anything. A 4×/sec context update was already found to re-render
  * every tile during playback; this must not add to that.
- *
- * `title` says which signal is being shown, because synthesised motion that
- * claims to be a spectrum is a small lie told sixty times a second.
  */
 export function LevelMeter({
   playing,
-  getAnalyser,
+  getSound,
   bars = 5,
   segments = 0,
   className = "",
   color = "currentColor",
 }: {
   playing: boolean;
-  getAnalyser: () => AnalyserNode | null;
+  getSound: () => Sound | null;
   bars?: number;
   /**
    * 0 draws continuous bars in `color`. Any other value draws each bar as a
@@ -101,8 +95,7 @@ export function LevelMeter({
       // display:none — skip the analyser read and the paint entirely.
       if (canvas.offsetParent === null) return;
 
-      const analyser = getAnalyser();
-      const frame = engine.update(analyser, dt, playingRef.current);
+      const frame = engine.update(getSound(), dt, playingRef.current);
       syntheticRef.current = frame.isSynthetic;
 
       const w = canvas.width;
@@ -160,7 +153,7 @@ export function LevelMeter({
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
     };
-  }, [bars, segments, color, getAnalyser, reduced]);
+  }, [bars, segments, color, getSound, reduced]);
 
   if (reduced && segments > 0) {
     // Static ladder: the scale without the motion — green body, yellow, red.
@@ -203,7 +196,6 @@ export function LevelMeter({
       ref={canvasRef}
       aria-hidden="true"
       className={className}
-      // Not a measurement on touch devices — say so rather than implying one.
       title={syntheticRef.current ? "Playback indicator" : "Live audio level"}
     />
   );

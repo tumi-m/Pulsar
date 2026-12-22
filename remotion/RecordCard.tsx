@@ -33,8 +33,14 @@ export function RecordCard({
   const { fps } = useVideoConfig();
   const side = index % 2 === 0 ? 1 : -1;
   // Laid out once per record, not once per frame.
-  const title = useMemo(() => fitTitle(record.title), [record.title]);
-  const artist = useMemo(() => fitArtist(record.year ? `${record.artist}, ${record.year}` : record.artist), [record.artist, record.year]);
+  // A sleeve the app printed has the title on it already, so the caption leads
+  // with whose it is.
+  const printed = !record.artworkUrl && !record.artworkFallbackUrl;
+  const title = useMemo(() => fitTitle(printed ? record.artist : record.title), [printed, record.artist, record.title]);
+  const artist = useMemo(
+    () => fitArtist(printed ? (record.year ?? "") : record.year ? `${record.artist}, ${record.year}` : record.artist),
+    [printed, record.artist, record.year]
+  );
   const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
   const rise = interpolate(frame, [0, 0.8 * fps], [1, 0], { easing: Easing.bezier(0.19, 0.9, 0.3, 1), ...clamp });
   const leave = interpolate(frame, [slot - 0.04 * fps, slot + 0.34 * fps], [0, 1], { easing: Easing.bezier(0.5, 0, 0.9, 0.6), ...clamp });

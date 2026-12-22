@@ -2,6 +2,7 @@ import { getReleases } from "@/lib/supabase";
 import { getLiveFeed } from "@/lib/feed";
 import { HeroSection } from "@/components/HeroSection";
 import { TapeShelf } from "@/components/mixtapes/Tapes";
+import { TasteInvite } from "@/components/TasteInvite";
 import { ReleaseGrid } from "@/components/ReleaseGrid";
 import { CATALOG } from "@/lib/catalog";
 import { driftingBy, todaysRecord } from "@/lib/todaysRecord";
@@ -95,6 +96,8 @@ export default async function HomePage() {
       <HeroSection featured={featured} around={driftingBy(gridReleases, featured)} />
 
       <TapeShelf />
+
+      <TasteInvite />
 
       <section className="pb-20">
         <ReleaseGrid releases={gridReleases} />

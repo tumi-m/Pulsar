@@ -25,6 +25,9 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
   .clips-space[data-side], .clips-feed[data-side] { translate: max(-210px, -14vw) 0; }
 }
 .clips-feed {
+  /* What leaves goes into the dusk before it reaches the tabs. */
+  -webkit-mask-image: linear-gradient(180deg, transparent calc(env(safe-area-inset-top, 0px) + 44px), #000 calc(env(safe-area-inset-top, 0px) + 116px));
+  mask-image: linear-gradient(180deg, transparent calc(env(safe-area-inset-top, 0px) + 44px), #000 calc(env(safe-area-inset-top, 0px) + 116px));
   position: absolute;
   inset: 0;
   overflow-y: scroll;
@@ -102,29 +105,21 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
 .clip-pull {
   position: absolute;
   left: 50%;
-  top: 33%;
+  /* The middle of the sleeve: `cy` in lib/orbit/space.ts. */
+  top: 38.5%;
   translate: -50% -50%;
   pointer-events: none;
 }
 .clip-play {
   display: grid;
   place-items: center;
-  width: 78px;
-  height: 78px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   color: #1c1238;
   background: rgb(var(--cream-rgb));
   box-shadow: 0 12px 44px rgb(8 4 26 / 0.45);
   animation: clipPlay var(--dur-base) var(--ease-out);
-}
-.clip-play em {
-  position: absolute;
-  top: calc(100% + 13px);
-  white-space: nowrap;
-  font-style: normal;
-  font-size: 15px;
-  color: rgb(var(--cream-rgb));
-  text-shadow: 0 1px 14px rgb(8 4 26 / 0.9);
 }
 @keyframes clipPlay { from { opacity: 0; transform: scale(1.25); } }
 .clip-pull {
@@ -142,7 +137,21 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
 .clip-pull small { font-size: 19px; opacity: 0.7; letter-spacing: 0; }
 
 /* The words. */
+/* Of a pair, the one in front is a little to the left. */
+.clip-in[data-kind="flip"] .clip-play { left: 39%; }
+/* Reading the whole story: the dusk comes up behind it. */
+.clip-in::after {
+  content: "";
+  position: absolute;
+  inset: 30% 0 0;
+  background: linear-gradient(180deg, transparent, rgb(12 7 34 / 0.82) 42%, rgb(12 7 34 / 0.92));
+  opacity: 0;
+  transition: opacity var(--dur-base) var(--ease-out);
+  pointer-events: none;
+}
+.clip-in[data-reading]::after { opacity: 1; }
 .clip-col {
+  z-index: 1;
   position: absolute;
   inset: auto 0 0;
   display: flex;
@@ -155,35 +164,54 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
 }
 .clip-foot { flex: 1; min-width: 0; }
 .clip-col :is(button, a, input) { pointer-events: auto; }
-.clip-caption { min-height: 112px; display: flex; flex-direction: column; justify-content: flex-end; margin-bottom: 20px; }
-.clip-caption p:not(.sr-only) {
-  max-width: 13.5em;
-  font-size: clamp(25px, 7vw, 32px);
+.clip-name h2 {
+  font-size: clamp(27px, 7.4vw, 32px);
   font-weight: 330;
-  font-stretch: 112%;
-  line-height: 1.16;
-  letter-spacing: -0.028em;
+  font-stretch: 114%;
+  letter-spacing: -0.032em;
+  line-height: 1.1;
   text-wrap: balance;
   text-shadow: 0 1px 26px rgb(8 4 26 / 0.65);
 }
-.clip-caption p[data-long] { max-width: 17em; font-size: clamp(20px, 5.4vw, 24px); line-height: 1.24; letter-spacing: -0.02em; text-wrap: pretty; }
-.clip-caption span {
-  display: inline-block;
-  white-space: pre;
-  animation: clipWord 420ms var(--ease-out) backwards;
-  animation-delay: calc(var(--i) * 62ms);
+.clip-name h2 a { display: inline-block; }
+.clip-name p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 5px; font-size: 16px; color: rgb(var(--cream-rgb) / 0.86); text-shadow: 0 1px 14px rgb(8 4 26 / 0.6); }
+.clip-caption { min-height: 74px; margin-top: 14px; }
+.clip-line {
+  min-height: 48px;
+  font-size: 18px;
+  font-weight: 420;
+  line-height: 24px;
+  letter-spacing: -0.008em;
+  text-wrap: pretty;
+  text-shadow: 0 1px 16px rgb(8 4 26 / 0.7);
 }
+/* Its opening sentence, before it plays: two lines of it. */
+.clip-line[data-long] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 16px; }
+.clip-line span { animation: clipWord 420ms var(--ease-out) backwards; animation-delay: calc(var(--i) * 62ms); }
+.clip-line:not([data-long]) span { display: inline-block; white-space: pre; }
 @keyframes clipWord { from { opacity: 0; transform: translateY(0.34em); } }
-.clip-mute { margin-top: 10px; font-size: 14px; opacity: 0.75; }
-.clip-name h2 {
-  font-size: 19px;
-  font-weight: 560;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
+.clip-story {
+  max-height: 34svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 16px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  animation: clipWord var(--dur-base) var(--ease-out);
 }
-.clip-name h2 a { display: inline-block; min-height: 28px; text-wrap: pretty; }
-.clip-name p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; font-size: 15px; color: rgb(var(--cream-rgb) / 0.8); }
-.clip-verdict { margin: -6px 0 14px; font-size: 16px; font-weight: 560; color: rgb(var(--rose-rgb)); }
+.clip-more {
+  position: relative;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 560;
+  line-height: 24px;
+  color: rgb(var(--cream-rgb) / 0.8);
+}
+/* A thumb's worth, though it looks like a word. */
+.clip-more::after { content: ""; position: absolute; inset: -10px -16px; }
+@media (hover: hover) { .clip-more:hover { color: rgb(var(--cream-rgb)); } }
+.clip-mute { display: block; font-size: 14px; opacity: 0.75; }
+.clip-verdict { margin: 0 0 8px; font-size: 16px; font-weight: 560; color: rgb(var(--rose-rgb)); }
 .clip-verdict[data-right] { color: rgb(var(--aqua-rgb)); }
 
 /* A pair: which one you're hearing. */
@@ -279,6 +307,7 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
 .clip-bar:has(input:focus-visible) { outline: 2px solid rgb(var(--peach-rgb)); outline-offset: 2px; border-radius: 8px; }
 
 /* Without the 3D. */
+.clip:has(.clip-flat) .clip-play { top: 33%; left: 50%; }
 .clip-flat { position: absolute; inset: 0 0 34%; display: grid; place-items: center; pointer-events: none; }
 /* The play key is at the middle of the sleeve, whatever hangs out of it. */
 .clip-flat .float-sleeve { margin-right: 0; }
@@ -297,28 +326,35 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
 .clips-steps { display: none; }
 @media (min-width: 1024px) and (hover: hover) {
   .clips-top { inset: 66px 0 auto; }
+  .clips-feed { -webkit-mask-image: linear-gradient(180deg, transparent 86px, #000 124px); mask-image: linear-gradient(180deg, transparent 86px, #000 124px); }
   .clips-back { display: none; }
-  .clip-col { max-width: 640px; padding-bottom: 26px; }
-  .clip-caption p:not(.sr-only) { font-size: 34px; }
-  .clip-rail { padding-left: 14px; }
-  .clip-play, .clip-pull { top: 36%; }
+  /* One column down the middle; what you do about it hangs off its right side. */
+  .clip-col { display: block; max-width: 480px; padding: 0 0 26px; }
+  .clip-name h2 { font-size: 34px; }
+  .clip-pair, .clip-guess > div, .clip-bar { margin-right: 0; }
+  .clip-rail { position: absolute; left: calc(100% + 24px); bottom: 122px; padding: 0; }
+  .clip-play, .clip-pull { top: 41.3%; }
+  .clip-in[data-kind="flip"] .clip-play { left: calc(50% - 9.6svh); }
   /* Clear of the tabs above it and the words below. */
-  .clip-flat { inset: 112px 0 43%; }
-  .clip-flat .float-sleeve { width: min(370px, 41svh); }
-  .clip:has(.clip-flat) :is(.clip-play, .clip-pull) { top: calc(56px + 28.5%); }
+  .clip-flat { inset: 112px 0 34%; }
+  .clip-flat .float-sleeve { width: min(400px, 44svh); }
+  .clip:has(.clip-flat) :is(.clip-play, .clip-pull) { top: calc(56px + 33%); left: 50%; }
   .clips-steps {
     position: absolute;
     z-index: 3;
-    left: 28px;
-    bottom: 28px;
+    left: calc(50% + 240px + 24px + 9px);
+    bottom: 26px;
     display: grid;
-    gap: 8px;
+    gap: 4px;
+    transition: translate 520ms var(--ease-out);
   }
-  .clips-steps button { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; }
+  .clips-feed[data-side] ~ .clips-steps { translate: max(-210px, -14vw) 0; }
+  .clips-steps button { display: grid; place-items: center; width: 44px; height: 40px; border-radius: 20px; }
   .clips-steps button:disabled { opacity: 0.35; }
 }
 @media (max-height: 640px) {
-  .clip-caption { min-height: 64px; margin-bottom: 12px; }
+  .clip-caption { min-height: 48px; margin-top: 8px; }
+  .clip-rail { gap: 0; }
 }
 /* On a phone, a clip is the whole screen. */
 @media (max-width: 1023.98px) { html:has(.clips) .site-nav { display: none; } }
@@ -362,7 +398,7 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
 
 @media (prefers-reduced-motion: reduce) {
   .clips-space, .clips-feed { transition: opacity 200ms linear; }
-  .clip-caption span, .chat-turn, .clip-play, .clip-rail [data-pop] { animation: none; }
+  .clip-line span, .clip-story, .chat-turn, .clip-play, .clip-rail [data-pop] { animation: none; }
   .clip-heart { animation: clipHeartStill 1050ms linear forwards; }
   .chat-dots i { animation: none; opacity: 0.6; }
 }

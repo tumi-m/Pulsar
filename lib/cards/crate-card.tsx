@@ -40,6 +40,7 @@ const STACK_W = 800;
 /** Height the pile may take; a full 8-tape pile uses all of it. */
 const STACK_MAX_H = 700;
 const STACK_GAP = 7;
+const ARTIST_W = 250;
 
 /** Fewer tapes, bigger tapes: a 2-record crate shouldn't be two slivers. */
 function spineHeight(n: number): number {
@@ -50,11 +51,11 @@ function spineHeight(n: number): number {
 /** Text fitting by length: a short crate name can be poster-sized. */
 function nameSize(name: string): number {
   const n = name.length;
-  return n <= 10 ? 138 : n <= 15 ? 108 : n <= 30 ? 92 : 74;
+  return n <= 10 ? 138 : n <= 15 ? 108 : n <= 30 ? 92 : n <= 46 ? 74 : 62;
 }
 
-/** A long title is written smaller, before it runs out of paper. */
-export const handSize = (title: string, most: number) => Math.round(most * Math.max(0.68, Math.min(1, 21 / Math.max(1, title.length))));
+/** A long title is written smaller, down to half, before it runs out of paper. A letter of this hand is about 0.4 em. */
+export const handSize = (title: string, most: number, room: number) => Math.round(Math.max(most * 0.5, Math.min(most, room / (0.4 * Math.max(1, title.length)))));
 
 /** Hand-stacked: a few pixels and a fraction of a degree, never twice the same. */
 const NUDGE = [
@@ -78,6 +79,9 @@ const oneLine = { display: "block", whiteSpace: "nowrap", overflow: "hidden", te
 function Spine({ record, index, height }: { record: SpineRecord; index: number; height: number }) {
   const { accent } = record;
   const nudge = NUDGE[index % NUDGE.length];
+  // What the name beside it leaves for the title.
+  const artistW = record.artist ? Math.min(ARTIST_W, record.artist.length * 12) + 22 : 0;
+  const room = STACK_W - 14 - 64 - 24 - 28 - artistW;
   return (
     <div
       style={{
@@ -129,11 +133,11 @@ function Spine({ record, index, height }: { record: SpineRecord; index: number; 
         >
           {index + 1}
         </div>
-        <div style={{ ...oneLine, flexShrink: 1, minWidth: 0, flexGrow: 1, fontFamily: CARD_FONT.hand, fontSize: handSize(record.title, Math.min(62, height * 0.64)), lineHeight: 1.15, color: C.labelInk }}>
+        <div style={{ ...oneLine, flexShrink: 1, minWidth: 0, flexGrow: 1, fontFamily: CARD_FONT.hand, fontSize: handSize(record.title, Math.min(62, height * 0.64), room), lineHeight: 1.15, color: C.labelInk }}>
           {record.title}
         </div>
         {record.artist ? (
-          <div style={{ ...oneLine, flexShrink: 0, maxWidth: 250, marginLeft: 22, fontFamily: CARD_FONT.sans, fontSize: 23, color: C.labelInkSoft }}>
+          <div style={{ ...oneLine, flexShrink: 0, maxWidth: ARTIST_W, marginLeft: 22, fontFamily: CARD_FONT.sans, fontSize: 23, color: C.labelInkSoft }}>
             {record.artist}
           </div>
         ) : null}
@@ -174,7 +178,7 @@ function CrateCard({ name, records, total, sky }: { name: string; records: Spine
             lineHeight: 1.02,
             letterSpacing: "-0.045em",
             textAlign: "center",
-            lineClamp: 2,
+            lineClamp: name.length > 46 ? 3 : 2,
             wordBreak: "break-word",
           }}
         >
@@ -193,8 +197,8 @@ function CrateCard({ name, records, total, sky }: { name: string; records: Spine
         </div>
       ) : null}
       {records.length > 0 && more > 0 ? (
-        // On the record's own label, above the hole.
-        <div style={{ position: "absolute", left: 0, top: 1172, display: "flex", justifyContent: "center", width: CRATE_CARD_SIZE.width, fontFamily: CARD_FONT.hand, fontSize: 40, lineHeight: 1, color: C.labelInk }}>
+        // On the record's own label, above the hole, and lying as flat as it does.
+        <div style={{ position: "absolute", left: 0, top: 1166, display: "flex", justifyContent: "center", width: CRATE_CARD_SIZE.width, fontFamily: CARD_FONT.hand, fontSize: 56, lineHeight: 1, color: C.labelInk, transform: "scaleY(0.62)" }}>
           {`and ${more} more`}
         </div>
       ) : null}

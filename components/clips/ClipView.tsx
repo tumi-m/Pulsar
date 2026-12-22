@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Heart, MessageCircle, Play, Share } from "lucide-react";
 import { Artwork } from "@/components/Artwork";
@@ -62,6 +62,7 @@ export function ClipView(props: Props) {
   const [answer, setAnswer] = useState<string | null>(null);
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number; tilt: number }[]>([]);
   const secret = clip.kind === "guess" && !answer;
+  const [reading, setReading] = useState(false);
 
   const love = (at?: { x: number; y: number }) => {
     if (at) {
@@ -75,7 +76,7 @@ export function ClipView(props: Props) {
   };
 
   return (
-    <div className="clip-in" data-secret={secret || undefined}>
+    <div className="clip-in" data-secret={secret || undefined} data-kind={clip.kind} data-reading={reading || undefined}>
       {props.flat && <FlatRecord clip={clip} half={half} told={!secret} />}
       <Touch {...props} label={secret ? "this record" : `${shown.title} by ${shown.artist}`} onLove={love} />
       <div className="clip-col">
@@ -84,7 +85,6 @@ export function ClipView(props: Props) {
             <Guess clip={clip} onAnswer={(id) => { setAnswer(id); props.onTell(); }} />
           ) : (
             <>
-              <Captions lines={wordsFor(clip, half)} {...props} full={clip.kind === "flip" ? clip.note : clip.release.curator_note} />
               {clip.kind === "guess" && <Verdict right={answer === clip.release.id} />}
               {clip.kind === "flip" ? (
                 <div className="clip-pair" role="group" aria-label="Which one to hear">
@@ -106,12 +106,19 @@ export function ClipView(props: Props) {
                     <Link href={`/release/${clip.release.id}`}>
                       {clip.release.title}
                       {"\u2060\u00a0"}
-                      <ArrowUpRight size={20} strokeWidth={1.8} className="inline-block align-[-0.16em]" aria-hidden />
+                      <ArrowUpRight size={22} strokeWidth={1.5} className="inline-block align-[-0.1em]" aria-hidden />
                     </Link>
                   </h2>
                   <p>{[clip.release.artist, yearOf(clip.release)].filter(Boolean).join(", ")}</p>
                 </div>
               )}
+              <Captions
+                lines={wordsFor(clip, half)}
+                {...props}
+                full={clip.kind === "flip" ? clip.note : clip.release.curator_note}
+                reading={reading}
+                onReading={setReading}
+              />
             </>
           )}
           <Scrub mine={mine} active={active} onDone={props.onDone} />
@@ -241,16 +248,29 @@ function Touch({ armed, active, mine, onStart, onScrub, onLove, label }: Props &
       )}
       {active && !on && !(mine && loading) && pull === null && (
         <span className="clip-play" aria-hidden>
-          <Play size={34} strokeWidth={0} className="ml-1 fill-current" />
-          {!armed && <em>Tap to listen</em>}
+          <Play size={28} strokeWidth={0} className="ml-1 fill-current" />
         </span>
       )}
     </>
   );
 }
 
-/** The story, a line at a time, each word arriving as if it had just been said. */
-function Captions({ lines, mine, active, armed, half, clip, onStart, full }: Props & { lines: string[]; full?: string | null }) {
+/**
+ * The story: its opening while nothing plays, then a line at a time, each word
+ * arriving as if it had just been said. All of it is behind "more".
+ */
+function Captions({
+  lines,
+  mine,
+  active,
+  armed,
+  half,
+  clip,
+  onStart,
+  full,
+  reading,
+  onReading,
+}: Props & { lines: string[]; full?: string | null; reading: boolean; onReading(on: boolean): void }) {
   const { progress, elapsed } = useTransport();
   const { hasAudio, loading } = usePlayerState();
   const silent = useSilence(active && mine && !hasAudio && !loading);
@@ -271,17 +291,29 @@ function Captions({ lines, mine, active, armed, half, clip, onStart, full }: Pro
   // Nothing plays until the first tap: until then its opening sentence stands whole.
   const opening = !armed && !mine && full ? openingOf(full) : "";
   const line = opening || lines[index];
+  const id = useId();
   return (
     <div className="clip-caption">
-      {full && <p className="sr-only">{full}</p>}
-      {line && (
-        <p key={`${half}:${opening ? "all" : index}`} data-long={line.length > 54 || undefined} aria-hidden={full ? true : undefined}>
-          {line.split(" ").map((w, i) => (
-            <span key={i} style={{ "--i": opening ? i / 3 : i } as CSSProperties}>
-              {w}{" "}
-            </span>
-          ))}
+      {full && !reading && <p className="sr-only">{full}</p>}
+      {reading ? (
+        <p id={id} className="clip-story" tabIndex={0}>
+          {full}
         </p>
+      ) : (
+        line && (
+          <p key={`${half}:${opening ? "all" : index}`} className="clip-line" data-long={line.length > 54 || undefined} aria-hidden={full ? true : undefined}>
+            {line.split(" ").map((w, i) => (
+              <span key={i} style={{ "--i": opening ? i / 3 : i } as CSSProperties}>
+                {w}{" "}
+              </span>
+            ))}
+          </p>
+        )
+      )}
+      {full && full.length > 60 && (
+        <button type="button" className="clip-more" aria-expanded={reading} aria-controls={reading ? id : undefined} onClick={() => onReading(!reading)}>
+          {reading ? "Less" : "More"}
+        </button>
       )}
       {silent !== null && <small className="clip-mute">No preview of this one, so just its story</small>}
     </div>

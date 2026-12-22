@@ -4,9 +4,9 @@
 // with no React in scope when scripts/motion/build-cards.tsx imports this.
 import { renderSvg, type Fix } from "./render";
 import { handSize } from "./crate-card";
-import { cardSky } from "./sky";
+import { cardSky, cardTape } from "./sky";
 import { CARD_LIMITS, clip } from "./text";
-import { CARD_COLOR as C, CARD_FONT, cardAccent } from "./theme";
+import { CARD_COLOR as C, CARD_FONT, cardAccentIndex } from "./theme";
 
 /**
  * The release title card: 1920×1080, a still for the head or tail of a video.
@@ -42,59 +42,27 @@ function titleSize(title: string): number {
 
 const oneLine = { display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } as const;
 
-/** One reel: tape wound on a white hub with six teeth. */
-function Reel({ wound }: { wound: number }) {
+/** The photograph's size here, and how many pixels a centimetre of it is. */
+const TAPE = { width: 680, height: 440, cm: 680 / 10.2 };
+
+/** The site's cassette (scripts/motion/render-objects.mjs) in the record's colour, written on. */
+function Tape({ title, artist, photo }: { title: string; artist: string; photo: string }) {
+  const { cm } = TAPE;
+  const left = 1.97 * cm;
+  const width = 7.3 * cm;
+  const size = handSize(title, 1.05 * cm, width);
   return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: wound, height: wound, borderRadius: wound, backgroundColor: "#6b4334", backgroundImage: "radial-gradient(circle at 50% 50%, #4a2c22 0%, #7d5140 60%, #5b3729 100%)" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 74, height: 74, borderRadius: 74, backgroundColor: C.creamTop }}>
-        <svg width="46" height="46" viewBox="0 0 46 46">
-          <circle cx="23" cy="23" r="22" fill={C.deck700} />
-          {[0, 60, 120, 180, 240, 300].map((a) => (
-            <path key={a} d="M20.5 1h5v8h-5z" fill={C.creamTop} transform={`rotate(${a} 23 23)`} />
-          ))}
-        </svg>
-      </div>
+    <div style={{ display: "flex", position: "relative", width: TAPE.width, height: TAPE.height, transform: "rotate(-6deg)" }}>
+      {/* The shadow it throws on the air. Satori cuts a wide box-shadow off square. */}
+      <div style={{ position: "absolute", left: -90, top: 60, width: TAPE.width + 180, height: TAPE.height + 60, backgroundImage: "radial-gradient(ellipse at 50% 50%, rgba(21, 17, 46, 0.72) 0%, rgba(21, 17, 46, 0.6) 48%, rgba(21, 17, 46, 0) 70%)" }} />
+      <img src={photo} width={TAPE.width} height={TAPE.height} style={{ position: "absolute", left: 0, top: 0 }} />
+      <div style={{ ...oneLine, position: "absolute", left, top: 1.44 * cm - size * 1.04, width, fontFamily: CARD_FONT.hand, fontSize: size, lineHeight: 1.24, color: C.labelInk }}>{title}</div>
+      {artist ? <div style={{ ...oneLine, position: "absolute", left, top: 1.5 * cm, width: width * 0.8, fontFamily: CARD_FONT.sans, fontSize: 17, lineHeight: 1.2, color: C.labelInkSoft }}>{artist}</div> : null}
     </div>
   );
 }
 
-function Tape({ title, artist, accent }: { title: string; artist: string; accent: string }) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        width: 640,
-        height: 410,
-        boxSizing: "border-box",
-        padding: 26,
-        borderRadius: 30,
-        transform: "rotate(-6deg)",
-        backgroundColor: accent,
-        backgroundImage: "linear-gradient(165deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 30%, rgba(21, 17, 46, 0.22) 100%)",
-        boxShadow: "0 50px 90px rgba(21, 17, 46, 0.5)",
-      }}
-    >
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 588, height: 318, borderRadius: 18, overflow: "hidden", backgroundColor: C.creamTop, backgroundImage: `linear-gradient(180deg, ${C.creamTop} 0%, ${C.creamBottom} 100%)` }}>
-        <div style={{ display: "flex", flexDirection: "column", width: "100%", height: 116, boxSizing: "border-box", padding: "12px 34px 0" }}>
-          <div style={{ ...oneLine, width: 520, borderBottom: `2px solid ${C.rule}`, fontFamily: CARD_FONT.hand, height: 66, fontSize: handSize(title, 60), lineHeight: 1.1, color: C.labelInk }}>{title}</div>
-          <div style={{ ...oneLine, width: 520, marginTop: 4, fontFamily: CARD_FONT.sans, fontSize: 21, color: C.labelInkSoft }}>{artist || " "}</div>
-        </div>
-        {/* The window, with the two reels behind it. */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: 400, height: 128, boxSizing: "border-box", marginTop: 6, padding: "0 6px", borderRadius: 64, overflow: "hidden", backgroundColor: C.deck800 }}>
-          <Reel wound={186} />
-          <Reel wound={112} />
-        </div>
-        <div style={{ display: "flex", flexGrow: 1 }} />
-        <div style={{ width: 588, height: 14, backgroundColor: accent }} />
-        <div style={{ width: 588, height: 8 }} />
-        <div style={{ width: 588, height: 14, backgroundColor: accent, opacity: 0.55 }} />
-        <div style={{ width: 588, height: 10 }} />
-      </div>
-    </div>
-  );
-}
-
-function TitleCard({ title, artist, meta, eyebrow, accent, sky }: Required<TitleCardInput> & { accent: string; sky: string }) {
+function TitleCard({ title, artist, meta, eyebrow, photo, sky }: Required<TitleCardInput> & { photo: string; sky: string }) {
   return (
     <div
       style={{
@@ -131,7 +99,7 @@ function TitleCard({ title, artist, meta, eyebrow, accent, sky }: Required<Title
         {meta ? <div style={{ ...oneLine, marginTop: 14, fontSize: 28, color: "rgba(246, 241, 255, 0.8)" }}>{meta}</div> : null}
       </div>
       <div style={{ display: "flex", flexGrow: 1, justifyContent: "flex-end" }}>
-        <Tape title={title} artist={artist} accent={accent} />
+        <Tape title={title} artist={artist} photo={photo} />
       </div>
     </div>
   );
@@ -150,7 +118,8 @@ export function normalizeTitle(input: TitleCardInput): Required<TitleCardInput> 
 
 export async function renderTitleCard(input: TitleCardInput): Promise<string> {
   const card = normalizeTitle(input);
-  const sky = await cardSky("title");
+  // Seeded by the artist as written, not as drawn: fix() may have dashed it.
+  const [sky, photo] = await Promise.all([cardSky("title"), cardTape(cardAccentIndex(card.artist))]);
   return renderSvg(
     (fix: Fix) => (
       <TitleCard
@@ -159,9 +128,7 @@ export async function renderTitleCard(input: TitleCardInput): Promise<string> {
         meta={fix(card.meta)}
         eyebrow={fix(card.eyebrow)}
         variant={card.variant}
-        // From the artist before fix(), which may have dashed it: the J-card
-        // keeps the stripe the record has in the app.
-        accent={cardAccent(card.artist)}
+        photo={photo}
         sky={sky}
       />
     ),

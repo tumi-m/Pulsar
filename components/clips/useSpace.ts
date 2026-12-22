@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { usePlayerActions, usePlayerState } from "@/components/player/PlayerProvider";
 import type { Clip } from "@/lib/clips/feed";
 import { loadWithRetry } from "@/lib/lazyPanel";
-import { drifter, insisted, loudness, skyOf, welcome } from "@/lib/orbit/page";
+import { Ear } from "@/lib/beat/ear";
+import { drifter, insisted, skyOf, welcome } from "@/lib/orbit/page";
 import type { Space, Stop } from "@/lib/orbit/space";
 import { hash } from "@/lib/sleeve";
 
@@ -31,11 +32,12 @@ export interface SpaceHandle {
 export function useSpace(canvas: RefObject<HTMLCanvasElement | null>, clips: readonly Clip[], still: boolean): SpaceHandle {
   const [state, setState] = useState<SpaceHandle["state"]>("pending");
   const { playing } = usePlayerState();
-  const { getAnalyser } = usePlayerActions();
+  const { getSound } = usePlayerActions();
+  // A sleeve is at the top of its swing about a twentieth of a second after it is knocked.
+  const [ear] = useState(() => new Ear(0.06));
   const live = useRef<Space | null>(null);
   const want = useRef({ pos: 0, playing: false, still, halves: new Map<number, number>(), told: new Set<number>() });
   const loop = useRef({ raf: 0, last: 0, slow: 0, count: 0, dpr: 1, touched: 0 });
-  const buf = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const watcher = useRef<((c: HTMLCanvasElement) => void) | null>(null);
 
   const wake = useCallback(() => {
@@ -65,14 +67,14 @@ export function useSpace(canvas: RefObject<HTMLCanvasElement | null>, clips: rea
         }
         l.slow = l.count = 0;
       }
-      s.setLevel(want.current.playing ? loudness(getAnalyser(), buf) : 0);
+      s.hear(ear.read(getSound(), took / 1000));
       const more = s.tick(Math.min(0.05, took / 1000));
       s.render();
       if (canvas.current) watcher.current?.(canvas.current);
       if (more && !want.current.still && !document.hidden) l.raf = requestAnimationFrame(frame);
     };
     l.raf = requestAnimationFrame(frame);
-  }, [canvas, getAnalyser]);
+  }, [canvas, ear, getSound]);
 
   const stops = useMemo(() => clips.map(stopOf), [clips]);
   const stopsRef = useRef(stops);

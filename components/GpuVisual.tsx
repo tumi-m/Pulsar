@@ -194,11 +194,11 @@ export function GpuVisual({
   // Refs so play/pause never rebuilds the WebGL context (which would reload the
   // shader + cover texture and hitch).
   const playingRef = useRef(player.playing);
-  const getAnalyserRef = useRef(player.getAnalyser);
+  const getSoundRef = useRef(player.getSound);
   useEffect(() => {
     playingRef.current = player.playing;
-    getAnalyserRef.current = player.getAnalyser;
-  }, [player.playing, player.getAnalyser]);
+    getSoundRef.current = player.getSound;
+  }, [player.playing, player.getSound]);
 
   useEffect(() => {
     modeRef.current = mode;
@@ -314,9 +314,7 @@ export function GpuVisual({
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
-    // Real analysis (log bands, onset detection, auto-gain) with synthesised
-    // motion when there's no analyser — which is every touch device, since the
-    // Web Audio graph is desktop-only.
+    // The song's own beats and bands (lib/beat), the same on a phone as on a desk.
     const engine = new AudioEngine({ bands: 32 });
     let last = performance.now();
     let raf = 0;
@@ -332,7 +330,7 @@ export function GpuVisual({
       last = now;
       resize();
 
-      const f = engine.update(getAnalyserRef.current(), dt, playingRef.current);
+      const f = engine.update(getSoundRef.current(), dt, playingRef.current);
       // Falls back to the house palette until the cover's colours resolve.
       const pal = paletteRef.current;
 

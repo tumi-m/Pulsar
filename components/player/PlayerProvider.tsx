@@ -10,6 +10,7 @@ import {
   useLayoutEffect,
   useMemo,
 } from "react";
+import type { Sound } from "@/lib/beat/ear";
 import type { Release } from "@/lib/types";
 import { currentUserId, recordListen } from "@/lib/sync";
 import { emit, request } from "@/lib/events";
@@ -123,6 +124,8 @@ export interface PlayerActions {
    *  The visualizer reads this so it reliably tracks the already-playing
    *  audio — critical on iOS/Safari where autoplay is blocked. */
   getAnalyser(): AnalyserNode | null;
+  /** What is sounding this instant, for lib/beat/ear.ts to say what it is doing. */
+  getSound(): Sound;
 }
 
 export interface PlayerState {
@@ -423,6 +426,24 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const getAnalyser = useCallback(() => analyserRef.current, []);
+
+  const getSound = useCallback((): Sound => {
+    const engine = engineRef.current;
+    // A connected service plays inside its own walls: how far in it is, and no more.
+    if (engine) return { url: null, at: engine.position().at, running: engine.isPlaying(), lag: 0, analyser: null };
+    const audio = audioRef.current;
+    const url = urlRef.current;
+    if (!audio || !url) return { url: null, at: 0, running: false, lag: 0, analyser: null };
+    const ctx = ctxRef.current;
+    return {
+      url,
+      at: audio.currentTime,
+      // Data to play now, as well as permission: a stall is not music.
+      running: !audio.paused && !audio.ended && audio.readyState > 2,
+      lag: ctx ? ctx.outputLatency || ctx.baseLatency || 0 : 0,
+      analyser: analyserRef.current,
+    };
+  }, []);
 
   // iOS/mobile audio unlock. Safari blocks a play() that isn't inside a user
   // gesture — and ours runs after an async preview fetch, which loses the
@@ -1473,10 +1494,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setNextProvider: setShufflePool,
       ensureGraph,
       getAnalyser,
+      getSound,
     }),
     [
       play, playDirect, playFrom, playAt, next, previous, toggle, stop, seek, toggleShuffle, pickMode,
-      setContextProvider, setShufflePool, ensureGraph, getAnalyser,
+      setContextProvider, setShufflePool, ensureGraph, getAnalyser, getSound,
     ]
   );
 

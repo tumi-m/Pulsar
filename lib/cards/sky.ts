@@ -1,19 +1,21 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-/**
- * The night a card is drawn on (scripts/motion/render-card-skies.mjs), read
- * once per process. Inlined, so the SVG needs nothing from anywhere.
- */
+/** Pictures a card is made with, read once per process. Inlined, so the SVG needs nothing from anywhere. */
 const kept = new Map<string, Promise<string>>();
 
-export function cardSky(name: "crate" | "title"): Promise<string> {
-  let sky = kept.get(name);
-  if (!sky) {
-    sky = readFile(path.join(process.cwd(), `public/cards/sky-${name}.jpg`)).then((b) => `data:image/jpeg;base64,${b.toString("base64")}`);
+function picture(file: string, type: "jpeg" | "png"): Promise<string> {
+  let it = kept.get(file);
+  if (!it) {
+    it = readFile(path.join(process.cwd(), "public/cards", file)).then((b) => `data:image/${type};base64,${b.toString("base64")}`);
     // A missing picture is a deploy problem, not a permanent state.
-    sky.catch(() => kept.delete(name));
-    kept.set(name, sky);
+    it.catch(() => kept.delete(file));
+    kept.set(file, it);
   }
-  return sky;
+  return it;
 }
+
+/** The night a card is drawn on (scripts/motion/render-card-skies.mjs). */
+export const cardSky = (name: "crate" | "title") => picture(`sky-${name}.jpg`, "jpeg");
+/** A cassette in one of the app's five colours, nothing written on it (scripts/motion/render-objects.mjs). */
+export const cardTape = (accent: number) => picture(`tape-${accent}.png`, "png");

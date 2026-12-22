@@ -23,11 +23,12 @@ import { useTrackState } from "@/lib/playerStore";
 import { useCollectionMember } from "@/lib/useCollectionState";
 import { togglePlaylist, inPlaylist } from "@/lib/collection";
 import { QUIZ } from "@/lib/taste";
+import { Mood } from "./Mood";
 import { Artwork } from "./Artwork";
 import { useScrollLock } from "@/lib/useScrollLock";
 import { useDialog } from "@/lib/useDialog";
 import { useIsDesktop, useMediaQuery } from "@/lib/useMediaQuery";
-import { onRequest, request } from "@/lib/events";
+import { emit, onRequest, request } from "@/lib/events";
 import { useSheetModule, type SheetModule } from "@/lib/useSheetModule";
 import { Portal } from "./Portal";
 import { PLATFORMS } from "./platforms";
@@ -166,7 +167,7 @@ export function AiChat({ releases }: AiChatProps) {
   const close = useCallback(() => setOpen(false), []);
   const startSurvey = useCallback(() => {
     setOpen(false);
-    window.dispatchEvent(new CustomEvent("pulsar-retake-quiz"));
+    emit("pulsar-retake-quiz", undefined);
   }, []);
 
   /* ── the thread's scroll ────────────────────────────────────────
@@ -657,21 +658,12 @@ function Prompts({ onAsk, className = "" }: { onAsk: (q: string) => void; classN
 /** Two of the survey's pairs, drawn still: what "tap a picture" means. */
 function SurveyPictures() {
   return (
-    <span className="grid grid-cols-2 gap-1.5" aria-hidden>
-      <span className="aspect-square rounded-xl bg-[linear-gradient(180deg,#20304e_0%,#8a3b45_52%,#e8743a_78%,#1b1010_79%)] bg-cover">
-        <span className="mx-auto mt-[42%] block aspect-square w-[34%] rounded-full bg-[#ffdf9e]" />
-      </span>
-      <span className="relative aspect-square overflow-hidden rounded-xl bg-[#071522]">
-        {[26, 44, 62, 80].map((t) => (
-          <span key={t} className="absolute inset-x-[-25%] h-[40%] rounded-[100%] border-t-2 border-[#6ea3db]" style={{ top: `${t}%` }} />
-        ))}
-      </span>
-      <span className="flex aspect-square items-center justify-center rounded-xl bg-[#2b1a10]">
-        <span className="flex aspect-square w-[74%] items-center justify-center rounded-full bg-[repeating-radial-gradient(circle,#0d0a08_0_3px,#241a13_3px_5px)]">
-          <span className="aspect-square w-[34%] rounded-full bg-[#ffdf9e]" />
+    <span className="grid grid-cols-2 gap-2" aria-hidden>
+      {(["sunrise", "ocean", "grid", "silk"] as const).map((kind) => (
+        <span key={kind} className="relative aspect-square overflow-hidden rounded-2xl">
+          <Mood kind={kind} sizes="180px" />
         </span>
-      </span>
-      <span className="aspect-square rounded-xl bg-[#0b0f14] bg-[linear-gradient(rgba(255,171,143,0.65)_1.5px,transparent_1.5px),linear-gradient(90deg,rgba(255,171,143,0.65)_1.5px,transparent_1.5px)] bg-[size:18px_18px]" />
+      ))}
     </span>
   );
 }
@@ -796,8 +788,8 @@ function SurveyStart({ onBack, onStart, onClose }: { onBack: () => void; onStart
             {QUIZ.length} pairs of pictures
           </p>
           <p className="mt-3 text-[16px] leading-relaxed text-ink/80">
-            Tap the one in each pair that feels like you. Your picks tune For you and choose the machine&rsquo;s
-            finish.
+            Tap the one in each pair that feels like you. Your picks rearrange the wall and choose
+            your sky.
           </p>
           <button
             type="button"

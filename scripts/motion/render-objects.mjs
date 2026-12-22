@@ -46,11 +46,11 @@ const plastic = (color: string, more = {}) => new THREE.MeshPhysicalMaterial({ c
 function blank(c: HTMLCanvasElement, inks: string[], seed: number) {
   const ctx = c.getContext("2d")!; const P = LABEL.px; const w = c.width, h = c.height; const rnd = sequence(seed);
   ctx.fillStyle = "#f7eedb"; ctx.fillRect(0, 0, w, h);
-  const foot = 0.3 * P;
+  const foot = 0.26 * P;
   inks.slice().reverse().forEach((col, k) => { ctx.fillStyle = col; ctx.fillRect(0, h - 3 * foot + k * foot, w, foot + 1); });
-  for (const x of [0.34 * P, w - 1.08 * P]) { ctx.fillStyle = inks[0]; ctx.beginPath(); ctx.roundRect(x, 0.32 * P, 0.74 * P, 0.74 * P, 0.12 * P); ctx.fill(); }
-  ctx.fillStyle = "#fffaf0"; ctx.font = "800 " + 0.56 * P + "px Archivo, Arial, sans-serif"; ctx.textAlign = "center"; ctx.fillText("A", 0.71 * P, 0.9 * P); ctx.fillText("A", w - 0.71 * P, 0.9 * P);
-  ctx.fillStyle = "rgba(70, 86, 160, 0.34)"; ctx.fillRect(1.3 * P, 1.08 * P, w - 2.6 * P, 2.5); ctx.fillRect(0.34 * P, 1.36 * P, w - 0.68 * P, 2.5);
+  ctx.fillStyle = inks[0]; ctx.beginPath(); ctx.roundRect(0.34 * P, 0.32 * P, 0.74 * P, 0.74 * P, 0.12 * P); ctx.fill();
+  ctx.fillStyle = "#fffaf0"; ctx.font = "800 " + 0.56 * P + "px Archivo, Arial, sans-serif"; ctx.textAlign = "center"; ctx.fillText("A", 0.71 * P, 0.9 * P);
+  ctx.fillStyle = "rgba(70, 86, 160, 0.34)"; ctx.fillRect(1.3 * P, 1.08 * P, w - 1.64 * P, 2.5);
   const sx = w / 2 - ((SLOT.w + 0.36) / 2) * P, sy = h / 2 - SLOT.y * P - ((SLOT.h + 0.36) / 2) * P;
   ctx.fillStyle = "#f7eedb"; ctx.beginPath(); ctx.roundRect(sx, sy, (SLOT.w + 0.36) * P, (SLOT.h + 0.36) * P, ((SLOT.h + 0.36) / 2) * P); ctx.fill();
   for (let k = 0; k < 900; k++) { ctx.fillStyle = rnd() < 0.5 ? "rgba(70,40,10,0.05)" : "rgba(255,255,255,0.09)"; ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 5, 1); }
@@ -66,6 +66,39 @@ PLASTICS.forEach((p, i) => {
     return shoot(t.group, 10.2, 6.6, 520);
   };
 });
+// The same tape for the share cards and the crate video, larger, in the colour
+// its record has in the app. Whoever uses it writes on the label.
+const ACCENTS = ["#ffab8f", "#a99bff", "#ffdf9e", "#8fe6e0", "#ff6f91"];
+const PRINT = [["#8f4fa0", "#ef7c92", "#f6bd8c"], ["#e8765c", "#f0a35e", "#f3cf7a"], ["#5b56a6", "#8f86d8", "#c9b8ee"], ["#a83f62", "#e58fb0", "#f4c8b8"], ["#2f7f86", "#6fb6b8", "#cfe3d4"]];
+ACCENTS.forEach((p, i) => {
+  things["cards/tape-" + i] = () => {
+    const t = buildTape(null, p, () => {});
+    const map = (t.front.material as THREE.MeshPhysicalMaterial).map!;
+    blank(map.image as HTMLCanvasElement, PRINT[i], 15 + i); map.anisotropy = 16; map.needsUpdate = true;
+    t.reels.forEach((r, k) => { r.rotation.z = 0.2 + k * 0.6; });
+    return shoot(t.group, 10.2, 6.6, 680);
+  };
+});
+things["cards/tape-video"] = () => {
+  const t = buildTape(null, ACCENTS[0], () => {});
+  const map = (t.front.material as THREE.MeshPhysicalMaterial).map!;
+  blank(map.image as HTMLCanvasElement, PRINT[0], 15); map.anisotropy = 16; map.needsUpdate = true;
+  t.reels.forEach((r) => (r.visible = false));
+  return shoot(t.group, 10.2, 6.6, 680);
+};
+// Its working parts, for the video to wind: a full reel of tape, a hub, and the
+// light on the window over them.
+things["cards/pack"] = () => {
+  const r = buildTape(null, PLASTICS[0], () => {}).reels[0]; r.removeFromParent(); r.position.set(0, 0, 0); r.children[0].visible = false;
+  return shoot(r, 4.5, 4.5, 240);
+};
+things["cards/pane"] = () => {
+  const t = buildTape(null, PLASTICS[0], () => {});
+  t.group.children.forEach((c) => (c.visible = c.renderOrder === 2));
+  const g = new THREE.Group(); t.group.position.y = -(LABEL.y + SLOT.y); g.add(t.group);
+  return shoot(g, SLOT.w, SLOT.h, 440);
+};
+things["cards/hub"] = () => things.hub();
 things.hub = () => {
   const t = buildTape(null, PLASTICS[0], () => {});
   const r = t.reels[1]; r.removeFromParent(); r.position.set(0, 0, 0); r.children[1].visible = false;
@@ -151,8 +184,11 @@ for (const name of only.length ? only : names) {
   const url = await page.evaluate((x) => window.shoot(x), name);
   const photo = sharp(Buffer.from(url.split(",")[1], "base64"));
   const { width } = await photo.metadata();
-  const pic = await photo.resize(Math.min(width, name === "hub" ? 112 : 560)).webp({ quality: 80, effort: 6 }).toBuffer();
-  writeFileSync(`${root}public/objects/${name}.webp`, pic);
+  // Satori, which draws the share cards, reads PNG and not WebP.
+  const png = /^cards\/tape-\d/.test(name);
+  const sized = photo.resize(Math.min(width, name === "hub" ? 112 : name.startsWith("cards/") ? 1240 : 560));
+  const pic = await (png ? sized.png({ palette: true, quality: 90, effort: 9 }) : sized.webp({ quality: 82, effort: 6 })).toBuffer();
+  writeFileSync(`${root}public/${name.startsWith("cards/") ? name : `objects/${name}`}.${png ? "png" : "webp"}`, pic);
   console.log(name, `${(pic.length / 1024).toFixed(1)} kB`);
 }
 await browser.close();

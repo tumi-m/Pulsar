@@ -10,6 +10,8 @@
 import * as THREE from "three";
 import { canvas, colourTexture } from "./textures";
 import { sleeveFor } from "@/lib/sleeve";
+import type { Moment } from "@/lib/beat/ear";
+import { Spring } from "@/lib/beat/spring";
 import { buildSleeve, buildTape, type Drifter } from "./things";
 import { discGeometry, vinylMaterial } from "./vinyl";
 import type { SkyColours } from "./index";
@@ -95,6 +97,20 @@ function moodOf(px: Uint8ClampedArray | null, spare: readonly string[]): Mood {
           }
       f = out;
     }
+  // It is always the same evening: a cover with little colour of its own takes
+  // the dusk's, so grey card never makes grey weather.
+  const [deep, rose, peach] = ["#2c1d62", "#b0588f", "#ffb999"].map((h) => new THREE.Color(h).convertLinearToSRGB().toArray());
+  for (let i = 0; i < n; i++) {
+    const p = i * 3;
+    const l = f[p] * 0.3 + f[p + 1] * 0.59 + f[p + 2] * 0.11;
+    const chroma = Math.max(f[p], f[p + 1], f[p + 2]) - Math.min(f[p], f[p + 1], f[p + 2]);
+    const w = clamp(1.05 - chroma / 0.3, 0.26, 0.94);
+    const t = clamp(l * 2.1, 0, 2);
+    for (let k = 0; k < 3; k++) {
+      const dusk = t < 1 ? deep[k] + (rose[k] - deep[k]) * t : rose[k] + (peach[k] - rose[k]) * (t - 1);
+      f[p + k] += (dusk - f[p + k]) * w;
+    }
+  }
   const data = new Uint16Array(n * 4);
   for (let i = 0; i < n; i++) {
     for (let k = 0; k < 3; k++) data[i * 4 + k] = THREE.DataUtils.toHalfFloat(f[i * 3 + k]);
@@ -178,7 +194,7 @@ void main() {
   vec2 id = floor(g);
   float s = hash(id);
   vec2 o = fract(g) - 0.5 - (vec2(hash(id + 3.1), hash(id + 9.7)) - 0.5) * 0.7;
-  float star = step(0.86, s) * exp(-dot(o, o) * (130.0 + 420.0 * hash(id + 5.0))) * (0.6 + 0.4 * sin(uTime * (0.5 + s) + s * 90.0));
+  float star = step(0.93, s) * exp(-dot(o, o) * (130.0 + 420.0 * hash(id + 5.0))) * (0.6 + 0.4 * sin(uTime * (0.5 + s) + s * 90.0));
   float dark = 1.0 - smoothstep(0.16, 0.55, dot(c, vec3(0.333)));
   c += star * dark * vec3(1.0, 0.95, 0.9) * 0.85;
   // Grain: film, not noise. It also hides the steps in a slow gradient.
@@ -190,13 +206,15 @@ const FULL_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Posit
 
 const MOTE_VERT = /* glsl */ `
 attribute float aS;
-uniform float uTime; uniform float uPos; uniform float uScale; uniform float uLevel;
+uniform float uTime; uniform float uPos; uniform float uScale; uniform float uLevel; uniform float uKick;
 varying float vA;
 void main() {
   vec3 p = position;
   // They pass at their own distance's rate, which is what makes it a space.
   p.y = mod(p.y + uPos * 9.0 + uTime * (0.05 + aS * 0.05) + 11.0, 22.0) - 11.0;
   p.x += sin(uTime * 0.2 + aS * 40.0) * 0.4;
+  // A kick is a push of air: it moves what is near the record most.
+  p.xy += normalize(p.xy + 0.001) * uKick * 0.8 * exp(-length(p.xy) * 0.22) * (0.5 + aS);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = clamp((0.03 + aS * aS * 0.13) * uScale / -mv.z, 1.0, 22.0);
@@ -296,6 +314,8 @@ export interface SpaceOptions {
 }
 
 const VIEW = 10;
+/** How far out of its sleeve a record waits. */
+const REST = 0.28;
 const FOV = 30;
 
 export class Space {
@@ -320,7 +340,14 @@ export class Space {
   private playing = false;
   private run = 0;
   private level = 0;
-  private toLevel = 0;
+  private heard: Moment | null = null;
+  /** The clip in front, on its springs: toward you on a kick, tipping one way and then the other, and its tape a little after. */
+  private lunge = new Spring(3.1, 0.3);
+  private tip = new Spring(1.9, 0.26);
+  private nod = new Spring(2.3, 0.3);
+  private dangle = new Spring(1.5, 0.18);
+  private flare = new Spring(3, 0.6);
+  private side = 1;
   private push = 0;
   private aim = { x: 0, y: 0 };
   private at = { x: 0, y: 0 };
@@ -366,7 +393,7 @@ export class Space {
     this.motes = new THREE.Points(g, new THREE.ShaderMaterial({
       vertexShader: MOTE_VERT, fragmentShader: MOTE_FRAG, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uTime: { value: 0 }, uPos: { value: 0 }, uScale: { value: 1 }, uLevel: { value: 0 }, uC: { value: new THREE.Color("#ffe9d8") } },
+      uniforms: { uKick: { value: 0 }, uTime: { value: 0 }, uPos: { value: 0 }, uScale: { value: 1 }, uLevel: { value: 0 }, uC: { value: new THREE.Color("#ffe9d8") } },
     }));
     this.motes.frustumCulled = false;
 
@@ -474,7 +501,7 @@ export class Space {
     }
     if (h.stop.kind === "tape") {
       const t = buildTape(who, ["#f1b7a4", "#b3a9f2", "#f4ead9", "#8fd0cf"][h.at % 4], () => (this.dirty = true));
-      t.group.scale.setScalar(0.072);
+      t.group.scale.setScalar(0.047);
       p.tape = new THREE.Group();
       p.tape.add(t.group);
       p.reels = t.reels;
@@ -560,8 +587,9 @@ export class Space {
     this.playing = on;
     this.dirty = true;
   }
-  setLevel(v: number) {
-    this.toLevel = v;
+  /** What the music is doing this frame (lib/beat/ear.ts). */
+  hear(m: Moment | null) {
+    this.heard = m;
   }
   /** Which of a pair is up. */
   setHalf(i: number, half: number) {
@@ -600,8 +628,9 @@ export class Space {
     const tall = this.aspect < 0.8;
     const wide = VIEW * this.aspect;
     // On a phone it fills the width; on a desk it leaves the words their room.
-    const size = tall ? Math.min(wide * 0.63, 4.1) : 3.9;
-    const cy = tall ? 1.75 : 1.32;
+    const size = tall ? Math.min(wide * 0.72, 4.6) : 4.75;
+    // `.clip-play` in clips.css sits on this point.
+    const cy = tall ? 1.15 : 0.87;
     const dist = VIEW / 2 / Math.tan((FOV * Math.PI) / 360);
     this.camera.position.set(this.at.x * 0.5, this.at.y * 0.35, dist);
     this.camera.lookAt(0, 0, 0);
@@ -622,10 +651,12 @@ export class Space {
       h.root.position.set(Math.sin(off * 1.6) * 1.1 * (h.seed > 0.5 ? 1 : -1), cy + off * VIEW * 1.18, -far * far * 3.4);
       h.root.rotation.set(-off * 0.95, off * 0.5 * (h.seed > 0.5 ? 1 : -1), off * 0.22);
       h.root.scale.setScalar(size * (lone ? 1 : 0.86));
-      const beat = 1 + (Math.abs(off) < 0.5 ? this.level : 0) * 0.03;
+      // Only what is in front of you is being played.
+      const mine = 1 - smooth(clamp(Math.abs(off) * 2, 0, 1));
       h.pieces.forEach((p, k) => {
         const ph = h.seed * 6.3 + k * 2.1;
-        if (lone) p.root.position.set(-0.03 - 0.15 * smooth(p.out), Math.sin(t * 0.62 + ph) * 0.022, 0);
+        // In the middle until it plays; then over a little, for the record coming out.
+        if (lone) p.root.position.set(0.15 * (smooth(REST) - smooth(p.out)), Math.sin(t * 0.62 + ph) * 0.022, 0);
         else {
           // The two pass round each other: what was behind comes forward.
           const a = (h.half + k) * Math.PI;
@@ -637,11 +668,12 @@ export class Space {
         p.root.scale.multiplyScalar(1);
         const behind = lone ? 0 : 1 - (Math.cos((h.half + k) * Math.PI) + 1) / 2;
         p.body.rotation.set(
-          0.05 + Math.sin(t * 0.47 + ph) * 0.05 - this.at.y * 0.16,
+          0.05 + Math.sin(t * 0.47 + ph) * 0.05 - this.at.y * 0.16 + this.nod.x * mine,
           (h.seed > 0.5 ? -0.24 : 0.2) + Math.sin(t * 0.39 + ph * 1.7) * 0.13 + this.at.x * 0.3 - behind * 0.25 + smooth(h.told) * Math.PI * (h.stop.kind === "secret" ? 1 : 0),
-          (h.seed - 0.5) * 0.12 + Math.sin(t * 0.31 + ph) * 0.02 + behind * 0.1
+          (h.seed - 0.5) * 0.12 + Math.sin(t * 0.31 + ph) * 0.02 + behind * 0.1 + this.tip.x * mine * (1 - behind)
         );
-        p.body.scale.setScalar(beat);
+        p.body.position.z = this.lunge.x * mine * (1 - behind) * 2.4;
+        p.body.scale.setScalar(1 + this.lunge.x * mine * (1 - behind) * 0.5);
         const flip = h.stop.kind === "secret" ? Math.cos(smooth(h.told) * Math.PI) : 1;
         if (p.disc) {
           p.disc.position.set((0.05 + 0.34 * smooth(p.out)) * (flip < 0 ? -1 : 1), 0, 0);
@@ -651,8 +683,9 @@ export class Space {
           if (p.wax) p.wax.uniforms.uTurn.value = h.spin;
         }
         if (p.tape) {
-          p.tape.position.set(0.24 + 0.1 * smooth(p.out), -0.34 + Math.sin(t * 0.8 + ph + 1) * 0.018, 0.26);
-          p.tape.rotation.set(-0.08 + Math.sin(t * 0.5 + ph) * 0.05, -0.1 + Math.sin(t * 0.44 + ph) * 0.1, -0.13 + Math.sin(t * 0.36) * 0.03);
+          p.tape.position.set(0.33 + 0.08 * smooth(p.out), -0.36 + Math.sin(t * 0.8 + ph + 1) * 0.018, 0.26);
+          p.tape.rotation.set(-0.08 + Math.sin(t * 0.5 + ph) * 0.05, -0.1 + Math.sin(t * 0.44 + ph) * 0.1, -0.13 + Math.sin(t * 0.36) * 0.03 + this.dangle.x * mine);
+          p.tape.position.y += this.lunge.x * mine * 0.5;
         }
       });
     }
@@ -705,9 +738,26 @@ export class Space {
     }
     this.time += dt;
     // Up to speed in a third of a second, down over about one, as a deck does.
-    this.run = damp(this.run, this.playing ? 1 : 0, this.playing ? 7 : 2.6, dt);
+    const m = this.heard;
+    // It turns when there is sound, not when somebody has asked for it.
+    const on = m ? m.running : this.playing;
+    this.run = damp(this.run, on ? 1 : 0, on ? 7 : 2.6, dt);
     this.push = damp(this.push, 0, 3.4, dt);
-    this.level = damp(this.level, this.toLevel, this.toLevel > this.level ? 18 : 5, dt);
+    this.level = damp(this.level, m?.level ?? 0, (m?.level ?? 0) > this.level ? 30 : 5, dt);
+    if (m) {
+      if (m.beat >= 0) this.side = m.beat % 2 ? -1 : 1;
+      // What was struck; or, in a song nobody strikes, a softer push on the pulse.
+      const push = Math.max(m.kick, m.beat >= 0 ? (m.beat === 0 ? 0.42 : 0.26) * m.level : 0);
+      if (push > 0.1) {
+        this.lunge.hit(push * 0.062);
+        this.nod.hit(-push * 0.034);
+        this.tip.hit(push * 0.03 * this.side);
+        this.dangle.hit(push * 0.09 * this.side);
+        this.flare.hit(push * 0.75);
+      }
+      if (m.snap > 0.35) this.dangle.hit(-m.snap * 0.03 * this.side);
+    }
+    for (const s of [this.lunge, this.nod, this.tip, this.dangle, this.flare]) s.step(dt);
     this.at.x = damp(this.at.x, this.aim.x, 4, dt);
     this.at.y = damp(this.at.y, this.aim.y, 4, dt);
     for (const [i, h] of this.hung) {
@@ -718,14 +768,15 @@ export class Space {
       h.told = damp(h.told, h.toTold, 4.2, dt);
       h.pieces.forEach((p, k) => {
         const up = here && this.playing && (h.pieces.length === 1 || k === h.toHalf) && (h.stop.kind !== "secret" || h.toTold > 0);
-        p.out = damp(p.out, up ? 1 : here ? 0.28 : 0, 3.2, dt);
+        p.out = damp(p.out, up ? 1 : here ? REST : 0, 3.2, dt);
         for (const r of p.reels) r.rotation.z -= dt * ((here ? this.run * 2.1 : 0) + (here ? this.push * 0.5 : 0) + 0.04);
       });
     }
     this.backdrop.material.uniforms.uTime.value = this.time;
-    this.backdrop.material.uniforms.uLevel.value = this.level;
+    this.backdrop.material.uniforms.uLevel.value = Math.max(0, this.level * 0.5 + this.flare.x);
     this.motes.material.uniforms.uTime.value = this.time;
     this.motes.material.uniforms.uLevel.value = this.level;
+    this.motes.material.uniforms.uKick.value = this.flare.x;
     this.pose();
     this.dirty = false;
     return true;

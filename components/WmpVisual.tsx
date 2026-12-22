@@ -46,7 +46,7 @@ export function WmpVisual({
 
   // Refs so the render loop never rebuilds on play/pause.
   const modeRef = useRef<WmpMode>(mode);
-  const getAnalyserRef = useRef(player.getAnalyser);
+  const getSoundRef = useRef(player.getSound);
   const playingRef = useRef(player.playing);
   useEffect(() => {
     modeRef.current = mode;
@@ -67,9 +67,9 @@ export function WmpVisual({
     };
   }, [release?.artwork_url]);
   useEffect(() => {
-    getAnalyserRef.current = player.getAnalyser;
+    getSoundRef.current = player.getSound;
     playingRef.current = player.playing;
-  }, [player.getAnalyser, player.playing]);
+  }, [player.getSound, player.playing]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -95,8 +95,7 @@ export function WmpVisual({
     ro.observe(canvas);
 
     // ── analysis ──────────────────────────────────────
-    // Shared engine: log-spaced bands, onset detection and auto-gain, plus
-    // synthesised motion on touch devices where there is no analyser at all.
+    // Shared engine: the song's own beats and bands (lib/beat), on every device.
     const BANDS = touch ? 32 : 48;
     const engine = new AudioEngine({ bands: BANDS });
     const peaks = new Float32Array(BANDS); // falling peak caps
@@ -241,7 +240,7 @@ export function WmpVisual({
       last = ms;
       t += 0.016;
 
-      af = engine.update(getAnalyserRef.current?.() ?? null, ms > 0 ? Math.min(0.1, (ms - lastFrame) / 1000) : 0.016, playingRef.current);
+      af = engine.update(getSoundRef.current?.() ?? null, ms > 0 ? Math.min(0.1, (ms - lastFrame) / 1000) : 0.016, playingRef.current);
       lastFrame = ms;
       t = af.time;
 

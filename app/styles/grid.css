@@ -155,6 +155,8 @@ html[data-group="year"] .sec-h[data-level="year"] {
   align-items: baseline;
   gap: 12px;
 }
+.sec-h-label { transition: opacity var(--dur-fast) var(--ease-out); }
+.sec-h[data-past] .sec-h-label { opacity: 0; }
 .sec-h-title {
   font-size: 25px;
   font-weight: 330;

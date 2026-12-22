@@ -66,6 +66,7 @@ const actions = {
   setNextProvider: vi.fn(),
   ensureGraph: vi.fn(() => null),
   getAnalyser: vi.fn(() => null),
+  getSound: vi.fn(() => ({ url: null, at: 0, running: false, lag: 0 })),
 };
 
 vi.mock("@/components/player/PlayerProvider", () => ({

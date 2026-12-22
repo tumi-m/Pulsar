@@ -40,12 +40,9 @@ export const COLOR = {
   lcd: "#8fe6e0",
   cream: "#fdf3e6",
   creamBottom: "#f1e0cb",
-  tape: "#4a2c22",
   /** Ink written on a tape's paper. */
   labelInk: "#15112e",
   labelInkSoft: "rgba(21, 17, 46, 0.62)",
-  /** The faint lines you write on. */
-  rule: "rgba(98, 90, 133, 0.28)",
 } as const;
 
 /**
@@ -74,4 +71,4 @@ export const COVER_TOP = 262;
 /** The title starts here; its two lines, the artist and the year end by ~1400. */
 export const TITLE_TOP = 1092;
 /** The tape, afloat in front of the record at the foot of the frame. */
-export const TAPE = { left: 260, top: 1452, width: 560, height: 352 } as const;
+export const TAPE = { left: 240, top: 1440, width: 600, height: 388 } as const;

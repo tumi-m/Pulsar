@@ -6,7 +6,7 @@
  *   node scripts/motion/render-orbit.mjs [sky …]
  *
  * It uses the same scene (lib/orbit) with nobody drifting round it and a blank
- * label, and the colours in app/styles/sky.css. The camera frames by height, so
+ * label (the page lays today's cover on it: .hero-label in app/styles/chrome.css), and the colours in app/styles/sky.css. The camera frames by height, so
  * one wide and one tall picture fit every window at `auto 100%`.
  */
 import { createRequire } from "node:module";
@@ -30,7 +30,7 @@ const out = await build({
 });
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 mkdirSync(`${root}public/sky`, { recursive: true });
-for (const [shape, w, h] of [["wide", 2000, 900], ["tall", 760, 900]]) {
+await Promise.all([["wide", 2000, 900], ["tall", 760, 900]].map(async ([shape, w, h]) => {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   await page.setContent(`<style>html,body{margin:0;background:transparent}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas>`);
   await page.addScriptTag({ content: out.outputFiles[0].text });
@@ -44,11 +44,11 @@ for (const [shape, w, h] of [["wide", 2000, 900], ["tall", 760, 900]]) {
       o.render();
     }, { sky, w, h });
     const png = await page.screenshot({ omitBackground: true });
-    // Soft and seen for a moment: three quarters of the pixels are plenty.
-    const avif = await sharp(png).resize({ height: 720 }).avif({ quality: 40, effort: 6 }).toBuffer();
+    // Where there is no graphics chip this is the record, so its grooves have to hold.
+    const avif = await sharp(png).avif({ quality: 44, effort: 5 }).toBuffer();
     writeFileSync(`${root}public/sky/planet-${id}-${shape}.avif`, avif);
     console.log(id, shape, `${Math.round(avif.length / 1024)} kB`);
   }
   await page.close();
-}
+}));
 await browser.close();

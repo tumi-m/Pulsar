@@ -27,6 +27,8 @@
     "motion:icons": "node scripts/motion/icons.mjs",
     "motion:card-skies": "node scripts/motion/render-card-skies.mjs",
     "motion:objects": "node scripts/motion/render-objects.mjs",
+    "motion:tapes": "node scripts/motion/render-tapes.mjs",
+    "motion:moods": "node scripts/motion/render-moods.mjs",
     "motion:cards": "tsx scripts/motion/build-cards.tsx",
     "motion:svg": "svgo --config svgo.config.mjs -r -f public",
     "motion:lottie": "tsx scripts/motion/build-lottie.ts",

@@ -193,13 +193,14 @@ html[data-sky="escher"] {
 }
 .sky-stars {
   background:
-    url("/sky/stars.svg") 0 0 / 800px 800px,
-    url("/sky/stars.svg") 310px 170px / 470px 470px;
-  opacity: 0.75;
+    url("/sky/stars-bright.svg") 90px -60px,
+    url("/sky/stars-some.svg") -210px 130px,
+    url("/sky/stars-faint.svg") 0 0;
+  opacity: 0.8;
   transition: opacity 900ms linear;
 }
 /* Further down there is text over them: they fade back. */
-html[data-hero-out] .sky-stars { opacity: 0.34; }
+html[data-hero-out] .sky-stars { opacity: 0.3; }
 @keyframes skyDrift {
   from { transform: translate3d(-3%, 1.5%, 0) scale(1.02) rotate(-1deg); }
   to { transform: translate3d(4%, -2.5%, 0) scale(1.14) rotate(2deg); }

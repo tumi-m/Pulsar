@@ -17,6 +17,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import type { Sound } from "@/lib/beat/ear";
 import { usePlayerActions, usePlayerState, useTransport, type QueueInfo } from "./PlayerProvider";
 import { serviceLabel, type ServiceId } from "@/lib/connect/store";
 import { TransportKeys } from "./TransportKeys";
@@ -155,7 +156,7 @@ export function NowPlayingBar() {
   // A clip is its own player: the bar comes back when you leave.
   const away = usePathname() === "/clips";
   const { current, playing, shuffle, mode, queue, lastMove, moveSeq, service } = usePlayerState();
-  const { stop, ensureGraph, getAnalyser, toggleShuffle, setMode, next } = usePlayerActions();
+  const { stop, ensureGraph, getSound, toggleShuffle, setMode, next } = usePlayerActions();
   const desktop = useMediaQuery(MD_QUERY);
   const lg = useMediaQuery(LG_QUERY);
   const reduced = useReducedMotion();
@@ -499,7 +500,7 @@ export function NowPlayingBar() {
                         <span className="pointer-events-none absolute inset-x-1 bottom-1 h-3">
                           <LevelMeter
                             playing={playing}
-                            getAnalyser={getAnalyser}
+                            getSound={getSound}
                             bars={5}
                             className="h-full w-full text-cream drop-shadow-[0_1px_3px_rgba(6,3,20,0.7)]"
                           />
@@ -535,7 +536,7 @@ export function NowPlayingBar() {
                   shuffle={shuffle}
                   mode={mode}
                   wide={lg}
-                  getAnalyser={getAnalyser}
+                  getSound={getSound}
                   onMode={() => {
                     playSfx("key");
                     setMode(mode === "cont" ? "loop" : "cont");
@@ -707,7 +708,7 @@ function Lcd({
   shuffle,
   mode,
   wide,
-  getAnalyser,
+  getSound,
   onMode,
 }: {
   queue: QueueInfo | null;
@@ -718,7 +719,7 @@ function Lcd({
   mode: "loop" | "cont";
   /** lg and up: the full seven-bar ladder. Below lg (768–1023) a narrow four-bar one, so the meter is in the LCD at every desktop width (§5.4). */
   wide: boolean;
-  getAnalyser: () => AnalyserNode | null;
+  getSound: () => Sound | null;
   onMode: () => void;
 }) {
   const lamp = shuffle ? "shuf" : mode;
@@ -746,7 +747,7 @@ function Lcd({
       <span className={`block h-5 flex-shrink-0 ${wide ? "w-11" : "w-6"}`} data-lcd="meter">
         <LevelMeter
           playing={playing && scrub === null}
-          getAnalyser={getAnalyser}
+          getSound={getSound}
           bars={wide ? 7 : 4}
           segments={6}
           className="h-full w-full"

@@ -57,8 +57,8 @@ export interface PulsarEventMap {
   "pulsar-format-change": MediaFormat;
   /** Release-type filter changed. */
   "pulsar-type-change": ShowType;
-  /** Re-run the onboarding quiz. */
-  "pulsar-retake-quiz": undefined;
+  /** Open the visual survey; `picked` answers its first pair (components/TasteInvite). */
+  "pulsar-retake-quiz": { picked: string } | undefined;
   /** Theme changed. */
   "pulsar-theme-change": string;
 

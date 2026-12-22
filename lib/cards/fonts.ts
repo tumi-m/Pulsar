@@ -32,12 +32,14 @@ interface FontFile {
 export const FONT_FILES: readonly FontFile[] = [
   { file: "lib/cards/fonts/Archivo-ExpandedLight.ttf", name: CARD_FONT.wide, weight: 300 },
   { file: "lib/cards/fonts/Archivo-Medium.ttf", name: CARD_FONT.sans, weight: 500 },
-  { file: "lib/cards/fonts/CoveredByYourGrace.ttf", name: CARD_FONT.hand, weight: 400 },
+  { file: "lib/cards/fonts/CoveredByYourGrace.ttf", name: "Covered By Your Grace", weight: 400 },
   ...INTER_SUBSETS.map((s) => ({
     file: `node_modules/@fontsource/inter/files/inter-${s}-400-normal.woff`,
     name: `Inter ${s}`,
     weight: 400 as const,
   })),
+  // Last, so only handwriting asks for it: theme.ts names it after the first.
+  { file: "lib/cards/fonts/Caveat-Cyrillic.ttf", name: "Caveat", weight: 400 },
 ];
 
 let loading: Promise<Font[]> | null = null;

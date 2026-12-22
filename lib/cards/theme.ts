@@ -24,7 +24,6 @@ export const CARD_COLOR = {
   lcd: "#8fe6e0",
   creamTop: "#fdf3e6",
   creamBottom: "#f1e0cb",
-  tape: "#3a2a20",
   /** Ink written on a tape's paper. */
   labelInk: "#15112e",
   labelInkSoft: "rgba(21, 17, 46, 0.62)",
@@ -47,12 +46,13 @@ export const CARD_ACCENTS = [
  * Not imported from there: that module is a client component that pulls in
  * next/image, which a route handler and the tsx build script can't use.
  */
-export function cardAccent(artist: string): string {
+export function cardAccentIndex(artist: string): number {
   const seed = artist.toLowerCase();
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  return CARD_ACCENTS[h % CARD_ACCENTS.length];
+  return h % CARD_ACCENTS.length;
 }
+export const cardAccent = (artist: string): string => CARD_ACCENTS[cardAccentIndex(artist)];
 
 /** Font family names registered with Satori by lib/cards/fonts.ts. */
-export const CARD_FONT = { wide: "Archivo Wide", sans: "Archivo", hand: "Covered By Your Grace" } as const;
+export const CARD_FONT = { wide: "Archivo Wide", sans: "Archivo", hand: "Covered By Your Grace, Caveat" } as const;

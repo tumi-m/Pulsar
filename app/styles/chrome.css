@@ -67,6 +67,7 @@ html:has(.clips) .site-nav::before { opacity: 0; }
   position: absolute;
   z-index: -1;
   inset: 0;
+  container-type: size;
   /* The near edge of the record goes down into the dark with the page. */
   -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent 99%);
   mask-image: linear-gradient(180deg, #000 82%, transparent 99%);
@@ -88,7 +89,46 @@ html:has(.clips) .site-nav::before { opacity: 0; }
   background: var(--planet) center / auto 100% no-repeat;
   transition: opacity 700ms var(--ease-out) 350ms;
 }
-.hero-stage[data-ready] .hero-poster { opacity: 0; }
+.hero-stage[data-ready] :is(.hero-poster, .hero-label) { opacity: 0; }
+/* Where the picture's label is, by the picture's own height (the numbers are
+   the camera's: lib/orbit, place()). A circle, seen from low down. */
+.hero-label {
+  position: absolute;
+  left: 50%;
+  top: 86.56cqh;
+  width: 44.8cqh;
+  aspect-ratio: 1;
+  margin: -22.4cqh 0 0 -22.4cqh;
+  transform: scaleY(0.29);
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 700ms var(--ease-out) 350ms;
+}
+.hero-label-face { position: absolute; inset: 0; }
+.hero-label::after {
+  /* The same evening falls on it, and stays put while it turns. */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--sky-sun) 34%, transparent), transparent 46%, rgb(var(--deck-900-rgb) / 0.3));
+}
+.hero-label[data-turning] .hero-label-face { animation: labelTurn 4.4s linear infinite; }
+@keyframes labelTurn { to { transform: rotate(360deg); } }
+.hero-label-hole {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 4.4%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #120b22;
+}
+@media (max-aspect-ratio: 85/100) {
+  .hero-label { top: 76.73cqh; width: 19.8cqh; margin: -9.9cqh 0 0 -9.9cqh; transform: scaleY(0.46); }
+}
+html:is([data-hidden], [data-scrolling], [data-overlay], [data-hero-out]) .hero-label-face { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .hero-label[data-turning] .hero-label-face { animation: none; } }
 
 .hero-words {
   position: relative;

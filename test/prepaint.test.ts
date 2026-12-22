@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PREPAINT_SCRIPT, buildPrepaintScript } from "@/lib/prepaint";
 import { ZOOM_KEY, colsForWidth, computeCols, gridGrouping, isCompact, parseZoom, prepaintAttrs } from "@/lib/grid";
+import { TASTED_KEYS } from "@/lib/taste";
 
 /**
  * The pre-paint script is a string generated from lib/grid's constants. It
@@ -42,13 +43,28 @@ afterEach(() => {
 });
 
 describe("PREPAINT_SCRIPT", () => {
+  it("marks a visitor who answered the survey or said not now", () => {
+    const run = () => {
+      root().removeAttribute("data-tasted");
+      new Function(PREPAINT_SCRIPT)();
+      return root().hasAttribute("data-tasted");
+    };
+    expect(run()).toBe(false);
+    for (const key of TASTED_KEYS) {
+      localStorage.setItem(key, "1");
+      expect(run()).toBe(true);
+      localStorage.removeItem(key);
+    }
+    expect(run()).toBe(false);
+  });
+
   it("is one minified IIFE with no line breaks, built from lib/grid's constants", () => {
     expect(PREPAINT_SCRIPT).toBe(buildPrepaintScript());
     expect(PREPAINT_SCRIPT.startsWith("(function(){")).toBe(true);
     expect(PREPAINT_SCRIPT.endsWith("})()")).toBe(true);
     expect(PREPAINT_SCRIPT).not.toMatch(/\n/);
     expect(PREPAINT_SCRIPT).toContain(JSON.stringify(ZOOM_KEY));
-    expect(PREPAINT_SCRIPT.length).toBeLessThan(700);
+    expect(PREPAINT_SCRIPT.length).toBeLessThan(820);
   });
 
   it("equals the TypeScript for widths 320–2560 (step 16) × zoom −6..+6", () => {

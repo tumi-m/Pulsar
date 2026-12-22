@@ -31,7 +31,6 @@ import { lazyPanel } from "@/lib/lazyPanel";
 import { loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
 import {
   loadProfile,
-  clearProfile,
   scoreRelease,
   tileSizes,
   learnedProfile,
@@ -52,7 +51,6 @@ interface ReleaseGridProps {
 }
 
 const PAGE = 60;
-const SKIP_KEY = "pulsar_quiz_skipped";
 /** The album opens as the right-half panel from here, and the grid is pushed. */
 const DESKTOP = "(min-width: 1024px)";
 /** At most this many in-view tiles are FLIP'd (lib/flipGrid). */
@@ -194,7 +192,8 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   const [visualizing, setVisualizing] = useState<Release | null>(null);
   const [visible, setVisible] = useState(PAGE);
   const [profile, setProfile] = useState<TasteProfile | null>(null);
-  const [showQuiz, setShowQuiz] = useState(false);
+  /** The survey: shut, or open with the first pair answered or not. */
+  const [survey, setSurvey] = useState<{ first?: string } | null>(null);
   const [format, setFormat] = useState<MediaFormat>("vinyl");
   const [query, setQuery] = useState("");
   // Server-side search results reach beyond the homepage's ~600-release
@@ -540,20 +539,12 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     return list;
   }, []);
 
-  const retakeQuiz = useCallback(() => {
-    clearProfile();
-    localStorage.removeItem(SKIP_KEY);
-    setProfile(null);
-    profileRef.current = null;
-    setView("latest");
-    freezeTaste(null);
-    setShowQuiz(true);
-  }, [freezeTaste]);
+  // What they told it last time stands until they finish telling it again.
+  const openSurvey = useCallback((first?: string) => setSurvey({ first }), []);
 
   useEffect(() => {
     const p = loadProfile();
     if (p) setProfile(p);
-    else if (!localStorage.getItem(SKIP_KEY)) setShowQuiz(true);
     profileRef.current = p;
     freezeTaste(p);
     setFormat(loadFormat());
@@ -582,17 +573,17 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     window.addEventListener("pulsar-collection-change", onChange);
     window.addEventListener("pulsar-format-change", onFormat);
     window.addEventListener("pulsar-type-change", onType);
-    window.addEventListener("pulsar-retake-quiz", retakeQuiz);
+    const offSurvey = on("pulsar-retake-quiz", (d) => openSurvey(d?.picked));
     return () => {
       window.removeEventListener("pulsar-collection-change", onChange);
       window.removeEventListener("pulsar-format-change", onFormat);
       window.removeEventListener("pulsar-type-change", onType);
-      window.removeEventListener("pulsar-retake-quiz", retakeQuiz);
+      offSurvey();
       offOpen();
       offDiscography();
       if (discography) clearTimeout(discography);
     };
-  }, [freezeTaste, openRelease, retakeQuiz]);
+  }, [freezeTaste, openRelease, openSurvey]);
 
   // Tracks already played this shuffle cycle — so shuffle never repeats a song
   // until the whole pool has been heard.
@@ -941,21 +932,21 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
 
   return (
     <>
-      {/* onboarding quiz — first visit only */}
+      {/* The visual survey, when it is asked for. */}
       <AnimatePresence>
-        {showQuiz && (
+        {survey && (
           <OnboardingQuiz
+            first={survey.first}
             onComplete={(p) => {
               setProfile(p);
               profileRef.current = p;
               freezeTaste(p);
-              setShowQuiz(false);
+              setSurvey(null);
               setView("foryou");
+              // To the wall, which is what just changed.
+              requestAnimationFrame(() => document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior: "instant" }));
             }}
-            onSkip={() => {
-              localStorage.setItem(SKIP_KEY, "1");
-              setShowQuiz(false);
-            }}
+            onClose={() => setSurvey(null)}
           />
         )}
       </AnimatePresence>
@@ -1020,7 +1011,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                 </FilterRow>
               )}
               <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-4">
-                <button type="button" onClick={retakeQuiz} className="deck-key press-key h-11 px-4 text-[14px] font-medium">
+                <button type="button" onClick={() => openSurvey()} className="deck-key press-key h-11 px-4 text-[14px] font-medium">
                   {profile ? "Retake the taste quiz" : "Take the taste quiz"}
                 </button>
                 {(refineActive || activeGenre) && (

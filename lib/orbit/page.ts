@@ -50,13 +50,3 @@ export function welcome(): boolean {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
   return !nav.connection?.saveData && !(nav.deviceMemory && nav.deviceMemory <= 2) && graphics();
 }
-
-/** Loudness of what is playing, 0 to 1. */
-export function loudness(a: AnalyserNode | null, buf: { current: Uint8Array<ArrayBuffer> | null }): number {
-  if (!a) return 0;
-  if (!buf.current || buf.current.length !== a.fftSize) buf.current = new Uint8Array(a.fftSize);
-  a.getByteTimeDomainData(buf.current);
-  let sum = 0;
-  for (let i = 0; i < buf.current.length; i += 4) sum += ((buf.current[i] - 128) / 128) ** 2;
-  return Math.min(1, Math.sqrt(sum / (buf.current.length / 4)) * 2.6);
-}

@@ -60,10 +60,10 @@ export interface TapeInfo {
   genre?: string | null;
 }
 
-/** Pixels per machine unit on the label. A unit is a centimetre. */
-export const LABEL = { w: 9.1, h: 5.3, px: 140 };
+/** Pixels per machine unit on the label. A unit is a centimetre; `y` is how far its middle is above the shell's. */
+export const LABEL = { w: 9.1, h: 4.55, px: 140, y: 0.665 };
 /** The hole in the label for the hubs and the tape, in the label's own units, from its centre. */
-export const SLOT = { w: 7.1, h: 2.6, y: -0.34 };
+export const SLOT = { w: 7, h: 2.2, y: -0.33 };
 
 /** The sleeve art a tape carries on its label, decoded. Resolves null if the browser won't draw it. */
 export function loadArt(tape: TapeInfo): Promise<HTMLImageElement | null> {
@@ -147,10 +147,32 @@ export function drawBlank(c: HTMLCanvasElement) {
   ctx.fillRect(0, 0, c.width, c.height);
   ["#ff5f1f", "#ffc816", "#1ba68e"].forEach((colour, i) => {
     ctx.fillStyle = colour;
-    ctx.fillRect(0, (4.36 + i * 0.32) * P, c.width, 0.32 * P);
+    ctx.fillRect(0, c.height - (0.78 - i * 0.26) * P, c.width, 0.26 * P + 1);
   });
   ctx.fillStyle = "rgba(60, 90, 160, 0.28)";
   for (const y of [0.76, 1.24]) ctx.fillRect(0.34 * P, y * P, c.width - 0.68 * P, 2);
+}
+
+/** What the window throws back: two soft bars of light, leaning. */
+export function glareTexture(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(512, 160);
+  const bar = (x: number, w: number, a: number) => {
+    const g = ctx.createLinearGradient(x, 0, x + w, w * 0.42);
+    g.addColorStop(0, "rgba(255,255,255,0)");
+    g.addColorStop(0.3, `rgba(255,255,255,${a})`);
+    g.addColorStop(0.62, `rgba(255,255,255,${a * 0.7})`);
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 160);
+  };
+  bar(150, 110, 0.34);
+  bar(290, 42, 0.2);
+  const top = ctx.createLinearGradient(0, 0, 0, 60);
+  top.addColorStop(0, "rgba(255,255,255,0.22)");
+  top.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, 512, 160);
+  return colourTexture(c, 8);
 }
 
 export const LCD = { w: 420, h: 236 };

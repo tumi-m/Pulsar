@@ -86,16 +86,19 @@ function arcs(pen: Pen, { h, ink, rnd, open, live }: Brush) {
 /** Supergraphic: stripes that come in from one side and turn out of the other. */
 function ribbon(pen: Pen, { h, ink, rnd, live }: Brush) {
   const w = between(rnd, 62, 84);
-  const order = [ink.a, ink.c, ink.b, mix(ink.a, ink.b, 0.5)];
   const R = w * 4 + between(rnd, 60, 150);
   const cx = between(rnd, 240, 380) + Math.sin(live.t * 0.5) * 46;
   const cy = h * (h > 1000 ? 0.2 : 0.14) + R + Math.sin(live.t * 0.37) * 26;
   const x2 = cx + R + between(rnd, 40, 90);
   const flip = rnd() >= 0.5;
+  // It climbs as often as it falls, and any of the inks can lead.
+  const climbs = rnd() < 0.5;
+  const [first, then, last] = pick(rnd, [[ink.a, ink.c, ink.b], [ink.b, ink.a, ink.c], [ink.c, ink.b, ink.a]] as const);
+  const order = [first, then, last, mix(first, last, 0.5)];
   // Every stripe turns out on the same level, so they keep their width round the bend.
   const widest = x2 - (cx + R - w * 3.5);
   const y2 = Math.max(cy + 20, h - widest - w * (h > 1000 ? 6 : 0.9) + (Math.sin(live.t * 0.6 + 1) - Math.sin(1)) * 24);
-  pen.at(flip ? 1000 : 0, 0, 0, [flip ? -1 : 1, 1], () => {
+  pen.at(flip ? 1000 : 0, climbs ? h : 0, 0, [flip ? -1 : 1, climbs ? -1 : 1], () => {
     order.forEach((c, i) => {
       const r = R - w * (i + 0.5);
       const r2 = x2 - (cx + r);

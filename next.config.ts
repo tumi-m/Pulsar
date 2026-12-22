@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
       "./node_modules/@fontsource/inter/files/inter-*-400-normal.woff",
       "./lib/cards/fonts/*.ttf",
       "./public/cards/*.jpg",
+      "./public/cards/tape-*.png",
     ],
   },
   images: {
