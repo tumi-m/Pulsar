@@ -45,7 +45,7 @@ describe("what it chooses", () => {
 
   it("goes back when there is too little of it", () => {
     const got = readPicks({ songs: [{ number: 999_999, why: "?" }, { artist: "Burial", song: "Untrue", why: "" }] }, new Set([recordKey("Burial", "Untrue")]));
-    expect(got).toEqual({ ok: false, errors: ["No record has the number 999999.", '"Untrue" by Burial has been played or is already coming.', "That leaves 0 songs. Send 8."] });
+    expect(got).toEqual({ ok: false, errors: ["No record has the number 999999.", '"Untrue" by Burial has been played or is already coming.', "That leaves 0 songs. Send 10."] });
     expect(readPicks("nonsense", new Set()).ok).toBe(false);
   });
 

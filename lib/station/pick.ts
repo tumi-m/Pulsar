@@ -1,10 +1,9 @@
 import { answerWith, type Read } from "../ai/answer";
 import { isRecord, type JSONSchema } from "../ai/ollama";
 import { CATALOG } from "../catalog";
-import { namedRecord } from "../clips/feed";
 import { line } from "../dig/ask";
 import { theShop } from "../dig/shop";
-import { namedOutside } from "../lookup/records";
+import { songOutside } from "../lookup/records";
 import { recordKey } from "../match";
 import { shelfFor } from "../shelf-near";
 import type { Release } from "../types";
@@ -16,12 +15,15 @@ import { HANDFUL, type StationAsk, type StationReply, type StationSong } from ".
  * it names is looked up before it counts. Server-only.
  */
 
+/** Asked for, so that a handful is still one when a couple can't be found. */
+const SPARE = 2;
+
 const RULES = `You choose what plays next on a station at Pulsar, a record shop that lives on the
 internet. A listener picked one record and said: go on from here. You have the whole
 shop below. Every record in it has a number.
 
 CHOOSING
-- Hand over ${HANDFUL} songs, in the order they should play. Each has to follow from the one
+- Hand over ${HANDFUL + SPARE} songs, in the order they should play. Each has to follow from the one
   before it: the same pulse, the same room, the same hour of the night, a player they
   share. Drift, don't jump. By the end of a handful you can be somewhere the listener
   wouldn't have found from where they started.
@@ -35,8 +37,8 @@ CHOOSING
 - Never anything the station has already played or has coming.
 
 NAMING THEM
-- From the shop: its number. A number that is an album needs a song too: the one on that
-  album that belongs here, by its exact title.
+- From the shop: its number, and the song. A station plays songs, not albums: for an album
+  give the one song on it that belongs here, by its exact title.
 - From outside: the artist and the song, by their exact names. Only songs you are certain
   exist. It is checked, and one that can't be found is dropped.
 - why: nine words or fewer on what links it to the song before. "The same brushed drums,
@@ -51,14 +53,14 @@ const PARAMETERS: JSONSchema = {
   properties: {
     songs: {
       type: "array",
-      description: `${HANDFUL} songs, in order.`,
+      description: `${HANDFUL + SPARE} songs, in order.`,
       items: {
         type: "object",
-        required: ["why"],
+        required: ["song", "why"],
         properties: {
           number: { type: "integer", description: "The record's number, if it is in the shop." },
           artist: { type: "string", description: "Only for a song from outside the shop." },
-          song: { type: "string", description: "The song's exact title. Leave out only when the number is itself a song." },
+          song: { type: "string", description: "The song's exact title. Never an album's." },
           why: { type: "string", description: "Nine words or fewer." },
         },
       },
@@ -109,7 +111,7 @@ export function readPicks(args: unknown, not: ReadonlySet<string>): Read<Pick[]>
     artists.add(artist.toLowerCase());
     picks.push({ artist, title, why: line(x.why, 90).replace(/[.\s]+$/, ""), ...(record ? { record } : {}) });
   }
-  return picks.length >= ENOUGH ? { ok: true, value: picks.slice(0, HANDFUL) } : { ok: false, errors: [...errors.slice(0, 6), `That leaves ${picks.length} songs. Send ${HANDFUL}.`] };
+  return picks.length >= ENOUGH ? { ok: true, value: picks.slice(0, HANDFUL + SPARE) } : { ok: false, errors: [...errors.slice(0, 6), `That leaves ${picks.length} songs. Send ${HANDFUL + SPARE}.`] };
 }
 
 /** The song itself, once somebody says there is one. */
@@ -117,11 +119,10 @@ async function find(p: Pick): Promise<StationSong | null> {
   const why = p.why ? { why: p.why } : {};
   // A song in the shop, or a record chosen whole.
   if (p.record && recordKey(p.record.artist, p.record.title) === recordKey(p.artist, p.title)) return { release: p.record, ...why };
-  const got = await namedOutside(p.artist, p.title, false).catch(() => null);
-  if (got) {
-    // Filed as a song whatever Deezer calls it: the same id wherever it turns up.
-    const song = namedRecord(got.artist, p.title, p.record?.release_date.slice(0, 4));
-    return { release: { ...song, artwork_url: p.record?.artwork_url ?? got.artwork_url, genre: p.record?.genre ?? got.genre, mood: p.record?.mood ?? null }, ...why };
+  const song = await songOutside(p.artist, p.title).catch(() => null);
+  if (song) {
+    const { record: r } = p;
+    return { release: r ? { ...song, artwork_url: r.artwork_url ?? song.artwork_url, genre: r.genre, mood: r.mood, release_date: `${r.release_date.slice(0, 4)}-01-01` } : song, ...why };
   }
   // It isn't on there, or nobody could be asked. The record it named still is.
   return p.record ? { release: p.record, ...why } : null;
@@ -160,7 +161,7 @@ export async function pickNext(ask: StationAsk, signal?: AbortSignal): Promise<S
     // The shop is the same for everyone: the model's host keeps it warm.
     system: `${RULES}\n\n${theShop().text}`,
     user: askedFor(ask),
-    answer: { name: "play_next", description: `The next ${HANDFUL} songs, in order.`, parameters: PARAMETERS },
+    answer: { name: "play_next", description: `The next ${HANDFUL + SPARE} songs, in order.`, parameters: PARAMETERS },
     read: (args) => readPicks(args, not),
     temperature: 0.9,
     maxRounds: 2,
@@ -169,11 +170,14 @@ export async function pickNext(ask: StationAsk, signal?: AbortSignal): Promise<S
     signal,
   });
   if (got.ok) {
-    const songs = (await Promise.all(got.value.map(find))).filter((s): s is StationSong => s !== null);
+    const found = await Promise.all(got.value.map(find));
+    const lost = got.value.filter((_, i) => !found[i]);
+    if (lost.length) console.log(`[station] couldn't find ${lost.map((p) => `${p.title} by ${p.artist}`).join("; ")}`);
+    const songs = found.filter((s): s is StationSong => s !== null);
     // Two names for one song come back as one.
     const seen = new Set(not);
     const once = songs.filter(({ release: r }) => !seen.has(recordKey(r.artist, r.title)) && seen.add(recordKey(r.artist, r.title)));
-    if (once.length) return { songs: once, by: "model" };
+    if (once.length) return { songs: once.slice(0, HANDFUL), by: "model" };
   } else if (got.why !== "unconfigured") console.warn(`[station] ${got.why}`);
   return { songs: fromTheShelf(ask), by: "shelf" };
 }

@@ -52,6 +52,24 @@ export async function namedOutside(artist: string, title: string, detail: boolea
   return cover ? { ...named, artwork_url: cover } : named;
 }
 
+/**
+ * One song, by the names somebody gave it. Null when Deezer hasn't got it.
+ * Filed under its own title, so it has the same id wherever it turns up.
+ */
+export async function songOutside(artist: string, title: string): Promise<Release | null> {
+  const find = async (q: string) => {
+    const got = ((await deezer(`https://api.deezer.com/search/track?q=${encodeURIComponent(q)}&limit=15`)) as { data?: Track[] } | null)?.data ?? [];
+    return pickBestMatch(got, { artist, title }, (t) => ({ artist: t.artist?.name ?? "", title: t.title ?? "" }));
+  };
+  // By field first: for a short title the words alone bring back everybody else's.
+  const plain = (s: string) => s.replace(/"/g, " ");
+  const song = (await find(`artist:"${plain(artist)}" track:"${plain(title)}"`)) ?? (await find(`${artist} ${title}`));
+  if (!song?.artist?.name) return null;
+  const cover = song.album?.cover_xl ?? song.album?.cover_big;
+  const named = namedRecord(song.artist.name, title);
+  return cover ? { ...named, artwork_url: cover } : named;
+}
+
 /** Records for a few words. Null when Deezer wouldn't answer. */
 export async function wordsOutside(words: string, limit = 10): Promise<Release[] | null> {
   const found = (await deezer(`https://api.deezer.com/search/album?q=${encodeURIComponent(words)}&limit=${limit}`)) as { data?: Album[] } | null;

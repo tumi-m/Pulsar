@@ -74,13 +74,16 @@ FIRST, HOW WELL YOU KNOW IT. Be hard on yourself.
 - "neither": you know neither.
 
 THE PAGE. Two or three paragraphs, 120 to 220 words in all. Each does one job:
-- What it is like to have on, and what kind of evening it is for.
+- What it is like to have on, and what it does to a room.
 - What went into it: the people, the place, the time, what it is built from.
 - What it did to the music after it, or where it sits among their others.
 Leave out a paragraph you have nothing certain for. One good paragraph is a page.
 - If you don't know the record, write about what you do know: the artist, what they made
   before, who they sit near, the cover, the titles. Say plainly that it is new to you.
   Never describe the sound of something you haven't heard.
+- Begin with whatever is most worth knowing about this one. That is never the time of day
+  to play it. Most music isn't for a late night with the lights low and the window open,
+  and nor is most writing about it.
 - Write like somebody who loves records talking to a friend: plain words, short sentences,
   dry rather than grand. No "journey", "soundscape", "masterclass", "testament",
   "genre-bending", "timeless". No lyrics. Don't open with the title or the artist's name.
@@ -108,7 +111,7 @@ const PARAMETERS: JSONSchema = {
 };
 
 type Draft = Omit<LinerNotes, "from" | "by">;
-const WORN = /boundary[- ]pushing|genre[- ](?:defying|bending|blending)|sonic (?:journey|landscape|tapestry)|soundscape|testament to|masterclass|tour de force|timeless|must[- ]listen/i;
+const WORN = /boundary[- ]pushing|genre[- ](?:defying|bending|blending)|sonic (?:journey|landscape|tapestry)|soundscape|testament to|masterclass|tour de force|timeless|must[- ]listen|lights (?:down )?low|(?:late|slow)[- ](?:night|evening)|after midnight/i;
 const MOST_WORDS = 290;
 
 export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "record">): Read<Draft> {
@@ -121,7 +124,7 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
   const words = paragraphs.join(" ").split(/\s+/).length;
   if (words > MOST_WORDS) errors.push(`That is ${words} words. Keep it under 220.`);
   const worn = paragraphs.join(" ").match(WORN);
-  if (worn) errors.push(`"${worn[0]}" is on the back of every sleeve. Say something only true of this one.`);
+  if (worn) errors.push(`"${worn[0]}" is on the back of every sleeve. Say something only true of this one instead.`);
   const rows = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []);
   const listen =
     knows === "record"

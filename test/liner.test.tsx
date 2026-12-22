@@ -49,6 +49,7 @@ describe("reading a page", () => {
     expect(readLiner({ knows: "sort of", paragraphs: [] }, facts)).toMatchObject({ ok: false, errors: [expect.stringContaining("knows must be"), "paragraphs is empty."] });
     expect(readLiner({ knows: "record", paragraphs: ["word ".repeat(320)] }, facts)).toMatchObject({ ok: false });
     expect(readLiner({ knows: "record", paragraphs: ["A timeless record, they say, and they do say it."] }, facts)).toMatchObject({ ok: false, errors: [expect.stringContaining('"timeless"')] });
+    expect(readLiner({ knows: "record", paragraphs: ["One for a slow night in, with the lights low."] }, facts)).toMatchObject({ ok: false });
   });
 
   it("knows where a sentence ends", () => {
