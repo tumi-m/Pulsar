@@ -74,7 +74,7 @@ FIRST, HOW WELL YOU KNOW IT. Be hard on yourself.
 - "neither": you know neither.
 
 THE PAGE. Two or three paragraphs, 120 to 220 words in all. Each does one job:
-- What it is like to have on, and what it does to a room.
+- How it sounds, so plainly that somebody who has never heard it nearly has.
 - What went into it: the people, the place, the time, what it is built from.
 - What it did to the music after it, or where it sits among their others.
 Leave out a paragraph you have nothing certain for. One good paragraph is a page.
@@ -86,7 +86,10 @@ Leave out a paragraph you have nothing certain for. One good paragraph is a page
   and nor is most writing about it.
 - Write like somebody who loves records talking to a friend: plain words, short sentences,
   dry rather than grand. No "journey", "soundscape", "masterclass", "testament",
-  "genre-bending", "timeless". No lyrics. Don't open with the title or the artist's name.
+  "genre-bending", "timeless". No dashes. No lyrics. Don't open with the title or the artist's name.
+- Be most careful with the simplest things: fast or slow, loud or quiet, sung or not,
+  long or short, before or after. Somebody who has the record will know at once, and will
+  believe nothing else you say.
 - Only what you are certain of. A name, a year, a studio, a chart place or a story you
   aren't sure about is left out, not guessed at. A sample may only be said if it is in the
   facts. Never say who is in the picture or how they look.
@@ -119,7 +122,7 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
   const errors: string[] = [];
   const knows = (["record", "artist", "neither"] as const).find((k) => k === args.knows);
   if (!knows) errors.push('knows must be "record", "artist" or "neither".');
-  const paragraphs = (Array.isArray(args.paragraphs) ? args.paragraphs : typeof args.paragraphs === "string" ? args.paragraphs.split(/\n{2,}/) : []).map((p) => line(p, 4_000)).filter((p) => p.length > 20).slice(0, 3);
+  const paragraphs = (Array.isArray(args.paragraphs) ? args.paragraphs : typeof args.paragraphs === "string" ? args.paragraphs.split(/\n{2,}/) : []).map((p) => line(p, 4_000).replace(/\s*—\s*|\s+–\s+/g, ", ")).filter((p) => p.length > 20).slice(0, 3);
   if (!paragraphs.length) errors.push("paragraphs is empty.");
   const words = paragraphs.join(" ").split(/\s+/).length;
   if (words > MOST_WORDS) errors.push(`That is ${words} words. Keep it under 220.`);
@@ -129,7 +132,7 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
   const listen =
     knows === "record"
       ? rows(args.listen).flatMap((l) => {
-          const said = line(l.line, 160);
+          const said = line(l.line, 160).replace(/\s*—\s*|\s+–\s+/g, ", ");
           // By the track list's own spelling, or it isn't one of its songs.
           const song = facts.songs.find((s) => nameKey(s) === nameKey(line(l.song, 200)));
           return song && said ? [{ song, line: said }] : [];
@@ -165,7 +168,8 @@ the record, and the page with every line numbered.
 
 Strike a line if it states something as a fact (a name, a year, a place, who played, how it
 was made, how it did, what it samples, what it influenced) that isn't in what is known and
-that you aren't certain of yourself; if it says how music sounds that nobody could have
+that you aren't certain of yourself; if it gets a simple thing wrong, such as calling a fast
+song slow or a loud one quiet (think of how each song it names really goes); if it says how music sounds that nobody could have
 heard yet; or if it means nothing once the line before it is gone. Leave opinion and
 description alone when you know the record and they are fair. When in doubt, strike it: a
 shorter page is better than a wrong one. Give the numbers, and why for each.`;

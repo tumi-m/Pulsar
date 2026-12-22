@@ -52,6 +52,11 @@ describe("reading a page", () => {
     expect(readLiner({ knows: "record", paragraphs: ["One for a slow night in, with the lights low."] }, facts)).toMatchObject({ ok: false });
   });
 
+  it("takes the dashes out", () => {
+    const got = readLiner({ knows: "artist", paragraphs: ["Three players — and a dog – in a barn, 1968–69, for a week."] }, facts);
+    expect(got.ok && got.value.paragraphs).toEqual(["Three players, and a dog, in a barn, 1968–69, for a week."]);
+  });
+
   it("knows where a sentence ends", () => {
     expect(sentences("It came out on St. Germain, with Dr. Dre, in J. Dilla's 3.5 rooms. “Did it?” It did! And then")).toEqual(["It came out on St. Germain, with Dr. Dre, in J. Dilla's 3.5 rooms.", "“Did it?”", "It did!", "And then"]);
   });
