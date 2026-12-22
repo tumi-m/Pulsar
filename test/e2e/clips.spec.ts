@@ -1,0 +1,77 @@
+import { test, expect, type Page } from "@playwright/test";
+
+/** Clips: one record at a time, on a phone and on a desk. */
+const SIZES = [
+  { name: "desktop", viewport: { width: 1280, height: 800 } },
+  { name: "phone", viewport: { width: 390, height: 844 } },
+] as const;
+
+const open = async (page: Page) => {
+  await page.addInitScript(() => localStorage.setItem("pulsar_quiz_skipped", "1"));
+  await page.route("**/api/preview?*", (r) => r.fulfill({ json: { previewUrl: "/sfx/recap-bed.mp3" } }));
+  await page.route("**/api/record-chat", (r) => r.fulfill({ json: { reply: null, play: [], reason: "no-model" } }));
+  await page.goto("/clips");
+  await expect(page.locator(".clip").first()).toBeVisible();
+};
+const now = (page: Page) => page.locator(".clip:not([inert])");
+
+for (const { name, viewport } of SIZES) {
+  test.describe(name, () => {
+    test.use({ viewport });
+
+    test("one clip fills the screen, and the next one comes after it", async ({ page }) => {
+      await open(page);
+      await expect(now(page)).toHaveCount(1);
+      const first = await now(page).getAttribute("aria-label");
+      const box = (await now(page).boundingBox())!;
+      expect(Math.round(box.height)).toBe(viewport.height);
+      await page.keyboard.press("ArrowDown");
+      await expect(now(page)).not.toHaveAttribute("aria-label", first!);
+      await page.keyboard.press("ArrowUp");
+      await expect(now(page)).toHaveAttribute("aria-label", first!);
+      // Quick presses count from where it is going: two on and two back is home.
+      for (const k of ["ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp"]) await page.keyboard.press(k);
+      await page.waitForTimeout(900);
+      await expect(now(page)).toHaveAttribute("aria-label", first!);
+      // Nothing hangs off the side of a phone.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    });
+
+    test("loving and keeping a record stick", async ({ page }) => {
+      await open(page);
+      const clip = now(page);
+      const love = clip.getByRole("button", { name: "Love" });
+      await love.click();
+      await expect(love).toHaveAttribute("aria-pressed", "true");
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pulsar_favorites_v1") ?? localStorage.getItem("pulsar_favorites") ?? "[]").length)).toBe(1);
+      const crate = clip.getByRole("button", { name: "In my crate" });
+      await crate.click();
+      await expect(crate).toHaveAttribute("aria-pressed", "true");
+    });
+
+    test("the chat answers from the sleeve notes when there is nobody to ask", async ({ page }) => {
+      await open(page);
+      await now(page).getByRole("button", { name: "Ask about this record" }).click();
+      const log = page.getByRole("log", { name: "Conversation" });
+      await expect(log).toBeVisible();
+      await page.getByRole("button", { name: "More like this" }).click();
+      await expect(log.getByText(/^(Try|Out of the same crates)/)).toBeVisible();
+      await page.getByPlaceholder("Ask anything about it").fill("What year is it from?");
+      await page.keyboard.press("Enter");
+      await expect(log.getByText("What year is it from?")).toBeVisible();
+      await expect(log.locator(".chat-turn").last()).toContainText(/\w{3,}/);
+      await page.keyboard.press("Escape");
+      await expect(log).toBeHidden();
+    });
+
+    test("naming a record by ear says whether you were right, and which it was", async ({ page }) => {
+      await open(page);
+      await page.getByRole("button", { name: "By ear" }).click();
+      const options = now(page).getByRole("group", { name: "Your answer" }).getByRole("button");
+      await expect(options).toHaveCount(4);
+      await options.nth(1).click();
+      await expect(now(page).getByRole("status")).toContainText(/\w/);
+      await expect(options).toHaveCount(0);
+    });
+  });
+}
