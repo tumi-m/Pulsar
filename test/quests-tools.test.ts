@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { CATALOG } from "@/lib/catalog";
 import { mostSampledSources } from "@/lib/samples-catalog";
 import { Evidence } from "@/lib/quests/evidence";
@@ -45,6 +45,64 @@ async function call(tool: QuestTool, args: unknown): Promise<any> {
   if (!parsed.ok) return { refused: parsed.error };
   return tool.run(parsed.value, { signal: new AbortController().signal });
 }
+
+describe("find_records", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Deezer, holding the albums named "Artist — Title". */
+  const deezer = (...albums: string[]) =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const u = new URL(String(url));
+      const rows = albums.map((a, i) => ({ id: i + 1, title: a.split(" — ")[1], record_type: "album", cover_xl: `https://cdn-images.dzcdn.net/images/cover/${i}/1000x1000.jpg`, artist: { name: a.split(" — ")[0] } }));
+      const one = /\/album\/(\d+)/.exec(u.pathname);
+      return Response.json(one ? { ...rows[Number(one[1]) - 1], release_date: "1986-05-01" } : { data: u.pathname.endsWith("/album") ? rows : [] });
+    });
+  const draft = (steps: { kind: string; artist: string; title: string }[]) => ({
+    title: "Out the back door",
+    blurb: "One record the shop hasn't got.",
+    badge: { name: "Wanderer", accent: "tps" },
+    steps: steps.map((s, i) => ({ ...s, label: `Step ${i}` })),
+  });
+
+  it("lets a quest name a real record Pulsar doesn't stock", async () => {
+    deezer("Hiroshi Example — Green Rooms");
+    const { get } = setup();
+    const out = await call(get("find_records"), { records: [{ artist: "Hiroshi Example", title: "Green Rooms" }, { artist: "No One", title: "Not Real" }] });
+    expect(out.records).toEqual([expect.objectContaining({ artist: "Hiroshi Example", title: "Green Rooms", year: 1986 })]);
+    expect(out.notFound).toEqual(["No One — Not Real"]);
+    const [a, b] = CATALOG;
+    const { records } = await call(get("artist_connections"), { artist: a.artist }).then((r) => ({ records: r.catalogRecords }));
+    const { records: more } = await call(get("artist_connections"), { artist: b.artist }).then((r) => ({ records: r.catalogRecords }));
+    const sent = await call(get("submit_quest"), draft([
+      { kind: "listen", artist: "Hiroshi Example", title: "Green Rooms" },
+      { kind: "listen", artist: records[0].artist, title: records[0].title },
+      { kind: "favorite", artist: more[0].artist, title: more[0].title },
+    ]));
+    expect(sent.errors).toBeUndefined();
+    expect(sent.result.steps[0].release).toMatchObject({ title: "Green Rooms", artwork_url: expect.stringContaining("dzcdn") });
+  });
+
+  it("keeps a quest mostly in the shop, and sends nobody to samples it hasn't got", async () => {
+    deezer("A One — Uno", "B Two — Dos", "C Three — Tres");
+    const { get } = setup();
+    await call(get("find_records"), { search: "spanish numbers" });
+    const sent = await call(get("submit_quest"), draft([
+      { kind: "listen", artist: "A One", title: "Uno" },
+      { kind: "listen", artist: "B Two", title: "Dos" },
+      { kind: "crate", artist: "C Three", title: "Tres" },
+      { kind: "open_samples", artist: "A One", title: "Uno" },
+    ]));
+    expect(sent.accepted).toBe(false);
+    expect(sent.errors).toEqual([expect.stringMatching(/^step 3 \(crate\): at most 2 steps/), expect.stringMatching(/^step 4 \(open_samples\): no tool returned/)]);
+  });
+
+  it("says so when nothing outside answers, and wants something to look for", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    const { get } = setup();
+    expect(await call(get("find_records"), { search: "anything" })).toMatchObject({ records: [], note: expect.stringMatching(/didn't answer/) });
+    expect(await call(get("find_records"), {})).toMatchObject({ refused: expect.stringMatching(/give records, a search, or both/) });
+  });
+});
 
 describe("the tool set", () => {
   it("has every tool, read-only lookups plus one terminal submit_quest", () => {

@@ -3,9 +3,10 @@
  *
  * The agent researches Pulsar's own catalogue and the curated sample graph
  * through these tools, then hands in a quest through `submit_quest`. All of
- * them are read-only and synchronous: a lookup is a filter over data already
+ * them are read-only, and all but find_records are a filter over data already
  * in memory, so DeepSeek-V4.1-Flash-1214's parallel tool calls cost nothing
- * extra to run side by side.
+ * extra to run side by side. find_records asks Deezer for records Pulsar
+ * doesn't stock.
  *
  * Two rules hold for every tool:
  *
@@ -29,6 +30,7 @@
 import { z } from "zod";
 import type { JSONSchema, ToolParse, ToolSpec } from "../ai/ollama";
 import { fold, normaliseArtist, pickBestMatch } from "../match";
+import { namedOutside, wordsOutside } from "../lookup/records";
 import { mostSampledSources } from "../samples-catalog";
 import { artistProfile, relatedSongs, traceChains } from "../samples-graph";
 import type { MoodTag, Release } from "../types";
@@ -42,6 +44,7 @@ import {
   QUEST_MOODS,
   cleanQuestText,
   countMatching,
+  MAX_OUTSIDE_STEPS,
   validateQuestDraft,
   type ValidateContext,
 } from "./validate";
@@ -55,6 +58,7 @@ export const QUEST_TOOL_NAMES = [
   "most_sampled",
   "artist_connections",
   "related_songs",
+  "find_records",
   "listener_taste",
   "submit_quest",
 ] as const;
@@ -440,6 +444,18 @@ const parseTrace = parser("trace_sample_chain", traceArgs);
 const parseMostSampled = parser("most_sampled", z.object({ limit: clampedInt(1, 10) }));
 const parseArtist = parser("artist_connections", z.object({ artist: requiredText(NAME_TEXT_MAX, "artist") }));
 const parseRelated = parser("related_songs", songArgs);
+const parseFind = parser(
+  "find_records",
+  z
+    .object({
+      records: z.preprocess(
+        blank,
+        z.array(z.object({ artist: requiredText(NAME_TEXT_MAX, "artist"), title: requiredText(NAME_TEXT_MAX, "title") })).max(4, "at most 4 records at a time").optional()
+      ),
+      search: optionalText(80),
+    })
+    .refine((a) => a.records?.length || a.search, "give records, a search, or both")
+);
 const parseTaste = parser("listener_taste", z.object({}).passthrough());
 const parseSubmit = parser(
   "submit_quest",
@@ -713,6 +729,40 @@ export function makeQuestTools(input: QuestToolsInput): QuestTool[] {
     },
   });
 
+  const find_records = tool({
+    name: "find_records",
+    description: `Real records Pulsar doesn't stock, looked up outside by name or by a few words. What it returns can be a listen, crate or favorite step like any other record, at most ${MAX_OUTSIDE_STEPS} in a quest. Use it when the perfect next record isn't in the catalogue. It is slower than the others: ask for everything you want in one call.`,
+    parameters: {
+      type: "object",
+      properties: {
+        records: {
+          type: "array",
+          maxItems: 4,
+          description: "Records you know by name, up to 4.",
+          items: { type: "object", required: ["artist", "title"], properties: { artist: { type: "string" }, title: { type: "string" } } },
+        },
+        search: { type: "string", description: 'Or a few words to search with, e.g. "japanese ambient 1980s".' },
+      },
+    },
+    parse: parseFind,
+    run: async ({ records, search }) => {
+      const [byName, byWords] = await Promise.all([
+        Promise.all((records ?? []).map((r) => namedOutside(r.artist, r.title, true).catch(() => null))),
+        search ? wordsOutside(search, 8).catch(() => null) : [],
+      ]);
+      const found = [...byName, ...(byWords ?? [])].filter((r): r is Release => Boolean(r?.artwork_url));
+      const missing = (records ?? []).filter((_, i) => !byName[i]).map((r) => `${r.artist} — ${r.title}`);
+      return {
+        records: found.slice(0, LIST_CAP).map((r) => {
+          evidence.addOutside(r);
+          return compact(r);
+        }),
+        ...(missing.length ? { notFound: missing } : {}),
+        ...(byWords === null ? { note: "The search didn't answer; use records from the catalogue." } : {}),
+      };
+    },
+  });
+
   const listener_taste = tool({
     name: "listener_taste",
     description:
@@ -750,5 +800,5 @@ export function makeQuestTools(input: QuestToolsInput): QuestTool[] {
     },
   });
 
-  return [search_catalog, trace_sample_chain, most_sampled, artist_connections, related_songs, listener_taste, submit_quest];
+  return [search_catalog, trace_sample_chain, most_sampled, artist_connections, related_songs, find_records, listener_taste, submit_quest];
 }

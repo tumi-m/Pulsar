@@ -44,12 +44,25 @@ function loose<T extends SongRef>(candidates: T[], artist: string, title: string
 export class Evidence {
   private readonly byRelease = new Map<string, Release>();
   private readonly bySong = new Map<string, SongRef>();
+  private readonly outside = new Set<string>();
 
   /** Record a release a tool returned. The first snapshot seen is kept. */
   addRelease(r: Release): void {
     if (!r || typeof r.artist !== "string" || typeof r.title !== "string") return;
     const key = songKey(r.artist, r.title);
     if (!this.byRelease.has(key)) this.byRelease.set(key, r);
+  }
+
+  /** Record a release that isn't one of Pulsar's own, found by a live look-up. */
+  addOutside(r: Release): void {
+    if (this.getRelease(r.artist, r.title)) return; // it is stocked after all
+    this.addRelease(r);
+    this.outside.add(songKey(r.artist, r.title));
+  }
+
+  /** Did this one come from outside the catalogue? */
+  isOutside(s: SongRef): boolean {
+    return this.outside.has(songKey(s.artist, s.title));
   }
 
   /** Record a song a tool returned (sample-graph songs aren't releases). */

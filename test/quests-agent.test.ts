@@ -3,7 +3,7 @@ import { DEFAULT_MODEL } from "@/lib/ai/config";
 import { CATALOG } from "@/lib/catalog";
 import { mostSampledSources } from "@/lib/samples-catalog";
 import { catalogSongs } from "@/lib/samples-graph";
-import { cleanHint, dailyQuestId, fallbackQuest, generateQuest, questHint, staticHint, type HintStep } from "@/lib/quests/agent";
+import { cleanHint, dailyQuestId, fallbackQuest, generateQuest, questHint, shopKnows, staticHint, type HintStep } from "@/lib/quests/agent";
 import { songKey } from "@/lib/quests/match";
 import { MAX_STEPS, MIN_STEPS, TEXT_LIMITS, type Quest } from "@/lib/quests/types";
 import { QUEST_DRAFT_JSON_SCHEMA } from "@/lib/quests/validate";
@@ -158,7 +158,7 @@ describe("generateQuest — agent path", () => {
     // What the model was told and given.
     const [first, second] = sent;
     expect(first.model).toBe(DEFAULT_MODEL);
-    expect(first.messages[0].content).toMatch(/SEVERAL lookup tools IN THE SAME TURN/);
+    expect(first.messages[0].content).toMatch(/Call everything you need IN THE SAME TURN/);
     expect(first.messages[1].content).toMatch(/daily quest for 2026-12-16/);
     expect(first.tools.map((t: Sent) => t.function.name)).toEqual([
       "search_catalog",
@@ -166,6 +166,7 @@ describe("generateQuest — agent path", () => {
       "most_sampled",
       "artist_connections",
       "related_songs",
+      "find_records",
       "submit_quest",
     ]); // no listener_taste: a daily is everyone's
     // The three results went back in call order, each with its call's id.
@@ -175,6 +176,46 @@ describe("generateQuest — agent path", () => {
       ["most_sampled", "c2"],
       ["trace_sample_chain", "c3"],
     ]);
+  });
+
+  it("reads DeepSeek the whole shop, so a quest can be handed in on the first turn", async () => {
+    const rec = CATALOG[40];
+    const { sent } = model(
+      toolTurn([
+        {
+          name: "submit_quest",
+          args: {
+            title: "Straight off the shelf",
+            blurb: "Two records and the song under one of them.",
+            badge: { name: "Browser", accent: "tps" },
+            steps: [
+              { kind: "listen", artist: rec.artist, title: rec.title, label: "Play it" },
+              { kind: "favorite", artist: CATALOG[41].artist, title: CATALOG[41].title, label: "Keep it" },
+              { kind: "open_samples", artist: "Kanye West", title: "Stronger", label: "Look under it" },
+            ],
+          },
+        },
+      ])
+    );
+    const { quest, path } = await generateQuest({ kind: "daily", day: DAY, now: NOW });
+    expect(path).toBe("agent");
+    expectValidQuest(quest, "daily");
+    expect(sent[0].messages[0].content).toContain(`${rec.artist}|${rec.title}`);
+    expect(sent[0].think).toBe(false);
+  });
+
+  it("gives a model with a small memory the searches instead", async () => {
+    vi.stubEnv("OLLAMA_MODEL", "llama3.2:3b");
+    const { sent } = model(textTurn("hello"), textTurn("{}"));
+    await generateQuest({ kind: "daily", day: DAY, now: NOW });
+    expect(sent[0].messages[0].content).not.toContain("THE SHELF: number|");
+    expect(sent[0].messages[0].content.length).toBeLessThan(6_000);
+  });
+
+  it("lets the overnight job think", async () => {
+    const { sent } = model(textTurn("no"), textTurn("{}"));
+    await generateQuest({ kind: "daily", day: DAY, now: NOW, deep: true });
+    expect(sent[0].think).toBe(true);
   });
 
   it("sends a rejected submission's errors back, and accepts the corrected one", async () => {
@@ -408,10 +449,10 @@ describe("questHint", () => {
       expect(h.hint.length).toBeGreaterThan(10);
       expect(h.hint.length).toBeLessThanOrEqual(TEXT_LIMITS.stepHint);
     }
-    expect(hints[0].hint).toMatch(/Search "Untrue" in the grid, open it and press play/);
+    expect(hints[0].hint).toMatch(/Press Play beside this step and let "Untrue" run/);
     expect(hints[1].hint).toMatch(/3 melancholic jazz records on Blue Note from the 1960s/);
     expect(hints[4].hint).toMatch(/tap the heart/);
-    expect(hints[5].hint).toMatch(/Open Samples and search "Stronger" by Kanye West/);
+    expect(hints[5].hint).toMatch(/Press Open beside this step for the samples on "Stronger" by Kanye West/);
     expect(hints[6].hint).toMatch(/playlist on your service, a CSV or a share card/);
     expect((await questHint({ quest: QUEST, stepId: "s99" })).source).toBe("static");
   });
@@ -422,12 +463,21 @@ describe("questHint", () => {
     expect(out).toEqual({ hint: "Search Untrue and play it — listen for the crackle under Archangel.", source: "ai" });
     expect(sent[0].format).toMatchObject({ type: "object", required: ["hint"] });
     expect(sent[0].messages[1].content).toMatch(/Record: Untrue by Burial/);
-    expect(sent[0].messages[1].content).toMatch(/How it's done in the app: Search "Untrue"/);
+    expect(sent[0].messages[1].content).toMatch(/How it's done in the app: Press Play beside this step/);
 
     model({ message: { role: "assistant", content: JSON.stringify({ hint: "x".repeat(400) }) } });
     const long = await questHint({ quest: QUEST, stepId: "s1" });
     expect(long.source).toBe("ai");
     expect(long.hint.length).toBe(TEXT_LIMITS.stepHint);
+  });
+
+  it("hands the model what the shop has checked, times included", async () => {
+    const { sent } = model({ message: { role: "assistant", content: '{"hint":"Open it and wait for the robot voice."}' } });
+    await questHint({ quest: QUEST, stepId: "s6" });
+    expect(sent[0].messages[1].content).toMatch(/What the shop knows: it samples "Harder, Better, Faster, Stronger" by Daft Punk \(2001\)/);
+    expect(shopKnows({ artist: "Beastie Boys", title: "Rhymin & Stealin" })[0]).toMatch(/"When the Levee Breaks" by Led Zeppelin \(1971\).*, heard at \d+:\d\d and taken from \d+:\d\d/);
+    expect(shopKnows({ artist: "Burial", title: "Untrue" })[0]).toMatch(/the shop's note on it: Chopped R&B vocals/);
+    expect(shopKnows({ artist: "Nobody", title: "Nothing" })).toEqual([]);
   });
 
   it("falls back to the static hint on a link, junk, or no model", async () => {

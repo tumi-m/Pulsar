@@ -1,10 +1,14 @@
 # Quests
 
 AI-written listening quests. A **quest master** agent (DeepSeek-V4.1-Flash-1214
-on Ollama Cloud) researches Pulsar's own catalogue with read-only tools —
-calling several in parallel — and submits a quest through a `submit_quest`
-tool. The server validates every step against what the tools actually
-returned, so a quest can only name records Pulsar has. Progress is
+on Ollama Cloud) reads the whole shop at once (the catalogue with its notes,
+the mixtapes and the sample book, `lib/dig/shop.ts`), looks up what isn't in
+it with read-only tools, several in parallel, and submits a quest through a
+`submit_quest` tool. A model with a small memory gets the searches instead of
+the shop. The server validates every step against what the model was actually
+shown, so a quest can only name records that exist: Pulsar's own, and at most
+two found outside with `find_records`. The overnight job lets the model think
+first. Progress is
 **deterministic**: the app marks steps done from real events (a counted listen,
 a crate add, a sample breakdown opened, an export). The model never judges
 progress.
@@ -98,9 +102,11 @@ Migration `supabase/migrations/0005_quests.sql`:
 
 - Tool arguments from the model are validated (zod) before a tool runs; tool
   results are truncated before they go back to the model.
-- A submitted quest is validated against the evidence the tools returned in
-  that run: an unknown record, an impossible count or a malformed step is
+- A submitted quest is validated against the evidence of that run (the shop,
+  if the model was given it, and what the tools returned): an unknown record, an impossible count or a malformed step is
   rejected and the errors go back to the model for one more try.
+- A hint is given what the shop has checked about its record: the note, what
+  it samples and at what time. The model is told to say nothing it isn't sure of.
 - All quest text is plain text, length-capped, and rendered by React (escaped).
 - Every route validates its input (zod 3), caps sizes, and is rate-limited.
 - The model's key is server-only (`lib/ai/config.ts`).

@@ -355,6 +355,9 @@ export interface ValidateContext {
 
 export type ValidateResult = { ok: true; quest: Quest } | { ok: false; errors: string[] };
 
+/** Steps on records Pulsar doesn't stock: a way out of the shop, not a different shop. */
+export const MAX_OUTSIDE_STEPS = 2;
+
 /** More than this and the retry prompt is mostly errors; the first ones are enough to act on. */
 const MAX_ERRORS = 20;
 
@@ -491,6 +494,7 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
   const steps: QuestStep[] = [];
   const seenTargets = new Map<string, number>();
   let exportAt = 0;
+  let outside = 0;
 
   d.steps.forEach((s, i) => {
     const n = i + 1;
@@ -532,6 +536,10 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
         return;
       }
       if (!fresh(`${s.kind}:${songKey(release.artist, release.title)}`)) return;
+      if (ctx.evidence.isOutside(release) && ++outside > MAX_OUTSIDE_STEPS) {
+        errors.push(`${where}: at most ${MAX_OUTSIDE_STEPS} steps can be on records from find_records; use one from the catalogue here.`);
+        return;
+      }
       steps.push({ ...base, kind: s.kind as "listen" | "crate" | "favorite", release: { ...release } });
       return;
     }
@@ -542,7 +550,7 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
         return;
       }
       const song = ctx.evidence.getSong(artist, songTitle);
-      if (!song) {
+      if (!song || ctx.evidence.isOutside(song)) {
         errors.push(
           `${where}: no tool returned the song ${quote(`${artist} — ${songTitle}`)}. Only songs the sample-graph or catalogue tools returned have a breakdown to open.`
         );

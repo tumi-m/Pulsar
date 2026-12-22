@@ -27,6 +27,9 @@ import { config } from "./env";
 
 config();
 
+/** For each day's quest. The two together fit the workflow's own limit. */
+const DEEP_BUDGET_MS = 210_000;
+
 export type DayOutcome = "exists" | "written" | "not-stored" | "write-failed";
 
 export interface DailyQuestJobResult {
@@ -96,6 +99,9 @@ export async function runDailyQuests(now: Date = new Date()): Promise<DailyQuest
       // The same stamp the route gives a daily it builds itself; the id
       // comes from the content (dailyQuestId), as the route's does.
       now: new Date(`${day}T00:00:00.000Z`),
+      // Nobody is waiting: the model may think it through.
+      deep: true,
+      budgetMs: DEEP_BUDGET_MS,
     });
     const secs = ((Date.now() - started) / 1000).toFixed(1);
     console.log(`${day}: "${quest.title}" — ${quest.steps.length} steps via ${path} in ${secs}s`);

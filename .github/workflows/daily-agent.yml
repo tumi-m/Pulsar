@@ -11,7 +11,7 @@ jobs:
   ingest:
     name: Ingest new releases
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
