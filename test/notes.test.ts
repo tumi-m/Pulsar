@@ -118,7 +118,7 @@ describe("where an artist sits", () => {
   const album = (title: string, release_date: string, record_type = "album") => ({ title, release_date, record_type, cover_xl: "https://c.example/a.jpg" });
 
   it("is only believed of the artist who made this record", async () => {
-    const { placeOf } = await import("@/agent/notes");
+    const { placeOf } = await import("@/lib/notes/facts");
     deezer([album("Made Up LP", "2026-12-18"), album("Loosie", "2026-01-01", "single"), album("First", "2021-03-01"), album("Next", "2027-01-01")]);
     expect(await placeOf(record)).toEqual({ near: ["Somebody"], before: [{ title: "First", year: "2021" }, { title: "Loosie", year: "2026" }] });
     // Somebody else by the same name.

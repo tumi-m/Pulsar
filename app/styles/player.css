@@ -248,3 +248,19 @@ html[data-video-well] { --well-h: 216px; }
 @media (hover: hover) {
   .time-chip:hover { background: rgb(var(--peach-rgb) / 0.24); }
 }
+
+/* Why a station's song is on, over a phone's bar (components/player/StationWhy.tsx). */
+.np-why {
+  position: absolute;
+  left: 8px;
+  bottom: calc(100% + 8px);
+  max-width: calc(100% - 16px);
+  padding: 8px 14px;
+  border-radius: 18px 18px 18px 6px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 12px 30px rgb(4 2 16 / 0.5);
+  font-size: 14px;
+  line-height: 1.35;
+  color: rgb(var(--ink-100-rgb) / 0.92);
+  pointer-events: none !important;
+}

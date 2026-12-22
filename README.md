@@ -121,9 +121,28 @@ One model does all of it, set by `OLLAMA_MODEL`; the default is
 `deepseek-v4.1-flash:1214-cloud`. The **Selector** talks, looks things up,
 reads pictures, plays records and makes crates on any page
 ([docs/look.md](docs/look.md#the-selector)); **quests** are written by it
-([docs/quests.md](docs/quests.md)); and the ingest job uses it for the notes
-below. On a deployed site set `OLLAMA_BASE_URL=https://ollama.com` and
+([docs/quests.md](docs/quests.md)); and stations, liner notes and sleeve notes
+are its work too, below. On a deployed site set `OLLAMA_BASE_URL=https://ollama.com` and
 `OLLAMA_API_KEY`. Without them everything still works, matched by keyword.
+
+### Stations
+
+"Station" on any record plays it and then goes on by itself (`lib/station`,
+`POST /api/station`). The model picks eight songs at a time, from the shop or
+from outside it, and says in a few words why each follows the last. It is asked
+again when two are left, and told what was played to the end, skipped or loved;
+two skipped in a row and the rest are thrown away and chosen afresh. Every song
+it names is looked up before it is played. With no model, or past forty asks an
+hour from one visitor, the songs come off the shelf by genre and mood.
+
+### Liner notes
+
+"Turn it over and read the back" (`lib/liner`, `GET /api/liner`) is a page about
+one record, written the first time somebody asks for it and kept for everybody
+after. It is written from what can be looked up (the cover, the track list, the
+sample books, what they made before), and then read again line by line by a
+second pass that can only strike lines out. If nothing is left it says so. A
+visitor can have twelve new ones an hour; those already written don't count.
 
 ### Sleeve notes
 

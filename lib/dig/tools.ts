@@ -120,6 +120,22 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void) {
       },
     }),
     tool({
+      name: "start_station",
+      description: "Start a station from one record: it plays, and songs that follow on from it keep coming until they stop it. Only when they asked for a station, a radio, or for something to be put on and left on.",
+      parameters: { type: "object", required: ["record"], properties: { record: { type: "integer", description: "The number of the record to start from." } } },
+      closing: true,
+      found: given,
+      parse: (v: unknown) => {
+        const n = numbersIn(obj(v).record ?? obj(v).records ?? obj(v).number);
+        return n.length ? ok(n.slice(0, 1)) : no("record needs a record number.");
+      },
+      run: (wanted) => {
+        const { records, missing } = take(wanted);
+        if (records.length) tell({ t: "do", act: { kind: "station", records } });
+        return { count: records.length, ...unknown(missing) };
+      },
+    }),
+    tool({
       name: "open_page",
       description: "Take them to a part of Pulsar. clips: a full-screen feed of short clips. mixtapes: Pulsar's own tapes. samples: the page of who sampled whom. room: the listening room, where the music is drawn in 3D and 4D. quests: listening quests. crates: their own crates.",
       parameters: { type: "object", required: ["place"], properties: { place: { type: "string", enum: [...DIG_PLACES] } } },

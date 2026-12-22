@@ -14,6 +14,7 @@ import { finder, whoIsAsking } from "@/lib/dig/context";
 import { slim, type ShelfAnswer, type Talk } from "@/lib/dig/talk";
 import { request } from "@/lib/events";
 import type { Release } from "@/lib/types";
+import { startStation } from "@/lib/station/store";
 import { useAtHome } from "@/lib/useAtHome";
 import { useRouter } from "next/navigation";
 import { useSheetModule } from "@/lib/useSheetModule";
@@ -33,7 +34,8 @@ export function ClipChat({ open, onClose, clip, pool, flips }: { open: boolean; 
   const can = useCan(open);
   const router = useRouter();
   const atHome = useAtHome();
-  const { playFrom } = usePlayerActions();
+  const actions = usePlayerActions();
+  const { playFrom } = actions;
   const [hearing, ear] = useHearing();
   const r = clip.release;
   const topics = useMemo(() => topicsFor(clip), [clip]);
@@ -56,6 +58,7 @@ export function ClipChat({ open, onClose, clip, pool, flips }: { open: boolean; 
       find: finder(() => [r, ...pool]),
       act: ({ act }) => {
         if (act.kind === "play") playFrom({ source: "selector", label: "SELECTOR", items: act.records }, 0);
+        else if (act.kind === "station") startStation(act.records[0], actions);
         else if (act.kind === "crate") return newCrate(act.name, act.records).id;
         else if (act.place === "quests") request("pulsar-open-quests");
         else if (act.place === "crates") atHome(() => request("pulsar-open-crate", "playlist"));

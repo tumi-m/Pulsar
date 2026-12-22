@@ -34,6 +34,8 @@ import { Artwork } from "./Artwork";
 import { CrateIcon } from "./CrateIcon";
 import { PLATFORMS } from "./platforms";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
+import { LinerDoor } from "./liner/LinerDoor";
+import { StationKey } from "./player/StationKey";
 import { VisualCanvas, VISUAL_MODES, type VisualMode } from "./VisualCanvas";
 import type { SampleRef, SampleSubject } from "./SamplePage";
 import type { LyricsSubject } from "./LyricsPanel";
@@ -76,6 +78,9 @@ function SamplesLost({ onClose }: { onClose: () => void }) {
 
 // The lyrics view only mounts on demand — keep it out of the main bundle. The
 // Lyrics keys start the download on pointerdown, ahead of their click.
+const loadLiner = () => import("./liner/LinerNotes");
+const LinerNotes = lazyPanel(() => loadLiner().then((m) => m.LinerNotes), { loading: () => <ViewPending label="Turning it over…" /> });
+
 const loadLyrics = () => import("./LyricsPanel");
 const LyricsPanel = lazyPanel(() => loadLyrics().then((m) => m.LyricsPanel), {
   waits: [1_500, 4_000],
@@ -153,7 +158,7 @@ async function fetchSamples(artist: string, title: string, early: (s: SampleRef[
    on top of it (PanelViews), so Back and Escape pop them before they close
    the sheet. */
 
-type View = { kind: "album" } | { kind: "discography" } | { kind: "lyrics"; subject: LyricsSubject };
+type View = { kind: "album" } | { kind: "discography" } | { kind: "liner" } | { kind: "lyrics"; subject: LyricsSubject };
 const ROOT: View = { kind: "album" };
 const viewKey = (v: View) => (v.kind === "lyrics" ? `lyrics:${v.subject.artist}|${v.subject.title}` : v.kind);
 
@@ -768,6 +773,9 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
               </span>
             </button>
           )}
+          {/* On a phone the two that need saying what they are get a line of their own. */}
+          <span className="h-0 basis-full sm:hidden" aria-hidden />
+          <StationKey release={release} />
           <button
             type="button"
             onClick={() =>
@@ -782,10 +790,10 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
               })
             }
             aria-label={`Ask the Selector about ${release.title}`}
-            className="deck-key press-key flex h-11 min-w-11 items-center justify-center gap-2 sm:px-4"
+            className="deck-key press-key flex h-11 items-center justify-center gap-2 px-3.5 sm:px-4"
           >
             <Sparkles size={16} className="text-peach" aria-hidden />
-            <span className="key-legend hidden sm:inline">Ask</span>
+            <span className="key-legend">Ask</span>
           </button>
         </div>
 
@@ -824,6 +832,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
         {release.curator_note && (
           <p className="mt-6 max-w-[62ch] text-[16px] leading-relaxed text-ink/85">{release.curator_note}</p>
         )}
+        <LinerDoor className={release.curator_note ? "mt-2" : "mt-5"} onWarm={() => void loadLiner().catch(() => {})} onOpen={() => navPush({ kind: "liner" })} />
 
         {/* the whole album (albums and EPs); a record with no tracklist says nothing */}
         {isAlbum && (tracksLoading || tracksLost || (tracks && tracks.length > 0)) && (
@@ -968,6 +977,21 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
           <LyricsPanel subject={view.subject} onBack={navPop} onClose={onClose} />
         ) : view.kind === "discography" ? (
           discographyView
+        ) : view.kind === "liner" ? (
+          <section aria-label={`Liner notes, ${release.title}`} className="flex min-h-0 flex-1 flex-col">
+            <div data-sheet-drag="" className="panel-head touch-none lg:touch-auto">
+              <button type="button" onClick={navPop} aria-label="Back" className="panel-key">
+                <ChevronLeft size={20} aria-hidden />
+              </button>
+              <h3 className="panel-title">Liner notes</h3>
+              <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
+                <X size={18} aria-hidden />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-8 pt-1 lg:px-7">
+              <LinerNotes release={release} onOpen={onOpen} />
+            </div>
+          </section>
         ) : (
           albumView
         )}

@@ -25,6 +25,7 @@ export type QueueSource =
   | "discography"
   | "clips"
   | "playlist"
+  | "station"
   | "single";
 
 export type PlayMode = "loop" | "cont";
@@ -95,6 +96,7 @@ export const BOUNDED_SOURCES: ReadonlySet<QueueSource> = new Set<QueueSource>([
   "quest",
   "discography",
   "playlist",
+  "station",
 ]);
 
 /** History keeps this many started items, from any source. */
@@ -162,7 +164,8 @@ export function makeQueue(
 
 /** Shuffle turned on (a fresh permutation, current first) or off (resume the list at the cursor). */
 export function withShuffle(q: Queue, shuffle: boolean, rng: () => number = Math.random): Queue {
-  if (shuffle && isBounded(q.source)) {
+  // A station was put in order as it went along: shuffling it would undo that.
+  if (shuffle && isBounded(q.source) && q.source !== "station") {
     return { ...q, order: permutation(q.items.length, q.index, rng), orderPos: 0 };
   }
   return q.order ? { ...q, order: null, orderPos: 0 } : q;

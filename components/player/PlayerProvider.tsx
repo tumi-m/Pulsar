@@ -100,6 +100,12 @@ export interface PlayerActions {
   playDirect(display: Release, url: string, o?: PlayOptions | Release): void;
   playFrom(q: QueueInit, index: number, at?: number): void;
   /**
+   * Change what comes after the record that is on, without touching the sound.
+   * False when it isn't in the list, or when `only` is given and what is
+   * playing now is some other kind of queue.
+   */
+  keepOn(q: QueueInit, only?: QueueSource): boolean;
+  /**
    * Play the whole song from a moment in it. Only a connected service can: a
    * preview is thirty seconds from somewhere unknown. False when none is.
    */
@@ -611,7 +617,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // auto-skips starts from zero.
       if (advanceOnEnd(modeRef.current, shuffleRef.current)) {
         skipsRef.current = 0;
-        stepRef.current(1, "auto");
+        const { source } = queueRef.current ?? {};
+        if (!stepRef.current(1, "auto") && source) emit("pulsar-queue-end", { source });
       }
     };
     const onPlay = () => {
@@ -1146,6 +1153,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     [adopt, markMove, resetSkips, setMode]
   );
 
+  /** How much of what is on has played, 0 to 1. Null when it had nothing to play. */
+  const farIn = useCallback((): number | null => {
+    if (skipsRef.current > 0) return null;
+    const engine = engineRef.current;
+    const audio = audioRef.current;
+    if (!hasAudioRef.current || !audio) return 0;
+    const { at, duration } = engine ? engine.position() : audio.currentTime ? { at: audio.currentTime, duration: audio.duration } : { at: 0, duration: 0 };
+    return duration > 0 ? Math.min(1, at / duration) : 0;
+  }, []);
+
   /** ⏭ / auto-advance. Returns whether it moved. */
   const advance = useCallback(
     (move: Move): boolean => {
@@ -1184,13 +1201,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         record: recordRef.current,
         queue: q,
       });
+      const far = move === "auto" ? 1 : farIn();
       markMove(move);
       load(target);
       syncInfo();
-      emit("pulsar-track-skip", { from: cur, to: target.release, dir: 1, source: queueRef.current!.source });
+      emit("pulsar-track-skip", { from: cur, to: target.release, dir: 1, source: queueRef.current!.source, far });
       return true;
     },
-    [adopt, load, markMove, syncInfo]
+    [adopt, farIn, load, markMove, syncInfo]
   );
 
   /** ⏮. Returns whether it moved to another record (a restart is not a move). */
@@ -1234,12 +1252,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       queueRef.current = nq;
       target = { release: item, url: urlAt(nq, nq.index) ?? null, record: recordFor(item, nq) };
     }
+    const far = farIn();
     markMove("prev");
     load(target);
     syncInfo();
-    emit("pulsar-track-skip", { from: cur, to: target.release, dir: -1, source: queueRef.current!.source });
+    emit("pulsar-track-skip", { from: cur, to: target.release, dir: -1, source: queueRef.current!.source, far });
     return true;
-  }, [load, markMove, syncInfo]);
+  }, [farIn, load, markMove, syncInfo]);
 
   useEffect(() => {
     stepRef.current = (dir, move) => (dir === 1 ? advance(move) : back());
@@ -1369,6 +1388,27 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       else void play(item, { queue: q, index, at });
     },
     [play, playDirect]
+  );
+
+  const keepOn = useCallback(
+    (init: QueueInit, only?: QueueSource): boolean => {
+      const cur = currentRef.current;
+      if (!cur || (only && queueRef.current?.source !== only)) return false;
+      let { items } = init;
+      let i = indexOfId(items, cur.id);
+      if (i < 0) {
+        // One song of a record in the list: it stands where the record would.
+        i = indexOfId(items, baseId(cur.id));
+        if (i < 0) return false;
+        items = items.map((r, k) => (k === i ? cur : r));
+      }
+      if (init.mode && init.mode !== modeRef.current) setMode(init.mode);
+      queueRef.current = makeQueue({ ...init, items }, i, shuffleRef.current);
+      forwardRef.current = [];
+      syncInfo();
+      return true;
+    },
+    [setMode, syncInfo]
   );
 
   const next = useCallback(() => {
@@ -1668,6 +1708,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       play: (r, o) => void play(r, o),
       playDirect,
       playFrom,
+      keepOn,
       playAt,
       next,
       previous,
@@ -1684,7 +1725,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       getSound,
     }),
     [
-      play, playDirect, playFrom, playAt, next, previous, toggle, stop, seek, toggleShuffle, pickMode,
+      play, playDirect, playFrom, keepOn, playAt, next, previous, toggle, stop, seek, toggleShuffle, pickMode,
       setContextProvider, setShufflePool, ensureGraph, getAnalyser, getSound,
     ]
   );

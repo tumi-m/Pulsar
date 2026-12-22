@@ -84,6 +84,22 @@ there for a second, and then the gravity goes. A key puts it back on.
 
 A link out of a panel that closes behind it is a `PanelLink`, not a `Link`.
 
+## The back of the sleeve
+
+`components/liner`: liner notes, printed in one dark ink on cream card, which
+is the one large light thing in the place. The spine is on the right, because
+that is where it goes when a sleeve is turned over, and it is the front's own
+edge folded round. The ring is where the record has rubbed through. While a page
+is being written the front rocks in somebody's hand; then it goes to edge-on
+and the back comes the rest of the way round.
+
+## A station
+
+The aerial (`RadioTower`, in aqua) means a station is on. On the bar, the reason
+for a song follows the artist's name; a phone has no room for it there, so it
+comes up over the bar for five seconds (`StationWhy`), and stays in the bar's
+menu. Shuffle is off: a station is already in the order it was chosen.
+
 ## Weight
 
 `lib/physics.ts`: what is thrown falls (`throwPath`), what is hit rings and

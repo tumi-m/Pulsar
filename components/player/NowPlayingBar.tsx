@@ -12,6 +12,7 @@ import {
   Orbit,
   Maximize2,
   Radio,
+  RadioTower,
   Shuffle,
   SkipForward,
   Sparkles,
@@ -30,6 +31,7 @@ import { lazyPanel } from "@/lib/lazyPanel";
 import { useAtHome } from "@/lib/useAtHome";
 import { baseId } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
+import { startStation, useStation } from "@/lib/station/store";
 import type { Release } from "@/lib/types";
 
 /**
@@ -63,6 +65,7 @@ const NowPlayingTitle = lazyPanel(
   () => import(/* webpackChunkName: "transport" */ "./NowPlayingTitle").then((m) => m.NowPlayingTitle),
   { loading: () => <TitleStandIn />, lost: () => <TitleStandIn /> },
 );
+const StationWhy = lazyPanel(() => import("./StationWhy").then((m) => m.StationWhy));
 const LevelMeter = lazyPanel(() => import(/* webpackChunkName: "bar-deck" */ "./LevelMeter").then((m) => m.LevelMeter));
 const Visualizer = lazyPanel(() => import("../Visualizer").then((m) => m.Visualizer));
 
@@ -162,7 +165,9 @@ export function NowPlayingBar() {
   const away = path === "/clips";
   const router = useRouter();
   const { current, playing, shuffle, mode, queue, service } = usePlayerState();
-  const { stop, ensureGraph, getSound, toggleShuffle, setMode, next } = usePlayerActions();
+  const onStation = queue?.source === "station";
+  const actions = usePlayerActions();
+  const { stop, ensureGraph, getSound, toggleShuffle, setMode, next } = actions;
   const desktop = useMediaQuery(MD_QUERY);
   const lg = useMediaQuery(LG_QUERY);
   const reduced = useReducedMotion();
@@ -316,7 +321,7 @@ export function NowPlayingBar() {
                   exit="exit"
                   className="np-menu absolute bottom-full left-0 mb-2.5 max-h-[calc(100dvh-var(--player-h,0px)-72px)] w-[min(100%,330px)] overflow-y-auto overscroll-contain"
                 >
-                  <MenuHeader queue={queue} />
+                  <MenuHeader queue={queue} current={current} />
 
                   {queue?.canNext && (
                     <MenuRow
@@ -370,13 +375,26 @@ export function NowPlayingBar() {
                   </MenuRow>
 
                   <MenuRow
-                    icon={<Shuffle size={15} />}
-                    tone="bg-butter/15 text-butter"
-                    pressed={shuffle}
-                    onClick={toggleShuffle}
+                    icon={<RadioTower size={15} />}
+                    tone="bg-aqua/15 text-aqua"
+                    onClick={() => {
+                      closeMenu();
+                      startStation(current, actions);
+                    }}
                   >
-                    Shuffle
+                    {onStation ? "Start again from this one" : "Start a station from this"}
                   </MenuRow>
+
+                  {!onStation && (
+                    <MenuRow
+                      icon={<Shuffle size={15} />}
+                      tone="bg-butter/15 text-butter"
+                      pressed={shuffle}
+                      onClick={toggleShuffle}
+                    >
+                      Shuffle
+                    </MenuRow>
+                  )}
 
                   <MenuRow
                     icon={<ArrowRight size={15} />}
@@ -470,6 +488,7 @@ export function NowPlayingBar() {
               )}
             </AnimatePresence>
 
+            {!desktop && onStation && <StationWhy hidden={menuOpen} />}
             {!desktop && <BarScrubber scrub={scrub} setScrub={setScrub} />}
 
             <div
@@ -491,7 +510,7 @@ export function NowPlayingBar() {
                 aria-label={`${current.title} by ${current.artist} — open options`}
                 data-crate-target={desktop ? undefined : "4"}
                 className={`group press-surface flex min-w-0 items-center gap-1.5 rounded-[28px] py-0.5 pl-0.5 pr-1.5 text-left ${
-                  desktop ? "max-w-[19rem] flex-initial" : "flex-1"
+                  desktop ? `flex-initial ${onStation ? "max-w-[19rem] xl:max-w-[27rem]" : "max-w-[19rem]"}` : "flex-1"
                 }`}
               >
                 <NowPlayingTitle
@@ -546,13 +565,15 @@ export function NowPlayingBar() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (onStation) return;
                       playSfx("key");
                       toggleShuffle();
                     }}
                     aria-label="Shuffle"
-                    aria-pressed={shuffle}
-                    title="Shuffle"
-                    className={UTIL_KEY}
+                    aria-pressed={shuffle && !onStation}
+                    aria-disabled={onStation || undefined}
+                    title={onStation ? "A station is already in the order it was chosen" : "Shuffle"}
+                    className={`${UTIL_KEY} ${onStation ? "opacity-40" : ""}`}
                   >
                     <Shuffle size={16} />
                   </button>
@@ -646,7 +667,21 @@ function SourceKey({ service }: { service: ServiceId | null }) {
 /** The lists name themselves in capitals (they used to be printed on an LCD); a crate keeps the name it was given. */
 const said = (label: string) => (label === label.toUpperCase() ? label.charAt(0) + label.slice(1).toLowerCase() : label);
 
-function MenuHeader({ queue }: { queue: QueueInfo | null }) {
+function MenuHeader({ queue, current }: { queue: QueueInfo | null; current: Release }) {
+  const station = useStation();
+  if (queue?.source === "station") {
+    const why = station.why[current.id];
+    return (
+      <div className="px-5 pb-2 pt-4">
+        <p className="truncate text-[13px] text-ink/65">A station from {queue.label}</p>
+        {(why || station.state !== "on") && (
+          <p className="mt-1 text-[14.5px] leading-snug text-ink/90">
+            {why ?? (station.state === "asking" ? "Choosing what comes next." : "Nobody answered about what comes next. It will ask again.")}
+          </p>
+        )}
+      </div>
+    );
+  }
   return (
     <p className="truncate px-5 pb-1.5 pt-4 text-[13px] text-ink/65">
       {queue ? (

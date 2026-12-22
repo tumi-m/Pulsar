@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CornerDownRight, Disc3, Loader2, Minus, Pause, Play } from "lucide-react";
+import { Check, CornerDownRight, Disc3, Loader2, Minus, Pause, Play, RadioTower } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { CrateIcon } from "@/components/CrateIcon";
 import { Artwork } from "@/components/Artwork";
@@ -146,6 +146,13 @@ function Done({ deed, onUndo, onOpenCrates }: { deed: Deed; onUndo: () => void; 
       <p className="dig-done">
         <Play size={15} fill="currentColor" strokeWidth={0} aria-hidden />
         Playing {n === 1 ? act.records[0].title : `${n} records`}
+      </p>
+    );
+  if (act.kind === "station")
+    return (
+      <p className="dig-done">
+        <RadioTower size={15} aria-hidden />
+        On now: a station from {act.records[0].title}
       </p>
     );
   return <Tape name={act.name} records={act.records} onUndo={onUndo} onOpenCrates={onOpenCrates} />;

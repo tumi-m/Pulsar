@@ -4,10 +4,11 @@ import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import { Artwork } from "../Artwork";
 import { Disc } from "./Disc";
-import { Shuffle } from "lucide-react";
+import { RadioTower, Shuffle } from "lucide-react";
 import { usePlayerActions, usePlayerState, useTransport, type PlayerState } from "./PlayerProvider";
 import { TransportKeys } from "./TransportKeys";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
+import { useStation } from "@/lib/station/store";
 
 /**
  * The now-playing title block — artwork, title and a status line — shared by
@@ -42,6 +43,9 @@ export function announcementFor(s: Pick<PlayerState, "current" | "lastMove">): s
   return moved && s.current ? `Now playing ${s.current.title} by ${s.current.artist}` : "";
 }
 
+/** Carrying on from the artist's name: "Brushed drums" is a sentence's middle now, "DJ Premier" and "I" aren't. */
+export const lower = (s: string) => (/^[A-Z][a-z]/.test(s) && !/^\S+(?:['’]s)?\s+[A-Z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+
 /** No travel and no fade: a tab nobody is looking at swaps instantly. */
 const STILL: Variants = {
   hidden: { opacity: 1 },
@@ -71,13 +75,19 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
   className = "",
 }: NowPlayingTitleProps) {
   const state = usePlayerState();
-  const { current, playing, lastMove, error, skipNote, loading, shuffle } = state;
+  const { current, playing, lastMove, error, skipNote, loading, shuffle, queue } = state;
   const reduced = useReducedMotion();
   const dir = swapDirFor(lastMove);
   // Read at the render a skip causes, which is when it matters.
   const hiddenTab = typeof document !== "undefined" && document.hidden;
   const variants = hiddenTab ? STILL : swap(reduced, dir);
-  const said = announcementFor(state);
+  const station = useStation();
+  // On a station, what this has to do with the one before it.
+  const onStation = queue?.source === "station";
+  const why = onStation && current ? (station.why[current.id] ?? (station.state === "asking" && !queue.canNext ? "choosing what comes next" : "")) : "";
+
+  const move = announcementFor(state);
+  const said = move && current && onStation && station.why[current.id] ? `${move}: ${lower(station.why[current.id])}` : move;
 
   const status: { text: string; tone: "warn" | "note" } | null =
     error && !loading
@@ -171,7 +181,13 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
                 ) : (
                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
                     {marks && shuffle && <Shuffle size={13} strokeWidth={2.4} className="flex-shrink-0 text-peach" aria-hidden data-np-shuffle />}
-                    <span className="truncate text-[13px] leading-tight text-ink/75">{current.artist}</span>
+                    {onStation && <RadioTower size={13} strokeWidth={2.2} className="flex-shrink-0 text-aqua" aria-hidden />}
+                    {/* Keyed: Chrome keeps the name kerned to a comma that has gone, and clips its last letter. */}
+                    <span key={why ? "why" : "name"} className="truncate text-[13px] leading-tight text-ink/75">
+                      {current.artist}
+                      {/* A phone has no room for it here: StationWhy says it over the bar. */}
+                      {why && (!marks || !station.why[current.id]) && <span className="text-ink/60">, {lower(why)}</span>}
+                    </span>
                   </span>
                 )}
               </span>

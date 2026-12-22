@@ -28,7 +28,7 @@ const slim = (v: unknown): Slim | null => {
   return { ...r, ...(/^\d{4}$/.test(year) && year !== "1900" ? { year } : {}), ...(genre ? { genre } : {}) };
 };
 
-const weights = (v: unknown): Record<string, number> | undefined => {
+export const weights = (v: unknown): Record<string, number> | undefined => {
   if (!isObject(v)) return undefined;
   const rows = Object.entries(v)
     .slice(0, 40)

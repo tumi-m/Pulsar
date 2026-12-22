@@ -7,6 +7,7 @@ import { CATALOG } from "@/lib/catalog";
 import { SOCIAL } from "@/lib/social";
 import type { Release } from "@/lib/types";
 import { ReleasePlate } from "@/components/ReleasePlate";
+import { LinerSection } from "@/components/liner/LinerSection";
 import { RecordMore } from "@/components/RecordMore";
 
 export const revalidate = 300;
@@ -96,6 +97,7 @@ export default async function ReleasePage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <ReleasePlate release={r} />
+      <LinerSection release={r} />
       <RecordMore release={r} />
     </>
   );

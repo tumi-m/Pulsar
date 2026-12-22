@@ -399,12 +399,44 @@ describe("next", () => {
     expect(player.current!.lastMove).toBe("next");
     expect(player.current!.moveSeq).toBe(seq + 1);
     await flush();
-    expect(skips).toEqual([{ from: grid[1], to: grid[2], dir: 1, source: "grid" }]);
+    expect(skips).toEqual([{ from: grid[1], to: grid[2], dir: 1, source: "grid", far: expect.any(Number) }]);
     expect(player.current!.queue).toMatchObject({ canNext: false, upNext: null });
     // At the end ⏭ does nothing.
     await act(async () => player.current!.next());
     expect(player.current!.current?.id).toBe("g2");
     off();
+  });
+
+  it("what comes next can change without touching what is on", async () => {
+    lookups({});
+    const [a, b, c] = [mk("a"), mk("b"), mk("c")];
+    const player = await mountWithGrid({ source: "grid", label: "LATEST", items: [mk("g0")] });
+    await act(async () => player.current!.playFrom({ source: "crate", label: "SUMMER", items: [a] }, 0));
+    await flush();
+    const seq = player.current!.moveSeq;
+    let took = false;
+    act(() => void (took = player.current!.keepOn({ source: "station", label: "a", items: [a], mode: "cont" })));
+    expect(took).toBe(true);
+    expect(player.current!.queue).toMatchObject({ source: "station", pos: 1, len: 1, canNext: false });
+    expect(player.current!.mode).toBe("cont");
+    act(() => void player.current!.keepOn({ source: "station", label: "a", items: [a, b, c] }, "station"));
+    expect(player.current!.queue).toMatchObject({ pos: 1, len: 3, upNext: b });
+    expect(player.current!.current).toBe(a);
+    expect(player.current!.moveSeq).toBe(seq);
+    // Not in the list; not that kind of queue.
+    act(() => void (took = player.current!.keepOn({ source: "station", label: "a", items: [b] })));
+    expect(took).toBe(false);
+    act(() => void (took = player.current!.keepOn({ source: "crate", label: "x", items: [a, c] }, "crate")));
+    expect(took).toBe(false);
+    await act(async () => player.current!.next());
+    expect(player.current!.current).toBe(b);
+    // One song off a record stands where the record would.
+    const track = { ...mk("c#4"), title: "Track four" };
+    await act(async () => player.current!.playFrom({ source: "album", label: "c", items: [track], urls: ["https://p.example/4.m4a"] }, 0));
+    act(() => void (took = player.current!.keepOn({ source: "station", label: "c", items: [c, a] })));
+    expect(took).toBe(true);
+    expect(player.current!.queue).toMatchObject({ pos: 1, len: 2, upNext: a });
+    expect(player.current!.current).toBe(track);
   });
 
   it("a record outside every list plays as a single: nothing next, ⏮ restarts", async () => {

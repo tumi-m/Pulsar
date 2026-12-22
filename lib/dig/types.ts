@@ -71,6 +71,8 @@ export type DigPlace = (typeof DIG_PLACES)[number];
 export type DigAct =
   | { kind: "play"; records: DigRecord[] }
   | { kind: "crate"; name: string; records: DigRecord[] }
+  /** Start from the one record, and go on from there (lib/station). */
+  | { kind: "station"; records: DigRecord[] }
   | { kind: "open"; place: DigPlace };
 
 export type DigEnd =

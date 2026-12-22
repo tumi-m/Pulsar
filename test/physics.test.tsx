@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CrateFlip, stand } from "@/components/crate/CrateFlip";
-import { shelfFor } from "@/components/RecordMore";
+import { shelfFor } from "@/lib/shelf-near";
 import { CATALOG } from "@/lib/catalog";
 import { ring, throwPath } from "@/lib/physics";
 

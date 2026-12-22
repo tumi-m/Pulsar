@@ -143,6 +143,14 @@ describe("what it can do", () => {
     expect(await use("play_records", { records: [] })).toMatchObject({ ok: false });
     expect(told).toEqual([]);
   });
+  it("starts a station from one record, and only from one there is", async () => {
+    const { told, use } = setUp();
+    expect(await use("start_station", { record: 880_088 })).toMatchObject({ count: 0, missing: [880_088] });
+    expect(await use("start_station", {})).toMatchObject({ ok: false });
+    expect(told).toEqual([]);
+    expect(await use("start_station", { record: 4 })).toMatchObject({ count: 1 });
+    expect(told).toEqual([{ t: "do", act: { kind: "station", records: [{ release: CATALOG[3] }] } }]);
+  });
   it("makes a crate in the order given, and goes only where there is somewhere to go", async () => {
     const { told, use } = setUp();
     await use("make_crate", { name: "  Last\nbus home ", records: [5, 1, 5, 3] });

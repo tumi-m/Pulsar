@@ -17,7 +17,7 @@ export interface PickSet {
 }
 /** Something the Selector did, with the records it did it to. */
 export interface Deed {
-  act: Exclude<DigAct, { records: DigRecord[] }> | { kind: "play"; records: Release[] } | { kind: "crate"; name: string; records: Release[]; crateId?: string };
+  act: Exclude<DigAct, { records: DigRecord[] }> | { kind: "play"; records: Release[] } | { kind: "station"; records: Release[] } | { kind: "crate"; name: string; records: Release[]; crateId?: string };
 }
 export interface Exchange {
   id: number;
@@ -66,7 +66,7 @@ export function hear(x: Exchange, e: DigEvent, find: (r: DigRecord) => Release |
       if (e.act.kind === "open") return { ...x, deeds: [...x.deeds, { act: e.act }] };
       const records = e.act.records.flatMap((r) => find(r) ?? []);
       if (!records.length) return x;
-      return { ...x, deeds: [...x.deeds, { act: e.act.kind === "play" ? { kind: "play", records } : { kind: "crate", name: e.act.name, records } }] };
+      return { ...x, deeds: [...x.deeds, { act: e.act.kind === "crate" ? { kind: "crate", name: e.act.name, records } : { kind: e.act.kind, records } }] };
     }
     case "end":
       return { ...x, thinking: false, how: e.how, lookups: e.lookups ?? 0, ms: e.ms ?? 0, steps: x.steps.map((s) => (s.state === "on" ? { ...s, state: "none" } : s)) };

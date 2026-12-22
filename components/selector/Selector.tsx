@@ -18,6 +18,7 @@ import { onRequest, request } from "@/lib/events";
 import { sheet, useReducedMotion, type SwapDir } from "@/lib/motion";
 import { loadAiMode } from "@/lib/settings";
 import type { Release } from "@/lib/types";
+import { startStation } from "@/lib/station/store";
 import { useAtHome } from "@/lib/useAtHome";
 import { useDialog } from "@/lib/useDialog";
 import { useIsDesktop } from "@/lib/useMediaQuery";
@@ -73,7 +74,8 @@ export function Selector() {
   const mod = useSheetModule();
   const router = useRouter();
   const atHome = useAtHome();
-  const { playFrom } = usePlayerActions();
+  const actions = usePlayerActions();
+  const { playFrom } = actions;
   const can = useCan(open);
   const [hearing, ear] = useHearing();
   const [about, setAbout] = useState<About | null>(null);
@@ -108,6 +110,7 @@ export function Selector() {
     find: finder(() => [...(about && "release" in about ? [about.release] : []), ...(hearing.current ? [hearing.current] : []), ...talk.exchanges.flatMap((x) => x.sets.flatMap((s) => s.picks.map((p) => p.release)))]),
     act: ({ act }) => {
       if (act.kind === "play") playFrom({ source: "selector", label: "SELECTOR", items: act.records }, 0);
+      else if (act.kind === "station") startStation(act.records[0], actions);
       else if (act.kind === "crate") return newCrate(act.name, act.records).id;
       // After its answer has been seen to say so.
       else setTimeout(() => go(act.place), 900);

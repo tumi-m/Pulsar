@@ -69,8 +69,14 @@ export interface PulsarEventMap {
   "pulsar-theme-change": string;
 
   /* ── transport (PlayerProvider) ───────────────────────────────── */
-  /** next()/previous() moved to another record. dir: 1 = next, -1 = previous. */
-  "pulsar-track-skip": { from: Release | null; to: Release | null; dir: 1 | -1; source: QueueSource };
+  /**
+   * next()/previous() moved to another record. dir: 1 = next, -1 = previous.
+   * `far` is how much of the one left had played, 0 to 1; null when there was
+   * nothing of it to play.
+   */
+  "pulsar-track-skip": { from: Release | null; to: Release | null; dir: 1 | -1; source: QueueSource; far: number | null };
+  /** A song ended with nothing after it. */
+  "pulsar-queue-end": { source: QueueSource };
   /** The bar's "Show in grid": scroll that tile into view and pulse it. */
   "pulsar-show-in-grid": { id: string };
 
