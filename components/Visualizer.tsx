@@ -455,7 +455,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                       disabled={busy && !active}
                       className={`flex-shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold transition-[transform,background-color,color,box-shadow] duration-fast ease-out disabled:opacity-30 ${
                         active
-                          ? "bg-label-cream text-deck"
+                          ? "bg-cream text-deck"
                           : "text-ink/75 hover:text-ink"
                       }`}
                     >

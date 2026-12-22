@@ -89,8 +89,8 @@ export interface PulsarEventMap {
   "pulsar-export-done": { provider: string; count: number };
   /** Make a playlist on a service (components/export/ExportCenter runs it). */
   "pulsar-export": ExportJob;
-  /** Say something short at the foot of the screen. */
-  "pulsar-toast": string;
+  /** Say something short at the foot of the screen, with a way back if there is one. */
+  "pulsar-toast": string | { text: string; undo: () => void };
   /** Signed in to a service in order to play whole songs from it. */
   "pulsar-service-connected": string;
   /** Open "Listen with": connect a service, and then maybe play this from here. */

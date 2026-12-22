@@ -265,7 +265,7 @@ function MiniScrub() {
         if (e.key === "ArrowRight") seek(Math.min(1, progress + 0.05));
         if (e.key === "ArrowLeft") seek(Math.max(0, progress - 0.05));
       }}
-      className="group absolute inset-x-0 top-0 z-10 h-4 cursor-pointer touch-none"
+      className="group absolute inset-x-0 top-0 z-10 h-6 cursor-pointer touch-none"
     >
       <div className="absolute inset-x-0 top-0 h-[3px] overflow-hidden bg-ink/10">
         {/* scaleX, not width, and no transition: a skip resets it in one frame. */}

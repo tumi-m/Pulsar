@@ -6,6 +6,7 @@ import type { Release } from "@/lib/types";
 import {
   createCrate,
   deleteCrate,
+  removeFavorite,
   removeFromCrate,
   renameCrate,
   toggleFavorite,
@@ -103,7 +104,7 @@ function CrateRow({
         <button
           type="button"
           onClick={() => toggleFavorite(release)}
-          aria-label={fav ? `Remove ${release.title} from favourites` : `Favourite ${release.title}`}
+          aria-label={fav ? `Remove ${release.title} from favorites` : `Favorite ${release.title}`}
           aria-pressed={fav}
           className={iconKey}
         >
@@ -149,7 +150,7 @@ function EmptyCrate({ tab, suggestions }: { tab: CrateTab; suggestions: readonly
                 <button
                   type="button"
                   onClick={() => (favorites ? toggleFavorite(r) : togglePlaylist(r))}
-                  aria-label={favorites ? `Favourite ${r.title}` : `Add ${r.title} to the crate`}
+                  aria-label={favorites ? `Favorite ${r.title}` : `Add ${r.title} to the crate`}
                   className="deck-key press-key flex h-10 flex-shrink-0 items-center gap-1.5 px-3.5 text-[13px] font-medium"
                 >
                   {favorites ? <Heart size={15} aria-hidden /> : <Plus size={16} aria-hidden />}
@@ -251,7 +252,7 @@ export function CratePanel(props: CratePanelProps) {
                   ))}
                   <button
                     type="button"
-                    onClick={() => onCrate(createCrate(`Crate ${crates.length + 1}`).id)}
+                    onClick={() => onCrate(createCrate().id)}
                     aria-label="New crate"
                     className="pick h-10 px-3 text-[14px]"
                   >
@@ -271,7 +272,16 @@ export function CratePanel(props: CratePanelProps) {
                         if (crate) renameCrate(crate.id, e.target.value);
                         setRenaming(false);
                       }}
-                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          // Back out of the name, not out of the panel.
+                          e.preventDefault();
+                          e.stopPropagation();
+                          e.nativeEvent.stopImmediatePropagation();
+                          e.currentTarget.value = crate?.name ?? "";
+                        }
+                        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                      }}
                       className="well font-wide w-full rounded-2xl px-3 py-1.5 text-[26px] font-light leading-tight text-ink outline-none"
                     />
                   ) : (
@@ -294,10 +304,19 @@ export function CratePanel(props: CratePanelProps) {
                             return;
                           }
                           setConfirming(false);
-                          deleteCrate(crate.id);
+                          const undo = deleteCrate(crate.id);
+                          if (crate.releases.length) {
+                            request("pulsar-toast", {
+                              text: `${crate.name} deleted.`,
+                              undo: () => {
+                                undo();
+                                onCrate(crate.id);
+                              },
+                            });
+                          }
                         }}
                         onBlur={() => setConfirming(false)}
-                        aria-label={confirming ? `Delete ${crate.name} and its ${n} records` : "Delete this crate"}
+                        aria-label={confirming ? `Delete ${crate.name} and its ${n} ${n === 1 ? "record" : "records"}` : "Delete this crate"}
                         className={`press-key -mt-1.5 ml-auto flex h-11 flex-shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold ${
                           confirming ? "bg-rose text-deck" : "text-ink/70 hover:text-ink"
                         }`}
@@ -392,8 +411,11 @@ export function CratePanel(props: CratePanelProps) {
                         onOpen(r);
                       }}
                       onShare={() => props.onShare(r)}
-                      onRemove={() => (shown === "favorites" ? toggleFavorite(r) : crate && removeFromCrate(crate.id, r.id))}
-                      removeLabel={`Remove ${r.title} from ${shown === "favorites" ? "favourites" : "this crate"}`}
+                      onRemove={() => {
+                        const undo = shown === "favorites" ? removeFavorite(r.id) : removeFromCrate(crate.id, r.id);
+                        request("pulsar-toast", { text: `${r.title} removed.`, undo });
+                      }}
+                      removeLabel={`Remove ${r.title} from ${shown === "favorites" ? "favorites" : "this crate"}`}
                     />
                   ))}
                 </ul>

@@ -69,6 +69,21 @@ export function toggleFavorite(release: Release): boolean {
   return true;
 }
 
+/** Take a record out of the favorites. The answer puts it back in its place. */
+export function removeFavorite(releaseId: string): Undo {
+  const list = read(FAV_KEY);
+  const at = list.findIndex((r) => r.id === releaseId);
+  if (at < 0) return () => {};
+  const [gone] = list.splice(at, 1);
+  write(FAV_KEY, list);
+  return () => {
+    const now = read(FAV_KEY);
+    if (now.some((r) => r.id === releaseId)) return;
+    now.splice(at, 0, gone);
+    write(FAV_KEY, now);
+  };
+}
+
 // ── Crates (many named lists) ────────────────────────────────────
 let idSeq = 0;
 function newId(): string {
@@ -119,9 +134,25 @@ export function getCrates(): Crate[] {
   return readCrates();
 }
 
-export function createCrate(name: string): Crate {
+/**
+ * No two crates share a name. A crate's name is how an export finds the
+ * playlist it made last time: with two "Crate 3"s, exporting the second one
+ * replaced the first one's songs on the listener's account.
+ */
+function freeName(want: string, crates: readonly Crate[]): string {
+  const taken = new Set(crates.map((c) => c.name.toLowerCase()));
+  let free = want;
+  for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${want} ${n}`;
+  return free;
+}
+
+/** An empty crate. Without a name it takes the next number going. */
+export function createCrate(name = ""): Crate {
   const crates = readCrates();
-  const crate: Crate = { id: newId(), name: (name || "").trim() || "New Crate", releases: [] };
+  const taken = new Set(crates.map((c) => c.name.toLowerCase()));
+  let n = crates.length + 1;
+  while (taken.has(`crate ${n}`)) n++;
+  const crate: Crate = { id: newId(), name: freeName(name.trim() || `Crate ${n}`, crates), releases: [] };
   crates.push(crate);
   writeCrates(crates);
   return crate;
@@ -130,15 +161,30 @@ export function createCrate(name: string): Crate {
 export function renameCrate(id: string, name: string): void {
   const crates = readCrates();
   const c = crates.find((x) => x.id === id);
-  if (c) {
-    c.name = (name || "").trim() || c.name;
+  const want = (name || "").trim();
+  if (c && want && want !== c.name) {
+    c.name = freeName(want, crates.filter((x) => x !== c));
     writeCrates(crates);
   }
 }
 
-export function deleteCrate(id: string): void {
-  const crates = readCrates().filter((c) => c.id !== id);
+/** Puts back what was taken away. */
+export type Undo = () => void;
+
+/** Delete a crate. The answer puts it back where it was. */
+export function deleteCrate(id: string): Undo {
+  const before = readCrates();
+  const at = before.findIndex((c) => c.id === id);
+  const crates = before.filter((c) => c.id !== id);
   writeCrates(crates.length ? crates : [{ id: "default", name: "My Crate", releases: [] }]);
+  return () => {
+    const now = readCrates();
+    if (at < 0 || now.some((c) => c.id === id)) return;
+    // The empty stand-in made when the last crate went steps aside again.
+    const rest = crates.length ? now : now.filter((c) => c.id !== "default" || c.releases.length);
+    rest.splice(at, 0, { ...before[at], name: freeName(before[at].name, rest) });
+    writeCrates(rest);
+  };
 }
 
 export function inCrate(crateId: string, releaseId: string): boolean {
@@ -195,23 +241,28 @@ export function importCrate(name: string, releases: readonly Release[]): { crate
 /** A new crate with these in it, in this order. A name that is taken gets a number after it. */
 export function newCrate(name: string, releases: readonly Release[]): Crate {
   const crates = readCrates();
-  const label = (name || "").trim().slice(0, 60) || "New Crate";
-  const taken = new Set(crates.map((c) => c.name.toLowerCase()));
-  let free = label;
-  for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${label} ${n}`;
+  const free = freeName((name || "").trim().slice(0, 60) || "New Crate", crates);
   const seen = new Set<string>();
   const crate: Crate = { id: newId(), name: free, releases: releases.filter((r) => !seen.has(r.id) && seen.add(r.id)) };
   writeCrates([...crates, crate]);
   return crate;
 }
 
-export function removeFromCrate(crateId: string, releaseId: string): void {
+/** Take a record out of a crate. The answer puts it back in its place. */
+export function removeFromCrate(crateId: string, releaseId: string): Undo {
   const crates = readCrates();
   const crate = crates.find((c) => c.id === crateId);
-  if (crate) {
-    crate.releases = crate.releases.filter((r) => r.id !== releaseId);
-    writeCrates(crates);
-  }
+  const at = crate?.releases.findIndex((r) => r.id === releaseId) ?? -1;
+  if (!crate || at < 0) return () => {};
+  const [gone] = crate.releases.splice(at, 1);
+  writeCrates(crates);
+  return () => {
+    const now = readCrates();
+    const back = now.find((c) => c.id === crateId);
+    if (!back || back.releases.some((r) => r.id === releaseId)) return;
+    back.releases.splice(at, 0, gone);
+    writeCrates(now);
+  };
 }
 
 // ── Backward-compatible playlist shims ───────────────────────────

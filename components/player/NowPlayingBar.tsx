@@ -772,9 +772,9 @@ const BarScrubber = memo(function BarScrubber({
         setScrub(null);
       }}
       onPointerCancel={() => setScrub(null)}
-      className={`group cursor-pointer touch-none ${inline ? "relative h-11 min-w-0 flex-1" : "absolute -top-2 left-6 right-6 z-10 h-5"}`}
+      className={`group cursor-pointer touch-none ${inline ? "relative h-11 min-w-0 flex-1" : "absolute -top-2.5 left-6 right-6 z-10 h-6"}`}
     >
-      <div className={`absolute left-0 right-0 overflow-hidden rounded-full bg-ink/15 ${inline ? "top-[20px] h-1" : "top-[7px] h-[3px]"}`}>
+      <div className={`absolute left-0 right-0 overflow-hidden rounded-full bg-ink/15 ${inline ? "top-[20px] h-1" : "top-[9px] h-[3px]"}`}>
         <div ref={fillRef} className="np-scrub-fill h-full w-full bg-transport" />
       </div>
       {/* thumb — on hover, and always while dragging */}

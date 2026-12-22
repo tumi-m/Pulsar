@@ -14,7 +14,7 @@ import {
   type BuildResult,
 } from "@/lib/dsp";
 import { readPending, saveTrip, takeTrip } from "@/lib/dsp/shared";
-import { emit, onRequest, request, type ExportJob } from "@/lib/events";
+import { emit, onRequest, request, type ExportJob, type PulsarEventMap } from "@/lib/events";
 import { DUR, EASE, useReducedMotion } from "@/lib/motion";
 import { playSfx } from "@/lib/sfx";
 import { saveSongs } from "@/lib/exportFiles";
@@ -55,15 +55,18 @@ export function ExportCenter() {
   const [build, setBuild] = useState<Build | null>(null);
   const [made, setMade] = useState<BuildResult | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; n: number } | null>(null);
   /** The build that owns the card; anything older has been cancelled. */
   const running = useRef(0);
   const busy = useRef(false);
 
-  const say = useCallback((text: string) => setToast((t) => ({ text, n: (t?.n ?? 0) + 1 })), []);
+  const say = useCallback(
+    (m: PulsarEventMap["pulsar-toast"]) => setToast((t) => ({ ...(typeof m === "string" ? { text: m } : m), n: (t?.n ?? 0) + 1 })),
+    []
+  );
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), Math.max(2600, toast.text.length * 55));
+    const t = setTimeout(() => setToast(null), toast.undo ? 7000 : Math.max(2600, toast.text.length * 55));
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -369,16 +372,30 @@ export function ExportCenter() {
       >
         <AnimatePresence>
           {toast && (
-            <motion.p
+            <motion.div
               key={toast.n}
               initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: reduced ? DUR.instant : DUR.fast, ease: EASE.out }}
-              className="absolute bottom-0 max-w-[min(92vw,30rem)] rounded-[18px] bg-label-cream px-4 py-2.5 text-center text-[15px] font-medium leading-snug text-deck shadow-[0_14px_34px_rgba(0,0,0,0.5)]"
+              className={`absolute bottom-0 flex max-w-[min(92vw,30rem)] items-center gap-1 rounded-[22px] bg-cream text-[15px] font-medium leading-snug text-deck shadow-[0_14px_34px_rgba(0,0,0,0.5)] ${
+                toast.undo ? "pointer-events-auto py-0 pl-4 pr-1.5" : "px-4 py-2.5 text-center"
+              }`}
             >
-              {toast.text}
-            </motion.p>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{toast.text}</span>
+              {toast.undo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.undo?.();
+                    setToast(null);
+                  }}
+                  className="press-key h-11 flex-shrink-0 rounded-full px-3 font-semibold underline decoration-deck/40 underline-offset-4 hover:decoration-deck"
+                >
+                  Undo
+                </button>
+              )}
+            </motion.div>
           )}
         </AnimatePresence>
       </div>
