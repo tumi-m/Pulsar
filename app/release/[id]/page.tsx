@@ -1,13 +1,13 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getReleases } from "@/lib/supabase";
 import { getLiveFeed } from "@/lib/feed";
 import { CATALOG } from "@/lib/catalog";
 import { SOCIAL } from "@/lib/social";
 import type { Release } from "@/lib/types";
 import { ReleasePlate } from "@/components/ReleasePlate";
+import { RecordMore } from "@/components/RecordMore";
 
 export const revalidate = 300;
 
@@ -69,14 +69,6 @@ export async function generateMetadata({
   };
 }
 
-const DSP_LABEL: Record<string, string> = {
-  spotify: "Spotify",
-  apple_music: "Apple Music",
-  tidal: "Tidal",
-  soundcloud: "SoundCloud",
-  youtube_music: "YouTube Music",
-};
-
 export default async function ReleasePage({
   params,
 }: {
@@ -85,10 +77,6 @@ export default async function ReleasePage({
   const { id } = await params;
   const r = await findRelease(id);
   if (!r) notFound();
-
-  const links = (["spotify", "apple_music", "tidal", "soundcloud", "youtube_music"] as const)
-    .map((k) => ({ key: k, url: r[k] }))
-    .filter((l) => l.url) as { key: string; url: string }[];
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -108,32 +96,7 @@ export default async function ReleasePage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <ReleasePlate release={r} />
-      <div className="mx-auto max-w-screen-2xl px-4 pb-[calc(var(--player-h,0px)_+_48px)] pt-7 md:px-7 md:pt-9 lg:px-9">
-        {links.length > 0 && (
-          <section>
-            <h2 className="album-h">Listen on</h2>
-            <div className="flex flex-wrap gap-2.5">
-              {links.map((l) => (
-                <a
-                  key={l.key}
-                  href={l.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="deck-key press-key flex h-12 items-center px-5 text-[15px] font-medium"
-                >
-                  {DSP_LABEL[l.key]}
-                </a>
-              ))}
-            </div>
-          </section>
-        )}
-        <Link
-          href="/"
-          className="mt-9 inline-flex min-h-11 items-center text-[16px] font-medium underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
-        >
-          See what else is out
-        </Link>
-      </div>
+      <RecordMore release={r} />
     </>
   );
 }

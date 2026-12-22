@@ -162,13 +162,22 @@ export class Room {
     this.arm = 0;
   }
 
-  /** How much of the foot of the page is spoken for, in pixels: the scene sits above it. */
-  setFoot(px: number) {
+  /** How much of the foot of the page is spoken for, in pixels, and how far to stand aside for words on the left. */
+  setFoot(px: number, left = 0) {
     this.toFoot = clamp(px, 0, this.h * 0.55);
-    if (this.o.still || !this.arm) this.foot = this.toFoot;
+    this.toLeft = clamp(left, 0, this.w * 0.2);
+    if (this.o.still || !this.arm) [this.foot, this.left] = [this.toFoot, this.toLeft];
   }
+  /** The name of the site and its keys, over the top of it. */
+  private get head() {
+    return Math.min(52, this.h * 0.07);
+  }
+  /** Being filmed for a loop (scripts/motion/render-room.mjs): what only happens once has to happen every time round. */
+  film = false;
   private foot = 0;
   private toFoot = 0;
+  private left = 0;
+  private toLeft = 0;
 
   /** A hand across the glass, in pixels. */
   drag(dx: number, dy: number) {
@@ -208,6 +217,7 @@ export class Room {
     f.dt = dt;
     f.time = this.time;
     f.round = (this.time / ROUND) % 1;
+    f.film = this.film;
     const on = Boolean(sound?.running);
     const score = on && sound!.url ? scoreOf(sound!.url) : null;
     this.quiet = !on || !score;
@@ -228,7 +238,8 @@ export class Room {
 
     // ── Camera ──
     this.foot = damp(this.foot, this.toFoot, 3, dt);
-    const clear = this.h - this.foot;
+    this.left = damp(this.left, this.toLeft, 2.2, dt);
+    const clear = this.h - this.foot - this.head;
     const aspect = this.w / this.h;
     const v = this.act.view(this.w / clear);
     const first = this.arm === 0;
@@ -255,7 +266,7 @@ export class Room {
     this.camera.lookAt(t);
     this.camera.near = Math.max(0.05, d * 0.04);
     this.camera.far = d * 6 + 40;
-    this.camera.setViewOffset(this.w, this.h, 0, this.foot / 2, this.w, this.h);
+    this.camera.setViewOffset(this.w, this.h, -this.left, (this.foot - this.head) / 2, this.w, this.h);
     this.camera.updateMatrixWorld();
 
     const u = this.sky.mesh.material.uniforms;

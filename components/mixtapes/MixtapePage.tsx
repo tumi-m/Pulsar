@@ -107,7 +107,7 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
   const sides = [tape.songs.slice(0, SIDE), tape.songs.slice(SIDE)];
 
   return (
-    <div className="min-h-screen pb-40">
+    <div className="min-h-screen pb-[calc(var(--page-foot)_+_72px)]">
       <section ref={plate} className="hero hero-page" aria-label={`${tape.title}, a mixtape`}>
         <div className="hero-dusk" aria-hidden />
         <div className="mx-auto flex max-w-[1180px] flex-col items-center gap-3 md:flex-row md:gap-10 lg:gap-16">

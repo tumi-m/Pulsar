@@ -4,6 +4,7 @@ import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import { Artwork } from "../Artwork";
 import { Disc } from "./Disc";
+import { Shuffle } from "lucide-react";
 import { usePlayerActions, usePlayerState, useTransport, type PlayerState } from "./PlayerProvider";
 import { TransportKeys } from "./TransportKeys";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
@@ -52,8 +53,8 @@ export interface NowPlayingTitleProps {
   size?: "bar" | "mini";
   /** A layer over the artwork's foot (the bar's level meter, below lg). */
   artOverlay?: ReactNode;
-  /** SHUF / CONT chips before the artist, where there is no LCD lamp (phone). */
-  chips?: boolean;
+  /** SHUF / CONT marks before the artist, where there is no LCD lamp (phone). */
+  marks?: boolean;
   /** Replaces the artist line when there is no status to show (the MiniPlayer's LCD time). */
   meta?: ReactNode;
   /** Own the sr-only live region. One per page: the bar has it, the MiniPlayer doesn't. */
@@ -64,13 +65,13 @@ export interface NowPlayingTitleProps {
 export const NowPlayingTitle = memo(function NowPlayingTitle({
   size = "bar",
   artOverlay,
-  chips = false,
+  marks = false,
   meta,
   announce = true,
   className = "",
 }: NowPlayingTitleProps) {
   const state = usePlayerState();
-  const { current, playing, lastMove, error, skipNote, loading, hasAudio, shuffle, mode } = state;
+  const { current, playing, lastMove, error, skipNote, loading, hasAudio, shuffle } = state;
   const reduced = useReducedMotion();
   const dir = swapDirFor(lastMove);
   // Read at the render a skip causes, which is when it matters.
@@ -171,8 +172,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
                   <span className="mt-0.5 block truncate">{meta}</span>
                 ) : (
                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                    {chips && shuffle && <Chip tone="butter">SHUF</Chip>}
-                    {chips && !shuffle && mode === "cont" && <Chip tone="aqua">CONT</Chip>}
+                    {marks && shuffle && <Shuffle size={13} strokeWidth={2.4} className="flex-shrink-0 text-peach" aria-hidden data-np-shuffle />}
                     <span className="truncate text-[13px] leading-tight text-ink/75">{current.artist}</span>
                   </span>
                 )}
@@ -189,18 +189,6 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
     </span>
   );
 });
-
-function Chip({ tone, children }: { tone: "butter" | "aqua"; children: ReactNode }) {
-  return (
-    <span
-      className={`flex-shrink-0 rounded-full border px-1.5 font-mono text-[11px] font-medium leading-[14px] ${
-        tone === "butter" ? "border-butter/50 text-butter" : "border-aqua/50 text-aqua"
-      }`}
-    >
-      {children}
-    </span>
-  );
-}
 
 /* ── the MiniPlayer's deck ─────────────────────────────────────── */
 

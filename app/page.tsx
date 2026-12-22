@@ -2,6 +2,7 @@ import { getReleases } from "@/lib/supabase";
 import { getLiveFeed } from "@/lib/feed";
 import { HeroSection } from "@/components/HeroSection";
 import { TapeShelf } from "@/components/mixtapes/Tapes";
+import { RoomDoor } from "@/components/room/RoomDoor";
 import { TasteInvite } from "@/components/TasteInvite";
 import { ReleaseGrid } from "@/components/ReleaseGrid";
 import { CATALOG } from "@/lib/catalog";
@@ -96,6 +97,7 @@ export default async function HomePage() {
       <HeroSection featured={featured} around={driftingBy(gridReleases, featured)} />
 
       <TapeShelf />
+      <RoomDoor />
 
       <TasteInvite />
 
@@ -103,7 +105,7 @@ export default async function HomePage() {
         <ReleaseGrid releases={gridReleases} />
       </section>
 
-      <footer className="border-t border-ink/[0.06] px-6 py-10 md:px-10">
+      <footer className="border-t border-ink/[0.06] px-6 pb-[calc(var(--page-foot)_+_40px)] pt-10 md:px-10">
         <div className="mx-auto flex max-w-screen-2xl flex-col items-center justify-between gap-3 md:flex-row">
           <span className="wordmark !text-[18px]">Pulsar</span>
           <span className="text-[14px] text-ink/70">New records every day</span>

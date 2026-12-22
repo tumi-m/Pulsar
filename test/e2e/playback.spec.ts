@@ -7,7 +7,7 @@ test("opening a release surfaces the now-playing bar", async ({ page }) => {
 
   // Click the first tile to open detail / play. Use a stable click with
   // force:true to avoid flakiness from floating overlays animating.
-  const firstTile = page.locator(".release-grid img").first();
+  const firstTile = page.locator(".release-grid [data-release-id]").first();
   await firstTile.scrollIntoViewIfNeeded();
   await firstTile.click({ force: true });
 

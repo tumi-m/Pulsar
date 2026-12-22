@@ -13,6 +13,7 @@ import "./styles/chrome.css";
 import "./styles/dock.css";
 import "./styles/search.css";
 import { Navbar } from "@/components/Navbar";
+import { TabBar } from "@/components/TabBar";
 import { Ambient } from "@/components/Ambient";
 import { MotionRoot } from "@/components/MotionRoot";
 import { LazySidebar } from "@/components/LazySidebar";
@@ -122,8 +123,9 @@ export default function RootLayout({
             {/* Page content */}
             <Main>{children}</Main>
 
-            {/* Persistent now-playing transport */}
+            {/* Persistent now-playing transport, and on a phone the tabs it stands on */}
             <NowPlayingBar />
+            <TabBar />
 
             {/* Cross-device collection sync (inert unless signed in) */}
             <SyncBridge />

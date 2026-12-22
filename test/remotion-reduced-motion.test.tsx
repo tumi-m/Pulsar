@@ -50,14 +50,14 @@ const unseen = (el: HTMLElement, root: HTMLElement) => {
   return false;
 };
 const isTape = (el: HTMLElement) => el.style.top === `${TAPE.top}px`;
-/** The tape's window: its reels turn whatever the setting, because it is playing. */
-const inWindow = (el: HTMLElement) => Boolean(el.parentElement?.closest<HTMLElement>("div[style*='width: 344px']"));
+/** The tape's hubs turn whatever the setting, because it is playing. */
+const isReel = (el: HTMLElement) => el.hasAttribute("data-reel");
 
 /** Where everything on screen is, how it is turned and how big: one line per element that says so. */
 function poses(root: HTMLElement) {
   const out = new Map<string, string>();
   for (const el of root.querySelectorAll<HTMLElement>("*")) {
-    if (inWindow(el) || unseen(el, root)) continue;
+    if (isReel(el) || unseen(el, root)) continue;
     const s = el.style;
     const at = [s.left, s.top, s.width, s.height, el.tagName, el.textContent].join("|");
     out.set(at, [s.translate, s.rotate, s.scale, s.transform].join("|"));

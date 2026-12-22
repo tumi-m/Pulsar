@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CassetteTape, X, Heart, CloudUpload, Check, ListChecks, Orbit } from "lucide-react";
+import { AudioLines, CassetteTape, X, Heart, CloudUpload, Check, ListChecks, Orbit } from "lucide-react";
 import { Segmented } from "./Segmented";
 import { useSheetModule } from "@/lib/useSheetModule";
 import { useAtHome } from "@/lib/useAtHome";
@@ -161,6 +161,20 @@ export function Sidebar() {
               <span className="block text-[14px] text-ink/75">Look inside the song that&rsquo;s on</span>
             </span>
           </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              afterClose(() => atHome(() => request("pulsar-open-samples")));
+            }}
+            className="deck-key is-card press-key col-span-2 flex h-[76px] items-center gap-3 px-4 text-left"
+          >
+            <AudioLines size={23} strokeWidth={1.8} className="flex-shrink-0 text-butter" aria-hidden />
+            <span>
+              <span className="block text-[16px] font-semibold leading-tight">Samples</span>
+              <span className="block text-[14px] text-ink/75">Songs built from other records</span>
+            </span>
+          </button>
           <Link href="/mixtapes" onClick={() => setOpen(false)} className="deck-key is-card press-key relative col-span-2 flex h-[76px] items-center gap-3 overflow-hidden px-4 text-left">
             <CassetteTape size={23} strokeWidth={1.8} className="flex-shrink-0 text-lilac" aria-hidden />
             <span>

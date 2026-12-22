@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { CrateIcon } from "./CrateIcon";
-import { request } from "@/lib/events";
-import { useCrateCount } from "@/lib/useCrateCount";
+import { onRequest } from "@/lib/events";
 
 interface SearchBarProps {
   query: string;
@@ -20,25 +19,45 @@ interface SearchBarProps {
 /**
  * The control band (app/styles/search.css). One instance, one home per
  * breakpoint: from lg up a sticky strip under the faceplate, with the genres
- * laid out in it; below lg a dock at the bottom edge, under the thumb, above
- * the player. It never travels between the two and never moves on scroll.
+ * laid out in it; below lg it comes up over the player when the Search tab is
+ * pressed, and stays for as long as there is something in it. It never travels
+ * between the two and never moves on scroll.
  */
 export function SearchBar({ query, onQuery, genres, filters, filtering }: SearchBarProps) {
   const root = useRef<HTMLDivElement>(null);
   const filterKey = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const crate = useCrateCount();
+  const field = useRef<HTMLInputElement>(null);
+  // Below lg: asked for. From lg up it is always there (search.css).
+  const [asked, setAsked] = useState(false);
+  const up = asked || open || filtering || query !== "";
+  useEffect(
+    () =>
+      onRequest("pulsar-open-search", () => {
+        // In the same press, or iOS keeps its keyboard down.
+        flushSync(() => setAsked(true));
+        field.current?.focus({ preventScroll: true });
+      }),
+    []
+  );
+  // A press from before this was here is answered as it arrives, when the field can't be shown at once.
+  useEffect(() => {
+    if (asked) field.current?.focus({ preventScroll: true });
+  }, [asked]);
 
   // The filter panel closes on Escape and on a press outside.
   useEffect(() => {
-    if (!open) return;
+    if (!open && !asked) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setOpen(false);
-      filterKey.current?.focus();
+      if (open) filterKey.current?.focus();
+      else setAsked(false);
     };
     const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      if (root.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      setAsked(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
@@ -46,7 +65,7 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onDown);
     };
-  }, [open]);
+  }, [open, asked]);
 
   /* On a phone the keyboard covers the bottom of the page, and with it this
      dock. While the field has focus, --kb-h is the covered height and the dock
@@ -68,11 +87,12 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
   };
 
   return (
-    <div ref={root} className="search-bar">
+    <div ref={root} className="search-bar" data-up={up || undefined}>
       <div className="search-strip">
         <label className="search-well">
           <Search size={17} strokeWidth={2.4} className="flex-shrink-0 text-ink/70" aria-hidden />
           <input
+            ref={field}
             type="search"
             value={query}
             onFocus={trackKeyboard}
@@ -83,13 +103,16 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
             placeholder="Search artists, albums…"
             aria-label="Search artists, albums and labels"
             enterKeyHint="search"
-            className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-medium text-ink outline-none placeholder:text-ink/60 [&::-webkit-search-cancel-button]:hidden"
+            className="h-full min-w-0 flex-1 bg-transparent text-[16px] font-medium text-ink outline-none lg:text-[15px] placeholder:text-ink/60 [&::-webkit-search-cancel-button]:hidden"
           />
-          {query && (
+          {(query || asked) && (
             <button
               type="button"
-              onClick={() => onQuery("")}
-              aria-label="Clear search"
+              onClick={() => {
+                onQuery("");
+                setAsked(false);
+              }}
+              aria-label={query ? "Clear search" : "Close search"}
               className="-mr-1.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-ink/75 hover:text-ink"
             >
               <X size={16} aria-hidden />
@@ -111,21 +134,6 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
           <SlidersHorizontal size={17} strokeWidth={2.3} aria-hidden />
           <span className="key-legend hidden lg:inline">Filters</span>
           {filtering && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-aqua lg:static" aria-hidden />}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => request("pulsar-open-crate", "playlist")}
-          aria-label={`Open crate, ${crate} ${crate === 1 ? "record" : "records"}`}
-          data-crate-target="2"
-          className="deck-key press-key relative flex h-11 w-11 flex-shrink-0 items-center justify-center lg:hidden"
-        >
-          <CrateIcon size={20} filled className="text-peach" />
-          {crate > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-cream px-1 text-[13px] font-semibold tabular-nums text-deck">
-              {crate}
-            </span>
-          )}
         </button>
       </div>
 

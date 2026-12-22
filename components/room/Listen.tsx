@@ -35,20 +35,30 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const names = useRef<HTMLDivElement>(null);
   const { current, playing, service } = usePlayerState();
-  const { playFrom, toggle } = usePlayerActions();
+  const { playFrom } = usePlayerActions();
 
+  const inside = useRef(false);
+  const [opened, setOpened] = useState(false);
   // The names of the layers ride beside them. Sixty times a second, so not through React.
   const onMarks = useCallback((marks: Mark[]) => {
     const el = names.current;
     if (!el) return;
     const by = new Map(marks.map((m) => [m.name, m]));
-    const edge = el.clientWidth;
-    for (const c of Array.from(el.children) as HTMLElement[]) {
+    const kids = Array.from(el.children) as HTMLElement[];
+    const wide = el.clientWidth;
+    // All of them or none: half a list is a puzzle.
+    const all = Math.min(...kids.map((c) => by.get(c.dataset.name!)?.show ?? 0));
+    if (all > 0.5 !== inside.current) setOpened((inside.current = all > 0.5));
+    // With room for it they stand in a line, clear of the player, each at the end of a rule from its layer.
+    const line = by.get("edge");
+    const column = line && wide >= 900 ? Math.min(line.x, wide - 120) : 0;
+    for (const c of kids) {
       const m = by.get(c.dataset.name!);
-      c.style.opacity = m ? String(m.show) : "0";
+      c.style.opacity = m ? String(all) : "0";
       if (!m) continue;
-      const w = c.offsetWidth;
-      c.style.transform = `translate3d(${Math.round(Math.min(m.x, edge - w - 10) * 2) / 2}px, ${Math.round((m.y - 12) * 2) / 2}px, 0)`;
+      const x = Math.min(m.x, wide - c.offsetWidth - 10);
+      c.style.setProperty("--rule", `${column ? Math.max(18, Math.round(column - x)) : 16}px`);
+      c.style.transform = `translate3d(${Math.round(x * 2) / 2}px, ${Math.round((m.y - 12) * 2) / 2}px, 0)`;
     }
   }, []);
   const room = useRoom(canvas, act, reduced, onMarks);
@@ -76,16 +86,20 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
     return () => window.clearTimeout(t.current);
   }, []);
 
+  // Only once there is something to listen to: until then the words are the way in.
+  const still = quiet && playing && !reduced;
+
   // The scene sits above the words on a phone, and has the page to itself when they go.
   const said = useRef<HTMLDivElement>(null);
+  const acts = useRef<HTMLDivElement>(null);
   const { foot } = room;
   useEffect(() => {
     const measure = () => {
       const el = said.current;
       if (!el) return;
-      const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--player-h")) || 0;
+      const bar = Math.max(0, window.innerHeight - (acts.current?.getBoundingClientRect().bottom ?? window.innerHeight) - 14);
       const narrow = window.innerWidth < 768;
-      foot(narrow ? (quiet ? bar : window.innerHeight - el.getBoundingClientRect().top - 12) : bar * 0.7);
+      foot(narrow ? (still ? bar : window.innerHeight - el.getBoundingClientRect().top - 12) : bar * 0.7, narrow || still ? 0 : Math.max(0, 0.13 * (window.innerWidth - 600)));
     };
     measure();
     const late = window.setTimeout(measure, 480);
@@ -97,7 +111,7 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [foot, quiet, act, current]);
+  }, [foot, still, act, current]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -156,13 +170,12 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
 
   const words = ACTS.find((a) => a.id === act)!;
   const play = () => {
-    if (current) return toggle();
     const i = Math.floor(Math.random() * pool.length);
     playFrom({ source: "grid", label: "LISTENING ROOM", items: pool, mode: "cont" }, i);
   };
 
   return (
-    <div className="room" data-quiet={quiet && !reduced ? "" : undefined} data-bar={current ? "" : undefined} data-ready={start ? "" : undefined} onPointerMove={stir} onFocusCapture={stir}>
+    <div className="room" data-quiet={still ? "" : undefined} data-bar={current ? "" : undefined} data-ready={start ? "" : undefined} onPointerMove={stir} onFocusCapture={stir}>
       <canvas ref={canvas} className="room-view" data-on={room.state === "live" ? "" : undefined} aria-hidden="true" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (hand.current = null)} />
       {room.state === "flat" && (
         <picture key={act}>
@@ -170,7 +183,7 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
           <img src={`/room/${act}-wide.webp`} alt="" className="room-still" />
         </picture>
       )}
-      <div ref={names} className="room-names" aria-hidden="true">
+      <div ref={names} className="room-names" aria-hidden="true" hidden={room.state !== "live"}>
         {["Electrons", "Switches", "Numbers", "Sound", "Core", "Music"].map((n) => (
           <span key={n} data-name={n} style={{ opacity: 0 }}>
             {n}
@@ -188,22 +201,23 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
         {service && playing ? (
           <p className="room-hint">{serviceLabel(service)} keeps its sound to itself, so this drifts instead of following the beat.</p>
         ) : (
-          room.state === "live" && !reduced && <p className="room-hint">{words.hint}</p>
+          room.state === "live" && !reduced && <p className="room-hint">{(opened && words.open) || words.hint}</p>
         )}
       </div>
 
       <div className="room-keys">
-        <div role="group" aria-label="Scene" className="room-acts">
+        <div ref={acts} role="group" aria-label="Scene" className="room-acts">
           {ACTS.map((a) => (
             <button key={a.id} type="button" aria-pressed={act === a.id} onClick={() => show(a.id)} className="pick press-key room-act">
               {a.name}
             </button>
           ))}
         </div>
-        {!playing && (
+        {/* With a record on, the bar has the key. */}
+        {!current && (
           <button type="button" onClick={play} className="play-key press-key room-play">
             <Play size={17} fill="currentColor" strokeWidth={0} aria-hidden />
-            {current ? "Play" : "Put a record on"}
+            Put a record on
           </button>
         )}
       </div>

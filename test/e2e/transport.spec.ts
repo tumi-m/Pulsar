@@ -180,17 +180,8 @@ async function expectPlaying(page: Page, rec: { artist: string; title: string })
   await expect(trackButton(page)).toHaveAccessibleName(`${rec.title} by ${rec.artist} — open options`, { timeout: 8_000 });
 }
 
-/** The queue position, read where each layout shows it: the LCD (desktop) or the track menu's header (phone). */
-async function position(page: Page, desktop: boolean, touch: boolean): Promise<{ label: string; pos: number; len: number }> {
-  if (desktop) {
-    // After a move the counter flashes "▸▸ FF" / "REW ◂◂" for DUR.slow first.
-    const counter = bar(page).locator('[data-lcd="counter"]');
-    await expect(counter).toHaveText(/\d+\/\d+\s*$/);
-    const text = (await counter.textContent()) ?? "";
-    const m = /^(.*?)(\d+)\/(\d+)$/.exec(text.trim());
-    if (!m) throw new Error(`LCD counter reads "${text}"`);
-    return { label: m[1].trim(), pos: Number(m[2]), len: Number(m[3]) };
-  }
+/** The queue position, read from the track menu's header. */
+async function position(page: Page, touch: boolean): Promise<{ label: string; pos: number; len: number }> {
   await press(page, trackButton(page), touch);
   const menu = page.getByRole("region", { name: "Player" }).locator("#np-track-menu");
   await expect(menu).toBeVisible();
@@ -252,12 +243,12 @@ for (const L of LAYOUTS) {
       await expect(bar(page).getByRole("button", { name: /^(Play|Pause)$/ })).toBeVisible();
       await expect(key(page, "Next track")).not.toHaveAttribute("aria-disabled", "true");
 
-      const before = await position(page, L.desktop, L.touch);
+      const before = await position(page, L.touch);
       expect(before.pos).toBe(1);
 
       await press(page, key(page, "Next track"), L.touch);
       await expectPlaying(page, recs[1]);
-      const after = await position(page, L.desktop, L.touch);
+      const after = await position(page, L.touch);
       expect(after).toEqual({ ...before, pos: 2 });
       await expect(bar(page).getByRole("status")).toHaveText(`Now playing ${recs[1].title} by ${recs[1].artist}`);
     });
@@ -287,6 +278,7 @@ for (const L of LAYOUTS) {
       const recs = await gridRecords(page);
       // A query that matches a handful of the loaded records: the first record's artist.
       const q = recs[0].artist;
+      if (!L.desktop) await press(page, page.getByRole("button", { name: "Search", exact: true }), L.touch);
       await page.getByPlaceholder("Search artists, albums…").fill(q);
       await expect.poll(async () => (await gridRecords(page)).length, { timeout: 5_000 }).toBeLessThan(recs.length);
       await settle(page);
@@ -295,7 +287,7 @@ for (const L of LAYOUTS) {
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await playTile(page, hits.length - 1, L.touch);
       await expectPlaying(page, hits[hits.length - 1]);
-      const at = await position(page, L.desktop, L.touch);
+      const at = await position(page, L.touch);
       expect(at.label).toMatch(/^SEARCH/);
       expect(at.pos).toBe(at.len);
       await expect(key(page, "Next track")).toHaveAttribute("aria-disabled", "true");
@@ -320,7 +312,7 @@ for (const L of LAYOUTS) {
         await press(page, key(page, "Next track"), L.touch);
         await expectPlaying(page, r);
       }
-      const at = await position(page, L.desktop, L.touch);
+      const at = await position(page, L.touch);
       expect([at.pos, at.len]).toEqual([3, 3]);
       await expect(key(page, "Next track")).toHaveAttribute("aria-disabled", "true");
     });
@@ -337,6 +329,7 @@ for (const L of LAYOUTS) {
       await page.keyboard.press("Shift+P");
       await expectPlaying(page, recs[0]);
 
+      if (!L.desktop) await press(page, page.getByRole("button", { name: "Search", exact: true }), L.touch);
       const search = page.getByPlaceholder("Search artists, albums…");
       await search.focus();
       await page.keyboard.press("Shift+N");

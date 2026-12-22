@@ -12,6 +12,8 @@ interface SleeveProps {
 export const Sleeve = memo(function Sleeve({ artist, title, genre }: SleeveProps) {
   const s = sleeveFor(artist, title, genre);
   const { ink } = s;
+  // A record named after whoever made it says so once.
+  const own = artist.trim().toLowerCase() === title.trim().toLowerCase();
   return (
     <span
       role="img"
@@ -38,9 +40,11 @@ export const Sleeve = memo(function Sleeve({ artist, title, genre }: SleeveProps
           {title}
         </span>
       )}
-      <span className="sleeve-artist" aria-hidden>
-        {artist}
-      </span>
+      {!own && (
+        <span className="sleeve-artist" aria-hidden>
+          {artist}
+        </span>
+      )}
       <span className="sleeve-mark" aria-hidden>
         {title.trim().charAt(0).toUpperCase()}
       </span>

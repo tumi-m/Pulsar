@@ -17,6 +17,8 @@ export interface Feed {
   time: number;
   /** 0 to 1 through ROUND. */
   round: number;
+  /** Being filmed for a loop. */
+  film?: boolean;
   /** Strikes from `from` to `to` seconds from now, soonest last. */
   hits(from: number, to: number): readonly Hit[];
 }

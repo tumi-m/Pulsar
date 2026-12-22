@@ -620,7 +620,7 @@ export function AiChat({ releases }: AiChatProps) {
                 aria-modal="true"
                 aria-label={LABEL}
                 {...sheet(reduce, false)}
-                className="panel-sky pointer-events-auto relative flex h-[min(88dvh,50rem)] w-[min(92vw,66rem)] flex-col overflow-hidden rounded-[32px] border border-white/10 text-ink outline-none focus-visible:outline-none 2xl:h-[min(90dvh,56rem)] 2xl:w-[min(88vw,80rem)]"
+                className="panel-sky pointer-events-auto relative flex h-[min(86dvh,39rem)] w-[min(92vw,62rem)] flex-col overflow-hidden rounded-[32px] border border-white/10 text-ink outline-none focus-visible:outline-none 2xl:h-[min(86dvh,44rem)] 2xl:w-[min(88vw,70rem)]"
                 style={{
                   boxShadow: "0 40px 120px rgb(4 2 16 / 0.6)",
                 }}
@@ -697,7 +697,7 @@ function Chooser({
   const [q, setQ] = useState("");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="panel-head">
+      <div className="panel-head lg:!pl-10 lg:!pr-4 lg:!pt-4">
         <h2 className="panel-title">The Selector</h2>
         <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
           <X size={20} aria-hidden />
@@ -707,7 +707,7 @@ function Chooser({
         variants={parent}
         initial={initial}
         animate="show"
-        className="grid min-h-0 flex-1 content-start gap-8 overflow-y-auto overscroll-contain px-5 py-6 lg:grid-cols-[1.35fr_1fr] lg:content-center lg:gap-14 lg:px-12"
+        className="grid min-h-0 flex-1 content-start gap-8 overflow-y-auto overscroll-contain px-5 py-6 lg:grid-cols-[1.35fr_1fr] lg:gap-12 lg:px-10 lg:pb-10 lg:pt-7"
       >
         <motion.div variants={item} initial={initial}>
           <h3 className="font-wide text-[30px] font-light leading-[1.05] tracking-[-0.035em] lg:text-[44px]">
@@ -730,7 +730,8 @@ function Chooser({
               enterKeyHint="send"
               className="h-11 min-w-0 flex-1 bg-transparent px-2.5 text-[17px] text-ink placeholder:text-ink/60 focus:outline-none focus-visible:outline-none"
             />
-            <button type="submit" disabled={!q.trim()} className="play-key press-key flex h-11 flex-shrink-0 items-center px-4 disabled:opacity-40">
+            {/* Nothing to find yet: no key. */}
+            <button type="submit" disabled={!q.trim()} className="play-key press-key flex h-11 flex-shrink-0 items-center px-4 transition-opacity duration-fast disabled:pointer-events-none disabled:opacity-0">
               <span className="key-legend">Find it</span>
             </button>
           </form>
@@ -746,12 +747,12 @@ function Chooser({
           variants={item}
           initial={initial}
           onClick={onSurvey}
-          className="press-surface grid grid-cols-[112px_1fr] items-center gap-5 rounded-[28px] bg-white/[0.06] p-4 text-left ring-1 ring-inset ring-white/[0.1] transition-colors duration-fast hover:bg-white/[0.09] lg:block lg:self-center lg:p-5"
+          className="press-surface grid grid-cols-[112px_1fr] items-center gap-5 rounded-[28px] bg-white/[0.06] p-4 text-left ring-1 ring-inset ring-white/[0.1] transition-colors duration-fast hover:bg-white/[0.09] lg:block lg:self-start lg:p-4"
         >
           <SurveyPictures />
           <span className="block lg:mt-5">
             <span className="block text-[18px] font-semibold leading-tight">No words? Pick pictures</span>
-            <span className="mt-1.5 block text-[15px] leading-snug text-ink/75">
+            <span className="mt-1.5 block text-[15px] leading-snug text-ink/75 [text-wrap:pretty]">
               The visual survey: {QUIZ.length} pairs, tap the one that feels like you.
             </span>
           </span>

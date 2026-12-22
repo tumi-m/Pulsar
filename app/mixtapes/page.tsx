@@ -11,11 +11,11 @@ export const metadata: Metadata = {
 
 export default function MixtapesPage() {
   return (
-    <div className="min-h-screen pb-40">
+    <div className="min-h-screen pb-[calc(var(--page-foot)_+_72px)]">
       <header className="hero hero-page !pb-6 text-center">
         <div className="hero-dusk" aria-hidden />
         <h1 className="hero-title">Mixtapes</h1>
-        <p className="mx-auto mt-4 max-w-[44ch] text-[17px] leading-relaxed text-cream/90 md:text-[20px]">
+        <p className="mx-auto mt-4 max-w-[44ch] text-[17px] leading-relaxed text-cream/90 [text-wrap:balance] md:text-[20px]">
           Twelve songs each, two sides, in an order somebody thought about.
         </p>
       </header>

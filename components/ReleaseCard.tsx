@@ -7,7 +7,7 @@ import { CrateIcon } from "./CrateIcon";
 import type { Release } from "@/lib/types";
 import { isToday, isYesterday } from "@/lib/utils";
 import type { MediaFormat } from "@/lib/format";
-import { PhysicalMedia } from "./PhysicalMedia";
+import { PhysicalMedia, type Slip } from "./PhysicalMedia";
 import { Artwork } from "./Artwork";
 import { toggleFavorite } from "@/lib/collection";
 import { request } from "@/lib/events";
@@ -69,8 +69,8 @@ interface Press {
  * tile it leaves and the tile it lands on; a heart tap re-renders that tile.
  * Hover, scroll, press, compact, keyboard focus and the held state are CSS on
  * classes and attributes (app/styles/tiles.css), so none of them render at
- * all: the only renders a pointer causes are a long-press's reveal and the
- * record that slides out after a rest.
+ * all: the only render a pointer causes here is a long-press's reveal. The
+ * record that slides out after a rest renders itself (PhysicalMedia).
  */
 function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, format, onOpen, enter }: ReleaseCardProps) {
   const { play, toggle } = usePlayerActions();
@@ -212,7 +212,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
   // Rest on a tile and its record slides a little way out from behind the
   // cover (.slip, tiles.css), so the wall stays calm until someone lingers. It
   // goes to whichever side has room.
-  const [slip, setSlip] = useState<{ going: "out" | "in"; side: "left" | "right" } | null>(null);
+  const slip = useRef<Slip>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearHoverTimers = () => {
@@ -227,20 +227,19 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
 
   // Hover is attributes, not state: a mouse crossing the grid (or leaving a
   // tile for the player bar) used to render every tile it touched, twice.
-  // `data-hover` (after HOVER_INTENT_MS) shows the play key and quick keys. Only the record
-  // sliding out renders, because it is mounted then.
+  // `data-hover` (after HOVER_INTENT_MS) shows the play key and quick keys.
   const hoverStart = () => {
     clearHoverTimers();
     hoverTimer.current = setTimeout(() => rootRef.current?.setAttribute("data-hover", ""), HOVER_INTENT_MS);
     armTimer.current = setTimeout(() => {
       const box = rootRef.current?.getBoundingClientRect();
-      if (box) setSlip({ going: "out", side: box.right + box.width * 0.25 > window.innerWidth ? "left" : "right" });
+      if (box) slip.current?.out(box.right + box.width * 0.25 > window.innerWidth ? "left" : "right");
     }, 900);
   };
   const hoverEnd = () => {
     clearHoverTimers();
     rootRef.current?.removeAttribute("data-hover");
-    if (slip?.going === "out") setSlip({ ...slip, going: "in" });
+    slip.current?.in();
   };
 
   const isFresh = isToday(release.release_date) || isYesterday(release.release_date);
@@ -316,19 +315,15 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
         aria-label={`${release.artist} — ${release.title}. Open album`}
         className="tile-btn block w-full rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
       >
-        {slip && (
-          <PhysicalMedia
-            id={release.id}
-            src={release.artwork_url}
-            artist={release.artist}
-            title={release.title}
-            genre={release.genre}
-            format={format}
-            going={slip.going}
-            side={slip.side}
-            onIn={() => setSlip(null)}
-          />
-        )}
+        <PhysicalMedia
+          ref={slip}
+          id={release.id}
+          src={release.artwork_url}
+          artist={release.artist}
+          title={release.title}
+          genre={release.genre}
+          format={format}
+        />
         {/* .tile-cover floats up while the controls show (hover or a
             long-press's reveal): tiles.css. */}
         <div

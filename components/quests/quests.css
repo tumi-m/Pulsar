@@ -191,7 +191,7 @@
 .quest-strip {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--player-h, 0px) + 76px);
+  bottom: calc(var(--player-h, 0px) + 16px);
   z-index: 80;
   width: max-content;
   max-width: calc(100vw - 24px);

@@ -308,14 +308,15 @@ describe("NowPlayingTitle", () => {
     expect(screen.getByText("No preview — skipped 2")).toBeInTheDocument();
   });
 
-  it("phone chips: SHUF or CONT before the artist", () => {
+  it("a phone marks shuffle before the artist, and says nothing about continuous play", () => {
     state = { ...base, shuffle: true };
-    const { unmount } = render(<NowPlayingTitle chips />);
-    expect(screen.getByText("SHUF")).toBeInTheDocument();
+    const { container, unmount } = render(<NowPlayingTitle marks />);
+    expect(container.querySelector("[data-np-shuffle]")).not.toBeNull();
     unmount();
     state = { ...base, mode: "cont" };
-    render(<NowPlayingTitle chips />);
-    expect(screen.getByText("CONT")).toBeInTheDocument();
+    const after = render(<NowPlayingTitle marks />);
+    expect(after.container.querySelector("[data-np-shuffle]")).toBeNull();
+    expect(screen.queryByText("CONT")).toBeNull();
     expect(screen.getByText("Artist a")).toBeInTheDocument();
   });
 
@@ -383,67 +384,40 @@ describe("NowPlayingBar", () => {
     expect(shape(a.children[1])).toEqual(shape(b.children[1]));
   });
 
-  it("the LCD carries the level meter at every desktop width: four bars below lg, seven from lg; a phone's sits on the art", async () => {
-    for (const [width, bars, inLcd] of [
-      [800, "4", true],
-      [1024, "7", true],
-      [390, "5", false],
-    ] as const) {
+  it("one level meter, on the sleeve, at every width", async () => {
+    for (const width of [800, 1024, 390]) {
       viewport(width);
       const { container, unmount } = render(<NowPlayingBar />);
       const meters = await screen.findAllByTestId("meter");
       expect(meters).toHaveLength(1);
-      expect(meters[0]).toHaveAttribute("data-bars", bars);
-      const lcd = container.querySelector(".np-count");
-      if (inLcd) expect(lcd).toContainElement(meters[0]);
-      else expect(lcd).toBeNull();
+      expect(meters[0]).toHaveAttribute("data-bars", "5");
+      expect(container.querySelector(".np-cover")).toContainElement(meters[0]);
       unmount();
       const { __resetMediaQueries } = await import("@/lib/useMediaQuery");
       __resetMediaQueries();
     }
   });
 
-
-  it("desktop: LCD reads the queue as LABEL pos/len, with the time and the mode lamp", async () => {
+  it("desktop: the song runs between two clocks; the place in the list and continuous play are in the menu", async () => {
     viewport(1280);
     render(<NowPlayingBar />);
     const bar = screen.getByRole("region", { name: "Player" });
     // The keys and the title block arrive lazily (off the home page's first load).
     await within(bar).findByRole("button", { name: "Next track" });
-    const counter = bar.querySelector("[data-lcd=counter]")!;
-    expect(counter).toHaveTextContent("LATEST03/12");
-    expect(bar.querySelector("[data-lcd=time]")).toHaveTextContent("0:12 / 0:30");
-    const lamp = within(bar).getByRole("button", { name: "Continuous play" });
-    expect(lamp).toHaveTextContent("LOOP");
-    fireEvent.click(lamp);
-    expect(actions.setMode).toHaveBeenCalledWith("cont");
+    expect(bar.querySelector("[data-clock=now]")).toHaveTextContent("0:12");
+    expect(bar.querySelector("[data-clock=whole]")).toHaveTextContent("0:30");
+    expect(within(bar).getAllByRole("slider", { name: "Seek" })).toHaveLength(1);
+    expect(within(bar).queryByRole("button", { name: "Continuous play" })).toBeNull();
     // Desktop keeps Close, Shuffle, Crate and Visualise on the bar.
     expect(within(bar).getByRole("button", { name: "Close player" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Shuffle" })).toHaveAttribute("aria-pressed", "false");
     expect(within(bar).getByRole("button", { name: "Add to a crate" })).toHaveAttribute("data-crate-target", "4");
     expect(within(bar).getByRole("button", { name: "Next track" })).toBeInTheDocument();
-  });
-
-  it("the LCD flashes ▸▸ FF on next, REW ◂◂ on previous and 0:00 on a restart, then reads the queue again", () => {
-    vi.useFakeTimers();
-    try {
-      viewport(1280);
-      const { rerender, container } = render(<NowPlayingBar />);
-      const counter = () => container.querySelector("[data-lcd=counter]")!;
-      for (const [move, text] of [
-        ["next", "▸▸ FF"],
-        ["prev", "REW ◂◂"],
-        ["restart", "0:00"],
-      ] as const) {
-        state = { ...state, lastMove: move, moveSeq: state.moveSeq + 1 };
-        rerender(<NowPlayingBar />);
-        expect(counter()).toHaveTextContent(text);
-        act(() => vi.advanceTimersByTime(500));
-        expect(counter()).toHaveTextContent("LATEST03/12");
-      }
-    } finally {
-      vi.useRealTimers();
-    }
+    fireEvent.click(within(bar).getByRole("button", { name: /open options/ }));
+    const menu = screen.getByLabelText("Track options");
+    expect(menu).toHaveTextContent("Latest · 3 of 12");
+    fireEvent.click(within(menu).getByRole("button", { name: /Continuous play/ }));
+    expect(actions.setMode).toHaveBeenCalledWith("cont");
   });
 
   it("phone: title and keys only; the menu holds the rest and marks html[data-bar-menu]", async () => {
@@ -453,14 +427,14 @@ describe("NowPlayingBar", () => {
     render(<NowPlayingBar />);
     const bar = screen.getByRole("region", { name: "Player" });
     expect(within(bar).queryByRole("button", { name: "Close player" })).toBeNull();
-    expect(bar.querySelector("[data-lcd=counter]")).toBeNull();
+    expect(bar.querySelector("[data-clock]")).toBeNull();
     const track = within(bar).getByRole("button", { name: /open options/ });
     expect(track).toHaveAttribute("data-crate-target", "4");
 
     fireEvent.click(track);
     expect(document.documentElement).toHaveAttribute("data-bar-menu");
     const menu = screen.getByLabelText("Track options");
-    expect(menu).toHaveTextContent("LATEST · 3 of 12");
+    expect(menu).toHaveTextContent("Latest · 3 of 12");
     for (const name of [
       /Up next: Title b — Artist b/,
       /Add to crate/,

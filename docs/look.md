@@ -32,11 +32,46 @@ scene, so nothing is missing and nothing jumps.
 | The home page's record and what drifts over it | `Orbit` in `lib/orbit/index.ts` | `public/sky/planet-*.avif` (`render-orbit.mjs`) |
 | Clips: sleeves, records and tapes in one sky | `Space` in `lib/orbit/space.ts` | the cover itself |
 | A mixtape on its own page | `Cassette` in `lib/orbit/cassette.ts` | `public/tapes/*.avif` (`render-tapes.mjs`) |
+| The listening room's four | `Room` in `lib/room/index.ts` | `public/room/*.webp` (`render-room.mjs stills`) |
 
 Each stage stops when it is off screen, hidden, or under a panel; draws thirty
 frames a second when only drifting; and gives up pixels, then movement, if a
 machine can't keep up. To look at the 3D on a machine with no graphics chip,
 set `localStorage.pulsar_3d = "on"`.
+
+## The listening room
+
+`/listen` shows the song that is on, four ways. Each scene is a file in
+`lib/room` with a `step(feed)` and a `view()`; `lib/room/index.ts` owns the
+camera, the sky and the picture's finish (`finish.ts`: depth of field, bloom,
+tone, edges).
+
+| Scene | What it is | What the song does |
+|---|---|---|
+| Current | The player opened out: battery, board, switches, numbers, sound, core, speaker | A drum sets off a surge 1.5 seconds early, so it reaches the speaker on the beat. The horn of light over the grille is the last 2.5 seconds, spreading out. |
+| Groove | A needle in a cut with a wall for each channel | The walls are cut from the song's own spectrum; what comes toward the needle is what comes next. |
+| Sand | Grains on a driven brass plate (Chladni) | The pitch picks the figure, the loudness shakes it. |
+| Fourth | The Hopf fibration: circles in a 4D sphere, cast into 3D | The beat turns it in planes that only exist in four dimensions. |
+
+Songs are read ahead of time by `lib/beat`: a preview is decoded once, its beats
+are found, and every scene asks what is happening *at the player's exact
+position*, so nothing lags. A connected service won't give up its sound, so
+there the scenes drift on `quiet.ts`, and the page says so. To film a seamless
+loop: `PLAYWRIGHT=$(npm root -g)/playwright node scripts/motion/render-room.mjs film current out.mp4`.
+
+## Weight
+
+`lib/physics.ts`: what is thrown falls (`throwPath`), what is hit rings and
+stops (`ring`, `knock`), and a record takes time to come up to speed
+(`usePlatter`). The crate (`components/crate/CrateFlip.tsx`) flips, runs on and
+settles. All of it stands still under reduced motion.
+
+## Phones
+
+Below 1024 px the ways around the site are tabs at the foot (`TabBar.tsx`),
+the player stands on them, and Search comes up over both when asked for. Under
+a panel the tabs step out and the player comes down: `--tabs-h`, `--bar-h` and
+their sum `--player-h`, in `app/globals.css`.
 
 ## The wall
 

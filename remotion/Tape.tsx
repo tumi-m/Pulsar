@@ -77,6 +77,7 @@ export function Tape({ crateName, reducedMotion = false }: { crateName: string; 
       {(["supply", "takeup"] as const).map((r, i) => (
         <Img
           key={r}
+          data-reel
           src={picture("hub")}
           style={{
             position: "absolute",

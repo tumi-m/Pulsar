@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   Disc3,
   LayoutGrid,
   ListMusic,
+  Orbit,
   Maximize2,
   Radio,
   Shuffle,
@@ -17,7 +18,6 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type { Sound } from "@/lib/beat/ear";
 import { Disc } from "./Disc";
 import { usePlayerActions, usePlayerState, useTransport, type QueueInfo } from "./PlayerProvider";
 import { serviceLabel, type ServiceId } from "@/lib/connect/store";
@@ -25,22 +25,23 @@ import { TransportKeys } from "./TransportKeys";
 import { CrateIcon } from "../CrateIcon";
 import { inAnyCrate } from "@/lib/collection";
 import { LG_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
-import { DUR, SPRING, fadeUp, ms, useReducedMotion } from "@/lib/motion";
+import { DUR, SPRING, fadeUp, useReducedMotion } from "@/lib/motion";
 import { emit, request } from "@/lib/events";
 import { useAtHome } from "@/lib/useAtHome";
-import { baseId, type Move } from "@/lib/queue";
+import { baseId } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
 import type { Release } from "@/lib/types";
 
 /**
  * Now-Playing bar: the player, floating at the foot of every page. The record
- * slides out of its sleeve and turns while it plays, the song runs along the
- * top edge, and one cream key does the thing you came for.
+ * slides out of its sleeve and turns while it plays, and one cream key does the
+ * thing you came for.
  *
- * Desktop (≥ 768): [track ▸ menu] · [source] [counter] [⏮ ▶ ⏭] |
+ * Desktop (≥ 768): [track ▸ menu] [⏮ ▶ ⏭] [0:12 ──●── 0:30] [source] |
  * [Shuffle][Crate][Visualise] [× Close].
- * Phone: [track ⌃ menu] [⏮ ▶ ⏭]; Shuffle, Crate, Visualise and Close live in
- * the track menu.
+ * Phone: [track ⌃ menu] [⏮ ▶ ⏭], the song running along the top edge; Shuffle,
+ * Crate, Visualise and Close live in the track menu. Where you are in the list,
+ * and continuous play, are in that menu at every width.
  *
  * One layout is rendered at a time (chosen by media query; the bar only exists
  * on the client, after a play), so there is one set of keys in the DOM.
@@ -146,17 +147,16 @@ function useInCrate(id: string | null): boolean {
 const MD_QUERY = "(min-width: 768px)";
 const MENU_ID = "np-track-menu";
 
-/** What the LCD's counter line says for DUR.slow after a move. */
-const FLASH: Partial<Record<Move, string>> = { next: "▸▸ FF", prev: "REW ◂◂", restart: "0:00" };
-
 const UTIL_KEY =
   "np-util press-key relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full";
 
 export function NowPlayingBar() {
   const atHome = useAtHome();
   // A clip is its own player: the bar comes back when you leave.
-  const away = usePathname() === "/clips";
-  const { current, playing, shuffle, mode, queue, lastMove, moveSeq, service } = usePlayerState();
+  const path = usePathname();
+  const away = path === "/clips";
+  const router = useRouter();
+  const { current, playing, shuffle, mode, queue, service } = usePlayerState();
   const { stop, ensureGraph, getSound, toggleShuffle, setMode, next } = usePlayerActions();
   const desktop = useMediaQuery(MD_QUERY);
   const lg = useMediaQuery(LG_QUERY);
@@ -195,7 +195,8 @@ export function NowPlayingBar() {
   // (or before the menu has finished leaving) still opens it on the right one.
   if (expanded && current && expanded.id !== current.id) setExpanded(current);
 
-  // Publish the bar's real height as --player-h so floating UI can sit above it.
+  // Publish the bar's real height as --bar-h: with the phone's tabs under it,
+  // that is --player-h (globals.css), which floating UI sits above.
   // It changes with the safe-area inset and the breakpoint, so it is measured
   // rather than assumed. It no longer changes on a skip or an error: status
   // replaces the artist line instead of adding one.
@@ -204,19 +205,16 @@ export function NowPlayingBar() {
     const root = document.documentElement;
     const el = barRef.current;
     if (!current || away || !el) {
-      root.style.setProperty("--player-h", "0px");
+      root.style.removeProperty("--bar-h");
       return;
     }
-    // The dock under it stops padding for the home indicator (search.css).
-    root.setAttribute("data-player-open", "");
-    const publish = () => root.style.setProperty("--player-h", `${Math.ceil(el.offsetHeight)}px`);
+    const publish = () => root.style.setProperty("--bar-h", `${Math.ceil(el.offsetHeight)}px`);
     publish();
     const ro = new ResizeObserver(publish);
     ro.observe(el);
     return () => {
       ro.disconnect();
-      root.style.setProperty("--player-h", "0px");
-      root.removeAttribute("data-player-open");
+      root.style.removeProperty("--bar-h");
     };
   }, [current, away]);
 
@@ -263,18 +261,6 @@ export function NowPlayingBar() {
       if (menu?.contains(document.activeElement)) toggle?.focus();
     };
   }, [menuOpen]);
-
-  // The LCD flash: ▸▸ FF / REW ◂◂ / 0:00 for DUR.slow after a move, then the
-  // counter again. A text change, so it runs under reduced motion too (ms()
-  // without `reduced`). Derived from the move; the timer only marks it done.
-  const flashText = (lastMove && FLASH[lastMove]) ?? null;
-  const [flashDone, setFlashDone] = useState(0);
-  const flash = flashText && flashDone !== moveSeq ? flashText : null;
-  useEffect(() => {
-    if (!flashText) return;
-    const t = setTimeout(() => setFlashDone(moveSeq), ms(DUR.slow));
-    return () => clearTimeout(t);
-  }, [moveSeq, flashText]);
 
   function openVisualizer(byKeys: boolean) {
     // Build the analyser in-gesture (desktop only); mobile uses idle visuals.
@@ -412,6 +398,19 @@ export function NowPlayingBar() {
                     Visualise
                   </MenuRow>
 
+                  {path !== "/listen" && (
+                    <MenuRow
+                      icon={<Orbit size={15} />}
+                      tone="bg-lilac/20 text-lilac"
+                      onClick={() => {
+                        closeMenu();
+                        router.push("/listen");
+                      }}
+                    >
+                      Look inside it, in the listening room
+                    </MenuRow>
+                  )}
+
                   <MenuRow
                     icon={<ListMusic size={15} />}
                     tone="bg-lilac/20 text-lilac"
@@ -466,7 +465,7 @@ export function NowPlayingBar() {
               )}
             </AnimatePresence>
 
-            <BarScrubber scrub={scrub} setScrub={setScrub} />
+            {!desktop && <BarScrubber scrub={scrub} setScrub={setScrub} />}
 
             <div
               className={`flex items-center ${desktop ? "gap-2 py-2.5 pl-3 pr-2.5 lg:gap-3" : "gap-2 py-2 pl-2 pr-2.5"}`}
@@ -487,20 +486,19 @@ export function NowPlayingBar() {
                 aria-label={`${current.title} by ${current.artist} — open options`}
                 data-crate-target={desktop ? undefined : "4"}
                 className={`group press-surface flex min-w-0 items-center gap-1.5 rounded-[28px] py-0.5 pl-0.5 pr-1.5 text-left ${
-                  desktop ? "max-w-[22rem] flex-initial" : "flex-1"
+                  desktop ? "max-w-[19rem] flex-initial" : "flex-1"
                 }`}
               >
                 <NowPlayingTitle
-                  chips={!desktop}
+                  marks={!desktop}
                   artOverlay={
                     <>
-                      {/* A phone has no LCD (and so no meter in it): the
-                          meter sits over the artwork's foot instead, the one
-                          thing on the bar that moves with the music. */}
-                      {!desktop && playing && (
+                      {/* The one thing on the bar that moves with the music,
+                          at the foot of the sleeve. */}
+                      {playing && (
                         <span className="pointer-events-none absolute inset-x-1 bottom-1 h-3">
                           <LevelMeter
-                            playing={playing}
+                            playing={playing && scrub === null}
                             getSound={getSound}
                             bars={5}
                             className="h-full w-full text-cream drop-shadow-[0_1px_3px_rgba(6,3,20,0.7)]"
@@ -524,28 +522,17 @@ export function NowPlayingBar() {
                 )}
               </button>
 
-              {desktop && <span className="min-w-0 flex-1" aria-hidden />}
-
-              {desktop && lg && <SourceKey service={service} />}
+              <TransportKeys variant={desktop ? "bar" : "barPhone"} />
 
               {desktop && (
-                <Lcd
-                  queue={queue}
-                  flash={flash}
-                  scrub={scrub}
-                  playing={playing}
-                  shuffle={shuffle}
-                  mode={mode}
-                  wide={lg}
-                  getSound={getSound}
-                  onMode={() => {
-                    playSfx("key");
-                    setMode(mode === "cont" ? "loop" : "cont");
-                  }}
-                />
+                <span className="flex min-w-[150px] flex-1 items-center gap-3 px-1.5 text-[13.5px] tabular-nums text-ink/70 lg:px-3">
+                  <Clock scrub={scrub} />
+                  <BarScrubber inline scrub={scrub} setScrub={setScrub} />
+                  <Clock whole />
+                </span>
               )}
 
-              <TransportKeys variant={desktop ? "bar" : "barPhone"} />
+              {desktop && lg && <SourceKey service={service} />}
 
               {desktop && (
                 <>
@@ -651,12 +638,15 @@ function SourceKey({ service }: { service: ServiceId | null }) {
 
 /* ── the menu ─────────────────────────────────────────────────── */
 
+/** The lists name themselves in capitals (they used to be printed on an LCD); a crate keeps the name it was given. */
+const said = (label: string) => (label === label.toUpperCase() ? label.charAt(0) + label.slice(1).toLowerCase() : label);
+
 function MenuHeader({ queue }: { queue: QueueInfo | null }) {
   return (
     <p className="truncate px-5 pb-1.5 pt-4 text-[13px] text-ink/65">
       {queue ? (
         <>
-          {queue.label} · {queue.pos} of {queue.len}
+          {said(queue.label)} · {queue.pos} of {queue.len}
         </>
       ) : (
         "Preview"
@@ -697,92 +687,18 @@ function MenuRow({
   );
 }
 
-/* ── the LCD ──────────────────────────────────────────────────── */
-
-const pad = (n: number, width: number) => String(n).padStart(Math.max(2, String(width).length), "0");
-
-function Lcd({
-  queue,
-  flash,
-  scrub,
-  playing,
-  shuffle,
-  mode,
-  wide,
-  getSound,
-  onMode,
-}: {
-  queue: QueueInfo | null;
-  flash: string | null;
-  scrub: number | null;
-  playing: boolean;
-  shuffle: boolean;
-  mode: "loop" | "cont";
-  /** lg and up: the full seven-bar ladder. Below lg (768–1023) a narrow four-bar one, so the meter is in the LCD at every desktop width (§5.4). */
-  wide: boolean;
-  getSound: () => Sound | null;
-  onMode: () => void;
-}) {
-  const lamp = shuffle ? "shuf" : mode;
-  return (
-    <span className="np-count flex h-11 flex-shrink-0 items-center gap-2 pl-2.5 pr-1 lg:gap-2.5">
-      {/* Two lines, fixed width, so a flash or a longer label never moves the
-          keys beside it: `LABEL 03/12` over `0:14 / 0:30`. */}
-      <span className="flex w-[100px] flex-col justify-center gap-1.5 font-mono leading-none text-ink">
-        <span className="flex h-[10px] items-center gap-1.5 text-[11.5px]" data-lcd="counter">
-          {flash ? (
-            <span className="np-lcd-flash">{flash}</span>
-          ) : queue ? (
-            <>
-              <span className="min-w-0 truncate text-ink/60">{queue.label}</span>
-              <span className="flex-shrink-0 tabular-nums">
-                {pad(queue.pos, queue.len)}/{pad(queue.len, queue.len)}
-              </span>
-            </>
-          ) : (
-            <span className="text-ink/60">--/--</span>
-          )}
-        </span>
-        <LcdTime scrub={scrub} />
-      </span>
-      <span className={`block h-5 flex-shrink-0 ${wide ? "w-11" : "w-6"}`} data-lcd="meter">
-        <LevelMeter
-          playing={playing && scrub === null}
-          getSound={getSound}
-          bars={wide ? 7 : 4}
-          segments={6}
-          className="h-full w-full"
-        />
-      </span>
-      <button
-        type="button"
-        onClick={onMode}
-        data-mode={lamp}
-        aria-label="Continuous play"
-        aria-pressed={mode === "cont"}
-        title={mode === "cont" ? "Continuous: plays on through the list — click for loop" : "Loop: the preview repeats — click for continuous"}
-        className="np-lamp press-surface flex h-9 w-[46px] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-full font-mono text-[11px] text-ink/75"
-      >
-        <span className="np-lamp-led" aria-hidden />
-        {lamp === "shuf" ? "SHUF" : lamp === "cont" ? "CONT" : "LOOP"}
-      </button>
-    </span>
-  );
-}
+/* ── the clocks ───────────────────────────────────────────────── */
 
 const clock = (s: number) =>
   Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00";
 
-/** The time line — the only part of the LCD that ticks, so only it re-renders 4×/s. */
-function LcdTime({ scrub }: { scrub: number | null }) {
+/** Where the song is, or how long it is. Ticks 4×/s, so it is on its own. */
+function Clock({ scrub = null, whole = false }: { scrub?: number | null; whole?: boolean }) {
   const { elapsed, duration } = useTransport();
-  // With no length known there is no tape loaded: a deck shows dashes, not a
-  // confident "0:00 / 0:00" that reads as a zero-second track.
+  const at = whole ? duration : scrub !== null ? scrub * duration : elapsed;
   return (
-    <span className="text-[12px] tabular-nums" data-lcd="time">
-      {duration > 0 ? clock(scrub !== null ? scrub * duration : elapsed) : "-:--"}
-      <span className="text-ink/35"> / </span>
-      <span className="text-ink/60">{duration > 0 ? clock(duration) : "-:--"}</span>
+    <span className={`w-[34px] flex-shrink-0 ${whole ? "" : "text-right text-ink"}`} data-clock={whole ? "whole" : "now"}>
+      {duration > 0 ? clock(at) : "-:--"}
     </span>
   );
 }
@@ -790,7 +706,8 @@ function LcdTime({ scrub }: { scrub: number | null }) {
 /* ── the scrubber ─────────────────────────────────────────────── */
 
 /**
- * A real drag target along the bar's top edge. Compositor only: the fill is a
+ * A real drag target: between the two clocks on a desktop (`inline`), along the
+ * bar's top edge on a phone. Compositor only: the fill is a
  * scaleX, the thumb a translateX, written straight to the DOM. A tick glides;
  * a jump back — a skip, a restart, the preview looping round — is written with
  * the transition off, so it resets in one frame with no travel (§5.7).
@@ -798,8 +715,10 @@ function LcdTime({ scrub }: { scrub: number | null }) {
 const BarScrubber = memo(function BarScrubber({
   scrub,
   setScrub,
+  inline = false,
 }: {
   scrub: number | null;
+  inline?: boolean;
   setScrub: (v: number | null) => void;
 }) {
   const { progress } = useTransport();
@@ -853,9 +772,9 @@ const BarScrubber = memo(function BarScrubber({
         setScrub(null);
       }}
       onPointerCancel={() => setScrub(null)}
-      className="group absolute -top-2 left-6 right-6 z-10 h-5 cursor-pointer touch-none"
+      className={`group cursor-pointer touch-none ${inline ? "relative h-11 min-w-0 flex-1" : "absolute -top-2 left-6 right-6 z-10 h-5"}`}
     >
-      <div className="absolute left-0 right-0 top-[7px] h-[3px] overflow-hidden rounded-full bg-ink/15">
+      <div className={`absolute left-0 right-0 overflow-hidden rounded-full bg-ink/15 ${inline ? "top-[20px] h-1" : "top-[7px] h-[3px]"}`}>
         <div ref={fillRef} className="np-scrub-fill h-full w-full bg-transport" />
       </div>
       {/* thumb — on hover, and always while dragging */}

@@ -97,7 +97,8 @@ export async function printSleeve(ctx: Ctx, size: number, artist: string, title:
   ctx.fillStyle = s.ink.stock;
   ctx.fillRect(0, 0, size, size);
   if (img) ctx.drawImage(img, 0, 0, size, size);
-  words(ctx, s, size, artist, title);
+  // A record named after whoever made it says so once.
+  words(ctx, s, size, artist.trim().toLowerCase() === title.trim().toLowerCase() ? "" : artist, title);
   // The fold down the spine.
   const fold = ctx.createLinearGradient(0, 0, size * 0.04, 0);
   fold.addColorStop(0, "rgba(0,0,0,0.16)");

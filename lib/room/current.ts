@@ -946,8 +946,10 @@ export class Current implements Act {
   step(f: Feed) {
     const { moment: m, score, at, dt } = f;
     this.clock += dt;
+    // Filmed, it is shut at the join, so a loop of it opens every time round.
+    if (f.film) this.open = clamp(Math.min((f.at - 0.8) / 1.9, (23.1 - f.at) / 1.6));
     // A breath before it opens, so you see what it is first.
-    if (this.clock > 1.1) this.open = clamp(this.open + (this.wantOpen ? dt / 1.9 : -dt / 1.5));
+    else if (this.clock > 1.1) this.open = clamp(this.open + (this.wantOpen ? dt / 1.9 : -dt / 1.5));
 
     // Each kick is on its way for CLIMB seconds, then goes back down the leads.
     const hits = f.hits(-1.4, CLIMB);

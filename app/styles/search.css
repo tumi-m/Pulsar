@@ -1,7 +1,7 @@
 /* ─── search.css: looking for something ───
-   Below lg: a pill floating at the foot of the page. It rides above the player
-   (--player-h) and, while its field has focus, above the keyboard (--kb-h,
-   written by components/SearchBar.tsx). From lg: a row under the navbar that
+   Below lg: a pill that comes up over the player (--player-h) when it is asked
+   for and, while its field has focus, over the keyboard (--kb-h, written by
+   components/SearchBar.tsx). From lg: a row under the navbar that
    stays with you down the wall. */
 
 .search-bar {
@@ -11,23 +11,27 @@
   transform: translateY(calc(-1 * max(var(--player-h, 0px), var(--kb-h, 0px))));
   transition:
     transform var(--dur-base) var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
+    opacity var(--dur-fast) var(--ease-out),
+    visibility 0s;
+}
+@media (max-width: 1023.98px) {
+  .search-bar:not([data-up]) {
+    transform: translateY(calc(16px - var(--player-h, 0px)));
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0s, var(--dur-fast);
+  }
 }
 .search-strip {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 12px calc(12px + env(safe-area-inset-bottom));
+  margin: 0 10px 8px;
   padding: 8px;
   border-radius: 30px;
   background: rgb(var(--deck-700-rgb));
   box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 14px 40px rgb(4 2 16 / 0.5);
 }
-/* The player below it already clears the home indicator. */
-html[data-player-open] .search-strip {
-  margin-bottom: 8px;
-}
-
 .search-well {
   display: flex;
   flex: 1;
@@ -53,14 +57,14 @@ html[data-player-open] .search-strip {
 /* The filter panel opens away from the band's edge. */
 .filter-panel {
   position: absolute;
-  inset: auto 12px calc(100% + 2px);
+  inset: auto 10px calc(100% + 4px);
   display: flex;
   flex-direction: column;
   gap: 18px;
-  max-height: min(70dvh, 620px);
+  max-height: min(62dvh, 620px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 22px 20px;
+  padding: 22px 20px 24px;
   border-radius: 28px;
   background: rgb(var(--deck-700-rgb));
   box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 26px 70px rgb(4 2 16 / 0.6);
@@ -99,8 +103,7 @@ html[data-player-open] .search-strip {
     transition: opacity var(--dur-base) var(--ease-out);
   }
   html[data-hero-out] .search-bar::before { opacity: 1; }
-  .search-strip,
-  html[data-player-open] .search-strip {
+  .search-strip {
     gap: 14px;
     height: 60px;
     margin: 0;

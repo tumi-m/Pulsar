@@ -58,7 +58,7 @@ test("a first visit is not interrupted, and one picture starts the survey", asyn
   await survey.getByRole("button", { name: "Folds of silk" }).click();
   await expect(survey).toHaveCount(0);
   await expect(ask).toBeHidden();
-  await expect(page.locator(".release-grid img").first()).toBeInViewport();
+  await expect(page.locator(".release-grid [data-release-id]").first()).toBeInViewport();
 
   await page.reload();
   await expect(page.locator(".hero-title")).toBeVisible();

@@ -165,7 +165,7 @@ export function SamplesClient({
         </div>
       </div>
 
-      <div className="mx-auto max-w-5xl px-4 pb-24 pt-7 md:px-7">
+      <div className="mx-auto max-w-5xl px-4 pb-[calc(var(--page-foot)_+_40px)] pt-7 md:px-7">
         {/* Lookup feedback lives outside the tabs: Connect, Artist, Canon and
             People all call lookup() too, and a miss from any of them has to
             say which track it was. */}

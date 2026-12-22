@@ -178,7 +178,7 @@ export function ExportCenter() {
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--player-h,0px)+var(--well-h,0px)+80px)] sm:bottom-[calc(var(--player-h,0px)+var(--well-h,0px)+16px)] z-toast flex justify-center sm:inset-x-auto sm:right-4 sm:justify-end">
+      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--player-h,0px)+var(--well-h,0px)+16px)] z-toast flex justify-center sm:inset-x-auto sm:right-4 sm:justify-end">
         <AnimatePresence mode="wait" initial={false}>
           {card && (
             <motion.section
@@ -365,7 +365,7 @@ export function ExportCenter() {
           free to move it. */}
       <div
         role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--player-h,0px)+84px)] sm:bottom-[calc(var(--player-h,0px)+20px)] z-toast flex justify-center px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--player-h,0px)+20px)] z-toast flex justify-center px-4"
       >
         <AnimatePresence>
           {toast && (

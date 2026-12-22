@@ -11,8 +11,8 @@ export interface RoomHandle {
   state: "pending" | "live" | "flat";
   drag(dx: number, dy: number): void;
   tap(x: number, y: number): void;
-  /** How much of the foot of the page is spoken for, in pixels. */
-  foot(px: number): void;
+  /** How much of the foot of the page is spoken for, and how far to stand aside from the words on the left, in pixels. */
+  foot(px: number, left?: number): void;
 }
 
 /** The live room behind the page (lib/room), and what keeps it going. */
@@ -20,7 +20,7 @@ export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActNam
   const [state, setState] = useState<RoomHandle["state"]>("pending");
   const { getSound } = usePlayerActions();
   const live = useRef<Room | null>(null);
-  const want = useRef({ act, still, onMarks, foot: 0 });
+  const want = useRef({ act, still, onMarks, foot: 0, left: 0 });
   const loop = useRef({ raf: 0, last: 0, slow: 0, count: 0, dpr: 1 });
 
   const wake = useCallback(() => {
@@ -77,7 +77,7 @@ export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActNam
       live.current = r;
       const fit = () => {
         r.resize(cv.clientWidth, cv.clientHeight, l.dpr);
-        r.setFoot(want.current.foot);
+        r.setFoot(want.current.foot, want.current.left);
         if (want.current.still) {
           r.tick(null, 0);
           r.render();
@@ -94,6 +94,7 @@ export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActNam
       const lost = (e: Event) => {
         e.preventDefault();
         live.current = null;
+        r.dispose();
         setState("flat");
       };
       document.addEventListener("visibilitychange", wake);
@@ -130,9 +131,9 @@ export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActNam
         live.current?.drag(dx, dy);
         wake();
       },
-      foot(px: number) {
-        want.current.foot = px;
-        live.current?.setFoot(px);
+      foot(px: number, left = 0) {
+        Object.assign(want.current, { foot: px, left });
+        live.current?.setFoot(px, left);
         if (want.current.still) wake();
       },
       tap(x: number, y: number) {

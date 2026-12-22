@@ -15,6 +15,8 @@ function settle() {
   let last: HTMLElement | null = null;
   for (const el of there) if (!last || last.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) last = el;
   for (const el of all) el.toggleAttribute("data-past", el !== last && there.has(el));
+  // The wall is up against the controls: only now is there anything to veil.
+  document.documentElement.toggleAttribute("data-wall", last !== null);
 }
 
 function start() {
@@ -56,5 +58,6 @@ export function watchHeading(el: HTMLElement): () => void {
     clearTimeout(resizing);
     watch?.disconnect();
     watch = null;
+    document.documentElement.removeAttribute("data-wall");
   };
 }

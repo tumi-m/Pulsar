@@ -129,12 +129,24 @@
   --spring-pop: linear(0, 0.0616, 0.2151, 0.4165, 0.6286, 0.8236, 0.9837, 1.1001, 1.1717, 1.2028, 1.2014, 1.177, 1.1388, 1.0953, 1.0531, 1.0167, 0.9887, 0.97, 0.9602, 0.9577, 0.9609, 0.9678, 0.9764, 0.9854, 0.9935, 1, 1.0047, 1.0075, 1.0086, 1.0084, 1.0073, 1.0056, 1.0038, 1.002, 1.0005, 0.9994, 0.9987, 0.9983, 0.9982, 0.9984, 0.9987, 0.9991, 0.9994, 0.9998, 1);
   --spring-pop-ms: 1017ms;
 
-  /* Live height of the now-playing transport, set by NowPlayingBar from a
-     ResizeObserver; 0 when nothing is loaded. Anything that floats above the
+  /* What stands at the foot of the page: the phone's tabs (components/TabBar.tsx)
+     and the now-playing bar on top of them (--bar-h, set by NowPlayingBar from a
+     ResizeObserver; 0 when nothing is loaded). Under a panel the tabs step out
+     and the bar comes down (--tabs-h); the page keeps its room for them
+     (--page-foot), so nothing behind the panel moves. Anything that floats above the
      bar offsets from this instead of hard-coding a guess — there were four
      guesses (72, 76, 96, 200px), and when the status line showed they were
      all wrong: the search strip sat 27px underneath the bar, half buried. */
-  --player-h: 0px;
+  --tabs: 0px;
+  --tabs-h: 0px;
+  --bar-h: 0px;
+  --player-h: calc(var(--tabs-h) + var(--bar-h));
+  --page-foot: calc(var(--tabs) + var(--bar-h));
+}
+@media (max-width: 1023.98px) {
+  :root { --tabs: env(safe-area-inset-bottom, 0px); --tabs-h: env(safe-area-inset-bottom, 0px); }
+  :root:has(.tab-bar) { --tabs: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  :root:has(.tab-bar):not([data-overlay]) { --tabs-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Reduced motion keeps the destination and drops the path: everything that

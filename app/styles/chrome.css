@@ -24,6 +24,8 @@
 }
 html:not([data-hero-out]):has(.hero) .site-nav::before,
 html:has(.clips) .site-nav::before { opacity: 0; }
+/* On the wall the controls under it bring the night (search.css): two would dim the first of them. */
+@media (min-width: 1024px) { html[data-wall]:has(.search-bar) .site-nav::before { opacity: 0; } }
 .wordmark {
   font-size: 23px;
   font-weight: 420;
@@ -32,6 +34,68 @@ html:has(.clips) .site-nav::before { opacity: 0; }
   letter-spacing: -0.035em;
 }
 @media (min-width: 768px) { .wordmark { font-size: 26px; } }
+
+/* The listening room is all picture: only as much night as the name needs. */
+html:has(.room) .site-nav::before { opacity: 0.55; }
+
+/* ── The tabs (components/TabBar.tsx), below lg ─────────────── */
+.tab-bar { display: none; }
+@media (max-width: 1023.98px) {
+  .tab-bar {
+    position: fixed;
+    z-index: 51; /* the player comes up from behind it */
+    inset: auto 0 0;
+    display: flex;
+    justify-content: center;
+    height: calc(58px + env(safe-area-inset-bottom, 0px));
+    padding: 0 6px env(safe-area-inset-bottom, 0px);
+    transition: transform var(--spring-ms) var(--spring), opacity var(--dur-fast) var(--ease-out);
+  }
+  .tab-bar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -26px 0 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--veil) 82%, transparent) 34%, var(--veil) 62%);
+  }
+  html:has(.room) .tab-bar::before { opacity: 0.72; }
+  html[data-overlay] .tab-bar { transform: translateY(100%); opacity: 0; pointer-events: none; }
+}
+.tab {
+  display: flex;
+  flex: 1;
+  max-width: 128px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  color: rgb(var(--ink-100-rgb) / 0.72);
+  -webkit-tap-highlight-color: transparent;
+}
+.tab svg { width: 22px; height: 22px; stroke-width: 1.8; transition: translate var(--dur-fast) var(--ease-out); }
+.tab:active svg { translate: 0 1px; }
+.tab[aria-current] { color: rgb(var(--cream-rgb)); }
+.tab[aria-current] svg { color: rgb(var(--peach-rgb)); }
+.tab-count {
+  position: absolute;
+  left: 15px;
+  top: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: #1c1238;
+  background: rgb(var(--cream-rgb));
+}
 
 /* ── The home sky (components/HeroSection.tsx) ───────────────
    A record the size of a planet comes up over the horizon; sleeves and tapes

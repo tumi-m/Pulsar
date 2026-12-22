@@ -195,6 +195,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   const [profile, setProfile] = useState<TasteProfile | null>(null);
   /** The survey: shut, or open with the first pair answered or not. */
   const [survey, setSurvey] = useState<{ first?: string } | null>(null);
+  const toWall = useRef(false);
   const [format, setFormat] = useState<MediaFormat>("vinyl");
   const [query, setQuery] = useState("");
   // Server-side search results reach beyond the homepage's ~600-release
@@ -934,8 +935,19 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
 
   return (
     <>
-      {/* The visual survey, when it is asked for. */}
-      <AnimatePresence>
+      {/* The visual survey, when it is asked for. Finished, it leaves you at the
+          wall, which is what just changed; once it has gone, because the page
+          is put back where it was as it goes. */}
+      <AnimatePresence
+        onExitComplete={() => {
+          if (!toWall.current) return;
+          toWall.current = false;
+          // The frame after next: the page is put back on the one between.
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior: "instant" }))
+          );
+        }}
+      >
         {survey && (
           <OnboardingQuiz
             first={survey.first}
@@ -945,8 +957,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
               freezeTaste(p);
               setSurvey(null);
               setView("foryou");
-              // To the wall, which is what just changed.
-              requestAnimationFrame(() => document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior: "instant" }));
+              toWall.current = true;
             }}
             onClose={() => setSurvey(null)}
           />
@@ -954,9 +965,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       </AnimatePresence>
 
       {/* Everything the album push reflows. On lg, html[data-detail] gives the
-          right half to the panel at once (grid.css; no padding transition).
-          Bottom padding keeps the last row clear of the player bar. */}
-      <div className="grid-wrap pb-[calc(var(--player-h,0px)_+_96px)] lg:pb-[calc(var(--player-h,0px)_+_40px)]">
+          right half to the panel at once (grid.css; no padding transition). The
+          page's footer clears the player bar. */}
+      <div className="grid-wrap pb-6">
         <SearchBar
           query={query}
           onQuery={(q) => {
@@ -979,7 +990,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
               )}
               <div className="lg:hidden">
                 <FilterRow label="Genre">
-                  <GenreFilter layout="wrap" active={activeGenre} onChange={changeGenre} available={available} />
+                  <GenreFilter layout="panel" active={activeGenre} onChange={changeGenre} available={available} />
                 </FilterRow>
               </div>
               <FilterRow label="Show music as">

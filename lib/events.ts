@@ -51,6 +51,8 @@ export interface PulsarEventMap {
   "pulsar-ai-ask": string;
   /** Open the samples explorer. */
   "pulsar-open-samples": undefined;
+  /** The phone's Search tab: bring the field up, with the keyboard. */
+  "pulsar-open-search": undefined;
   /** Samples explorer opened/closed. boolean = open state. */
   "pulsar-samples-open": boolean;
   /** Physical media format changed. */
@@ -141,6 +143,7 @@ export type PulsarRequestName =
   | "pulsar-ai-activate"
   | "pulsar-ai-ask"
   | "pulsar-open-samples"
+  | "pulsar-open-search"
   | "pulsar-open-crate"
   | "pulsar-open-quests"
   | "pulsar-open-release"

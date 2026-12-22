@@ -1,6 +1,7 @@
 /* ─── The listening room: one scene, and as few words as will do ─────────── */
 .room {
-  --foot: calc(var(--player-h, 0px) + 20px + env(safe-area-inset-bottom, 0px));
+  --foot: calc(var(--player-h, 0px) + 16px);
+  --side: clamp(20px, 3.4vw, 56px);
   position: fixed;
   z-index: 20;
   inset: 0;
@@ -19,6 +20,8 @@
 }
 .room-view:active { cursor: grabbing; }
 .room-view[data-on] { opacity: 1; }
+/* In line with the player's two ends, while there is one (player.css). */
+@media (min-width: 1024px) { .room[data-bar] { --side: max(20px, calc((100vw - 1080px) / 2)); } }
 /* It brings its own sky; two would be one too many to draw. */
 html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 0s 1s; }
 .room-still {
@@ -55,14 +58,14 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
 }
 .room-names > span::before {
   content: "";
-  width: 34px;
+  width: var(--rule, 16px);
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgb(var(--cream-rgb) / 0.75));
+  background: linear-gradient(90deg, rgb(var(--cream-rgb) / 0.2), rgb(var(--cream-rgb) / 0.8));
 }
 
 .room-words {
   position: absolute;
-  left: clamp(20px, 3.4vw, 56px);
+  left: var(--side);
   bottom: var(--foot);
   max-width: 372px;
   pointer-events: none;
@@ -74,7 +77,14 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
   position: absolute;
   z-index: -1;
   inset: -90px -160px -140px -120px;
-  background: radial-gradient(closest-side, rgb(var(--deck-900-rgb) / 0.62), rgb(var(--deck-900-rgb) / 0.34) 55%, transparent);
+  background: radial-gradient(closest-side, rgb(var(--deck-900-rgb) / 0.66), rgb(var(--deck-900-rgb) / 0.38) 55%, transparent);
+}
+/* A phone's words lie across the brightest of the sky: night comes up behind them. */
+@media (max-width: 767px) {
+  .room-words::before {
+    inset: -90px -20px -260px;
+    background: linear-gradient(180deg, transparent, rgb(var(--deck-900-rgb) / 0.62) 84px, rgb(var(--deck-900-rgb) / 0.78));
+  }
 }
 .room-title {
   font-size: clamp(25px, 2.5vw, 36px);
@@ -87,13 +97,13 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
   margin-top: 12px;
   font-size: 15.5px;
   line-height: 1.5;
-  color: rgb(var(--cream-rgb) / 0.88);
+  color: rgb(var(--cream-rgb) / 0.94);
   text-wrap: pretty;
 }
 .room-hint {
   margin-top: 10px;
   font-size: 14px;
-  color: rgb(var(--cream-rgb) / 0.66);
+  color: rgb(var(--cream-rgb) / 0.78);
 }
 .room-title, .room-says { animation: roomSay 620ms var(--ease-out) both; }
 .room-says { animation-delay: 70ms; }
@@ -101,7 +111,7 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
 
 .room-keys {
   position: absolute;
-  right: clamp(16px, 3vw, 48px);
+  right: var(--side);
   bottom: var(--foot);
   display: flex;
   align-items: center;
@@ -133,7 +143,7 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
 
 @media (max-width: 767px) {
   .room-keys { left: 12px; right: 12px; flex-direction: column-reverse; gap: 10px; }
-  .room-acts { width: 100%; justify-content: space-between; }
+  .room-acts { width: 100%; background: rgb(var(--deck-800-rgb) / 0.8); justify-content: space-between; }
   .room-act { flex: 1; justify-content: center; height: 44px; padding: 0 6px; }
   .room-words { left: 20px; right: 20px; bottom: calc(var(--foot) + 64px); max-width: none; }
   .room:has(.room-play) .room-words { bottom: calc(var(--foot) + 122px); }
@@ -141,7 +151,10 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
   .room-says { margin-top: 6px; font-size: 14.5px; line-height: 1.42; }
   .room-hint { display: none; }
   .room-names > span { font-size: 13px; gap: 6px; }
-  .room-names > span::before { width: 16px; }
+}
+/* Not wide enough for the words, the scenes and Play in a row: the words stand on the keys. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .room:has(.room-play) .room-words { bottom: calc(var(--foot) + 68px); }
 }
 @media (max-height: 560px) {
   .room-says, .room-hint { display: none; }

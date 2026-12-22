@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CassetteTape, AudioLines, GalleryVerticalEnd, Menu, Sparkles } from "lucide-react";
+import { CassetteTape, AudioLines, GalleryVerticalEnd, Menu, Orbit, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
 import { answered } from "@/lib/early";
 import { request } from "@/lib/events";
@@ -78,7 +78,7 @@ export function Navbar() {
         >
           <Menu size={18} strokeWidth={1.9} aria-hidden />
         </button>
-        <Link href="/" className="wordmark px-2 max-[389px]:px-1">
+        <Link href="/" className="wordmark px-2">
           Pulsar
         </Link>
 
@@ -88,10 +88,18 @@ export function Navbar() {
             href="/clips"
             aria-label="Clips: records, a few seconds at a time"
             aria-current={pathname === "/clips" ? "page" : undefined}
-            className="alu-key press-key flex h-10 min-w-10 items-center justify-center gap-2 sm:px-4"
+            className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 lg:flex"
           >
             <GalleryVerticalEnd size={16} strokeWidth={1.9} aria-hidden />
-            <span className="key-legend hidden sm:inline">Clips</span>
+            <span className="key-legend">Clips</span>
+          </Link>
+          <Link
+            href="/listen"
+            aria-current={pathname === "/listen" ? "page" : undefined}
+            className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 xl:flex"
+          >
+            <Orbit size={16} strokeWidth={1.9} aria-hidden />
+            <span className="key-legend">Listen</span>
           </Link>
           <Link
             href="/mixtapes"
@@ -105,14 +113,14 @@ export function Navbar() {
             type="button"
             onClick={() => (pathname === "/samples" ? window.scrollTo({ top: 0 }) : open(() => request("pulsar-open-samples")))}
             aria-label="Samples: songs built from other records"
-            className="alu-key press-key flex h-10 min-w-10 items-center justify-center gap-2 max-[359px]:hidden sm:px-4"
+            className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 sm:flex"
           >
             <AudioLines size={16} strokeWidth={1.9} aria-hidden />
-            <span className="key-legend hidden sm:inline">Samples</span>
+            <span className="key-legend">Samples</span>
           </button>
           {/* data-crate-target is where flyToCrate() lands a saved record. A
               data attribute, so the animation never imports this component.
-              Below lg the crate key is in the search dock, under the thumb. */}
+              Below lg the crate, Clips and Home are tabs (TabBar), under the thumb. */}
           <button
             type="button"
             onClick={() => open(() => request("pulsar-open-crate", "playlist"))}
@@ -130,7 +138,7 @@ export function Navbar() {
             aria-label="Selector: pick music by chat or visual survey"
             className="play-key press-key flex h-10 items-center gap-2 px-4"
           >
-            <Sparkles size={15} strokeWidth={2} aria-hidden className="max-[429px]:hidden" />
+            <Sparkles size={15} strokeWidth={2} aria-hidden />
             <span className="key-legend">Selector</span>
           </button>
         </div>

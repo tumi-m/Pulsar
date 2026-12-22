@@ -39,7 +39,7 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
   const [up, setUp] = useState(0);
   const at = Math.min(up, items.length - 1);
   const box = useRef<HTMLDivElement>(null);
-  const s = useRef({ p: 0, v: 0, aim: 0, held: false, raf: 0, last: 0, sway: new Spring(2.1, 0.22), n: items.length });
+  const s = useRef({ p: 0, v: 0, aim: 0, held: false, raf: 0, last: 0, sway: new Spring(2.1, 0.22), n: items.length, up: 0 });
 
   const draw = useCallback(() => {
     const el = box.current;
@@ -64,7 +64,6 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
       m.raf = 0;
       const dt = m.last ? Math.min(0.04, (now - m.last) / 1000) : 1 / 60;
       m.last = now;
-      const before = Math.round(m.p);
       const max = m.n - 1;
       if (!m.held) {
         // Friction while it runs, then the pile it is nearest to takes hold.
@@ -78,12 +77,14 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
         if (running && !out) m.aim = Number.NaN;
         m.p += m.v * dt;
       }
-      const after = Math.round(m.p);
-      if (after !== before) {
+      // Against the last one said, not the last frame: a hand moves it between frames.
+      const near = clamp(Math.round(m.p), 0, max);
+      if (near !== m.up) {
         // One lands on the pile: the rest feel it.
-        m.sway.hit((after > before ? -1 : 1) * Math.min(5, 1.6 + Math.abs(m.v) * 0.25));
+        m.sway.hit((near > m.up ? -1 : 1) * Math.min(5, 1.6 + Math.abs(m.v) * 0.25));
         playSfx("key");
-        setUp(clamp(after, 0, max));
+        m.up = near;
+        setUp(near);
       }
       m.sway.step(dt);
       draw();
@@ -103,7 +104,7 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
       if (reduced) {
         m.p = m.aim;
         m.v = 0;
-        setUp(m.aim);
+        setUp((m.up = m.aim));
         return draw();
       }
       // A push, so it sets off at once and doesn't creep out of its place.
@@ -117,7 +118,7 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
     const m = s.current;
     m.n = items.length;
     if (m.p > m.n - 1) {
-      m.p = m.aim = Math.max(0, m.n - 1);
+      m.p = m.aim = m.up = Math.max(0, m.n - 1);
       m.v = 0;
     }
     draw();

@@ -141,14 +141,16 @@ html[data-group="year"] .sec-h[data-level="year"] {
     position: sticky;
     z-index: 29;
     top: 0;
-    height: 210px;
-    margin-bottom: -210px;
+    height: 200px;
+    /* The wrap starts at the control band, which sticks 56px down: from here
+       it is at the top of the screen when that is. */
+    margin: -56px 0 -144px;
     pointer-events: none;
-    background: linear-gradient(180deg, var(--veil) 66%, color-mix(in oklab, var(--veil) 80%, transparent) 82%, transparent);
+    background: linear-gradient(180deg, var(--veil) 78%, color-mix(in oklab, var(--veil) 70%, transparent) 90%, transparent);
     opacity: 0;
     transition: opacity var(--dur-base) var(--ease-out);
   }
-  html[data-hero-out]:not([data-group="none"]) .grid-wrap::before { opacity: 1; }
+  html[data-wall]:not([data-group="none"]) .grid-wrap::before { opacity: 1; }
 }
 .sec-h-label {
   display: flex;
