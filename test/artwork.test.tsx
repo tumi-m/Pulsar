@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Ref } from "react";
-import { render, fireEvent, screen } from "@testing-library/react";
+import { cleanup, render, fireEvent, screen } from "@testing-library/react";
 import { Artwork } from "@/components/Artwork";
 import { artCache, _resetArtCache } from "@/lib/artCache";
 
@@ -361,5 +361,39 @@ describe("the printed sleeve", () => {
   it("looks the cover up for a record saved without artwork, instead of crashing", () => {
     render(<Artwork src={undefined} artist="Fontaines D.C." title="Romance" />);
     expect(document.querySelector("img")?.getAttribute("src")).toBe("/api/artwork?artist=Fontaines%20D.C.&title=Romance");
+  });
+});
+
+describe("a cover that isn't there", () => {
+  beforeEach(() => _resetArtCache());
+  const gone = (src: string) => {
+    render(<Artwork src={src} artist="Nobody" title="Nothing" />);
+    fireEvent.error(document.querySelector("img")!);
+  };
+
+  it("is asked for once a minute, not once per place it is shown", () => {
+    vi.useFakeTimers();
+    try {
+      gone("https://i.scdn.co/image/none");
+      fireEvent.error(document.querySelector("img")!); // the look-up by name
+      expect(printedSleeve()).not.toBeNull();
+      cleanup();
+      render(<Artwork src="https://i.scdn.co/image/none" artist="Nobody" title="Nothing" />);
+      expect(document.querySelector("img")).toBeNull();
+      expect(printedSleeve()).not.toBeNull();
+      cleanup();
+      vi.advanceTimersByTime(61_000);
+      render(<Artwork src="https://i.scdn.co/image/none" artist="Nobody" title="Nothing" />);
+      expect(document.querySelector("img")?.getAttribute("src")).toBe("https://i.scdn.co/image/none");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("goes straight to the look-up when only the stored address failed", () => {
+    gone("https://i.scdn.co/image/none");
+    cleanup();
+    render(<Artwork src="https://i.scdn.co/image/none" artist="Nobody" title="Nothing" />);
+    expect(document.querySelector("img")?.getAttribute("src")).toContain("/api/artwork?");
   });
 });

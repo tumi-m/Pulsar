@@ -25,6 +25,7 @@ export const decodedSrcs: ReadonlySet<string> = decoded;
 /** Record `src` as decoded. */
 export function add(src: string): void {
   if (!src) return;
+  missed.delete(src);
   // Re-inserting moves it to the end, so the cap drops the least recent.
   decoded.delete(src);
   decoded.add(src);
@@ -39,10 +40,32 @@ export function has(src: string): boolean {
   return decoded.has(src);
 }
 
+/**
+ * Sources that gave no cover, and when. A record with none is on the wall, in
+ * the bar, in the crate and in its sheet, and each of those asked three
+ * catalogues for it all over again. For a minute they take the first answer;
+ * after that the cover may have turned up, or the connection come back.
+ */
+const missed = new Map<string, number>();
+const MISS_MS = 60_000;
+
+/** Record that `src` gave no picture. */
+export function miss(src: string): void {
+  if (missed.size >= MAX) missed.clear();
+  if (src) missed.set(src, Date.now());
+}
+
+/** Whether `src` gave no picture within the last minute. */
+export function wasMissed(src: string): boolean {
+  const at = missed.get(src);
+  return at !== undefined && Date.now() - at < MISS_MS;
+}
+
 /** The cache as one object: `artCache.add(src)` / `artCache.has(src)`. */
-export const artCache = { add, has } as const;
+export const artCache = { add, has, miss, wasMissed } as const;
 
 /** Tests only: forget everything. */
 export function _resetArtCache(): void {
   decoded.clear();
+  missed.clear();
 }

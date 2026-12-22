@@ -48,6 +48,7 @@ function decoded(el: HTMLImageElement): boolean {
 const noSubscribe = () => () => {};
 /** The server (and hydration) has decoded nothing, so the HTML always matches. */
 const serverCached = () => false;
+const serverDrawing = () => true;
 
 /** Whether the source being drawn has decoded, and whether it may fade in. */
 interface Shown {
@@ -84,14 +85,17 @@ export function Artwork({
   // A saved record can predate its artwork (crates outlive catalogue shapes):
   // look the cover up. Reading a missing url used to take the page down.
   const src = given || proxied;
-  // 0 = original url, 1 = looked up by name, 2 = printed sleeve
-  const [stage, setStage] = useState(0);
+  // 0 = original url, 1 = looked up by name, 2 = printed sleeve. Whatever
+  // failed a moment ago somewhere else on the page is passed over.
+  const first = () => (!artCache.wasMissed(src) ? 0 : src !== proxied && !src.startsWith("/api/") && !artCache.wasMissed(proxied) ? 1 : 2);
+  const hydrating = useSyncExternalStore(noSubscribe, serverCached, serverDrawing);
+  const [stage, setStage] = useState(() => (hydrating ? 0 : first()));
   // A new record (a surface that swaps its content in place, like the album
   // sheet) starts the chain again rather than inheriting the last one's stage.
   const [chainFor, setChainFor] = useState(src);
   if (chainFor !== src) {
     setChainFor(src);
-    setStage(0);
+    setStage(first());
   }
 
   const isProxySrc = src.startsWith("/api/");
@@ -109,8 +113,9 @@ export function Artwork({
 
   /** Give up on the current source and move to the next one in the chain. */
   const fail = useCallback(() => {
-    setStage((s) => (s === 0 && !isProxySrc ? 1 : 2));
-  }, [isProxySrc]);
+    artCache.miss(shownSrc);
+    setStage((s) => (s === 0 && !isProxySrc && !artCache.wasMissed(proxied) ? 1 : 2));
+  }, [isProxySrc, shownSrc, proxied]);
 
   /** Decide from the element itself, not from which event we happened to get. */
   const settle = useCallback(
