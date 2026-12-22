@@ -4,14 +4,14 @@
  *
  *   PLAYWRIGHT=$(npm root -g)/playwright node scripts/motion/render-room.mjs stills
  *       public/room/<scene>-{wide,tall}.webp: what a machine with no graphics chip gets.
- *   … film <scene> <out.mp4> [WxH] [fps] [seconds] [moments]
+ *   … film <scene> <out.mp4> [WxH] [fps] [seconds] [moments]  (LANES=4 browsers; RESUME=1 to go on with a stopped one)
  *       A seamless loop: the bed is 24 seconds round and so is everything here.
  *       The Current film shuts the player at the join, so it opens every time round.
  *
  * Every frame is stepped, not played, so a slow machine draws the same film.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -132,20 +132,29 @@ if (mode === "frames") {
   const fps = Number(fpsText);
   const total = Math.round(fps * Number(secs));
   const dir = resolve(root, `motion/out/.${scene}-frames`);
-  rmSync(dir, { recursive: true, force: true });
+  // RESUME=1 keeps the frames there are, from the same film stopped half way.
+  if (!process.env.RESUME) rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
+  const file = (i) => resolve(dir, `${String(i).padStart(5, "0")}.jpg`);
+  const left = Array.from({ length: total }, (_, i) => i).filter((i) => !existsSync(file(i)));
+  // Shared out by what they cost: a frame where everything moves takes more exposures.
+  const asker = await open(64, 64, scene, false);
+  const cost = await asker.evaluate(({ left, fps, h, least }) => left.map((i) => window.films[window.room.name]?.opened(i / fps, h, least) ?? least), { left, fps, h, least: Number(moments) });
+  await asker.done();
+  const all = cost.reduce((a, b) => a + b, 0);
   const lanes = Number(process.env.LANES ?? 4);
+  const shares = Array.from({ length: lanes }, () => []);
+  let sum = 0;
+  left.forEach((i, k) => (shares[Math.min(lanes - 1, Math.floor((sum / all) * lanes))].push(i), (sum += cost[k])));
   await Promise.all(
-    Array.from({ length: lanes }, async (_, lane) => {
+    shares.filter((s) => s.length).map(async (share, lane) => {
       const page = await open(w, h, scene, true);
-      const from = Math.floor((total * lane) / lanes);
-      const to = Math.floor((total * (lane + 1)) / lanes);
       // Once round first, so springs and sand are where the last frame leaves them.
-      await page.evaluate(roll, 24 + from / fps);
-      for (let i = from; i < to; i++) {
+      await page.evaluate(roll, 24 + share[0] / fps);
+      for (const [n, i] of share.entries()) {
         const shot = await page.evaluate((t) => window.shoot(t), { t: 24 + i / fps, shutter: 0.4 / fps, moments: Number(moments) });
-        writeFileSync(resolve(dir, `${String(i).padStart(5, "0")}.jpg`), Buffer.from(shot, "base64"));
-        if (lane === 0 && i % 30 === 0) console.log(`${i - from}/${to - from}`);
+        writeFileSync(file(i), Buffer.from(shot, "base64"));
+        if (lane === 0 && n % 20 === 0) console.log(`${n}/${share.length}`);
       }
       await page.done();
     })
