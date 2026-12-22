@@ -146,6 +146,25 @@
     0 1px 0 rgb(255 255 255 / 0.18);
 }
 
+/* The export card: a slip of the dark half of the machine, in the corner. */
+.export-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: #1a2027;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow: 0 22px 50px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.4);
+}
+.panel-link {
+  font-weight: 600;
+  color: rgb(var(--ink-100-rgb));
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.35);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .panel-link:hover { text-decoration-color: currentColor; }
+}
+
 /* A finish in the menu: a small housing with its trim along the foot. */
 .finish-swatch {
   overflow: hidden;

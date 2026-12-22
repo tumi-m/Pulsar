@@ -85,6 +85,82 @@ describe("Spotify", () => {
     expect(result).toMatchObject({ trackCount: 1, addedReleases: 1, url: "https://open.spotify.com/playlist/pl" });
   });
 
+  it("brings a crate's playlist up to date instead of making a second one", async () => {
+    const { calls } = fakeFetch([
+      [/\/search\?/, () => json({ tracks: { items: [{ uri: "spotify:track:1", name: "Archangel", artists: [{ name: "Burial" }] }] } })],
+      [/\/followers\/contains/, () => json([true])],
+      [/\/playlists\/old\/items$/, () => json({ snapshot_id: "s" })],
+    ]);
+    const p = await provider();
+    const { rememberPlaylist } = await import("@/lib/dsp/shared");
+    rememberPlaylist("spotify", "Night", "old", "https://open.spotify.com/playlist/old");
+    const result = await p.createPlaylist("Night", [rel("Burial", "Archangel")]);
+    expect(calls.some((c) => /\/me\/playlists$/.test(c.url))).toBe(false);
+    expect(calls.find((c) => /\/items$/.test(c.url))).toMatchObject({ method: "PUT", body: { uris: ["spotify:track:1"] } });
+    expect(result).toMatchObject({ updated: true, trackCount: 1 });
+  });
+
+  it("makes a new playlist when the old one was deleted", async () => {
+    const { calls } = fakeFetch([
+      [/\/search\?/, () => json({ tracks: { items: [{ uri: "spotify:track:1", name: "Archangel", artists: [{ name: "Burial" }] }] } })],
+      [/\/followers\/contains/, () => json([false])],
+      [/\/me\/playlists$/, () => json({ id: "new", external_urls: { spotify: "u" } }, 201)],
+      [/\/playlists\/new\/items$/, () => json({ snapshot_id: "s" }, 201)],
+    ]);
+    const p = await provider();
+    const { rememberPlaylist, madePlaylist } = await import("@/lib/dsp/shared");
+    rememberPlaylist("spotify", "Night", "old", "o");
+    expect(await p.createPlaylist("Night", [rel("Burial", "Archangel")])).toMatchObject({ updated: false });
+    expect(calls.some((c) => /\/playlists\/old\/items/.test(c.url))).toBe(false);
+    expect(madePlaylist("spotify", "Night")?.id).toBe("new");
+  });
+
+  it("one song each takes the album's best-known song", async () => {
+    const { calls } = fakeFetch([
+      [/\/search\?/, () => json({ tracks: { items: [
+        { uri: "spotify:track:tribute", name: "Archangel", artists: [{ name: "Tribute Band" }], album: { name: "Untrue" } },
+        { uri: "spotify:track:hit", name: "Archangel", artists: [{ name: "Burial" }], album: { name: "Untrue" } },
+      ] } })],
+      [/\/me\/playlists$/, () => json({ id: "pl", external_urls: { spotify: "u" } }, 201)],
+      [/\/items$/, () => json({}, 201)],
+    ]);
+    const p = await provider();
+    await p.createPlaylist("Night", [rel("Burial", "Untrue", "album")], undefined, { depth: "songs" });
+    expect(calls.find((c) => /\/items$/.test(c.url))?.body).toEqual({ uris: ["spotify:track:hit"] });
+  });
+
+  it("renews an expired session instead of asking for consent again", async () => {
+    const p = await provider();
+    const { saveToken, readSession } = await import("@/lib/dsp/shared");
+    saveToken("spotify", "old", -10, { refresh_token: "r1", scope: "user-read-private playlist-modify-private playlist-modify-public" });
+    const { calls, spy } = fakeFetch([[/.*/, () => json({}, 404)]]);
+    spy.mockImplementation(async (input, init) => {
+      const url = String(input);
+      calls.push({ method: init?.method ?? "GET", url, body: undefined });
+      if (/api\/token$/.test(url)) return json({ access_token: "fresh", refresh_token: "r2", expires_in: 3600 });
+      expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer fresh");
+      if (/\/search/.test(url)) return json({ tracks: { items: [{ uri: "spotify:track:1", name: "Archangel", artists: [{ name: "Burial" }] }] } });
+      return json({ id: "pl", external_urls: { spotify: "u" } }, 201);
+    });
+    expect(await p.createPlaylist("Night", [rel("Burial", "Archangel")])).toMatchObject({ trackCount: 1 });
+    expect(calls.filter((c) => /api\/token$/.test(c.url))).toHaveLength(1);
+    // Refresh tokens are single-use: the next one has to be kept.
+    expect(readSession("spotify")).toMatchObject({ access_token: "fresh", refresh_token: "r2" });
+  });
+
+  it("keeps a playlist that filled partway, and says where it stopped", async () => {
+    let adds = 0;
+    fakeFetch([
+      [/\/search\?/, () => json({ albums: { items: [{ id: "al", name: "Untrue", artists: [{ name: "Burial" }] }] }, tracks: { items: [] } })],
+      [/\/albums\/al\/tracks/, () => json({ items: Array.from({ length: 150 }, (_, i) => ({ uri: `spotify:track:${i}` })), next: null })],
+      [/\/me\/playlists$/, () => json({ id: "pl", external_urls: { spotify: "u" } }, 201)],
+      [/\/items$/, () => (adds++ ? json({ error: { message: "Bad gateway" } }, 400) : json({}, 201))],
+    ]);
+    const p = await provider();
+    const r = await p.createPlaylist("Night", [rel("Burial", "Untrue", "album")]);
+    expect(r).toMatchObject({ trackCount: 100, note: expect.stringMatching(/stopped after 100 of 150 songs/) });
+  });
+
   it("falls back to the pre-2026 endpoints only when the new ones 404", async () => {
     const { calls } = fakeFetch([
       [/\/search\?/, () => json({ tracks: { items: [{ uri: "spotify:track:1", name: "Archangel", artists: [{ name: "Burial" }] }] } })],
@@ -291,6 +367,26 @@ describe("Apple Music", () => {
     const ids = (create.body as { relationships: { tracks: { data: { id: string }[] } } }).relationships.tracks.data.map((d) => d.id);
     expect(ids).toEqual(["s1", "s2"]);
     expect(result).toMatchObject({ trackCount: 2, url: "https://music.apple.com/library/playlist/p.1" });
+  });
+
+  it("adds only what an existing playlist lacks, and says what it can't remove", async () => {
+    fakeMusicKit();
+    const { calls } = fakeFetch([
+      [/\/api\/apple-token/, () => json({ token: "dev" })],
+      [/types=albums/, () => json({ results: { albums: { data: [{ id: "al1", attributes: { artistName: "Burial", name: "Untrue" } }] } } })],
+      [/\/albums\/al1\/tracks/, () => json({ data: [{ id: "s1", type: "songs" }, { id: "s2", type: "songs" }] })],
+      [/\/me\/library\/playlists\/p\.old\/tracks/, (_u, init) =>
+        init?.method === "POST"
+          ? json({}, 201)
+          : json({ data: [{ id: "i.1", attributes: { playParams: { catalogId: "s1" } } }, { id: "i.9", attributes: { playParams: { catalogId: "gone" } } }] })],
+    ]);
+    const p = await provider();
+    const { rememberPlaylist } = await import("@/lib/dsp/shared");
+    rememberPlaylist("apple_music", "Night", "p.old", "u");
+    const r = await p.createPlaylist("Night", [rel("Burial", "Untrue", "album")]);
+    const post = calls.find((c) => c.method === "POST" && /library/.test(c.url))!;
+    expect(post.body).toEqual({ data: [{ id: "s2", type: "songs" }] });
+    expect(r).toMatchObject({ updated: true, addedTracks: 1, trackCount: 2, note: expect.stringMatching(/1 song no longer in the crate/) });
   });
 
   it("says so when the sign-in popup is blocked, instead of a bare failure", async () => {

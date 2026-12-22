@@ -12,6 +12,7 @@ import {
   cleanUrl,
   loadDspConfig,
   randomString,
+  readSession,
   readToken,
   redirectUri,
   saveToken,
@@ -24,7 +25,16 @@ import {
   takeAuthError,
   type BuildResult,
   type DspProvider,
+  type ExportDepth,
   type ProgressFn,
+  type StoredToken,
+  DEFAULT_EXPORT,
+  covers,
+  forgetPlaylists,
+  madePlaylist,
+  partialNote,
+  rememberPlaylist,
+  renewToken,
   newOAuthState,
   rememberAuthClient,
   authClient,
@@ -43,9 +53,13 @@ export function setSpotifyClientId(id: string) {
 // GET /v1/me, and that endpoint answers 403 "Insufficient client scope" without
 // a user-read scope — even though the playlist scopes themselves are present.
 const SCOPES = "playlist-modify-public playlist-modify-private user-read-private";
-// Bumped whenever SCOPES changes. A token minted under an older scope set is
-// missing the new permission, so it must be discarded rather than left to fail
-// with a 403 the user can't diagnose.
+// Playing whole songs here asks for more, so it is only asked for when the
+// listener connects to listen. It includes everything an export needs.
+export const LISTEN_SCOPES =
+  `${SCOPES} streaming user-read-email user-read-playback-state user-modify-playback-state ` +
+  "playlist-read-private playlist-read-collaborative user-library-read";
+const TOKEN_URL = "https://accounts.spotify.com/api/token";
+// Where the grant was recorded before it was kept beside the token.
 const SCOPE_KEY = "pulsar_spotify_scopes";
 // The PKCE verifier is mirrored into localStorage because some mobile browsers
 // (and in-app webviews) drop sessionStorage across the OAuth round-trip, which
@@ -104,24 +118,41 @@ function safeRemove(key: string) {
   }
 }
 
-// The scope marker must outlive the tab, exactly like the token it describes —
-// sessionStorage would force a pointless re-consent every new session.
-function readScopes(): string | null {
+const grantOf = (t: StoredToken): string => {
+  if (t.scope) return t.scope;
   try {
-    return localStorage.getItem(SCOPE_KEY);
+    return localStorage.getItem(SCOPE_KEY) ?? "";
   } catch {
-    return null;
+    return "";
   }
-}
-function writeScopes(v: string) {
-  try {
-    localStorage.setItem(SCOPE_KEY, v);
-  } catch {
-    /* ignore */
-  }
+};
+
+/**
+ * A working token that covers `scopes`, renewed if it has to be, or null when
+ * the listener has to sign in. Comparing the grant with the exact string it was
+ * asked for with meant adding one permission threw every session away.
+ */
+export async function spotifyToken(scopes = SCOPES, minValidityMs = 60_000): Promise<string | null> {
+  const session = readSession("spotify");
+  if (!session || !covers(grantOf(session), scopes)) return null;
+  if (readToken("spotify", minValidityMs)) return session.access_token;
+  return (await renewToken("spotify", TOKEN_URL, CLIENT_ID))?.access_token ?? null;
 }
 
-async function beginAuth() {
+/** Signed in with enough to play whole songs? Says nothing about Premium. */
+export function spotifyCanListen(): boolean {
+  const session = readSession("spotify");
+  return Boolean(session) && covers(grantOf(session!), LISTEN_SCOPES);
+}
+
+/** Go to Spotify's consent screen for these scopes. */
+export async function spotifySignIn(scopes = LISTEN_SCOPES): Promise<void> {
+  const granted = readSession("spotify");
+  // Never narrow what was already granted.
+  await beginAuth(granted && covers(grantOf(granted), LISTEN_SCOPES) ? LISTEN_SCOPES : scopes);
+}
+
+async function beginAuth(scopes: string) {
   // If no client id was inlined at build time, pull the live one from the
   // server before bouncing out to Spotify — otherwise the authorize screen
   // can only answer INVALID_CLIENT.
@@ -134,7 +165,7 @@ async function beginAuth() {
     client_id: CLIENT_ID,
     response_type: "code",
     redirect_uri: redirectUri(),
-    scope: SCOPES,
+    scope: scopes,
     state: newOAuthState("spotify"),
     code_challenge_method: "S256",
     code_challenge: challenge,
@@ -167,6 +198,7 @@ interface SpotifyTrackItem {
   uri?: string;
   name?: string;
   artists?: SpotifyArtist[];
+  album?: { name?: string };
 }
 interface SpotifyPlaylist {
   id?: string;
@@ -191,7 +223,7 @@ class SpotifyHttpError extends Error {
   }
 }
 
-async function api(
+export async function spotifyApi(
   path: string,
   token: string,
   init?: RequestInit,
@@ -208,9 +240,15 @@ async function api(
   if (res.status === 429 && attempt < 3) {
     const wait = Number(res.headers.get("Retry-After") ?? "2");
     await sleep(Math.min(Math.max(wait, 1), 10) * 1000);
-    return api(path, token, init, opts, attempt + 1);
+    return spotifyApi(path, token, init, opts, attempt + 1);
   }
   if (res.status === 401) {
+    // The token died early (a password change, a clock that is off). Renew it
+    // once, and carry on with the same request.
+    if (attempt === 0) {
+      const fresh = await renewToken("spotify", TOKEN_URL, CLIENT_ID);
+      if (fresh && fresh.access_token !== token) return spotifyApi(path, fresh.access_token, init, opts, attempt + 1);
+    }
     clearToken("spotify");
     throw new SpotifyAuthError("Spotify session expired — tap export again to reconnect.");
   }
@@ -237,7 +275,7 @@ async function api(
   const method = (init?.method ?? "GET").toUpperCase();
   if (res.status >= 500 && attempt < 2 && method === "GET") {
     await sleep(600 * (attempt + 1));
-    return api(path, token, init, opts, attempt + 1);
+    return spotifyApi(path, token, init, opts, attempt + 1);
   }
   if (!res.ok) throw new SpotifyHttpError(res.status, path);
   // 204 = no content (some POSTs) — callers only branch on `?.id` etc.
@@ -272,7 +310,8 @@ export function artistMatches(want: string, credits: { name?: string }[] | undef
 export async function urisForRelease(
   r: Release,
   token: string,
-  onError?: (e: Error) => void
+  onError?: (e: Error) => void,
+  depth: ExportDepth = "albums"
 ): Promise<string[]> {
   const title = plainTitle(r).replace(/["]/g, "");
   const artist = r.artist.replace(/["]/g, "");
@@ -285,9 +324,9 @@ export async function urisForRelease(
   // The release already names its Spotify item: use it.
   const direct = catalogId(r, "spotify");
   if (direct?.kind === "track") return [`spotify:track:${direct.id}`];
-  if (direct?.kind === "album") {
+  if (direct?.kind === "album" && depth === "albums") {
     try {
-      const page = await api(`/albums/${direct.id}/tracks?limit=50`, token);
+      const page = await spotifyApi(`/albums/${direct.id}/tracks?limit=50`, token);
       const uris = ((page?.items as { uri?: string }[] | undefined) ?? []).map((t) => t.uri).filter(Boolean) as string[];
       if (uris.length) return uris;
     } catch (e) {
@@ -298,12 +337,24 @@ export async function urisForRelease(
 
   const search = async <T,>(q: string, type: "album" | "track"): Promise<T[]> => {
     // A 403 on search is the first sign of an account that isn't allow-listed.
-    const found = await api(`/search?q=${encodeURIComponent(q)}&type=${type}&limit=5`, token, undefined, {
+    const found = await spotifyApi(`/search?q=${encodeURIComponent(q)}&type=${type}&limit=5`, token, undefined, {
       allowlist403: true,
     });
     const bucket = found?.[`${type}s`] as { items?: T[] } | undefined;
     return bucket?.items ?? [];
   };
+
+  // One song per record: Spotify ranks a field-filtered search by popularity,
+  // so the first song that is really on this album is the one people know.
+  if (wantAlbum && depth === "songs") {
+    try {
+      const items = await search<SpotifyTrackItem>(`album:"${title}" artist:"${artist}"`, "track");
+      const lead = items.find((t) => artistMatches(r.artist, t.artists) && sameTitle(r, t.album?.name));
+      if (lead?.uri) return [lead.uri];
+    } catch (e) {
+      if (e instanceof SpotifyAuthError) throw e;
+    }
+  }
 
   if (wantAlbum) {
     try {
@@ -315,8 +366,9 @@ export async function urisForRelease(
         const uris: string[] = [];
         let next: string | null = `/albums/${album.id}/tracks?limit=50`;
         while (next && uris.length < 300) {
-          const page = await api(next, token);
+          const page = await spotifyApi(next, token);
           for (const t of (page?.items as { uri?: string }[] | undefined) ?? []) if (t?.uri) uris.push(t.uri);
+          if (depth === "songs" && uris.length) return [uris[0]];
           const n = page?.next as string | null | undefined;
           next = n ? n.replace("https://api.spotify.com/v1", "") : null;
         }
@@ -349,16 +401,8 @@ export const spotifyProvider: DspProvider = {
   label: "Spotify",
   configured: () => CLIENT_ID.length > 0,
 
-  async createPlaylist(name, releases, onProgress?: ProgressFn): Promise<BuildResult | "redirecting"> {
-    let token = readToken("spotify", 5 * 60_000); // enough to outlast a big crate
-
-    // A token granted before the scope list changed can't do what we now need.
-    // Discard it and re-consent silently rather than surfacing a 403 the user
-    // has no way to act on.
-    if (token && readScopes() !== SCOPES) {
-      clearToken("spotify");
-      token = null;
-    }
+  async createPlaylist(name, releases, onProgress?: ProgressFn, options = DEFAULT_EXPORT): Promise<BuildResult | "redirecting"> {
+    const token = await spotifyToken(SCOPES, 5 * 60_000); // enough to outlast a big crate
 
     if (!token) {
       // A failed consent / token exchange leaves a specific diagnosis in
@@ -375,7 +419,7 @@ export const spotifyProvider: DspProvider = {
             `${redirectUri()} and that this account is listed under Users & Access if the app is in Development mode.`
         );
       }
-      await beginAuth();
+      await beginAuth(SCOPES);
       return "redirecting";
     }
     // We have a working token — make sure a leftover flag from an earlier failed
@@ -392,10 +436,10 @@ export const spotifyProvider: DspProvider = {
     const unmatched: string[] = [];
     const lookup: { errors: number; last: Error | null } = { errors: 0, last: null };
     for (let i = 0; i < releases.length; i++) {
-      const uris = await urisForRelease(releases[i], token.access_token, (e) => {
+      const uris = await urisForRelease(releases[i], token, (e) => {
         lookup.errors++;
         lookup.last = e;
-      });
+      }, options.depth);
       if (uris.length) addedReleases++;
       else unmatched.push(`${releases[i].artist} — ${releases[i].title}`);
       // De-duplicate so the same track never lands twice.
@@ -422,58 +466,97 @@ export const spotifyProvider: DspProvider = {
       description: "Made with Pulsar — music discovery.",
     });
 
-    // Spotify's February 2026 changes (applied to existing apps from 9 March
-    // 2026) retired POST /users/{id}/playlists and renamed the add-tracks call
-    // from /playlists/{id}/tracks to /playlists/{id}/items. This code used the
-    // old add call, so since March every export created a playlist and then
-    // failed to put anything in it. The current endpoints come first; the old
-    // ones are tried only on a 404, for apps still on the previous API.
+    /**
+     * Put songs in a playlist, 100 at a time. Spotify's February 2026 changes
+     * (applied to existing apps from 9 March 2026) renamed /tracks to /items
+     * and retired POST /users/{id}/playlists; the old names are tried only on a
+     * 404, for apps still on the previous API. With `replace`, the first batch
+     * replaces what is there, so the playlist ends up exactly the crate.
+     *
+     * Returns how many went in, and why it stopped if it did.
+     */
+    const fill = async (id: string, replace: boolean): Promise<{ added: number; stopped?: Error }> => {
+      let path = `/playlists/${id}/items`;
+      let added = 0;
+      for (let i = 0; i < allUris.length; i += 100) {
+        const uris = allUris.slice(i, i + 100);
+        const init = { method: replace && i === 0 ? "PUT" : "POST", body: JSON.stringify({ uris }) };
+        try {
+          try {
+            await spotifyApi(path, token, init);
+          } catch (e) {
+            if (!(e instanceof SpotifyHttpError && e.status === 404) || path.endsWith("/tracks")) throw e;
+            path = `/playlists/${id}/tracks`;
+            await spotifyApi(path, token, init);
+          }
+        } catch (e) {
+          // Nothing went in: the caller decides what that means. Some did: the
+          // playlist is real and worth having, so say how far it got.
+          if (added === 0) throw e;
+          return { added, stopped: e instanceof Error ? e : new Error(String(e)) };
+        }
+        added += uris.length;
+      }
+      return { added };
+    };
+
+    const finish = (id: string, url: string, updated: boolean, r: { added: number; stopped?: Error }): BuildResult => {
+      rememberPlaylist("spotify", name, id, url);
+      return {
+        provider: "spotify",
+        url,
+        name,
+        addedReleases,
+        totalReleases: releases.length,
+        trackCount: r.added,
+        unmatched,
+        updated,
+        note: r.stopped ? partialNote("Spotify", r.added, allUris.length, r.stopped.message) : undefined,
+      };
+    };
+
+    const made = options.fresh ? null : madePlaylist("spotify", name);
+    if (made) {
+      // Deleting a playlist on Spotify only unfollows it: it can still be
+      // written to, where nobody will see it. When Spotify says it is gone,
+      // make a new one; when it won't say, try.
+      const kept: unknown = await spotifyApi(`/playlists/${made.id}/followers/contains`, token).catch(() => null);
+      if (!(Array.isArray(kept) && kept[0] === false)) {
+        try {
+          return finish(made.id, made.url, true, await fill(made.id, true));
+        } catch (e) {
+          const gone =
+            (e instanceof SpotifyHttpError && e.status === 404) || (e instanceof SpotifyAuthError && /\(403\)/.test(e.message));
+          if (!gone) throw e;
+          /* deleted, or another account's: make a new one */
+        }
+      }
+      forgetPlaylists("spotify", name);
+    }
+
     let playlist: SpotifyPlaylist;
     try {
-      playlist = (await api(
-        "/me/playlists",
-        token.access_token,
-        { method: "POST", body },
-        { allowlist403: true }
-      )) as SpotifyPlaylist;
+      playlist = (await spotifyApi("/me/playlists", token, { method: "POST", body }, { allowlist403: true })) as SpotifyPlaylist;
     } catch (e) {
       if (!(e instanceof SpotifyHttpError && (e.status === 404 || e.status === 405))) throw e;
-      const me = (await api("/me", token.access_token, undefined, { allowlist403: true })) as { id?: string };
+      const me = (await spotifyApi("/me", token, undefined, { allowlist403: true })) as { id?: string };
       if (!me?.id) throw new Error("Spotify didn't say which account this is.");
-      playlist = (await api(
+      playlist = (await spotifyApi(
         `/users/${encodeURIComponent(me.id)}/playlists`,
-        token.access_token,
+        token,
         { method: "POST", body },
         { allowlist403: true }
       )) as SpotifyPlaylist;
     }
     if (!playlist?.id) throw new Error("Spotify didn't return a playlist.");
-
-    let itemsPath = `/playlists/${playlist.id}/items`;
-    for (let i = 0; i < allUris.length; i += 100) {
-      const chunk = JSON.stringify({ uris: allUris.slice(i, i + 100) });
-      try {
-        await api(itemsPath, token.access_token, { method: "POST", body: chunk });
-      } catch (e) {
-        if (!(e instanceof SpotifyHttpError && e.status === 404) || itemsPath.endsWith("/tracks")) throw e;
-        itemsPath = `/playlists/${playlist.id}/tracks`;
-        await api(itemsPath, token.access_token, { method: "POST", body: chunk });
-      }
-    }
-    return {
-      provider: "spotify",
-      url: playlist.external_urls?.spotify ?? "https://open.spotify.com",
-      name,
-      addedReleases,
-      totalReleases: releases.length,
-      trackCount: allUris.length,
-      unmatched,
-    };
+    const url = playlist.external_urls?.spotify ?? `https://open.spotify.com/playlist/${playlist.id}`;
+    return finish(playlist.id, url, false, await fill(playlist.id, false));
   },
 
   disconnect() {
     clearToken("spotify");
     clearVerifier();
+    forgetPlaylists("spotify"); // the next account's playlists are not these
     safeSet(FORCE_DIALOG, "1");
   },
 
@@ -523,7 +606,7 @@ export const spotifyProvider: DspProvider = {
     safeSet(JUST_AUTHED, "1");
 
     try {
-      const res = await fetch("https://accounts.spotify.com/api/token", {
+      const res = await fetch(TOKEN_URL, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
@@ -562,10 +645,11 @@ export const spotifyProvider: DspProvider = {
       }
       const data = await res.json();
       if (!data?.access_token) return false;
-      saveToken("spotify", data.access_token, data.expires_in ?? 3600);
-      // Record what this token was actually granted, so a future scope change
-      // invalidates it automatically.
-      writeScopes(SCOPES);
+      saveToken("spotify", data.access_token, data.expires_in ?? 3600, {
+        refresh_token: data.refresh_token,
+        // What was actually granted, which can be less than was asked for.
+        scope: data.scope ?? SCOPES,
+      });
       clearVerifier();
       safeRemove(JUST_AUTHED);
       return true;

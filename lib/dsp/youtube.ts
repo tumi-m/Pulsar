@@ -25,6 +25,11 @@ import {
   type BuildResult,
   type DspProvider,
   type ProgressFn,
+  DEFAULT_EXPORT,
+  forgetPlaylists,
+  madePlaylist,
+  rememberPlaylist,
+  readSession,
   newOAuthState,
   checkOAuthState,
   setAuthError,
@@ -87,11 +92,14 @@ async function beginAuth() {
     scope: SCOPE,
     state: newOAuthState("youtube"),
     include_granted_scopes: "true",
-    prompt: "consent",
     access_type: "online",
     code_challenge_method: "S256",
     code_challenge: challenge,
   });
+  // Ask for consent the first time only. Google's web clients can't renew a
+  // session without a server-held secret, so a later export does go back to
+  // Google, but without `prompt` it returns straight away.
+  if (!readSession("youtube")) params.set("prompt", "consent");
   window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
 
@@ -123,7 +131,6 @@ async function api(path: string, token: string, init?: RequestInit) {
           "Create one at youtube.com/create_channel, then export again."
       );
     }
-    clearToken("youtube");
     throw new YouTubeFatalError("YouTube session expired — reconnect to continue.");
   }
   if (res.status === 403) {
@@ -173,7 +180,32 @@ function looksLikeRecord(r: Release, snippet: { title?: string; channelTitle?: s
   return Boolean(artist) && (vt.includes(artist) || ch.includes(artist) || artist.includes(ch.replace(/topic$|vevo$/, "")));
 }
 
+/**
+ * Videos already found, by record. A search costs 100 of the day's 10,000 quota
+ * units and everything else costs next to nothing, so exporting a crate again
+ * after adding two records should spend two searches, not forty.
+ */
+const FOUND_KEY = "pulsar_yt_found_v1";
+const foundKey = (r: Release) => `${norm(r.artist)}|${norm(plainTitle(r))}`;
+function foundBefore(r: Release): string | null {
+  try {
+    return JSON.parse(localStorage.getItem(FOUND_KEY) || "{}")[foundKey(r)] ?? null;
+  } catch {
+    return null;
+  }
+}
+function rememberFound(r: Release, id: string) {
+  try {
+    const all = Object.entries(JSON.parse(localStorage.getItem(FOUND_KEY) || "{}"));
+    localStorage.setItem(FOUND_KEY, JSON.stringify(Object.fromEntries([...all.slice(-499), [foundKey(r), id]])));
+  } catch {
+    /* ignore */
+  }
+}
+
 async function videoIdFor(r: Release, token: string): Promise<string | null> {
+  const known = foundBefore(r);
+  if (known) return known;
   const q = encodeURIComponent(searchTerm(r));
   // videoCategoryId=10 is YouTube's Music category; five results so one can be
   // checked against the record. A search costs the same 100 units at any size.
@@ -182,7 +214,9 @@ async function videoIdFor(r: Release, token: string): Promise<string | null> {
     token
   );
   const items = (found?.items ?? []) as { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } }[];
-  return items.find((it) => looksLikeRecord(r, it.snippet))?.id?.videoId ?? null;
+  const id = items.find((it) => looksLikeRecord(r, it.snippet))?.id?.videoId ?? null;
+  if (id) rememberFound(r, id);
+  return id;
 }
 
 export const youtubeProvider: DspProvider = {
@@ -190,7 +224,9 @@ export const youtubeProvider: DspProvider = {
   label: "YouTube Music",
   configured: () => CLIENT_ID.length > 0,
 
-  async createPlaylist(name, releases, onProgress?: ProgressFn): Promise<BuildResult | "redirecting"> {
+  // One video per record either way: YouTube has albums as single uploads far
+  // more reliably than as tracklists, and the quota wouldn't cover them.
+  async createPlaylist(name, releases, onProgress?: ProgressFn, options = DEFAULT_EXPORT): Promise<BuildResult | "redirecting"> {
     const token = readToken("youtube", 5 * 60_000); // enough to outlast a big crate
     if (!token) {
       // A failed sign-in left a reason: show it rather than bouncing the user
@@ -214,6 +250,32 @@ export const youtubeProvider: DspProvider = {
     let note: string | undefined;
     const unmatched: string[] = [];
     const added = new Set<string>();
+    const counted = new Set<string>();
+    let addedTracks = 0;
+
+    // This crate's playlist from last time, if it is still there. Reading it
+    // costs one unit a page.
+    const made = options.fresh ? null : madePlaylist("youtube_music", name);
+    if (made) {
+      try {
+        let page = "";
+        do {
+          const res = await api(
+            `/playlistItems?part=contentDetails&maxResults=50&playlistId=${encodeURIComponent(made.id)}${page ? `&pageToken=${page}` : ""}`,
+            token.access_token
+          );
+          for (const it of (res?.items ?? []) as { contentDetails?: { videoId?: string } }[]) {
+            if (it.contentDetails?.videoId) added.add(it.contentDetails.videoId);
+          }
+          page = res?.nextPageToken ?? "";
+        } while (page && added.size < 1000);
+        playlistId = made.id;
+      } catch (e) {
+        if (e instanceof YouTubeFatalError) throw e;
+        forgetPlaylists("youtube_music", name); // deleted: make a new one
+        added.clear();
+      }
+    }
 
     for (let i = 0; i < releases.length; i++) {
       const r = releases[i];
@@ -221,7 +283,12 @@ export const youtubeProvider: DspProvider = {
         const videoId = await videoIdFor(r, token.access_token);
         if (!videoId) {
           unmatched.push(`${r.artist} — ${r.title}`);
-        } else if (!added.has(videoId)) {
+        } else if (added.has(videoId)) {
+          // Already in the playlist, from last time or from another record.
+          matchedReleases++;
+          if (!counted.has(videoId)) trackCount++;
+          counted.add(videoId);
+        } else {
           if (!playlistId) {
             const playlist = await api("/playlists?part=snippet,status", token.access_token, {
               method: "POST",
@@ -242,7 +309,9 @@ export const youtubeProvider: DspProvider = {
               }),
             });
             added.add(videoId);
+            counted.add(videoId);
             trackCount++;
+            addedTracks++;
             matchedReleases++;
           } catch (e) {
             if (e instanceof YouTubeFatalError) throw e;
@@ -277,9 +346,13 @@ export const youtubeProvider: DspProvider = {
     if (!note && insertFailures > 0) {
       note = `${insertFailures} video${insertFailures === 1 ? "" : "s"} couldn't be added.`;
     }
+    const url = `https://music.youtube.com/playlist?list=${playlistId}`;
+    rememberPlaylist("youtube_music", name, playlistId, url);
     return {
       provider: "youtube_music",
-      url: `https://music.youtube.com/playlist?list=${playlistId}`,
+      url,
+      updated: Boolean(made) && playlistId === made?.id,
+      addedTracks,
       name,
       addedReleases: matchedReleases,
       totalReleases: releases.length,
@@ -292,6 +365,7 @@ export const youtubeProvider: DspProvider = {
   disconnect() {
     clearToken("youtube");
     clearVerifier();
+    forgetPlaylists("youtube_music");
   },
 
   async completeRedirect(): Promise<boolean> {

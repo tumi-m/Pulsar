@@ -12,6 +12,7 @@ import { FONT_FILES } from "@/lib/cards/fonts";
 import { CARD_LIMITS, cardFilename, clip, recordCount, tidy } from "@/lib/cards/text";
 import { CARD_ACCENTS, cardAccent } from "@/lib/cards/theme";
 import { jcardAccent } from "@/components/Artwork";
+import type { Release } from "@/lib/types";
 import nextConfig from "@/next.config";
 
 /**
@@ -263,46 +264,6 @@ describe("card fonts ship with the function", () => {
 describe("crate records for the share card", () => {
   beforeEach(() => vi.resetModules());
 
-  const rel = (title: string) => ({ title, artist: "x" });
-
-  it("finds favourites by name and a crate by name, preferring the matching count", async () => {
-    vi.doMock("@/lib/collection", () => ({
-      getFavorites: () => [rel("fav")],
-      getCrates: () => [
-        { id: "a", name: "Dupe", releases: [rel("one")] },
-        { id: "b", name: "Dupe", releases: [rel("two"), rel("three")] },
-        { id: "c", name: "Other", releases: [rel("o")] },
-      ],
-    }));
-    const { crateRecordsFromStorage } = await import("@/lib/cards/client");
-    expect(crateRecordsFromStorage("PULSAR Favorites", 1)?.map((r) => r.title)).toEqual(["fav"]);
-    expect(crateRecordsFromStorage("Dupe", 2)?.map((r) => r.title)).toEqual(["two", "three"]);
-    // A count matching neither leaves two different crates: no guessing.
-    expect(() => crateRecordsFromStorage("Dupe", 9)).toThrow(expect.objectContaining({ name: "CardError" }));
-    expect(crateRecordsFromStorage("Other", 9)?.map((r) => r.title)).toEqual(["o"]);
-    expect(crateRecordsFromStorage("PULSAR Crate", 1)?.map((r) => r.title)).toEqual(["one"]);
-    expect(crateRecordsFromStorage("Missing", 1)).toBeNull();
-    vi.doUnmock("@/lib/collection");
-  });
-
-  it("refuses two same-named crates of the same size — the dock's own 'Crate N' naming makes them", async () => {
-    // [My Crate, Crate 2, Crate 3] → delete Crate 2 → + makes another "Crate 3".
-    vi.doMock("@/lib/collection", () => ({
-      getFavorites: () => [],
-      getCrates: () => [
-        { id: "a", name: "Crate 3", releases: [rel("First crate record")] },
-        { id: "b", name: "Crate 3", releases: [rel("Second crate record")] },
-        { id: "c", name: "Twins", releases: [rel("same")] },
-        { id: "d", name: "Twins", releases: [rel("same")] },
-      ],
-    }));
-    const { crateRecordsFromStorage } = await import("@/lib/cards/client");
-    expect(() => crateRecordsFromStorage("Crate 3", 1)).toThrow(/rename one/);
-    // Identical cards either way: nothing to get wrong, so no refusal.
-    expect(crateRecordsFromStorage("Twins", 1)?.map((r) => r.title)).toEqual(["same"]);
-    vi.doUnmock("@/lib/collection");
-  });
-
   it("builds a request the route accepts, however big the crate", async () => {
     const { crateCardRequest } = await import("@/lib/cards/client");
     const { cardBody } = await import("@/lib/cards/schema");
@@ -377,7 +338,6 @@ describe("ExportSheet share card key", () => {
     vi.resetModules();
     vi.doMock("@/lib/cards/client", () => ({
       CardError: class extends Error {},
-      crateRecordsFromStorage: () => null,
       shareCrateCard: (_n: string, _r: unknown, s: AbortSignal) => {
         signal = s;
         return new Promise((resolve) => (finish = resolve));
@@ -385,16 +345,7 @@ describe("ExportSheet share card key", () => {
     }));
     const { ExportSheet } = await import("@/components/ExportSheet");
     const view = render(
-      createElement(ExportSheet, {
-        count: 1,
-        crateName: "Road Trip",
-        cfgTick: 0,
-        onPick: () => {},
-        onCopy: () => {},
-        onCsv: () => {},
-        onCopyRedirect: () => {},
-        records: [{ title: "t", artist: "a" }],
-      }),
+      createElement(ExportSheet, { crateName: "Road Trip", records: [{ id: "1", title: "t", artist: "a", type: "single" } as Release] }),
     );
     const key = screen.getByRole("button", { name: /share card/i });
     return { view, key, signal: () => signal, finish: (v: "downloaded") => finish(v) };

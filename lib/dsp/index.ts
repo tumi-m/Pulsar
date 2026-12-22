@@ -16,8 +16,10 @@ import {
   readPending,
   rememberDspConfig,
   savePending,
+  DEFAULT_EXPORT,
   type BuildResult,
   type DspProvider,
+  type ExportOptions,
   type Pending,
   type ProgressFn,
   takeAuthError,
@@ -95,7 +97,8 @@ export async function exportCrate(
   key: string,
   name: string,
   releases: Release[],
-  onProgress?: ProgressFn
+  onProgress?: ProgressFn,
+  options: ExportOptions = DEFAULT_EXPORT
 ): Promise<BuildResult | "redirecting"> {
   // Make sure a client id set after the last deploy is in hand before
   // redirecting out to a consent screen.
@@ -103,10 +106,10 @@ export async function exportCrate(
   const provider = PROVIDERS[key];
   if (!provider) throw new Error(`No playlist provider for ${key}`);
   // Remember what we're building so we can resume after an OAuth redirect.
-  savePending({ provider: key, name, releases });
+  savePending({ provider: key, name, releases, options });
   let result: BuildResult | "redirecting" | undefined;
   try {
-    result = await provider.createPlaylist(name, releases, onProgress);
+    result = await provider.createPlaylist(name, releases, onProgress, options);
     return result;
   } finally {
     // Only a redirect needs the crate kept for later. A failure used to leave
@@ -124,6 +127,7 @@ export async function exportCrate(
 /** Outcome of a returning OAuth redirect that queued an export and failed. */
 export interface RedirectFailure {
   failed: Pending["provider"];
+  options?: ExportOptions;
   /** The provider's own reason, when it recorded one. */
   message: string | null;
   /** The crate that was waiting, so the UI can retry or fall back to CSV. */
@@ -188,6 +192,7 @@ export async function handleDspRedirect(): Promise<Pending | RedirectFailure | R
         message: ABANDONED[pending.provider] ?? null,
         name: pending.name,
         releases: pending.releases,
+        options: pending.options,
       };
     }
     return null;
@@ -222,9 +227,11 @@ export async function handleDspRedirect(): Promise<Pending | RedirectFailure | R
       message: key ? takeAuthError(key) : null,
       name: pending.name,
       releases: pending.releases,
+      options: pending.options,
     };
   }
   return null;
 }
 
-export type { BuildResult, Pending } from "./shared";
+export { DEFAULT_EXPORT, madePlaylist } from "./shared";
+export type { BuildResult, ExportDepth, ExportOptions, Pending } from "./shared";

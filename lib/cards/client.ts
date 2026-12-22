@@ -1,4 +1,3 @@
-import { getCrates, getFavorites } from "@/lib/collection";
 import { CARD_LIMITS, cardFilename, clip } from "./text";
 
 /**
@@ -21,53 +20,12 @@ export interface CardSourceRecord {
 const CARD_W = 1080;
 const CARD_H = 1350;
 
-/** What FloatingDock calls the favourites list when it opens the export sheet. */
-const FAVORITES_NAME = "PULSAR Favorites";
-/** And a crate it couldn't name. */
-const FALLBACK_NAME = "PULSAR Crate";
-
 /**
  * A failure the sheet can explain in a sentence. Recognised by `name`, not
  * instanceof: the sheet catches it across a dynamic-import boundary.
  */
 export class CardError extends Error {
   override name = "CardError";
-}
-
-/** What the card would show of a list: the records it draws, and how many there are. */
-const cardKey = (list: readonly CardSourceRecord[]) =>
-  JSON.stringify([
-    list.length,
-    list.slice(0, CARD_LIMITS.records).map((r) => [r.clean_title || r.title, r.artist]),
-  ]);
-
-/**
- * The records behind the export sheet, read back from storage — the fallback
- * for when ExportSheet isn't handed its `records`.
- *
- * All the sheet knows then is a name and a count, and names repeat: the dock
- * names a new crate "Crate N" from the crate count, so deleting one and adding
- * one gives two "Crate 3"s. Favourites go by their fixed name, a crate by its
- * name, and among same-named crates the one with that many records. If that
- * still leaves crates whose cards would differ, it throws rather than share
- * a crate the listener didn't pick.
- */
-export function crateRecordsFromStorage(name: string, count: number): CardSourceRecord[] | null {
-  const crates = getCrates();
-  const candidates = new Set<CardSourceRecord[]>();
-  if (name === FAVORITES_NAME) candidates.add(getFavorites());
-  for (const c of crates) if (c.name === name) candidates.add(c.releases);
-  if (name === FALLBACK_NAME && crates[0]) candidates.add(crates[0].releases);
-
-  const all = [...candidates];
-  const sized = all.filter((list) => list.length === count);
-  // A count that matches nothing means storage moved on since the sheet
-  // opened; the name alone is still enough if only one crate has it.
-  const pool = sized.length ? sized : all;
-  if (new Set(pool.map(cardKey)).size > 1) {
-    throw new CardError("Two crates share this name — rename one to make its card.");
-  }
-  return pool[0] ?? null;
 }
 
 /** The POST body: clipped to the route's limits, so a long crate never 400s. */

@@ -85,13 +85,14 @@ test("a crate exports to Spotify on today's endpoints", async ({ page }) => {
   await page.locator("button[aria-label^='Your crate']").click();
   await page.locator("button[aria-label^='Export 3']").click();
   const sheet = page.getByRole("region", { name: "Export this crate" });
-  await expect(sheet.getByText("Creates the playlist on your account")).toBeVisible();
+  await expect(sheet.getByText("Makes a playlist on your account")).toBeVisible();
   await sheet.getByRole("button", { name: /Spotify/ }).click();
 
-  await expect(page.locator("[role=dialog][aria-label='Building your Spotify playlist']")).toBeVisible();
-  await expect(page.getByText("Playlist created")).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText("“Road Trip” is now on your Spotify")).toBeVisible();
-  await expect(page.getByText("from 2 of 3 records")).toBeVisible();
+  // The panel gets out of the way, and the page stays usable.
+  await expect(page.getByRole("region", { name: "Exporting to Spotify" })).toBeVisible();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText("Road Trip is on your Spotify")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("6 songs from 2 of 3 records.")).toBeVisible();
   await expect(page.getByText("1 not found on Spotify")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open in Spotify" })).toHaveAttribute(
     "href",
@@ -118,9 +119,9 @@ test("nothing is created when none of the crate is on Spotify", async ({ page })
   await page.locator("button[aria-label^='Export 3']").click();
   await page.getByRole("region", { name: "Export this crate" }).getByRole("button", { name: /Spotify/ }).click();
 
-  await expect(page.getByText("Spotify export failed")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Road Trip didn’t export")).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/None of the 3/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Download CSV instead" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save as CSV" })).toBeVisible();
   expect(posts).toHaveLength(0);
 });
 
@@ -134,8 +135,41 @@ test("a 403 on search explains the allow-list and offers a reconnect", async ({ 
   await page.locator("button[aria-label^='Export 3']").click();
   await page.getByRole("region", { name: "Export this crate" }).getByRole("button", { name: /Spotify/ }).click();
 
-  await expect(page.getByText("Spotify export failed")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Road Trip didn’t export")).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/approved/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Reconnect to Spotify" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Open Spotify dashboard/ })).toHaveAttribute("href", /developer\.spotify\.com/);
+  await expect(page.getByRole("link", { name: /Spotify dashboard/ })).toHaveAttribute("href", /developer\.spotify\.com/);
+});
+
+test("exporting the same crate again updates its playlist", async ({ page }) => {
+  const calls: string[] = [];
+  await page.route("https://api.spotify.com/**", async (route: Route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace("/v1", "");
+    calls.push(`${req.method()} ${path}`);
+    if (path === "/search") {
+      const q = (new URL(req.url()).searchParams.get("q") ?? "").toLowerCase();
+      const hit = Object.entries(albums).find(([artist]) => q.includes(artist))?.[1];
+      return route.fulfill({
+        json: { albums: { items: hit ? [{ id: hit.id, name: hit.name, artists: [{ name: hit.artist }] }] : [] }, tracks: { items: [] } },
+      });
+    }
+    if (/^\/albums\//.test(path)) return route.fulfill({ json: { items: [{ uri: `spotify:track:${path.slice(8, 14)}` }], next: null } });
+    if (path === "/playlists/pl_1/followers/contains") return route.fulfill({ json: [true] });
+    if (path === "/me/playlists")
+      return route.fulfill({ status: 201, json: { id: "pl_1", external_urls: { spotify: "https://open.spotify.com/playlist/pl_1" } } });
+    return route.fulfill({ status: 201, json: { snapshot_id: "s" } });
+  });
+  await page.goto("/");
+  const run = async () => {
+    await page.locator("button[aria-label^='Your crate']").click();
+    await page.locator("button[aria-label^='Export 3']").click();
+    await page.getByRole("region", { name: "Export this crate" }).getByRole("button", { name: /Spotify/ }).click();
+  };
+  await run();
+  await expect(page.getByText("Road Trip is on your Spotify")).toBeVisible({ timeout: 15000 });
+  await run();
+  await expect(page.getByText("Road Trip is up to date")).toBeVisible({ timeout: 15000 });
+  expect(calls.filter((c) => c === "POST /me/playlists")).toHaveLength(1);
+  expect(calls).toContain("PUT /playlists/pl_1/items");
 });

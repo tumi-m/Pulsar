@@ -22,6 +22,7 @@ import { SyncBridge } from "@/components/SyncBridge";
 import { QuestEngine } from "@/components/quests/QuestEngine";
 import { LazyCratePicker } from "@/components/LazyCratePicker";
 import { LazyQuests } from "@/components/quests/LazyQuests";
+import { LazyExportCenter } from "@/components/export/LazyExportCenter";
 import { PREPAINT_SCRIPT } from "@/lib/prepaint";
 import { FINISH_SCRIPT } from "@/lib/theme";
 
@@ -140,6 +141,9 @@ export default function RootLayout({
 
             {/* "Add to which crate?", for every crate key on every page */}
             <LazyCratePicker />
+
+            {/* Playlist exports, and short messages, on every page */}
+            <LazyExportCenter />
           </MotionRoot>
         </PlayerProvider>
       </body>

@@ -14,6 +14,15 @@ import type { Release } from "./types";
 import type { MediaFormat } from "./format";
 import type { ShowType } from "./settings";
 import type { QueueSource } from "./queue";
+import type { ExportOptions } from "./dsp/shared";
+
+/** A crate, or any list of records, to be made into a playlist on a service. */
+export interface ExportJob {
+  provider: string;
+  name: string;
+  releases: Release[];
+  options?: ExportOptions;
+}
 
 export interface PulsarEventMap {
   /** Collection (favorites/crates) changed in localStorage. No payload. */
@@ -72,6 +81,12 @@ export interface PulsarEventMap {
   "pulsar-samples-viewed": { artist: string; title: string };
   /** A crate was exported: a playlist on a service, a CSV, or a share card. */
   "pulsar-export-done": { provider: string; count: number };
+  /** Make a playlist on a service (components/export/ExportCenter runs it). */
+  "pulsar-export": ExportJob;
+  /** Say something short at the foot of the screen. */
+  "pulsar-toast": string;
+  /** Signed in to a service in order to play whole songs from it. */
+  "pulsar-service-connected": string;
   /** Open the quests panel. */
   "pulsar-open-quests": undefined;
   /** A quest was completed. */
@@ -129,7 +144,9 @@ export type PulsarRequestName =
   | "pulsar-open-release"
   | "pulsar-open-discography"
   | "pulsar-show-discography"
-  | "pulsar-crate-picker";
+  | "pulsar-crate-picker"
+  | "pulsar-export"
+  | "pulsar-toast";
 
 /**
  * A waiting press older than this is dropped rather than replayed: the panel

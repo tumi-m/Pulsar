@@ -22,6 +22,7 @@ import type { Quest } from "@/lib/quests/types";
 import { SamplePage } from "@/components/SamplePage";
 import { ExportSheet } from "@/components/ExportSheet";
 import { FloatingDock } from "@/components/FloatingDock";
+import { ExportCenter } from "@/components/export/ExportCenter";
 import { emit } from "@/lib/events";
 import type { BuildResult } from "@/lib/dsp";
 import type { Release } from "@/lib/types";
@@ -35,7 +36,6 @@ import type { Release } from "@/lib/types";
 const shareCrateCard = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/cards/client", () => ({
   shareCrateCard,
-  crateRecordsFromStorage: () => null,
   CardError: class CardError extends Error {
     name = "CardError";
   },
@@ -52,6 +52,7 @@ vi.mock("@/lib/dsp", () => ({
   disconnectProvider: async () => {},
   providerConfigured: (key: string) => dsp.live.has(key),
   providerMissing: () => [],
+  madePlaylist: () => null,
   exportCrate: dsp.exportCrate,
 }));
 
@@ -354,19 +355,7 @@ describe("SamplePage: a breakdown shown", () => {
 });
 
 describe("ExportSheet: the share card", () => {
-  const sheet = () =>
-    render(
-      createElement(ExportSheet, {
-        count: 2,
-        crateName: "Digging",
-        cfgTick: 0,
-        records: [r("1"), r("2")],
-        onPick: () => {},
-        onCopy: () => {},
-        onCsv: () => {},
-        onCopyRedirect: () => {},
-      })
-    );
+  const sheet = () => render(createElement(ExportSheet, { crateName: "Digging", records: [r("1"), r("2")] }));
 
   it.each(["shared", "downloaded"])("a card %s is an export", async (outcome) => {
     shareCrateCard.mockResolvedValueOnce(outcome);
@@ -391,7 +380,7 @@ describe("ExportSheet: the share card", () => {
   });
 });
 
-describe("FloatingDock: a crate exported", () => {
+describe("A crate exported", () => {
   beforeEach(() => {
     dsp.live.clear();
     dsp.exportCrate.mockReset();
@@ -411,7 +400,7 @@ describe("FloatingDock: a crate exported", () => {
   /** Mount the dock and open its crate's export sheet. */
   async function openExport() {
     render(
-      createElement(PlayerProvider, null, createElement(FloatingDock, { onOpen: () => {} }))
+      createElement(PlayerProvider, null, createElement(FloatingDock, { onOpen: () => {} }), createElement(ExportCenter))
     );
     await act(async () => {});
     await act(async () => emit("pulsar-open-crate", "playlist"));
@@ -426,19 +415,43 @@ describe("FloatingDock: a crate exported", () => {
     const heard = hear("pulsar-export-done");
     await openExport();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /download csv/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /save as csv/i }));
     });
+    await screen.findByText(/^Saved/);
     expect(heard).toEqual([{ provider: "csv", count: 2 }]);
   });
 
-  it("a service without a playlist API falls back to a CSV: one export, not two", async () => {
-    const heard = hear("pulsar-export-done");
+  it("the CSV holds the songs of an album, not the album's name", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        new Response(JSON.stringify({ tracks: url.includes("Title%201") ? [{ title: "One" }, { title: "Two" }] : [] }))
+      )
+    );
+    let saved: Blob | null = null;
+    URL.createObjectURL = (b) => ((saved = b as Blob), "blob:csv");
     await openExport();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /^tidal/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /save as csv/i }));
     });
-    await act(async () => {});
-    expect(heard).toEqual([{ provider: "csv", count: 2 }]);
+    await screen.findByText(/^Saved/);
+    const text = await new Promise<string>((done) => {
+      const fr = new FileReader();
+      fr.onload = () => done(String(fr.result));
+      fr.readAsText(saved!);
+    });
+    expect(text.split("\r\n")).toEqual([
+      "Title,Artist,Album",
+      '"One","Artist 1","Title 1"',
+      '"Two","Artist 1","Title 1"',
+      '"Title 2","Artist 2","Title 2"',
+    ]);
+  });
+
+  it("says which services need the CSV", async () => {
+    dsp.live.add("spotify");
+    await openExport();
+    expect(await screen.findByText(/For Apple Music, Tidal, SoundCloud, YouTube Music and Boomplay/)).toBeInTheDocument();
   });
 
   it("a playlist built on a service is one export, named after the service", async () => {
@@ -455,7 +468,7 @@ describe("FloatingDock: a crate exported", () => {
     const heard = hear("pulsar-export-done");
     await openExport();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /^spotify/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /^spotify/i }));
     });
     await act(async () => {});
     expect(dsp.exportCrate).toHaveBeenCalledTimes(1);
@@ -468,7 +481,7 @@ describe("FloatingDock: a crate exported", () => {
     const heard = hear("pulsar-export-done");
     await openExport();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /^spotify/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /^spotify/i }));
     });
     await act(async () => {});
     expect(dsp.exportCrate).toHaveBeenCalledTimes(1);

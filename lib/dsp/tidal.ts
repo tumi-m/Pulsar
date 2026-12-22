@@ -39,6 +39,7 @@ import {
   clearToken,
   cleanUrl,
   randomString,
+  readSession,
   readToken,
   redirectUri,
   saveToken,
@@ -50,7 +51,17 @@ import {
   takeAuthError,
   type BuildResult,
   type DspProvider,
+  type ExportDepth,
   type ProgressFn,
+  DEFAULT_EXPORT,
+  covers,
+  forgetPlaylists,
+  leftoverNote,
+  madePlaylist,
+  missingFrom,
+  partialNote,
+  rememberPlaylist,
+  renewToken,
   newOAuthState,
   rememberAuthClient,
   authClient,
@@ -131,19 +142,19 @@ function safeRemove(k: string) {
     /* ignore */
   }
 }
-function readScopes(): string | null {
+/** A working token that covers what an export needs, renewed if it has to be. */
+async function tidalToken(minValidityMs: number): Promise<string | null> {
+  const session = readSession("tidal");
+  if (!session) return null;
+  let granted = session.scope;
   try {
-    return localStorage.getItem(SCOPE_KEY);
+    granted ??= localStorage.getItem(SCOPE_KEY) ?? "";
   } catch {
-    return null;
+    granted ??= "";
   }
-}
-function writeScopes(v: string) {
-  try {
-    localStorage.setItem(SCOPE_KEY, v);
-  } catch {
-    /* ignore */
-  }
+  if (!covers(granted, SCOPES)) return null;
+  if (readToken("tidal", minValidityMs)) return session.access_token;
+  return (await renewToken("tidal", TOKEN_URL, CLIENT_ID))?.access_token ?? null;
 }
 
 async function beginAuth() {
@@ -213,7 +224,9 @@ async function api(
         "playlists.write scope — disconnect and reconnect to re-consent."
     );
   }
-  if (res.status >= 500 && attempt < 2) {
+  // Reads only: a POST that failed may still have been carried out, and sending
+  // it again makes a second playlist, or every song twice.
+  if (res.status >= 500 && attempt < 2 && (init?.method ?? "GET").toUpperCase() === "GET") {
     await sleep(600 * (attempt + 1));
     return api(path, token, init, attempt + 1);
   }
@@ -316,7 +329,8 @@ async function artistNames(kind: "tracks" | "albums", ids: string[], token: stri
 export async function trackIdsForRelease(
   r: Release,
   token: string,
-  onError?: (e: Error) => void
+  onError?: (e: Error) => void,
+  depth: ExportDepth = "albums"
 ): Promise<string[]> {
   const term = searchTerm(r);
   const direct = catalogId(r, "tidal");
@@ -324,13 +338,13 @@ export async function trackIdsForRelease(
   const albumItems = async (albumId: string) => {
     const ids: string[] = [];
     let next: string | null = `/albums/${albumId}/relationships/items?countryCode=${countryCode()}`;
-    while (next && ids.length < 300) {
+    while (next && ids.length < (depth === "songs" ? 1 : 300)) {
       const page = await api(next, token);
       for (const it of refs(page as { data?: Ref[] })) if (it.type === "tracks" && it.id) ids.push(String(it.id));
       const link = (page?.links as { next?: string } | undefined)?.next;
       next = link ? link.replace(API_BASE, "") : null;
     }
-    return ids;
+    return depth === "songs" ? ids.slice(0, 1) : ids;
   };
   if (direct?.kind === "album") {
     try {
@@ -376,13 +390,8 @@ export const tidalProvider: DspProvider = {
   // offering the CSV flow rather than a button that can only fail.
   configured: () => CLIENT_ID.length > 0,
 
-  async createPlaylist(name, releases, onProgress?: ProgressFn): Promise<BuildResult | "redirecting"> {
-    let token = readToken("tidal", 5 * 60_000); // enough to outlast a big crate
-
-    if (token && readScopes() !== SCOPES) {
-      clearToken("tidal");
-      token = null;
-    }
+  async createPlaylist(name, releases, onProgress?: ProgressFn, options = DEFAULT_EXPORT): Promise<BuildResult | "redirecting"> {
+    const token = await tidalToken(5 * 60_000); // enough to outlast a big crate
 
     if (!token) {
       const authErr = takeAuthError("tidal");
@@ -405,10 +414,10 @@ export const tidalProvider: DspProvider = {
     const unmatched: string[] = [];
     const lookup: { errors: number; last: Error | null } = { errors: 0, last: null };
     for (let i = 0; i < releases.length; i++) {
-      const found = await trackIdsForRelease(releases[i], token.access_token, (e) => {
+      const found = await trackIdsForRelease(releases[i], token, (e) => {
         lookup.errors++;
         lookup.last = e;
-      });
+      }, options.depth);
       if (found.length) addedReleases++;
       else unmatched.push(`${releases[i].artist} — ${releases[i].title}`);
       for (const id of found) {
@@ -432,7 +441,62 @@ export const tidalProvider: DspProvider = {
       );
     }
 
-    const playlist = await api("/playlists", token.access_token, {
+    /** Add songs 20 at a time; some in and then an error is a partial playlist, not a failure. */
+    const add = async (id: string, list: string[]): Promise<{ added: number; stopped?: Error }> => {
+      let added = 0;
+      for (let i = 0; i < list.length; i += 20) {
+        const batch = list.slice(i, i + 20);
+        try {
+          await api(`/playlists/${id}/relationships/items`, token, {
+            method: "POST",
+            body: JSON.stringify({ data: batch.map((x) => ({ id: x, type: "tracks" })) }),
+          });
+        } catch (e) {
+          if (added === 0) throw e;
+          return { added, stopped: e instanceof Error ? e : new Error(String(e)) };
+        }
+        added += batch.length;
+      }
+      return { added };
+    };
+    const result = (id: string, extra: Partial<BuildResult>): BuildResult => {
+      const url = `https://tidal.com/playlist/${id}`;
+      rememberPlaylist("tidal", name, id, url);
+      return { provider: "tidal", url, name, addedReleases, totalReleases: releases.length, trackCount: ids.length, unmatched, ...extra };
+    };
+
+    const made = options.fresh ? null : madePlaylist("tidal", name);
+    if (made) {
+      let have: string[] | null = null;
+      try {
+        have = [];
+        let next: string | null = `/playlists/${made.id}/relationships/items?countryCode=${countryCode()}`;
+        while (next && have.length < 2000) {
+          const page: Record<string, unknown> = await api(next, token);
+          for (const it of refs(page as { data?: Ref[] })) if (it.id) have.push(String(it.id));
+          const link = (page?.links as { next?: string } | undefined)?.next;
+          next = link ? link.replace(API_BASE, "") : null;
+        }
+      } catch {
+        have = null; // deleted, or another account's: make a new one
+      }
+      if (have) {
+        const todo = missingFrom(have, ids);
+        const r = todo.length ? await add(made.id, todo) : { added: 0 as number, stopped: undefined as Error | undefined };
+        const wanted = new Set(ids);
+        return result(made.id, {
+          updated: true,
+          addedTracks: r.added,
+          trackCount: ids.length - todo.length + r.added,
+          note: r.stopped
+            ? partialNote("TIDAL", r.added, todo.length, r.stopped.message)
+            : leftoverNote("TIDAL", have.filter((x) => !wanted.has(x)).length),
+        });
+      }
+      forgetPlaylists("tidal", name);
+    }
+
+    const playlist = await api("/playlists", token, {
       method: "POST",
       body: JSON.stringify({
         data: {
@@ -445,35 +509,19 @@ export const tidalProvider: DspProvider = {
         },
       }),
     });
-
-    const playlistData = playlist?.data as { id?: string } | undefined;
-    const playlistId = playlistData?.id;
+    const playlistId = (playlist?.data as { id?: string } | undefined)?.id;
     if (!playlistId) throw new Error("TIDAL didn't return a playlist id.");
-
-    // Batched, like Spotify's 100-per-request limit.
-    for (let i = 0; i < ids.length; i += 20) {
-      await api(`/playlists/${playlistId}/relationships/items`, token.access_token, {
-        method: "POST",
-        body: JSON.stringify({
-          data: ids.slice(i, i + 20).map((id) => ({ id, type: "tracks" })),
-        }),
-      });
-    }
-
-    return {
-      provider: "tidal",
-      url: `https://tidal.com/playlist/${playlistId}`,
-      name,
-      addedReleases,
-      totalReleases: releases.length,
-      trackCount: ids.length,
-      unmatched,
-    };
+    const r = await add(playlistId, ids);
+    return result(playlistId, {
+      trackCount: r.added,
+      note: r.stopped ? partialNote("TIDAL", r.added, ids.length, r.stopped.message) : undefined,
+    });
   },
 
   disconnect() {
     clearToken("tidal");
     clearVerifier();
+    forgetPlaylists("tidal");
   },
 
   async completeRedirect(): Promise<boolean> {
@@ -523,8 +571,10 @@ export const tidalProvider: DspProvider = {
         );
         return false;
       }
-      saveToken("tidal", data.access_token, Number(data.expires_in ?? 3600));
-      writeScopes(SCOPES);
+      saveToken("tidal", data.access_token, Number(data.expires_in ?? 3600), {
+        refresh_token: data.refresh_token,
+        scope: data.scope ?? SCOPES,
+      });
       safeSet(JUST_AUTHED, "1");
       return true;
     } catch {
