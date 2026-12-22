@@ -71,33 +71,18 @@ All three proposals map all 28 measured high and medium problems (R1â€“R13, P1â€
 7. **One scale.** DUR (120/180/280/440 ms), EASE (out to enter, in to leave, inOut between states), SPRING for every sheet and panel, `pop()` for the single "Added" bounce. These are exposed as CSS custom properties and Tailwind tokens, and a lint rule enforces them.
 8. **Reduced motion keeps the destination and drops the path.** Every journey has an in-place form (opacity, DUR.instant or none). Key depression is a state change and stays. `<MotionConfig reducedMotion="user">` is the backstop, and an e2e test checks that every dialog and chrome element takes at most 2 distinct positions.
 9. **Touch-safe press.** CSS `:active` only, through two tokens: `press-key` (1 px down plus the keyed shadow) for transport and hardware keys, and `press-surface` (white/6%) for rows. No `whileTap`, no hover-scale, no focus reveals.
-10. **Keep the Walkman.**
-    - Opaque deck, metal and J-card surfaces.
-    - One orange key per surface, graphite keys for the transport.
-    - The LCD as the single readout.
+10. **Keep the player where it is.**
+    - One cream key per surface; everything else is quiet.
+    - The player's readout is the single one.
     - Panels never cover the transport.
     - A skip never moves what the user is reading.
 
 ### 2.1 Look
 
-Pulsar is the machine you picked. The top of a page (navbar and `.hero-plate`)
-is one painted housing in the chosen finish; everything below it is a flat,
-dark shelf of records.
-
-- **Finish**: `html[data-finish]` sets `--housing-*` (`app/styles/finish.css`),
-  before the first paint. It works on any element, so the menu's swatches are
-  real housings.
-- **Orange is the one thing to press**: `.play-key`, one per surface. Everything
-  else is `.alu-key` (on paint) or `.deck-key` (on the shelf).
-- **Type**: Archivo on its width axis (`.font-wide` for titles, `.font-narrow`
-  for labels), Chivo Mono only on LCDs. Sentence case, 13 px floor for text
-  that must be read, no wide tracking.
-- **Panels are opaque** and share `.panel-head`, `.panel-title`, `.panel-key`.
-  No glow, no blur, no card inside a card.
-- **The faceplate holds today's record** (`lib/todaysRecord.ts`): one a day, the
-  same for everyone.
-- **Panels load after the page** (`next/dynamic`); a key pressed first waits in
-  `lib/events` `request`/`onRequest`.
+Written down in [`look.md`](look.md), which replaced the painted housing this
+plan was first built with. Where the sections below name decks, housings,
+orange keys or the FeatureReel, read the sky, the panels and the cream key; the
+behaviour they describe is unchanged.
 
 ## 3. Budgets (the gate)
 

@@ -48,7 +48,7 @@ interface CratePanelProps {
 }
 
 const iconKey =
-  "press-key flex h-11 w-10 flex-shrink-0 items-center justify-center rounded-lg text-ink/70 transition-colors duration-instant hover:text-ink";
+  "press-key flex h-11 w-10 flex-shrink-0 items-center justify-center rounded-2xl text-ink/70 transition-colors duration-instant hover:text-ink";
 
 /** One record: the sleeve plays it (in crate order), the text opens it. */
 function CrateRow({
@@ -74,12 +74,12 @@ function CrateRow({
   const track = useTrackState(release.id);
   const playing = track === "playing";
   return (
-    <li className={`flex items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-1 ${track ? "bg-white/[0.07]" : ""}`}>
+    <li className={`flex items-center gap-3 rounded-[20px] py-1.5 pl-1.5 pr-1 ${track ? "bg-white/[0.07]" : ""}`}>
       <button
         type="button"
         onClick={() => (track ? actions.toggle() : actions.playFrom(queue, index))}
         aria-label={playing ? `Pause ${release.title}` : `Play ${release.title}`}
-        className="press-key group relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-md"
+        className="press-key group relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl"
       >
         <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="56px" />
         <span
@@ -92,7 +92,7 @@ function CrateRow({
         </span>
       </button>
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 py-1.5 text-left">
-        <span className={`block truncate text-[15px] font-semibold leading-snug ${track ? "text-sony" : "text-ink"}`}>
+        <span className={`block truncate text-[15px] font-medium leading-snug ${track ? "text-peach" : "text-ink"}`}>
           {release.title}
         </span>
         <span className="block truncate text-[13px] text-ink/70">{release.artist}</span>
@@ -105,7 +105,7 @@ function CrateRow({
           aria-pressed={fav}
           className={iconKey}
         >
-          <Heart size={17} className={fav ? "fill-vu text-vu" : ""} aria-hidden />
+          <Heart size={17} className={fav ? "fill-rose text-rose" : ""} aria-hidden />
         </button>
         <button type="button" onClick={onShare} aria-label={`Share ${release.title}`} className={`${iconKey} hidden sm:flex`}>
           <Share2 size={16} aria-hidden />
@@ -123,7 +123,7 @@ function EmptyCrate({ tab, suggestions }: { tab: CrateTab; suggestions: readonly
   const favorites = tab === "favorites";
   return (
     <div className="px-5 pb-8 pt-6">
-      <h3 className="font-wide text-[22px] font-bold leading-tight">
+      <h3 className="font-wide text-[22px] font-light leading-tight">
         {favorites ? "No favorites yet" : "This crate is empty"}
       </h3>
       <p className="mt-2 max-w-[44ch] text-[15px] leading-relaxed text-ink/75">
@@ -137,18 +137,18 @@ function EmptyCrate({ tab, suggestions }: { tab: CrateTab; suggestions: readonly
           <ul className="divide-y divide-white/[0.08]">
             {suggestions.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2.5">
-                <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-md">
+                <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl">
                   <Artwork src={r.artwork_url} artist={r.artist} title={r.title} sizes="56px" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold leading-snug">{r.title}</span>
+                  <span className="block truncate text-[15px] font-medium leading-snug">{r.title}</span>
                   <span className="block truncate text-[13px] text-ink/70">{r.artist}</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => (favorites ? toggleFavorite(r) : togglePlaylist(r))}
                   aria-label={favorites ? `Favourite ${r.title}` : `Add ${r.title} to the crate`}
-                  className="deck-key press-key flex h-10 flex-shrink-0 items-center gap-1.5 px-3.5 text-[13px] font-semibold"
+                  className="deck-key press-key flex h-10 flex-shrink-0 items-center gap-1.5 px-3.5 text-[13px] font-medium"
                 >
                   {favorites ? <Heart size={15} aria-hidden /> : <Plus size={16} aria-hidden />}
                   Add
@@ -241,11 +241,7 @@ export function CratePanel(props: CratePanelProps) {
                         setConfirming(false);
                         setRenaming(false);
                       }}
-                      className={`flex h-9 flex-shrink-0 items-center gap-2 rounded-[8px] border px-3 text-[14px] font-semibold transition-colors duration-instant ${
-                        c.id === crate?.id
-                          ? "border-transparent bg-[#d9a368] text-deck"
-                          : "border-white/[0.14] text-ink/75 hover:text-ink"
-                      }`}
+                      className="pick h-10 px-3.5 text-[14px]"
                     >
                       {c.name}
                       <span className="tabular-nums opacity-75">{c.releases.length}</span>
@@ -255,7 +251,7 @@ export function CratePanel(props: CratePanelProps) {
                     type="button"
                     onClick={() => onCrate(createCrate(`Crate ${crates.length + 1}`).id)}
                     aria-label="New crate"
-                    className="flex h-9 flex-shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] font-semibold text-ink/75 hover:text-ink"
+                    className="pick h-10 px-3 text-[14px]"
                   >
                     <Plus size={16} aria-hidden /> New
                   </button>
@@ -274,11 +270,11 @@ export function CratePanel(props: CratePanelProps) {
                         setRenaming(false);
                       }}
                       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                      className="font-wide w-full rounded-lg bg-black/45 px-3 py-1.5 text-[26px] font-extrabold leading-tight text-ink outline-none"
+                      className="well font-wide w-full rounded-2xl px-3 py-1.5 text-[26px] font-light leading-tight text-ink outline-none"
                     />
                   ) : (
                     <div className="flex items-start gap-1">
-                      <h2 className="font-wide min-w-0 text-[28px] font-extrabold leading-[1.1] tracking-[-0.02em] [overflow-wrap:anywhere]">
+                      <h2 className="font-wide min-w-0 text-[28px] font-light leading-[1.1] tracking-[-0.035em] [overflow-wrap:anywhere]">
                         {shown === "favorites" ? "Favorites" : crate?.name ?? "Crate"}
                       </h2>
                       {shown === "playlist" && (
@@ -300,8 +296,8 @@ export function CratePanel(props: CratePanelProps) {
                         }}
                         onBlur={() => setConfirming(false)}
                         aria-label={confirming ? `Delete ${crate.name} and its ${n} records` : "Delete this crate"}
-                        className={`press-key -mt-1.5 ml-auto flex h-11 flex-shrink-0 items-center gap-2 rounded-[9px] px-3 text-[13px] font-semibold ${
-                          confirming ? "bg-vu text-white" : "text-ink/70 hover:text-ink"
+                        className={`press-key -mt-1.5 ml-auto flex h-11 flex-shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold ${
+                          confirming ? "bg-rose text-deck" : "text-ink/70 hover:text-ink"
                         }`}
                       >
                         {confirming ? <Check size={16} aria-hidden /> : <Trash2 size={16} aria-hidden />}
@@ -330,7 +326,7 @@ export function CratePanel(props: CratePanelProps) {
                           aria-label={`Export ${n} to a playlist`}
                           className="deck-key press-key flex h-11 items-center gap-2 px-4"
                         >
-                          <Upload size={16} className="text-lcd" aria-hidden />
+                          <Upload size={16} className="text-aqua" aria-hidden />
                           <span className="key-legend">Export</span>
                         </button>
                         <button
@@ -343,7 +339,7 @@ export function CratePanel(props: CratePanelProps) {
                           aria-label={`Make a recap video of ${n} record${n === 1 ? "" : "s"}`}
                           className="deck-key press-key flex h-11 items-center gap-2 px-4"
                         >
-                          <Clapperboard size={16} className="text-sony" aria-hidden />
+                          <Clapperboard size={16} className="text-peach" aria-hidden />
                           <span className="key-legend">Video</span>
                         </button>
                       </>

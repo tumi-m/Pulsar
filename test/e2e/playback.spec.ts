@@ -19,11 +19,11 @@ async function dismissQuiz(page: import("@playwright/test").Page) {
 test("opening a release surfaces the now-playing bar", async ({ page }) => {
   await page.goto("/");
   await dismissQuiz(page);
-  await page.waitForSelector("main img", { timeout: 15000 });
+  await page.waitForSelector(".release-grid img", { timeout: 15000 });
 
   // Click the first tile to open detail / play. Use a stable click with
   // force:true to avoid flakiness from floating overlays animating.
-  const firstTile = page.locator("main img").first();
+  const firstTile = page.locator(".release-grid img").first();
   await firstTile.scrollIntoViewIfNeeded();
   await firstTile.click({ force: true });
 
@@ -36,7 +36,7 @@ test("opening a release surfaces the now-playing bar", async ({ page }) => {
 test("the now-playing bar appears when a track is played", async ({ page }) => {
   await page.goto("/");
   await dismissQuiz(page);
-  await page.waitForSelector("main img", { timeout: 15000 });
+  await page.waitForSelector(".release-grid img", { timeout: 15000 });
 
   const playBtn = page.locator('[aria-label*="Play" i]').first();
   if (await playBtn.isVisible().catch(() => false)) {

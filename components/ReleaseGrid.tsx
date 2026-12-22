@@ -1008,7 +1008,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                       freezeTaste(profileRef.current);
                       resetPage();
                     }}
-                    className="h-11 w-full rounded-[10px] border border-white/[0.12] bg-black/45 px-3 text-[14px] font-semibold text-ink"
+                    className="well h-11 w-full rounded-full px-4 text-[14px] font-medium"
                   >
                     <option value="">All labels</option>
                     {labels.map((l) => (
@@ -1020,14 +1020,14 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                 </FilterRow>
               )}
               <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-4">
-                <button type="button" onClick={retakeQuiz} className="deck-key press-key h-11 px-4 text-[14px] font-semibold">
+                <button type="button" onClick={retakeQuiz} className="deck-key press-key h-11 px-4 text-[14px] font-medium">
                   {profile ? "Retake the taste quiz" : "Take the taste quiz"}
                 </button>
                 {(refineActive || activeGenre) && (
                   <button
                     type="button"
                     onClick={clearFilters}
-                    className="h-11 px-2 text-[14px] font-semibold text-ink/80 underline decoration-ink/40 underline-offset-4 hover:text-ink"
+                    className="h-11 px-2 text-[14px] font-medium text-ink/80 underline decoration-ink/40 underline-offset-4 hover:text-ink"
                   >
                     Reset
                   </button>
@@ -1060,7 +1060,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
           /* Say whether a search, the filters or the catalogue is the cause,
              and offer the undo. */
           <div className="flex min-h-[46vh] flex-col items-center justify-center gap-4 px-6 text-center">
-            <p className="font-wide text-[24px] font-bold leading-tight">
+            <p className="font-wide text-[24px] font-light leading-tight">
               {query.trim() ? "No matches" : "Nothing here yet"}
             </p>
             {(query.trim() || activeGenre || refineActive) && (
@@ -1068,7 +1068,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                 <p className="max-w-sm text-[15px] leading-relaxed text-ink/75">
                   {query.trim() ? (
                     <>
-                      Nothing matched <span className="font-semibold text-ink">“{query.trim()}”</span>
+                      Nothing matched <span className="font-medium text-ink">“{query.trim()}”</span>
                       {activeGenre || refineActive ? " with your filters on." : "."}
                     </>
                   ) : (
@@ -1081,7 +1081,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                     setQuery("");
                     clearFilters();
                   }}
-                  className="deck-key press-key h-11 px-5 text-[14px] font-semibold"
+                  className="deck-key press-key h-11 px-5 text-[14px] font-medium"
                 >
                   Clear search and filters
                 </button>
@@ -1104,8 +1104,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
               className="pointer-events-none fixed inset-0 z-toast flex items-center justify-center"
             >
               <div
-                className="flex flex-col items-center gap-2 rounded-2xl border border-chrome-700/60 bg-deck/95 px-6 py-4"
-                style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 16px 44px rgba(0,0,0,0.6)" }}
+                className="flex flex-col items-center gap-2 rounded-[28px] bg-deck/95 px-6 py-4 shadow-[0_26px_70px_rgb(4_2_16/0.6)] ring-1 ring-ink/10"
               >
                 <div
                   className="grid gap-[3px]"
@@ -1115,7 +1114,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                     <span key={k} className="h-2.5 w-2.5 rounded-[3px] bg-ink/85" />
                   ))}
                 </div>
-                <span className="text-[14px] font-semibold text-ink/80">
+                <span className="text-[14px] font-medium text-ink/80">
                   {hudCols} across
                 </span>
                 {/* mirror the Photos library: tell the user the grid is now
@@ -1134,7 +1133,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         {hasMore && (
           <div ref={sentinelRef} className="flex justify-center py-14">
             <div className="flex items-center gap-2 text-[13px] font-medium text-ink/70">
-              <span className="h-1.5 w-1.5 rounded-full bg-sony" />
+              <span className="h-1.5 w-1.5 rounded-full bg-peach" />
               Loading more
             </div>
           </div>

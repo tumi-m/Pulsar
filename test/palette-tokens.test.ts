@@ -6,12 +6,12 @@ import tailwind from "tailwindcss";
 import config from "../tailwind.config";
 
 /**
- * The Walkman palette's tokens must accept opacity modifiers.
+ * The palette's tokens must accept opacity modifiers.
  *
  * Tailwind 3 can only apply `/60`-style opacity to a colour it can take apart:
- * a literal like `#ff5f1f`, or the channel form `rgb(var(--x-rgb) / <alpha-value>)`.
+ * a literal like `#ffab8f`, or the channel form `rgb(var(--x-rgb) / <alpha-value>)`.
  * A token defined as a bare `var(--x)` compiles without a warning and makes
- * every `text-ink/60`, `bg-sony/20` and `border-chrome-700/70` emit NO CSS.
+ * every `text-ink/60`, `bg-peach/20` and `border-chrome-700/70` emit NO CSS.
  *
  * That shipped for one commit: 517 class usages, 115 distinct, all dead. Dimmed
  * text rendered at full strength, tints disappeared, and borders fell back to
@@ -25,8 +25,8 @@ import config from "../tailwind.config";
 
 const ROOT = join(__dirname, "..");
 const globals = readFileSync(join(ROOT, "app/globals.css"), "utf8");
-/** The housing's channels change with the finish, so they live there. */
-const finish = readFileSync(join(ROOT, "app/styles/finish.css"), "utf8");
+/** Some channels change with the sky, so they live there. */
+const sky = readFileSync(join(ROOT, "app/styles/sky.css"), "utf8");
 
 async function compile(classes: string[]): Promise<string> {
   const result = await postcss([
@@ -73,7 +73,7 @@ describe("every channel variable the config reads is declared", () => {
     const src = readFileSync(join(ROOT, "tailwind.config.ts"), "utf8");
     const read = [...src.matchAll(/var\((--[a-z0-9-]+-rgb)\)/g)].map((m) => m[1]);
     expect(read.length).toBeGreaterThan(10);
-    const undeclared = [...new Set(read)].filter((v) => !new RegExp(`${v}\\s*:`).test(globals + finish));
+    const undeclared = [...new Set(read)].filter((v) => !new RegExp(`${v}\\s*:`).test(globals + sky));
     expect(undeclared).toEqual([]);
   });
 

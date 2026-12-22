@@ -194,7 +194,7 @@ export function PhysicalMedia({ src, artist, title, format, hovered, big: _big }
             animate={{ y: hovered ? 2 : 0 }}
           >
             <div className="absolute left-[6%] top-1/2 h-[46%] w-[26%] -translate-y-1/2 rounded-[2px] bg-[#c8ccd4]" />
-            <div className="absolute right-[10%] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-lcd shadow-[0_0_6px_rgba(126,217,174,0.8)]" />
+            <div className="absolute right-[10%] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-aqua shadow-[0_0_6px_rgba(143,230,224,0.8)]" />
           </motion.div>
         </div>
       );

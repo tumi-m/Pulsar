@@ -292,14 +292,14 @@ describe.each<[Kind, boolean]>([
     if (shell === "side") {
       expect(dialog.getAttribute("aria-modal")).toBe("false");
       // A column from under the navbar to the bar's top. The top never moves,
-      // so the column doesn't ride; a skirt below the bar fills under it.
+      // so the column doesn't ride. It floats: its margin is the slide's own
+      // padding, so what the wall makes room for is what the slide covers.
       expect(slide.style.bottom).toBe("var(--player-h, 0px)");
       expect(slide.style.top).toBe("3.5rem");
       expect(layer.className).not.toMatch(/\bride-bar\b/);
-      const skirt = document.querySelector<HTMLElement>("[data-panel-skirt]");
-      expect(skirt?.className).toMatch(/\bz-chrome\b/);
-      expect(skirt?.className).toMatch(/\bbottom-0\b/);
-      expect(skirt?.style.height).toBe("var(--player-h, 0px)");
+      expect(slide.className).toMatch(/\bp[lr]-3\b/);
+      expect(slide.className).not.toMatch(/\bpointer-events-auto\b/);
+      expect(dialog.className).toMatch(/\bpointer-events-auto\b/);
       expect(document.documentElement.hasAttribute("data-scroll-locked")).toBe(false);
       expect(document.querySelector("[data-panel-scrim]")).toBeNull();
     } else {
@@ -315,7 +315,6 @@ describe.each<[Kind, boolean]>([
       expect(slide.style.bottom).toBe("");
       expect(dialog.getAttribute("aria-modal")).toBe("true");
       expect(document.documentElement.hasAttribute("data-scroll-locked")).toBe(true);
-      expect(document.querySelector("[data-panel-skirt]")).toBeNull();
       const scrim = document.querySelector<HTMLElement>("[data-panel-scrim]")!;
       expect(scrim.className).toMatch(/bg-deck\/60/);
       expect(scrim.className).toMatch(/\bz-panel\b/);
@@ -343,7 +342,7 @@ describe.each<[Kind, boolean]>([
     expect(document.querySelector("[data-panel-layer]")).not.toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(document.querySelector("[data-panel-layer]")).toBeNull(), { timeout: 2000 });
-    await waitFor(() => expect(document.querySelector("[data-panel-scrim], [data-panel-skirt]")).toBeNull(), {
+    await waitFor(() => expect(document.querySelector("[data-panel-scrim]")).toBeNull(), {
       timeout: 2000,
     });
   });

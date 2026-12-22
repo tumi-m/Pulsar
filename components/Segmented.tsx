@@ -16,7 +16,7 @@ export function Segmented<T extends string>({
   onChange: (id: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex rounded-[11px] bg-black/45 p-1 shadow-[inset_0_1px_4px_rgba(0,0,0,0.7)]">
+    <div role="group" aria-label={label} className="flex rounded-full bg-white/[0.07] p-1 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]">
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -26,9 +26,9 @@ export function Segmented<T extends string>({
             title={o.hint}
             aria-pressed={on}
             onClick={() => onChange(o.id)}
-            className={`min-h-9 flex-1 whitespace-nowrap rounded-[8px] px-2.5 text-[13px] font-semibold transition-colors duration-instant ${
+            className={`min-h-9 flex-1 whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold transition-colors duration-instant ${
               on
-                ? "bg-chrome-100 text-deck shadow-[0_1px_2px_rgba(0,0,0,0.5)]"
+                ? "bg-cream text-deck"
                 : "text-ink/75 hover:text-ink active:bg-white/[0.06]"
             }`}
           >

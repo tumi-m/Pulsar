@@ -110,7 +110,7 @@ export function ServicesPanel() {
                     : "You’re hearing 30-second previews. Connect a service you use to hear whole songs."}
               </p>
               {problem && (
-                <p role="alert" className="mt-3 rounded-lg bg-sport/15 px-3 py-2.5 text-[15px] leading-snug text-sport">
+                <p role="alert" className="mt-3 rounded-2xl bg-butter/15 px-3 py-2.5 text-[15px] leading-snug text-butter">
                   {problem}
                 </p>
               )}
@@ -124,11 +124,11 @@ export function ServicesPanel() {
                   const missing = ready && !ready[s.id].ok;
                   return (
                     <li key={s.id} className={`service-row ${on ? "is-on" : ""}`}>
-                      <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] bg-black/40" style={{ color }}>
+                      <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[18px] bg-black/40" style={{ color }}>
                         <Icon />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[17px] font-semibold leading-tight">{s.label}</span>
+                        <span className="block text-[17px] font-medium leading-tight">{s.label}</span>
                         <span className="mt-0.5 block text-[14px] leading-snug text-ink/75">
                           {missing ? "Not set up on this Pulsar yet" : on ? "Connected" : TERMS[s.id]}
                         </span>
@@ -151,7 +151,7 @@ export function ServicesPanel() {
 
               {ready && SERVICES.some((s) => !ready[s.id].ok) && (
                 <details className="mt-3">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[14px] font-semibold text-ink/80 hover:text-ink">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-[14px] font-medium text-ink/80 hover:text-ink">
                     Is this your Pulsar? See what to set up
                     <ChevronDown size={15} aria-hidden className="transition-transform duration-fast [details[open]_&]:rotate-180" />
                   </summary>
@@ -161,7 +161,7 @@ export function ServicesPanel() {
                       if (r.ok) return null;
                       return (
                         <li key={s.id}>
-                          <span className="font-semibold text-ink">{s.label}:</span> set{" "}
+                          <span className="font-medium text-ink">{s.label}:</span> set{" "}
                           {r.missing.map((m, i) => (
                             <span key={m}>
                               {i > 0 && (i === r.missing.length - 1 ? " and " : ", ")}
@@ -221,7 +221,7 @@ function Failed({ service, load, retry }: { service: ServiceId; load: { message:
             ? void services().then((m) => (service === "youtube_music" ? m.signInToGoogle() : m.connect(service)))
             : retry()
         }
-        className="deck-key press-key mt-3 h-11 px-4 text-[14px] font-semibold"
+        className="deck-key press-key mt-3 h-11 px-4 text-[14px] font-medium"
       >
         {load.signIn ? (service === "youtube_music" ? "Sign in with Google" : `Connect ${serviceLabel(service)}`) : "Try again"}
       </button>
@@ -234,7 +234,7 @@ function Playlists({ service, onOpen }: { service: ServiceId; onOpen: (p: Servic
   const [load, retry] = useService(get);
   return (
     <div className="mt-8">
-      <h3 className="font-wide text-[20px] font-extrabold tracking-[-0.01em]">Your playlists</h3>
+      <h3 className="font-wide text-[20px] font-light tracking-[-0.035em]">Your playlists</h3>
       {load.state === "loading" ? (
         <Waiting rows={4} />
       ) : load.state === "failed" ? (
@@ -245,12 +245,12 @@ function Playlists({ service, onOpen }: { service: ServiceId; onOpen: (p: Servic
         <ul className="-mx-2 mt-2">
           {load.data.map((p) => (
             <li key={p.id}>
-              <button type="button" onClick={() => onOpen(p)} className="press-surface flex w-full items-center gap-3.5 rounded-lg p-2 text-left hover:bg-white/[0.05]">
-                <span className="relative h-[52px] w-[52px] flex-shrink-0 overflow-hidden rounded-[6px] bg-black/40">
+              <button type="button" onClick={() => onOpen(p)} className="press-surface flex w-full items-center gap-3.5 rounded-2xl p-2 text-left hover:bg-white/[0.05]">
+                <span className="relative h-[52px] w-[52px] flex-shrink-0 overflow-hidden rounded-[10px] bg-black/40">
                   <Artwork src={p.artwork ?? ""} artist={serviceLabel(service)} title={p.name} sizes="52px" lookup={false} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[16px] font-semibold">{p.name}</span>
+                  <span className="block truncate text-[16px] font-medium">{p.name}</span>
                   {p.count !== null && (
                     <span className="block text-[14px] text-ink/70">
                       {p.count} {p.count === 1 ? "song" : "songs"}
@@ -340,12 +340,12 @@ function Song({ release, onPlay }: { release: Release; onPlay: () => void }) {
   const state = useTrackState(release.id);
   return (
     <li>
-      <button type="button" onClick={onPlay} aria-label={`Play ${release.title} by ${release.artist}`} className="press-surface flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-white/[0.05]">
+      <button type="button" onClick={onPlay} aria-label={`Play ${release.title} by ${release.artist}`} className="press-surface flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-white/[0.05]">
         <span className="relative h-11 w-11 flex-shrink-0 overflow-hidden rounded-[5px] bg-black/40">
           <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="44px" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className={`block truncate text-[15px] font-semibold ${state ? "text-sony" : ""}`}>{release.title}</span>
+          <span className={`block truncate text-[15px] font-medium ${state ? "text-peach" : ""}`}>{release.title}</span>
           <span className="block truncate text-[14px] text-ink/70">{release.artist}</span>
         </span>
       </button>
@@ -358,7 +358,7 @@ function Waiting({ rows }: { rows: number }) {
     <ul className="mt-2 space-y-1" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
         <li key={i} className="flex items-center gap-3.5 py-2">
-          <span className="h-[52px] w-[52px] rounded-[6px] bg-white/[0.07]" />
+          <span className="h-[52px] w-[52px] rounded-[10px] bg-white/[0.07]" />
           <span className="h-3.5 rounded bg-white/[0.07]" style={{ width: `${58 - ((i * 13) % 26)}%` }} />
         </li>
       ))}

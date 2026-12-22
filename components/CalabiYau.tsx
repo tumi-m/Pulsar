@@ -28,9 +28,9 @@ export function CalabiYau({ size = 20 }: { size?: number }) {
       >
         <defs>
           <linearGradient id="cy-grad" x1="0" y1="-50" x2="0" y2="50" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#edf1f4" />
-            <stop offset="55%" stopColor="#ff5f1f" />
-            <stop offset="100%" stopColor="#5b93f2" />
+            <stop offset="0%" stopColor="#f6f1ff" />
+            <stop offset="55%" stopColor="#ffab8f" />
+            <stop offset="100%" stopColor="#a99bff" />
           </linearGradient>
         </defs>
 

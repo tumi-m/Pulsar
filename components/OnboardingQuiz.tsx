@@ -10,16 +10,16 @@ import { useScrollLock } from "@/lib/useScrollLock";
 import { useDialog } from "@/lib/useDialog";
 import "./quiz.css";
 
-// Each vibe choice leans toward a theme; the majority wins.
+// Each vibe choice leans toward a sky; the majority wins.
 const OPTION_THEME: Record<string, string> = {
-  sunrise: "sports", // bright, outdoors, moving
-  storm: "sports",
-  night: "tps-l2", // the blue hour
-  ocean: "tps-l2",
-  grid: "pro", // black, chrome, precise
-  static: "pro",
-  silk: "dd9", // champagne and gunmetal
-  vinyl: "chrome-tape", // the tape itself
+  sunrise: "solaris", // bright, outdoors, moving
+  storm: "solaris",
+  night: "nebula",
+  ocean: "sagan", // the blue hour
+  grid: "escher", // black, white, precise
+  static: "aurora",
+  silk: "dream",
+  vinyl: "daybreak", // warm, and a little worn
 };
 
 function themeFromPicks(picks: string[]): string {
@@ -28,7 +28,7 @@ function themeFromPicks(picks: string[]): string {
     const t = OPTION_THEME[p];
     if (t) tally[t] = (tally[t] ?? 0) + 1;
   }
-  return Object.entries(tally).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "tps-l2";
+  return Object.entries(tally).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "nebula";
 }
 
 interface OnboardingQuizProps {
@@ -41,7 +41,7 @@ function Visual({ kind }: { kind: string }) {
   switch (kind) {
     case "storm":
       return (
-        <span className="quiz-art bg-[linear-gradient(180deg,#7a1d14_0%,#2b0c0a_70%,#160a0b_100%)]">
+        <span className="quiz-art bg-[linear-gradient(180deg,#8a2f4a_0%,#3a1236_70%,#160a1e_100%)]">
           {[8, 21, 33, 47, 60, 74, 88].map((left, i) => (
             <span
               key={left}
@@ -65,21 +65,21 @@ function Visual({ kind }: { kind: string }) {
       );
     case "vinyl":
       return (
-        <span className="quiz-art flex items-center justify-center bg-[#8a4a24]">
-          <span className="q-spin relative block h-[84cqmin] w-[84cqmin] rounded-full bg-[repeating-radial-gradient(circle,#0d0a08_0_0.9cqmin,#211913_0.9cqmin_1.4cqmin)]">
+        <span className="quiz-art flex items-center justify-center bg-[linear-gradient(180deg,#4a2f7a,#d9708f)]">
+          <span className="q-spin relative block h-[84cqmin] w-[84cqmin] rounded-full bg-[repeating-radial-gradient(circle,#0f0a1e_0_0.9cqmin,#231a38_0.9cqmin_1.4cqmin)]">
             <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_20deg,transparent_0_8%,rgb(255_255_255/0.16)_12%,transparent_18%_58%,rgb(255_255_255/0.16)_62%,transparent_68%)]" />
-            <span className="absolute inset-[33%] rounded-full bg-[#ffc816]" />
-            <span className="absolute inset-[48%] rounded-full bg-[#8a4a24]" />
+            <span className="absolute inset-[33%] rounded-full bg-[#ffdf9e]" />
+            <span className="absolute inset-[48%] rounded-full bg-[#4a2f7a]" />
             <span className="absolute left-1/2 top-[37%] h-[4%] w-[12%] -translate-x-1/2 rounded-full bg-[#14181d]/70" />
           </span>
         </span>
       );
     case "grid":
       return (
-        <span className="quiz-art bg-[#0b0f14]">
-          <span className="absolute inset-x-0 top-0 h-[46%] bg-gradient-to-b from-[#0b0f14] to-[#3a1c10]" />
+        <span className="quiz-art bg-[#100c22]">
+          <span className="absolute inset-x-0 top-0 h-[46%] bg-gradient-to-b from-[#100c22] to-[#4a2248]" />
           <span className="absolute inset-x-[-60%] bottom-[-20%] top-[46%] overflow-hidden [transform-origin:top] [transform:perspective(60cqmin)_rotateX(52deg)]">
-            <span className="q-road absolute inset-x-0 bottom-0 top-[-9cqmin] bg-[linear-gradient(#ff5f1f_0.5cqmin,transparent_0.5cqmin),linear-gradient(90deg,#ff5f1f_0.5cqmin,transparent_0.5cqmin)] bg-[size:9cqmin_9cqmin]" />
+            <span className="q-road absolute inset-x-0 bottom-0 top-[-9cqmin] bg-[linear-gradient(#ffab8f_0.5cqmin,transparent_0.5cqmin),linear-gradient(90deg,#ffab8f_0.5cqmin,transparent_0.5cqmin)] bg-[size:9cqmin_9cqmin]" />
           </span>
           <span className="absolute inset-x-0 top-[46%] h-[0.7cqmin] bg-[#ffb48f]" />
         </span>
@@ -94,20 +94,20 @@ function Visual({ kind }: { kind: string }) {
               style={{ left: `${(i * 41 + 7) % 100}%`, top: `${(i * 29 + 4) % 78}%`, animationDelay: `${i * -0.31}s` }}
             />
           ))}
-          <span className="absolute right-[16%] top-[16%] h-[24cqmin] w-[24cqmin] rounded-full bg-[#edf1f4]" />
+          <span className="absolute right-[16%] top-[16%] h-[24cqmin] w-[24cqmin] rounded-full bg-[#f6f1ff]" />
           <span className="absolute inset-x-[-10%] bottom-[-34%] h-[56%] rounded-[50%] bg-[#060b16]" />
         </span>
       );
     case "sunrise":
       return (
-        <span className="quiz-art bg-[linear-gradient(180deg,#27406b_0%,#b2524a_54%,#ff9a4d_82%)]">
-          <span className="q-rise absolute bottom-[8%] left-1/2 -ml-[21cqmin] h-[42cqmin] w-[42cqmin] rounded-full bg-[#ffc816]" />
-          <span className="absolute inset-x-0 bottom-0 h-[20%] bg-[#1d1210]" />
+        <span className="quiz-art bg-[linear-gradient(180deg,#35306e_0%,#c0608a_54%,#ffa878_82%)]">
+          <span className="q-rise absolute bottom-[8%] left-1/2 -ml-[21cqmin] h-[42cqmin] w-[42cqmin] rounded-full bg-[#ffdf9e]" />
+          <span className="absolute inset-x-0 bottom-0 h-[20%] bg-[#1e1230]" />
         </span>
       );
     case "static":
       return (
-        <span className="quiz-art bg-[#17191c]">
+        <span className="quiz-art bg-[#1a1630]">
           <span
             className="absolute inset-0 opacity-60"
             style={{
@@ -118,7 +118,7 @@ function Visual({ kind }: { kind: string }) {
           {[12, 34, 41, 73].map((top, i) => (
             <span
               key={top}
-              className="q-tear absolute inset-x-0 bg-[#edf1f4]"
+              className="q-tear absolute inset-x-0 bg-[#f6f1ff]"
               style={{ top: `${top}%`, height: `${[1, 5, 0.8, 2.4][i]}cqmin`, opacity: [0.7, 0.25, 0.8, 0.45][i], animationDelay: `${i * -0.4}s` }}
             />
           ))}
@@ -126,15 +126,15 @@ function Visual({ kind }: { kind: string }) {
       );
     case "silk":
       return (
-        <span className="quiz-art bg-[#b49a74]">
-          {["#c4ab85", "#d3bd99", "#e2d0b0", "#efe2c8"].map((c, i) => (
+        <span className="quiz-art bg-[#8f6bb0]">
+          {["#a884c8", "#c79fd4", "#e6bcd6", "#f7dccf"].map((c, i) => (
             <span
               key={c}
               className="q-swell absolute inset-x-[-40%] h-[70%] rounded-[50%]"
               style={{
                 top: `${4 + i * 23}%`,
                 rotate: `${i % 2 ? 9 : -11}deg`,
-                background: `linear-gradient(180deg, ${c}, #a88d66)`,
+                background: `linear-gradient(180deg, ${c}, #8262b4)`,
                 animationDelay: `${i * -3}s`,
                 animationDuration: `${9 + i * 2}s`,
               }}
@@ -186,22 +186,22 @@ export function OnboardingQuiz({ onComplete, onSkip }: OnboardingQuizProps) {
         className="fixed inset-0 z-modal flex flex-col bg-deck"
       >
         <div className="flex items-center gap-4 px-4 pb-1 pt-[max(10px,env(safe-area-inset-top))] md:px-6 md:pt-5">
-          <p className="text-[15px] font-semibold tabular-nums text-ink/80" aria-live="polite">
+          <p className="text-[15px] font-medium tabular-nums text-ink/80" aria-live="polite">
             {step + 1} of {QUIZ.length}
           </p>
           <div className="flex flex-1 gap-1.5" aria-hidden>
             {QUIZ.map((q, i) => (
               <span
                 key={q.id}
-                className={`h-1.5 flex-1 rounded-sm transition-colors duration-base ${i <= step ? "bg-sony" : "bg-white/[0.16]"}`}
+                className={`h-1 flex-1 rounded-full transition-colors duration-base ${i <= step ? "bg-peach" : "bg-white/[0.16]"}`}
               />
             ))}
           </div>
-          <button type="button" onClick={onSkip} className="deck-key press-key h-11 px-4 text-[14px] font-semibold">
+          <button type="button" onClick={onSkip} className="deck-key press-key h-11 px-4 text-[14px] font-medium">
             Skip
           </button>
         </div>
-        <h2 className="font-wide px-4 pb-4 pt-3 text-[26px] font-extrabold leading-[1.05] tracking-[-0.02em] text-ink md:px-6 md:pb-5 md:text-[44px]">
+        <h2 className="font-wide px-4 pb-4 pt-3 text-[26px] font-light leading-[1.05] tracking-[-0.035em] text-ink md:px-6 md:pb-5 md:text-[44px]">
           Which one feels like you?
         </h2>
 
@@ -209,7 +209,7 @@ export function OnboardingQuiz({ onComplete, onSkip }: OnboardingQuizProps) {
             phone, side by side from sm. */}
         <div
           key={question.id}
-          className="quiz-pair grid min-h-0 flex-1 grid-rows-2 gap-2 px-2 pb-[max(8px,env(safe-area-inset-bottom))] sm:grid-cols-2 sm:grid-rows-1 md:gap-3 md:px-3 md:pb-3"
+          className="quiz-pair grid min-h-0 flex-1 grid-rows-2 gap-3 px-3 pb-[max(8px,env(safe-area-inset-bottom))] sm:grid-cols-2 sm:grid-rows-1 md:gap-4 md:px-6 md:pb-6"
         >
           {question.options.map((opt) => (
             <button
@@ -217,7 +217,7 @@ export function OnboardingQuiz({ onComplete, onSkip }: OnboardingQuizProps) {
               type="button"
               onClick={() => pick(opt.id)}
               aria-label={opt.label}
-              className="press-surface relative min-h-0 overflow-hidden rounded-xl outline-none ring-inset after:absolute after:inset-0 after:rounded-xl after:ring-0 after:ring-inset after:ring-ink after:transition-[box-shadow] after:duration-instant hover:after:ring-4 focus-visible:after:ring-4"
+              className="press-surface relative min-h-0 overflow-hidden rounded-[28px] outline-none ring-inset after:absolute after:inset-0 after:rounded-[28px] after:ring-0 after:ring-inset after:ring-ink after:transition-[box-shadow] after:duration-instant hover:after:ring-2 focus-visible:after:ring-4"
             >
               <Visual kind={opt.visual} />
             </button>

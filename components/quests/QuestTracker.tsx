@@ -20,7 +20,7 @@ export function QuestTracker() {
       type="button"
       onClick={() => request("pulsar-open-quests")}
       aria-label={`Quest: ${quest.title}, ${done} of ${total} steps done`}
-      className="lcd press-key hidden h-10 flex-shrink-0 items-center gap-2 overflow-hidden px-2 font-mono text-[14px] font-bold tabular-nums min-[360px]:flex md:px-3"
+      className="lcd press-key hidden h-10 flex-shrink-0 items-center gap-2 overflow-hidden px-2 font-mono text-[14px] font-semibold tabular-nums min-[360px]:flex md:px-3"
     >
       <span className="hidden md:inline">Quest</span>
       <span key={done} className="quest-count">

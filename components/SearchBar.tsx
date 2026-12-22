@@ -90,7 +90,7 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
               type="button"
               onClick={() => onQuery("")}
               aria-label="Clear search"
-              className="-mr-1.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-ink/75 hover:text-ink"
+              className="-mr-1.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-ink/75 hover:text-ink"
             >
               <X size={16} aria-hidden />
             </button>
@@ -110,7 +110,7 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
         >
           <SlidersHorizontal size={17} strokeWidth={2.3} aria-hidden />
           <span className="key-legend hidden lg:inline">Filters</span>
-          {filtering && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-lcd lg:static" aria-hidden />}
+          {filtering && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-aqua lg:static" aria-hidden />}
         </button>
 
         <button
@@ -120,9 +120,9 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
           data-crate-target="2"
           className="deck-key press-key relative flex h-11 w-11 flex-shrink-0 items-center justify-center lg:hidden"
         >
-          <CrateIcon size={20} filled className="text-[#d69a5c]" />
+          <CrateIcon size={20} filled className="text-peach" />
           {crate > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-cream px-1 text-[13px] font-bold tabular-nums text-deck">
+            <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-cream px-1 text-[13px] font-semibold tabular-nums text-deck">
               {crate}
             </span>
           )}

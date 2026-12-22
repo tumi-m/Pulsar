@@ -379,7 +379,7 @@ export function RiveDeck({ progress }: { progress: number }) {
       style={{
         aspectRatio: `${GLASS.w} / ${GLASS.h}`,
         background: "#0d0e10",
-        boxShadow: "0 1px 0 rgba(231,235,238,0.08)",
+        boxShadow: "0 1px 0 rgba(243,238,251,0.08)",
       }}
     >
       {Canvas && <Canvas inputs={inputs} reduced={reduced} onFail={fail} />}

@@ -22,11 +22,11 @@ import "./quests.css";
 /* Quest text is written by a model: everything below renders it as text. */
 
 const ACCENT: Record<QuestAccent, string> = {
-  sony: "#ff5f1f",
-  tps: "#6c9fd8",
-  sport: "#ffc816",
-  lcd: "#7ed9ae",
-  vu: "#ec5a4b",
+  sony: "#ffab8f",
+  tps: "#a99bff",
+  sport: "#ffdf9e",
+  lcd: "#8fe6e0",
+  vu: "#ff8fa3",
 };
 const accentVar = (a: QuestAccent) => ({ "--accent": ACCENT[a] }) as CSSProperties;
 
@@ -162,7 +162,7 @@ function StepRow({
     <li className="jc-step" style={{ "--i": index } as CSSProperties}>
       <StepNumber n={index + 1} done={done} fresh={fresh} />
       <div className="min-w-0 self-center">
-        <p className={`text-[16px] font-semibold leading-snug [overflow-wrap:anywhere] ${done ? "opacity-60" : ""}`}>
+        <p className={`text-[16px] font-medium leading-snug [overflow-wrap:anywhere] ${done ? "opacity-60" : ""}`}>
           {step.label}
           {done && <span className="sr-only"> (done)</span>}
         </p>
@@ -171,7 +171,7 @@ function StepRow({
             <span className="jc-pack flex-1" aria-hidden>
               <span style={{ transform: `scaleX(${count / goal})` }} />
             </span>
-            <span className="text-[14px] font-semibold tabular-nums">
+            <span className="text-[14px] font-medium tabular-nums">
               {count} of {goal}
             </span>
           </div>
@@ -259,7 +259,7 @@ function JCard({
         {quest.badge.name}
       </motion.span>
       <div className="min-w-0 px-4 pb-4 pt-4">
-        <p className="text-[14px] font-semibold">{quest.kind === "daily" ? "Today’s quest" : "Your quest"}</p>
+        <p className="text-[14px] font-medium">{quest.kind === "daily" ? "Today’s quest" : "Your quest"}</p>
         <h3 className="jc-title mt-1.5">{quest.title}</h3>
         <p className="mt-2.5 text-[15.5px] leading-snug">{quest.blurb}</p>
         <ol className="mt-4">
@@ -280,7 +280,7 @@ function JCard({
         {finished ? (
           <div className="border-t border-black/20">
             <div className="flex h-24 items-center justify-between gap-3">
-              <p className="text-[15.5px] font-semibold leading-snug">Quest complete</p>
+              <p className="text-[15.5px] font-medium leading-snug">Quest complete</p>
               <span className="jc-stamp" aria-hidden>
                 Dubbed
               </span>
@@ -296,7 +296,7 @@ function JCard({
               type="button"
               onClick={() => (confirming ? onDrop() : setConfirming(true))}
               onBlur={() => setConfirming(false)}
-              className={`min-h-11 flex-shrink-0 px-1 font-medium underline underline-offset-4 ${confirming ? "font-bold text-[#a82a0b]" : "decoration-black/35"}`}
+              className={`min-h-11 flex-shrink-0 px-1 font-medium underline underline-offset-4 ${confirming ? "font-semibold text-[#a82a0b]" : "decoration-black/35"}`}
             >
               {confirming ? "Drop it and lose the progress?" : "Drop this quest"}
             </button>
@@ -357,14 +357,14 @@ function Dig({ digging, error, full, first, onDig, onCancel }: { digging: boolea
         <div className="flex items-center gap-4">
           <TapeLoader className="h-11 w-[88px] flex-shrink-0 sm:h-14 sm:w-28" />
           <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-semibold" aria-hidden>
+            <p className="text-[16px] font-medium" aria-hidden>
               {DIGGING[line]}…
             </p>
             <p role="status" className="text-[14px] text-ink/75">
               This can take half a minute.
             </p>
           </div>
-          <button type="button" onClick={onCancel} className="deck-key press-key h-11 px-4 text-[14px] font-semibold">
+          <button type="button" onClick={onCancel} className="deck-key press-key h-11 px-4 text-[14px] font-medium">
             Cancel
           </button>
         </div>
@@ -541,10 +541,10 @@ export function Quests() {
                             setArrived(q.id);
                             setPicked(q.id);
                           }}
-                          className="press-surface flex min-h-14 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-white/[0.06]"
+                          className="press-surface flex min-h-14 w-full items-center gap-3 rounded-2xl px-2 text-left hover:bg-white/[0.06]"
                         >
                           <span className="h-10 w-2.5 flex-shrink-0 rounded-[2px]" style={{ background: ACCENT[q.badge.accent] }} aria-hidden />
-                          <span className="min-w-0 flex-1 truncate text-[16px] font-semibold">{q.title}</span>
+                          <span className="min-w-0 flex-1 truncate text-[16px] font-medium">{q.title}</span>
                           <span className="flex-shrink-0 text-[14px] tabular-nums text-ink/80">
                             {doneCount(q, progress[q.id])} of {q.steps.length}
                           </span>
@@ -591,7 +591,7 @@ export function Quests() {
           >
             {strip.detail !== "New quest" && <Check size={17} strokeWidth={3} className="flex-shrink-0" aria-hidden />}
             <span className="truncate text-[14px] font-medium">{strip.text}</span>
-            <span className="flex-shrink-0 text-[14px] font-bold tabular-nums">{strip.detail}</span>
+            <span className="flex-shrink-0 text-[14px] font-semibold tabular-nums">{strip.detail}</span>
           </motion.button>
         )}
       </AnimatePresence>

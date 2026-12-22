@@ -50,8 +50,8 @@ html {
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   /* Ungrouped: the taste spans (2×1, 2×2) with dense packing. */
   grid-auto-flow: row dense;
-  gap: 13px;
-  padding: 13px;
+  gap: 14px;
+  padding: 14px;
   /* One-finger scroll stays the browser's; two-finger pinch is the grid's
      (the page itself never pinch-zooms over the grid). */
   touch-action: pan-y;
@@ -60,13 +60,13 @@ html {
 }
 @media (min-width: 1024px) {
   .release-grid {
-    scroll-margin-top: 121px;
+    scroll-margin-top: 118px;
   }
 }
 @media (min-width: 768px) {
   .release-grid {
-    gap: 21px;
-    padding: 21px;
+    gap: 28px;
+    padding: 28px;
   }
 }
 
@@ -100,8 +100,7 @@ html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .sec-h + .tile {
 
 /* ── Date headers ────────────────────────────────────────────
    All three levels are in the tree; only html[data-group]'s level shows. The
-   band is the shelf's own flat colour, sticky under the control band. Each
-   later header slides over the one stuck before it. */
+   header sticks under the control band, and each later one takes its place. */
 .sec-h {
   display: none;
   grid-column: 1 / -1;
@@ -111,20 +110,21 @@ html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .sec-h + .tile {
      below the control band (z-chrome). */
   z-index: 30;
   /* Bleed to the grid's edges, over its side padding. */
-  margin: 0 -13px;
-  padding: 10px 13px;
-  background-color: rgb(var(--deck-900-rgb));
+  margin: 0 -14px;
+  padding: 20px 14px 14px;
+  background: linear-gradient(180deg, var(--veil) 62%, transparent);
 }
 @media (min-width: 768px) {
   .sec-h {
-    margin: 0 -21px;
-    padding: 12px 21px;
+    margin: 0 -28px;
+    padding: 22px 28px 16px;
   }
 }
 @media (min-width: 1024px) {
   .sec-h {
-    /* navbar 56 + trim 5 + control band 60 */
-    top: 121px;
+    /* navbar 56 + control band 60 */
+    top: 116px;
+    background: none;
   }
 }
 html[data-group="day"] .sec-h[data-level="day"],
@@ -132,16 +132,34 @@ html[data-group="month"] .sec-h[data-level="month"],
 html[data-group="year"] .sec-h[data-level="year"] {
   display: block;
 }
+/* The tiles go into the night under a header, not across its lettering: one
+   veil for the whole wall, over the tiles and under the headers. */
+@media (min-width: 1024px) {
+  .grid-wrap::before {
+    content: "";
+    display: block;
+    position: sticky;
+    z-index: 29;
+    top: 0;
+    height: 210px;
+    margin-bottom: -210px;
+    pointer-events: none;
+    background: linear-gradient(180deg, var(--veil) 66%, color-mix(in oklab, var(--veil) 80%, transparent) 82%, transparent);
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  html[data-hero-out]:not([data-group="none"]) .grid-wrap::before { opacity: 1; }
+}
 .sec-h-label {
   display: flex;
   align-items: baseline;
   gap: 12px;
 }
 .sec-h-title {
-  font-size: 21px;
-  font-weight: 750;
-  font-stretch: 108%;
-  letter-spacing: -0.01em;
+  font-size: 25px;
+  font-weight: 330;
+  font-stretch: 115%;
+  letter-spacing: -0.03em;
   line-height: 1.2;
 }
 .sec-h-count {
@@ -154,8 +172,7 @@ html[data-group="year"] .sec-h[data-level="year"] {
    On lg the album opens as the right-half panel. The grid reserves that half
    at once (no transition on padding: animating padding lays the page out
    every frame) and drops to 3 columns; lib/flipGrid.ts animates the tiles
-   from their old boxes with transforms in the same frame. The faceplate holds
-   still: its lettering is on the left, and the panel covers the window. */
+   from their old boxes with transforms in the same frame. */
 @media (min-width: 1024px) {
   html[data-detail] .grid-wrap {
     padding-right: 50vw;

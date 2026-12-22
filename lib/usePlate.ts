@@ -3,9 +3,9 @@
 import { useEffect, type RefObject } from "react";
 
 /**
- * A page that starts with a painted plate (.hero-plate, app/styles/chrome.css)
- * says when it has scrolled under the navbar: html[data-hero-out]. The navbar
- * then closes with its own strip of trim, which until then is the plate's.
+ * A page that opens on open sky (.hero, app/styles/chrome.css) says when that
+ * has scrolled away: html[data-hero-out]. The navbar and the search row then
+ * bring some night of their own, so what passes under them doesn't show.
  */
 export function usePlate(ref: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -22,13 +22,4 @@ export function usePlate(ref: RefObject<HTMLElement | null>): void {
       root.removeAttribute("data-hero-out");
     };
   }, [ref]);
-}
-
-/** Lettering is fitted to the plate: short titles expanded, long ones condensed. */
-export function plateFit(title: string): { fontStretch: string; fontSize: string } {
-  const n = title.length;
-  if (n <= 9) return { fontStretch: "122%", fontSize: "clamp(40px, 7.4vw, 116px)" };
-  if (n <= 18) return { fontStretch: "104%", fontSize: "clamp(32px, 5.4vw, 86px)" };
-  if (n <= 32) return { fontStretch: "88%", fontSize: "clamp(28px, 4.6vw, 72px)" };
-  return { fontStretch: "74%", fontSize: "clamp(25px, 3.8vw, 58px)" };
 }

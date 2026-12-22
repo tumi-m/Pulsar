@@ -151,14 +151,14 @@ export function PairRow({
   return (
     <div className="flex items-center gap-3 px-3 py-2.5" data-flip-row={slot}>
       <div
-        className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-md ring-1 ring-white/10"
+        className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl ring-1 ring-white/10"
         data-flip-cover=""
         data-playing={playingThis ? "true" : undefined}
       >
         <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="48px" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[16px] font-semibold leading-snug text-ink">{release.title}</p>
+        <p className="truncate text-[16px] font-medium leading-snug text-ink">{release.title}</p>
         <p className="truncate text-[14px] text-ink/75">
           {release.artist}
           {year ? <span className="text-ink-600"> · {year}</span> : null}
@@ -185,8 +185,8 @@ export function PairRow({
       <button
         onClick={() => (isThis ? player.toggle() : player.play(release))}
         aria-label={`${playingThis ? "Pause" : "Play preview of"} ${release.title}`}
-        className={`flex h-10 w-11 flex-shrink-0 items-center justify-center rounded-[10px] border shadow-key transition-[box-shadow,transform] active:translate-y-px active:shadow-keyed ${
-          playingThis ? "border-[#b84516] bg-transport text-deck" : "border-chrome-700/70 bg-deck-600 text-ink"
+        className={`flex h-10 w-11 flex-shrink-0 items-center justify-center press-key ${
+          playingThis ? "rounded-full bg-peach text-deck" : "deck-key"
         }`}
       >
         {loadingThis ? (
@@ -212,7 +212,7 @@ function HearFlip({ source, from, start, flip }: { source: Release; from: number
   const [on, setOn] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOn(start())} className="deck-key press-key ml-auto h-9 flex-shrink-0 px-3 text-[14px] font-semibold">
+      <button type="button" onClick={() => setOn(start())} className="deck-key press-key ml-auto h-9 flex-shrink-0 px-3 text-[14px] font-medium">
         Hear the flip
       </button>
       {on && (
@@ -481,7 +481,7 @@ function SampleCard({
   const connector = isSampleRole
     ? sample.partial ? "replays" : "samples"
     : isCovers ? "covers" : "remixes";
-  const connectorTone = isSampleRole ? "text-sony" : isCovers ? "text-lcd" : "text-sport";
+  const connectorTone = isSampleRole ? "text-peach" : isCovers ? "text-aqua" : "text-butter";
 
   // The pair's cable, and the "how it was flipped" timeline that replays it.
   // The key is what the row SAYS — which records, which timings — not its
@@ -528,7 +528,7 @@ function SampleCard({
             30-second previews through the main player, which need no key. */}
         <div
           ref={pairRef}
-          className="relative overflow-hidden rounded-xl bg-white/[0.06] ring-1 ring-inset ring-white/[0.09]"
+          className="relative overflow-hidden rounded-[20px] bg-white/[0.06] ring-1 ring-inset ring-white/[0.09]"
         >
           <PairRow
             {...top}
@@ -542,7 +542,7 @@ function SampleCard({
             {/* The cover column, kept clear for the cable drawn over it; the
                 label then lines up with the titles above and below. */}
             <span aria-hidden="true" className="h-5 w-12 flex-shrink-0" />
-            <span className={`text-balance text-[14px] font-semibold ${connectorTone}`}>
+            <span className={`text-balance text-[14px] font-medium ${connectorTone}`}>
               {connector}
             </span>
             {topMark != null && bottomMark != null && (
@@ -611,7 +611,7 @@ function SampleCard({
             <button
               onClick={() => setShowVideo((v) => !v)}
               aria-expanded={showVideo}
-              className="deck-key press-key flex min-h-11 w-full items-center justify-between px-3.5 text-[14px] font-semibold"
+              className="deck-key press-key flex min-h-11 w-full items-center justify-between px-3.5 text-[14px] font-medium"
             >
               <span className="flex items-center gap-1.5">
                 <Youtube size={17} className="text-[#ff5a4c]" aria-hidden /> Watch the full tracks
@@ -620,7 +620,7 @@ function SampleCard({
             </button>
             {showVideo && (
               <>
-                <div className="mt-2 flex rounded-[10px] border border-white/10 bg-black/30 p-1">
+                <div className="mt-2 flex rounded-[18px] border border-white/10 bg-black/30 p-1">
                   {(
                     [
                       { id: "other" as const, label: otherLabel(sample.role), enabled: Boolean(videoId) },
@@ -634,7 +634,7 @@ function SampleCard({
                         setPlaying(true);
                       }}
                       aria-pressed={side === x.id}
-                      className={`flex-1 truncate rounded-[8px] px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                      className={`flex-1 truncate rounded-xl px-3 py-1.5 text-[13px] font-semibold transition-colors ${
                         side === x.id ? "bg-deck-600 text-ink shadow-key" : "text-ink-400 hover:text-ink"
                       }`}
                     >
@@ -642,7 +642,7 @@ function SampleCard({
                     </button>
                   ))}
                 </div>
-                <div className="mt-2 aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
+                <div className="mt-2 aspect-video w-full overflow-hidden rounded-[20px] border border-white/10 bg-black/40">
                   {!playing ? (
                     <button
                       onClick={() => activeVideoId && setPlaying(true)}
@@ -693,7 +693,7 @@ function SampleCard({
           <button
             onClick={markNow}
             disabled={!playing}
-            className={`deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold disabled:opacity-40 ${flash ? "!text-lcd" : ""}`}
+            className={`deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-medium disabled:opacity-40 ${flash ? "!text-aqua" : ""}`}
             title={
               playing
                 ? "Mark the moment you're hearing right now"
@@ -708,7 +708,7 @@ function SampleCard({
           <button
             onClick={() => setManual((v) => !v)}
             aria-expanded={manual}
-            className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold"
+            className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-medium"
             title="Type where the sample lands in each track"
           >
             <Pencil size={15} aria-hidden /> {inSong != null || inSource != null ? "Correct the times" : "Add the times"}
@@ -727,14 +727,14 @@ function SampleCard({
             }
             target="_blank"
             rel="noopener noreferrer"
-            className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold"
+            className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-medium"
           >
             <Youtube size={17} className="text-[#ff5a4c]" aria-hidden /> {videoId ? "Open on YouTube" : "Find on YouTube"}
           </a>
           {catalogHit && (
             <Link
               href={`/release/${catalogHit.id}`}
-              className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold"
+              className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-medium"
             >
               <Disc3 size={16} aria-hidden /> Open its page
             </Link>
@@ -751,7 +751,7 @@ function SampleCard({
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1">
-                <span className="text-[14px] font-semibold text-ink">
+                <span className="text-[14px] font-medium text-ink">
                   Lands in {top.release.title} at
                 </span>
                 <input
@@ -763,11 +763,11 @@ function SampleCard({
                     const s = parseTimecode(e.target.value);
                     if (s != null && formatTimecode(s) !== formatTimecode(inSong ?? -1)) saveMark({ inSong: s });
                   }}
-                  className="h-12 w-full rounded-lg bg-black/45 px-3 font-mono text-[16px] text-ink ring-1 ring-white/[0.14] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-sony"
+                  className="well h-12 w-full rounded-2xl px-3 font-mono text-[16px] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-peach"
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-[14px] font-semibold text-ink">
+                <span className="text-[14px] font-medium text-ink">
                   Taken from {bottom.release.title} at
                 </span>
                 <input
@@ -779,13 +779,13 @@ function SampleCard({
                     const s = parseTimecode(e.target.value);
                     if (s != null && formatTimecode(s) !== formatTimecode(inSource ?? -1)) saveMark({ inSource: s });
                   }}
-                  className="h-12 w-full rounded-lg bg-black/45 px-3 font-mono text-[16px] text-ink ring-1 ring-white/[0.14] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-sony"
+                  className="well h-12 w-full rounded-2xl px-3 font-mono text-[16px] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-peach"
                 />
               </label>
             </div>
             <button
               onClick={() => setManual(false)}
-              className="deck-key press-key mt-3 h-11 w-full text-[14px] font-semibold"
+              className="deck-key press-key mt-3 h-11 w-full text-[14px] font-medium"
             >
               Done
             </button>
@@ -929,7 +929,7 @@ export function SamplePage({
       role="dialog"
       aria-modal="true"
       aria-label={subject ? `Sample breakdown — ${subject.artist}, ${subject.title}` : "Sample breakdown"}
-      className="fixed inset-0 z-modal flex flex-col bg-deck-800 lg:inset-x-auto lg:right-0 lg:top-[61px] lg:w-1/2 lg:overflow-hidden lg:rounded-tl-2xl lg:border-l lg:border-white/10"
+      className="panel-sky fixed inset-0 z-modal flex flex-col lg:bottom-3 lg:left-auto lg:right-3 lg:top-[72px] lg:w-[min(50vw,860px)] lg:overflow-hidden lg:rounded-[28px] lg:ring-1 lg:ring-white/10"
     >
       <div className="panel-head">
         <button type="button" onClick={onClose} aria-label="Back" className="panel-key">
@@ -947,7 +947,7 @@ export function SamplePage({
           }}
           aria-label="Copy a link to this sample breakdown"
           title="Copy a link to this breakdown"
-          className={`panel-key ${copied ? "!text-lcd" : ""}`}
+          className={`panel-key ${copied ? "!text-aqua" : ""}`}
         >
           {copied ? <Check size={18} aria-hidden /> : <Share2 size={18} aria-hidden />}
         </button>
@@ -958,11 +958,11 @@ export function SamplePage({
 
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-5 sm:px-6">
         <div className="flex items-center gap-4 sm:gap-5">
-          <div className="album-sleeve relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-md sm:h-32 sm:w-32">
+          <div className="album-sleeve relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-xl sm:h-32 sm:w-32">
             <Artwork src={subject.artwork_url} artist={subject.artist} title={subject.title} sizes="128px" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-wide text-balance text-[24px] font-extrabold leading-[1.05] tracking-[-0.02em] sm:text-[32px]">{subject.title}</h3>
+            <h3 className="font-wide text-balance text-[24px] font-light leading-[1.05] tracking-[-0.035em] sm:text-[32px]">{subject.title}</h3>
             <p className="mt-1.5 truncate text-[16px] text-ink/85">{subject.artist}</p>
             {credits.some((c) => c.role !== "main") && (
               <p className="mt-0.5 text-[14px] leading-snug text-ink/75">
@@ -1016,7 +1016,7 @@ export function SamplePage({
             type="button"
             onClick={() => setGraphOpen((v) => !v)}
             aria-expanded={graphOpen}
-            className="deck-key press-key flex min-h-12 w-full items-center gap-2.5 px-4 text-[15px] font-semibold"
+            className="deck-key press-key flex min-h-12 w-full items-center gap-2.5 px-4 text-[15px] font-medium"
           >
             <GitFork size={17} aria-hidden />
             <span className="flex-1 text-left">{graphOpen ? "Hide the family tree" : "Draw the family tree"}</span>

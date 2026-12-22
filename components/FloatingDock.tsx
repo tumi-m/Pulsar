@@ -78,7 +78,7 @@ export function FloatingDock({ onOpen, suggestions = [] }: FloatingDockProps) {
   async function shareRelease(r: Release) {
     const url = typeof window !== "undefined" ? window.location.href : "";
     try {
-      if (navigator.share) await navigator.share({ title: `${r.title} — ${r.artist}`, text: "Found on PULSAR", url });
+      if (navigator.share) await navigator.share({ title: `${r.title} — ${r.artist}`, text: "Found on Pulsar", url });
       else {
         await navigator.clipboard.writeText(url);
         request("pulsar-toast", "Link copied");

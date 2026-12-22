@@ -69,13 +69,12 @@ export function CratePicker() {
             role="dialog"
             aria-modal="true"
             aria-label={`Add ${release.title} to a crate`}
-            className="pointer-events-auto flex max-h-[80dvh] w-[min(90vw,22rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#19202f]/95"
-            style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.35), 0 24px 70px rgba(0,0,0,0.6)" }}
+            className="pointer-events-auto flex max-h-[80dvh] w-[min(90vw,22rem)] flex-col overflow-hidden panel-sky rounded-[28px] shadow-[0_26px_70px_rgb(4_2_16/0.6)] ring-1 ring-ink/10"
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] p-4">
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-ink/65">Add to crate</p>
-                <p className="truncate text-sm font-bold text-ink">{release.title}</p>
+                <p className="text-[13px] font-medium text-ink/65">Add to crate</p>
+                <p className="truncate text-sm font-semibold text-ink">{release.title}</p>
               </div>
               <button
                 onClick={close}
@@ -100,24 +99,24 @@ export function CratePicker() {
                       refresh();
                       setTick((t) => t + 1);
                     }}
-                    className="flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors hover:bg-white/[0.05]"
+                    className="flex w-full items-center gap-3 rounded-[20px] p-2.5 text-left transition-colors hover:bg-white/[0.05]"
                   >
                     <motion.span
                       key={on ? "on" : "off"}
                       initial={on && !reduce ? { scale: 0.7, rotate: -10 } : false}
                       animate={{ scale: 1, rotate: 0 }}
                       transition={{ type: "spring", stiffness: 520, damping: 14 }}
-                      className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border transition-colors ${
-                        on ? "border-[#c08a4e]/50 bg-[#c08a4e]/15" : "border-white/[0.12] bg-white/[0.03]"
+                      className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl border transition-colors ${
+                        on ? "border-peach/50 bg-peach/15" : "border-white/[0.12] bg-white/[0.03]"
                       }`}
                     >
-                      <CrateIcon size={18} filled={on} className={on ? "text-[#c08a4e]" : "text-ink/70"} />
+                      <CrateIcon size={18} filled={on} className={on ? "text-peach" : "text-ink/70"} />
                     </motion.span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-bold text-ink">{c.name}</span>
+                      <span className="block truncate text-[13px] font-semibold text-ink">{c.name}</span>
                       <span className="block text-[13px] text-ink/65">{c.releases.length} saved</span>
                     </span>
-                    <span className={`text-[13px] font-semibold ${on ? "text-[#c08a4e]" : "text-ink/55"}`}>
+                    <span className={`text-[13px] font-medium ${on ? "text-peach" : "text-ink/55"}`}>
                       {on ? "Added" : "Add"}
                     </span>
                   </button>
@@ -143,12 +142,12 @@ export function CratePicker() {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="New crate name…"
-                className="min-w-0 flex-1 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-sm text-ink placeholder:text-ink/60 focus:border-white/30 focus:outline-none"
+                className="min-w-0 flex-1 rounded-2xl border border-white/[0.12] bg-white/[0.04] px-3 py-2 text-sm text-ink placeholder:text-ink/60 focus:border-white/30 focus:outline-none"
               />
               <button
                 type="submit"
                 aria-label="Create crate"
-                className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[#c08a4e]/50 bg-[#c08a4e]/15 text-[#c08a4e]"
+                className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl border border-peach/50 bg-peach/15 text-peach"
               >
                 <Plus size={16} />
               </button>

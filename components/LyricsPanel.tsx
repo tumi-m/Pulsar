@@ -79,7 +79,7 @@ export function LyricsPanel({
       >
         <span
           className="pointer-events-none absolute inset-0 opacity-60"
-          style={{ background: "radial-gradient(80% 100% at 0% 0%, rgba(91,147,242,0.22), transparent 60%)" }}
+          style={{ background: "radial-gradient(80% 100% at 0% 0%, rgba(169,155,255,0.22), transparent 60%)" }}
         />
         <button
           onClick={onBack}
@@ -89,10 +89,10 @@ export function LyricsPanel({
           <span className="text-lg leading-none">‹</span>
         </button>
         <div className="relative min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-tps/80">
+          <p className="flex items-center gap-1.5 text-[13px] font-medium text-lilac/80">
             <Mic2 size={11} /> Lyrics
           </p>
-          <h3 className="truncate text-base font-bold text-ink">{subject.title}</h3>
+          <h3 className="truncate text-base font-semibold text-ink">{subject.title}</h3>
         </div>
         <button
           onClick={onClose}
@@ -106,7 +106,7 @@ export function LyricsPanel({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6">
         {state === "loading" && (
           <div className="flex h-full flex-col items-center justify-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-tps motion-safe:animate-ping" />
+            <span className="h-1.5 w-1.5 rounded-full bg-lilac motion-safe:animate-ping" />
             <p className="text-[13px] text-ink/65">Finding lyrics…</p>
           </div>
         )}
@@ -126,7 +126,7 @@ export function LyricsPanel({
             </p>
             <button
               onClick={() => setAttempt((n) => n + 1)}
-              className="press-key min-h-9 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-4 text-[13px] font-semibold text-ink shadow-key"
+              className="deck-key press-key min-h-11 px-5 text-[14px] font-medium"
             >
               Try again
             </button>

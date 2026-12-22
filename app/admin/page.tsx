@@ -72,14 +72,14 @@ export default function AdminPage() {
         >
           <div className="flex items-center justify-center gap-3 mb-4">
             <div className="relative w-3 h-3">
-              <div className="absolute inset-0 rounded-full bg-sony" />
+              <div className="absolute inset-0 rounded-full bg-peach" />
               <motion.div
                 animate={{ scale: [1, 2.5, 1], opacity: [0.8, 0, 0.8] }}
                 transition={{ duration: 2, repeat: Infinity }}
-                className="absolute inset-0 rounded-full bg-sony"
+                className="absolute inset-0 rounded-full bg-peach"
               />
             </div>
-            <h1 className="text-ink font-bold text-2xl tracking-tight">
+            <h1 className="text-ink font-semibold text-2xl tracking-tight">
               PULSAR ADMIN
             </h1>
           </div>
@@ -106,7 +106,7 @@ export default function AdminPage() {
               onChange={(e) => setSecret(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !running && triggerAgent()}
               placeholder="AGENT_TRIGGER_SECRET"
-              className="w-full bg-deck/50 border border-deck-600/30 rounded-lg px-4 py-3 text-sm text-ink font-mono placeholder:text-chrome-700/30 focus:outline-none focus:border-sony/50 transition-colors"
+              className="w-full bg-deck/50 border border-deck-600/30 rounded-lg px-4 py-3 text-sm text-ink font-mono placeholder:text-chrome-700/30 focus:outline-none focus:border-peach/50 transition-colors"
             />
           </div>
 
@@ -120,8 +120,8 @@ export default function AdminPage() {
               w-full py-3 rounded-xl font-mono font-bold text-sm tracking-[0.04em]
               transition-all duration-300
               ${running
-                ? "bg-sony/20 border border-sony/30 text-sony/50 cursor-not-allowed"
-                : "bg-sony/20 border border-sony/40 text-sony hover:bg-sony/30 hover:shadow-sony"
+                ? "bg-peach/20 border border-peach/30 text-peach/50 cursor-not-allowed"
+                : "bg-peach/20 border border-peach/40 text-peach hover:bg-peach/30 hover:shadow-peach"
               }
             `}
           >
@@ -130,7 +130,7 @@ export default function AdminPage() {
                 <motion.div
                   animate={{ rotate: 360 }}
                   transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  className="w-4 h-4 border-2 border-sony/30 border-t-sony rounded-full"
+                  className="w-4 h-4 border-2 border-peach/30 border-t-peach rounded-full"
                 />
                 SCANNING MUSIC...
               </span>
@@ -157,11 +157,11 @@ export default function AdminPage() {
                   transition={{ delay: i * 0.05 }}
                   className={`
                     ${log.startsWith("Error") || log.startsWith("Fatal")
-                      ? "text-vu"
+                      ? "text-rose"
                       : log.startsWith("Warning")
-                      ? "text-sport"
+                      ? "text-butter"
                       : log.startsWith("Releases saved")
-                      ? "text-lcd"
+                      ? "text-aqua"
                       : "text-chrome-700/70"
                     }
                   `}
@@ -180,17 +180,17 @@ export default function AdminPage() {
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mt-4 bg-lcd/5 border border-lcd/20 rounded-xl p-5 space-y-3"
+              className="mt-4 bg-aqua/5 border border-aqua/20 rounded-xl p-5 space-y-3"
             >
               <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-lcd" />
-                <span className="text-lcd font-mono text-sm font-bold tracking-[0.04em]">
+                <div className="w-2 h-2 rounded-full bg-aqua" />
+                <span className="text-aqua font-mono text-sm font-semibold tracking-[0.04em]">
                   RUN COMPLETE
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <p className="text-3xl font-bold text-ink">
+                  <p className="text-3xl font-semibold text-ink">
                     {result.releases_saved}
                   </p>
                   <p className="text-[11px] font-mono text-chrome-700/50 tracking-[0.04em] mt-1">
@@ -198,7 +198,7 @@ export default function AdminPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-3xl font-bold text-ink/75">
+                  <p className="text-3xl font-semibold text-ink/75">
                     {result.errors?.length ?? 0}
                   </p>
                   <p className="text-[11px] font-mono text-chrome-700/50 tracking-[0.04em] mt-1">
@@ -213,9 +213,9 @@ export default function AdminPage() {
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mt-4 bg-vu/5 border border-vu/20 rounded-xl p-4"
+              className="mt-4 bg-rose/5 border border-rose/20 rounded-xl p-4"
             >
-              <p className="text-vu font-mono text-sm">{error}</p>
+              <p className="text-rose font-mono text-sm">{error}</p>
             </motion.div>
           )}
         </AnimatePresence>

@@ -29,15 +29,15 @@ test("homepage loads and shows release tiles", async ({ page }) => {
   // Hero headline appears.
   await expect(page.getByText(/PULSAR/i).first()).toBeVisible();
   // A release tile has an <img> with artwork.
-  await page.waitForSelector("main img", { timeout: 15000 });
-  const tiles = await page.locator("main img").count();
+  await page.waitForSelector(".release-grid img", { timeout: 15000 });
+  const tiles = await page.locator(".release-grid img").count();
   expect(tiles).toBeGreaterThan(0);
 });
 
 test("search filters the grid", async ({ page }) => {
   await page.goto("/");
   await dismissQuiz(page);
-  await page.waitForSelector("main img", { timeout: 15000 });
+  await page.waitForSelector(".release-grid img", { timeout: 15000 });
 
   // The search input is in a floating bar. Scroll to top so it's in view and
   // interactable, then type — no force, so React's onChange actually fires.
@@ -52,7 +52,7 @@ test("search filters the grid", async ({ page }) => {
   // the filtered grid to actually re-render (the debounced server search +
   // image loading can exceed a fixed sleep on slow CI runners) instead of
   // asserting a raw count after an arbitrary timeout.
-  await expect(page.locator("main img").first()).toBeVisible({ timeout: 10000 });
-  const visible = await page.locator("main img").count();
+  await expect(page.locator(".release-grid img").first()).toBeVisible({ timeout: 10000 });
+  const visible = await page.locator(".release-grid img").count();
   expect(visible).toBeGreaterThan(0);
 });

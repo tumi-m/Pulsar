@@ -84,6 +84,8 @@ export type { PlayMode, QueueInfo, QueueInit, QueueSource };
 export interface PlayOptions {
   queue?: QueueInit;
   index?: number;
+  /** Seconds into the song to start from, where a service plays all of it. */
+  at?: number;
 }
 
 export interface PlayerActions {
@@ -94,7 +96,7 @@ export interface PlayerActions {
    * track display counts for on the quest bus (see PendingListen).
    */
   playDirect(display: Release, url: string, o?: PlayOptions | Release): void;
-  playFrom(q: QueueInit, index: number): void;
+  playFrom(q: QueueInit, index: number, at?: number): void;
   /**
    * Play the whole song from a moment in it. Only a connected service can: a
    * preview is thirty seconds from somewhere unknown. False when none is.
@@ -1068,7 +1070,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         const known = typeof queued === "string" ? queued : getCachedPreview(release.id);
         syncInfo();
         const preview = () => (known ? playUrl(release, known, record) : void lookup(release, record, null));
-        if (viaService(release, record, 0, preview)) return;
+        if (viaService(release, record, o?.at ?? 0, preview)) return;
         if (known) {
           playUrl(release, known, record);
           return;
@@ -1148,7 +1150,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
    * list after it, when the grid has it.
    */
   const playFrom = useCallback(
-    (init: QueueInit, index: number) => {
+    (init: QueueInit, index: number, at?: number) => {
       if (!audioRef.current) return;
       const item = init.items[index];
       if (!item) return;
@@ -1160,7 +1162,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       }
       const queued = q.urls?.[index];
       if (typeof queued === "string") playDirect(item, queued, { queue: q, index });
-      else void play(item, { queue: q, index });
+      else void play(item, { queue: q, index, at });
     },
     [play, playDirect]
   );

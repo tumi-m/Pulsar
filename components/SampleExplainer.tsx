@@ -211,19 +211,19 @@ export function SampleExplainer() {
 
   return (
     <section className="mt-6">
-      <div className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
+      <div className="overflow-hidden rounded-[20px] border border-white/10 bg-white/[0.03]">
         <button
           type="button"
           onClick={toggleOpen}
           aria-expanded={open}
           aria-controls={bodyId}
-          className="flex min-h-[52px] w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-tps/[0.08] active:bg-tps/[0.14]"
+          className="flex min-h-[52px] w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-lilac/[0.08] active:bg-lilac/[0.14]"
         >
-          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-tps/15 text-tps">
+          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-2xl bg-lilac/15 text-lilac">
             <GitBranch size={15} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-bold text-ink">How sampling works</span>
+            <span className="block text-[13px] font-semibold text-ink">How sampling works</span>
             <span className="block truncate text-[13px] text-ink/70">
               Cut, flip, chain — a 30-second explainer
             </span>
@@ -256,7 +256,7 @@ export function SampleExplainer() {
                       type="button"
                       // Brings the frame back, and with it a fresh attempt.
                       onClick={() => setStatus("loading")}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-semibold text-ink/70 hover:border-white/30 hover:text-ink active:bg-white/10"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 px-4 text-[13px] font-medium text-ink/70 hover:border-white/30 hover:text-ink active:bg-white/10"
                     >
                       <RotateCcw size={12} /> Try again
                     </button>
@@ -280,23 +280,23 @@ export function SampleExplainer() {
                     <span ref={setHost} className="absolute inset-0 block" />
                     {status === "loading" && (
                       <span className="absolute inset-0 flex flex-col justify-center gap-1 px-[6%]">
-                        <span className="font-mono text-[13px] font-semibold text-tps/70">
+                        <span className="font-mono text-[13px] font-medium text-lilac/70">
                           Pulsar · explainer
                         </span>
-                        <span className="text-xl font-extrabold tracking-tight text-ink/80">
+                        <span className="text-xl font-bold tracking-tight text-ink/80">
                           How sampling works
                         </span>
                       </span>
                     )}
                     {status === "ready" && !playing && (
                       <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sony text-[#0a0c14] shadow-sony">
+                        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-peach text-[#0c0a1d] shadow-peach">
                           <Play size={22} fill="currentColor" className="translate-x-[1px]" />
                         </span>
                       </span>
                     )}
                     {status === "ready" && playing && (
-                      <span className="pointer-events-none absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#0a0c14]/70 text-ink/80 opacity-70 group-hover:opacity-100">
+                      <span className="pointer-events-none absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#0c0a1d]/70 text-ink/80 opacity-70 group-hover:opacity-100">
                         <Pause size={13} fill="currentColor" />
                       </span>
                     )}
@@ -328,6 +328,6 @@ const PLAYER_CLASS = [
   "block w-full",
   "[&::part(play-button)]:hidden",
   "[&::part(overlay)]:pointer-events-none",
-  "[&::part(overlay)]:bg-[rgba(10,12,20,0.35)]",
+  "[&::part(overlay)]:bg-[rgba(12,10,29,0.35)]",
   "motion-reduce:[&::part(loader)]:hidden",
 ].join(" ");

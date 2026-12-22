@@ -158,7 +158,7 @@ export function VisualCanvas({
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center">
-              <p className="text-[13px] font-semibold text-ink/65">
+              <p className="text-[13px] font-medium text-ink/65">
                 {videoState === "unavailable"
                   ? "Video lookup is unavailable right now"
                   : videoState === "none"
@@ -176,13 +176,13 @@ export function VisualCanvas({
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[13px] font-semibold text-tps hover:underline"
+                  className="text-[13px] font-medium text-lilac hover:underline"
                 >
                   Find it on YouTube
                 </a>
               )}
               {videoState === "loading" && (
-                <span className="h-1.5 w-1.5 animate-ping rounded-full bg-sony" />
+                <span className="h-1.5 w-1.5 animate-ping rounded-full bg-peach" />
               )}
             </div>
           )}
@@ -192,7 +192,7 @@ export function VisualCanvas({
             <div
               className="glass flex items-center gap-0.5 rounded-full border border-white/15 p-0.5"
               style={{
-                background: "rgba(10,12,20,0.66)",
+                background: "rgba(12,10,29,0.66)",
               }}
             >
               {(["video", "live"] as const).map((k) => (

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useLayoutEffect } from "react";
 import { PlayerProvider, usePlayer, useTransport, type PlayerActions, type PlayerState } from "@/components/player/PlayerProvider";
 import { _resetConnect, listeningWith, setConnect } from "@/lib/connect/store";
 import type { ListenEngine } from "@/lib/connect/types";
@@ -46,9 +46,14 @@ vi.mock("@/lib/connect", () => ({
 
 let p: PlayerActions & PlayerState;
 let t: { elapsed: number; duration: number; progress: number };
+const seen = (player: typeof p, transport: typeof t) => {
+  p = player;
+  t = transport;
+};
 function Probe() {
-  p = usePlayer();
-  t = useTransport();
+  const player = usePlayer();
+  const transport = useTransport();
+  useLayoutEffect(() => seen(player, transport));
   return null;
 }
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 25))));

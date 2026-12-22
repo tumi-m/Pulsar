@@ -37,7 +37,7 @@ import type { LyricsSubject } from "./LyricsPanel";
 function ViewPending({ label }: { label: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2">
-      <span className="h-1.5 w-1.5 rounded-full bg-tps motion-safe:animate-ping" />
+      <span className="h-1.5 w-1.5 rounded-full bg-lilac motion-safe:animate-ping" />
       <p className="text-[14px] text-ink/75">{label}</p>
     </div>
   );
@@ -215,7 +215,7 @@ function TrackRow({
   return (
     <div
       ref={rowRef}
-      className={`group flex min-h-11 items-center gap-3 rounded-lg px-2.5 transition-colors duration-fast ${
+      className={`group flex min-h-11 items-center gap-3 rounded-2xl px-2.5 transition-colors duration-fast ${
         isThis ? "bg-white/[0.08]" : "hover:bg-white/[0.05]"
       }`}
     >
@@ -232,7 +232,7 @@ function TrackRow({
       >
         <span className="group-hover:hidden">
           {playingThis ? (
-            <Pause size={12} className="text-sony" fill="currentColor" />
+            <Pause size={12} className="text-peach" fill="currentColor" />
           ) : (
             <span className="font-mono text-[13px]">{track.number || "•"}</span>
           )}
@@ -242,7 +242,7 @@ function TrackRow({
         </span>
       </button>
 
-      <span className={`flex-1 truncate text-[15px] font-medium ${isThis ? "text-sony" : track.previewUrl ? "text-ink" : "text-ink/65"}`}>{track.title}</span>
+      <span className={`flex-1 truncate text-[15px] font-medium ${isThis ? "text-peach" : track.previewUrl ? "text-ink" : "text-ink/65"}`}>{track.title}</span>
 
       {/* Sample indicator — only when a song actually has a documented sample */}
       {hasSample && (
@@ -252,7 +252,7 @@ function TrackRow({
           }
           aria-label="View sample breakdown"
           title="Contains a sample — see the breakdown"
-          className="press-key relative -my-3 flex flex-shrink-0 items-center gap-1.5 rounded-md bg-white/10 px-2 py-1 text-[13px] font-semibold text-ink before:absolute before:inset-[-10px] before:content-['']"
+          className="press-key relative -my-3 flex flex-shrink-0 items-center gap-1.5 rounded-xl bg-white/10 px-2 py-1 text-[13px] font-medium text-ink before:absolute before:inset-[-10px] before:content-['']"
         >
           <AudioLines size={12} aria-hidden />
           Samples
@@ -265,7 +265,7 @@ function TrackRow({
         onClick={() => onOpenLyrics({ artist: release.artist, title: track.title })}
         aria-label="View lyrics"
         title="Lyrics"
-        className="relative -my-3 flex h-6 w-6 flex-shrink-0 items-center justify-center text-ink/65 transition-colors duration-fast hover:text-tps before:absolute before:inset-[-9px] before:content-['']"
+        className="relative -my-3 flex h-6 w-6 flex-shrink-0 items-center justify-center text-ink/65 transition-colors duration-fast hover:text-lilac before:absolute before:inset-[-9px] before:content-['']"
       >
         <Mic2 size={13} />
       </button>
@@ -331,7 +331,7 @@ function KeepKeys({ release }: { release: Release }) {
         aria-label={inList ? "In your crate. Add to another" : "Add to a crate"}
         className="deck-key press-key flex h-11 items-center gap-2 px-4"
       >
-        <CrateIcon size={18} filled={inList} className="text-[#d9a368]" />
+        <CrateIcon size={18} filled={inList} className="text-peach" />
         <span className="key-legend">Crate</span>
       </button>
       <button
@@ -341,7 +341,7 @@ function KeepKeys({ release }: { release: Release }) {
         aria-pressed={fav}
         className="deck-key press-key flex h-11 w-11 items-center justify-center"
       >
-        <Heart size={18} className={fav ? "fill-vu text-vu" : ""} aria-hidden />
+        <Heart size={18} className={fav ? "fill-rose text-rose" : ""} aria-hidden />
       </button>
     </>
   );
@@ -374,16 +374,16 @@ function DiscographyTile({
       <button
         onClick={() => onOpen?.(release)}
         aria-label={`${release.artist} — ${release.title}. Open`}
-        className="press-surface block w-full rounded-lg p-1 text-left"
+        className="press-surface block w-full rounded-2xl p-1 text-left"
       >
         <div
-          className={`relative aspect-square w-full overflow-hidden rounded-md ring-1 transition-colors duration-fast ${
-            state ? "ring-sony/70" : "ring-white/10"
+          className={`relative aspect-square w-full overflow-hidden rounded-xl ring-1 transition-colors duration-fast ${
+            state ? "ring-peach/70" : "ring-white/10"
           }`}
         >
           <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="160px" />
         </div>
-        <p className="mt-1.5 truncate text-[14px] font-semibold text-ink">{release.title}</p>
+        <p className="mt-1.5 truncate text-[14px] font-medium text-ink">{release.title}</p>
         <p className="truncate text-[13px] text-ink/70">
           {release.type === "ep" ? "EP" : release.type === "single" ? "Single" : "Album"}
           {year ? `, ${year}` : ""}
@@ -394,10 +394,10 @@ function DiscographyTile({
         <button
           onClick={() => (state ? actions.toggle() : onPlay())}
           aria-label={playing ? `Pause ${release.title}` : `Play ${release.title}`}
-          className="press-key pointer-events-auto absolute bottom-1.5 right-1.5 flex h-8 w-8 items-center justify-center rounded-full border border-chrome-700/70 bg-deck-600 text-ink shadow-key before:absolute before:inset-[-6px] before:content-['']"
+          className="press-key pointer-events-auto absolute bottom-1.5 right-1.5 flex h-8 w-8 items-center justify-center rounded-full on-art before:absolute before:inset-[-6px] before:content-['']"
         >
           {playing ? (
-            <Pause size={12} className="text-sony" fill="currentColor" />
+            <Pause size={12} className="text-peach" fill="currentColor" />
           ) : (
             <Play size={12} className="translate-x-px" fill="currentColor" />
           )}
@@ -617,7 +617,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
 
   async function shareRelease() {
     const url = typeof window !== "undefined" ? window.location.href : "";
-    const data = { title: `${release.title} — ${release.artist}`, text: "Found on PULSAR", url };
+    const data = { title: `${release.title} — ${release.artist}`, text: "Found on Pulsar", url };
     try {
       if (navigator.share) await navigator.share(data);
       else {
@@ -644,7 +644,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
         className="flex flex-shrink-0 touch-none items-center justify-end gap-1 px-2.5 pt-1.5 lg:touch-auto lg:pt-2.5"
       >
         <button type="button" onClick={shareRelease} aria-label="Share" className="panel-key">
-          {copied === "share" ? <Check size={18} className="text-lcd" aria-hidden /> : <Share2 size={18} aria-hidden />}
+          {copied === "share" ? <Check size={18} className="text-aqua" aria-hidden /> : <Share2 size={18} aria-hidden />}
         </button>
         <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
           <X size={20} aria-hidden />
@@ -654,7 +654,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
       {/* The sheet ends at the transport's top, so nothing here runs under the bar. */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8 lg:px-8">
         <div className="flex items-end gap-4 lg:gap-7">
-          <div className="album-sleeve relative w-[38%] max-w-[240px] flex-shrink-0 overflow-hidden rounded-lg">
+          <div className="album-sleeve relative w-[38%] max-w-[240px] flex-shrink-0 overflow-hidden rounded-2xl">
             <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="240px" />
           </div>
           <div className="min-w-0 flex-1">
@@ -664,7 +664,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
             <button
               type="button"
               onClick={() => void openDiscography()}
-              className="mt-1 text-left text-[17px] font-semibold text-ink underline decoration-ink/35 underline-offset-4 transition-colors duration-fast hover:decoration-ink"
+              className="mt-1 text-left text-[17px] font-medium text-ink underline decoration-ink/35 underline-offset-4 transition-colors duration-fast hover:decoration-ink"
               title={`See ${release.artist}'s discography`}
             >
               {release.artist}
@@ -675,7 +675,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
                 type="button"
                 onClick={openParentProject}
                 disabled={parentLoading}
-                className="mt-2 text-left text-[14px] font-semibold text-ink/85 underline decoration-ink/35 underline-offset-4 hover:text-ink disabled:opacity-60"
+                className="mt-2 text-left text-[14px] font-medium text-ink/85 underline decoration-ink/35 underline-offset-4 hover:text-ink disabled:opacity-60"
               >
                 {parentLoading ? "Finding the album…" : "Open the full project"}
               </button>
@@ -741,14 +741,14 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
 
         {/* The visualiser: a screen under the keys, only once it is asked for. */}
         {onVisualize && showVisual && (
-          <div className="album-fade-in relative mt-4 aspect-video w-full overflow-hidden rounded-xl bg-black ring-1 ring-white/15">
+          <div className="album-fade-in relative mt-4 aspect-video w-full overflow-hidden rounded-[20px] bg-black ring-1 ring-white/15">
             <VisualCanvas release={release} mode={visualMode} className="absolute inset-0 h-full w-full" />
             <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-center p-2">
-              <div className="flex items-center rounded-lg bg-deck/90 ring-1 ring-white/15">
+              <div className="flex items-center rounded-2xl bg-deck/90 ring-1 ring-white/15">
                 <button type="button" onClick={() => cycleVisual(-1)} aria-label="Previous visualisation" className="panel-key !h-10 !w-10">
                   <ChevronLeft size={17} aria-hidden />
                 </button>
-                <span className="min-w-[84px] text-center text-[13px] font-semibold text-ink">
+                <span className="min-w-[84px] text-center text-[13px] font-medium text-ink">
                   {VISUAL_MODES.find((m) => m.id === visualMode)?.label}
                 </span>
                 <button type="button" onClick={() => cycleVisual(1)} aria-label="Next visualisation" className="panel-key !h-10 !w-10">
@@ -815,7 +815,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
             <h3 className="album-h">Hear all of it</h3>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {available.map((p) => (
-                <div key={p.key} className="flex items-stretch overflow-hidden rounded-[10px] bg-white/[0.06] ring-1 ring-inset ring-white/[0.08]">
+                <div key={p.key} className="flex items-stretch overflow-hidden rounded-[18px] bg-white/[0.06] ring-1 ring-inset ring-white/[0.08]">
                   <a
                     href={release[p.key]!}
                     target="_blank"
@@ -826,7 +826,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
                     <span className="flex-shrink-0 [&>svg]:h-5 [&>svg]:w-5" style={{ color: p.color }}>
                       <p.Icon />
                     </span>
-                    <span className="truncate text-[15px] font-semibold text-ink">{p.label}</span>
+                    <span className="truncate text-[15px] font-medium text-ink">{p.label}</span>
                   </a>
                   <button
                     type="button"
@@ -834,7 +834,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
                     aria-label={`Copy ${p.label} link`}
                     className="album-row press-surface flex w-11 flex-shrink-0 items-center justify-center text-ink/70 transition-colors duration-fast hover:text-ink"
                   >
-                    {copied === p.key ? <Check size={16} className="text-lcd" /> : <LinkIcon size={15} />}
+                    {copied === p.key ? <Check size={16} className="text-aqua" /> : <LinkIcon size={15} />}
                   </button>
                 </div>
               ))}

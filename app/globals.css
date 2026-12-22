@@ -3,22 +3,22 @@
 @tailwind utilities;
 
 :root {
-  /* Typefaces are provided by next/font in app/layout.tsx
-     (--font-body/mono). Fallbacks live in tailwind.config.ts. */
+  /* The typeface is provided by next/font in app/layout.tsx
+     (--font-body). Fallbacks live in tailwind.config.ts. */
 
-  /* ── Palette: the Walkman ──────────────────────────────────
-     Pulsar used to be one violet accent over near-black, which read as
-     monotone: every surface, state and control borrowed the same hue, so
-     nothing could be distinguished by colour alone.
+  /* ── Palette: dusk ─────────────────────────────────────────
+     Night, and the light at the edge of it. The night is violet rather than
+     black, so a cover always has something to glow against; everything warm
+     comes from the horizon. Each accent has one job:
 
-     The palette now comes from the object the product is actually about —
-     the personal cassette player — and every value below is sampled from
-     real hardware rather than invented, which is what keeps the set
-     coherent instead of merely colourful. It also gives the interface the
-     one thing a single hue cannot: distinct meanings. Orange is the thing
-     you press. Yellow is new. Blue is information. Red is a peak or a
-     loss. Green is running. Cream is paper. Chrome is structure.
+       peach    sound: what is playing, on, or loved enough to press
+       lilac    information, and links
+       butter   new
+       rose     hearts, and losing something
+       aqua     running, connected, done
+       cream    paper, and the one key to press
 
+     The sky itself (five colours, seven ways) is in app/styles/sky.css.
      Tailwind tokens in tailwind.config.ts read these, so changing a value
      here changes it everywhere. */
 
@@ -30,86 +30,67 @@
      falling back to preflight's light grey. tailwind.config.ts reads the -rgb
      form; test/palette-tokens.test.ts keeps it that way. */
 
-  /* Graphite housing — the body of the machine, and of the page. */
-  --deck-900: #0a0c14;
-  --deck-900-rgb: 10 12 20;
-  --deck-800: #11151f;
-  --deck-800-rgb: 17 21 31;
-  --deck-700: #19202f;
-  --deck-700-rgb: 25 32 47;
-  --deck-600: #232d40; /* a raised panel, or the well a button sits in */
-  --deck-600-rgb: 35 45 64;
+  /* Night: the page, then what is raised off it. */
+  --deck-900: #0c0a1d;
+  --deck-900-rgb: 12 10 29;
+  --deck-800: #15112e;
+  --deck-800-rgb: 21 17 46;
+  --deck-700: #1d1846;
+  --deck-700-rgb: 29 24 70;
+  --deck-600: #2f2762;
+  --deck-600-rgb: 47 39 98;
 
-  /* Brushed aluminium. Structure: bezels, hairlines, rules, quiet text. */
-  --chrome-100: #e7ebee;
-  --chrome-100-rgb: 231 235 238;
-  --chrome-300: #bac2c9;
-  --chrome-300-rgb: 186 194 201;
-  --chrome-500: #8b949d;
-  --chrome-500-rgb: 139 148 157;
-  --chrome-700: #59626b;
-  --chrome-700-rgb: 89 98 107;
+  /* Haze. Structure: hairlines, rules, quiet text. */
+  --chrome-100: #f3eefb;
+  --chrome-100-rgb: 243 238 251;
+  --chrome-300: #cbc3e2;
+  --chrome-300-rgb: 203 195 226;
+  --chrome-500: #978eb6;
+  --chrome-500-rgb: 151 142 182;
+  --chrome-700: #625a85;
+  --chrome-700-rgb: 98 90 133;
 
-  /* TPS-L2 (1979): blue housing, silver trim, orange transport buttons. */
-  --sony-orange: #ff5f1f; /* the button you press — primary action */
-  --sony-orange-rgb: 255 95 31;
-  --tps-blue: #5b93f2; /* the housing — secondary, links, information */
-  --tps-blue-rgb: 91 147 242;
+  --peach: #ffab8f;
+  --peach-rgb: 255 171 143;
+  --lilac: #a99bff;
+  --lilac-rgb: 169 155 255;
 
-  /* WM-F5 Sports (1983): the yellow one. Highlight, fresh, energy. */
-  --sport-yellow: #ffc816;
-  --sport-yellow-rgb: 255 200 22;
+  --butter: #ffdf9e;
+  --butter-rgb: 255 223 158;
 
-  /* The meter and the record button. */
-  --vu-red: #f0402e;
-  --vu-red-rgb: 240 64 46;
+  --rose: #ff6f91;
+  --rose-rgb: 255 111 145;
 
-  /* The LCD readout on the later decks. Playing, connected, succeeded. */
-  --lcd-green: #7ed9ae;
-  --lcd-green-rgb: 126 217 174;
+  --aqua: #8fe6e0;
+  --aqua-rgb: 143 230 224;
 
-  /* Consumables: J-card paper stock, and the tape seen through the window. */
-  --label-cream: #f3e6cc;
-  --label-cream-rgb: 243 230 204;
+  /* Paper, and the tape seen through a cassette's window. */
+  --cream: #fbeede;
+  --cream-rgb: 251 238 222;
   --tape-brown: #3a2a20;
   --tape-brown-rgb: 58 42 32;
 
   /* ── Signature gradients ───────────────────────────────────
-     Both of these were copy-pasted as literals at ten call sites, so the
-     brand could never be changed in one place. They are the two surfaces
-     of the machine.
+     The whole horizon, for lettering; and the sun on its own, for a level, a
+     progress bar or the one thing on a panel to press. */
+  --grad-faceplate: linear-gradient(112deg, #fff3e4 0%, #ffc3ab 38%, #ff9dbb 62%, #a99bff 100%);
+  --grad-transport: linear-gradient(100deg, #ffe2c4 0%, #ffbb9c 48%, #ff9fba 100%);
 
-     The faceplate is a TPS-L2 read left to right: polished bezel, brushed
-     aluminium, the yellow of the Sports model, the orange of the transport
-     buttons, and the blue of the housing.
-
-     The transport is the button itself — the warm orange-to-amber of the
-     play key under a light. */
-  --grad-faceplate: linear-gradient(
-    118deg,
-    #e7ebee 0%,
-    #bac2c9 16%,
-    #ffc816 44%,
-    #ff5f1f 70%,
-    #5b93f2 100%
-  );
-  --grad-transport: linear-gradient(180deg, #ff9352 0%, #ff5f1f 48%, #e84a0c 100%);
-
-  /* Type on a dark deck. */
-  --ink-100: #edf1f4;
-  --ink-100-rgb: 237 241 244;
-  --ink-400: #98a2ab;
-  --ink-400-rgb: 152 162 171;
-  --ink-600: #626b74;
-  --ink-600-rgb: 98 107 116;
+  /* Type on the night. */
+  --ink-100: #f6f1ff;
+  --ink-100-rgb: 246 241 255;
+  --ink-400: #aca4cb;
+  --ink-400-rgb: 172 164 203;
+  --ink-600: #736b98;
+  --ink-600-rgb: 115 107 152;
 
   /* ── Design tokens: one radius / hairline / layering scale ──
      Components previously hard-coded rounded-lg/xl/2xl and z-[57]-style
      magic numbers. These are the canonical values; match new UI to them. */
-  --radius-sm: 8px;   /* chips, small buttons */
-  --radius-md: 12px;  /* cards, inputs */
-  --radius-lg: 16px;  /* panels, sheets */
-  --radius-xl: 24px;  /* full-screen overlays */
+  --radius-sm: 10px;  /* small things */
+  --radius-md: 16px;  /* cards, inputs */
+  --radius-lg: 24px;  /* panels, sheets */
+  --radius-xl: 32px;  /* full-screen overlays */
 
   --border-hairline: 1px solid rgba(255, 255, 255, 0.1);
   --border-hairline-strong: 1px solid rgba(255, 255, 255, 0.16);
@@ -117,10 +98,10 @@
   /* Layering scale — higher wins. Keep new surfaces inside this ladder. The
      same values are Tailwind's z-content … z-flight (tailwind.config.ts);
      test/motion.test.ts keeps the two in step. */
-  --z-bg: 0;          /* the calm stage (<Ambient/>) */
+  --z-bg: 0;          /* the sky (<Ambient/>) */
   --z-content: 10;    /* main grid / page content */
   --z-chrome: 40;     /* navbar, search band, sticky headers */
-  --z-player: 50;     /* now-playing bar, floating crate key */
+  --z-player: 50;     /* the player */
   --z-panel: 60;      /* side panels and bottom sheets */
   --z-modal: 70;      /* modals, cover-bar sheets, export */
   --z-toast: 80;      /* toasts */
@@ -166,13 +147,12 @@
   }
 }
 
-/* ─── Press and ride: the shared hardware behaviours ─────────
+/* ─── Press and ride: the shared behaviours ─────────
    Touch-safe press feedback is CSS :active, never Motion's whileTap (it
    misroutes touch clicks here; see test/e2e/touch.spec.ts) and never a hover
    scale. Two looks only:
 
-   .press-key      transport and hardware keys: the key goes 1 px down into
-                   its well and takes the keyed (pressed) shadow.
+   .press-key      anything key-shaped: it goes 1 px down.
    .press-surface  rows and list items: a 6% white wash while held.
 
    .press-key moves with the individual `translate` property rather than
@@ -187,8 +167,7 @@
                    animate: Motion's inline transform replaces this one. */
 @layer components {
   .press-key {
-    @apply active:shadow-keyed;
-    transition-property: translate, box-shadow;
+    transition-property: translate, box-shadow, background-color;
     transition-duration: var(--dur-instant);
     transition-timing-function: var(--ease-out);
   }
@@ -219,9 +198,8 @@
 /* ─── Focus visibility ─────────────────────────── */
 /* Keyboard users get a clear ring; pointer users don't (focus-visible). */
 :focus-visible {
-  outline: 2px solid rgba(255, 95, 31, 0.85);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+  outline: 2px solid rgba(255, 171, 143, 0.9);
+  outline-offset: 3px;
 }
 
 /* ─── Skeleton loading ─────────────────────────── */
@@ -265,8 +243,8 @@ html {
 }
 
 body {
-  background-color: #0a0c14;
-  color: #edf1f4;
+  background-color: #0c0a1d;
+  color: #f6f1ff;
   font-family: var(--font-body);
   min-height: 100vh;
   overflow-x: hidden;
@@ -284,17 +262,17 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(139, 148, 157, 0.45);
+  background: rgba(151, 142, 182, 0.4);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(186, 194, 201, 0.8);
+  background: rgba(203, 195, 226, 0.8);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 148, 157, 0.45) transparent;
+  scrollbar-color: rgba(151, 142, 182, 0.45) transparent;
 }
 
 /* Hide scrollbar for mood filter */
@@ -309,8 +287,8 @@ body {
 
 /* ─── Selection ─────────────────────────────── */
 ::selection {
-  background: rgba(255, 95, 31, 0.3);
-  color: #edf1f4;
+  background: rgba(255, 171, 143, 0.3);
+  color: #f6f1ff;
 }
 
 /* ─── Text clamping ──────────────────────────── */
@@ -333,64 +311,32 @@ body {
   text-wrap: balance;
 }
 
-/* ─── Antigravity noise texture overlay ───────── */
+/* ─── Film grain ─────────────────────────────────
+   Over everything, very lightly. It is what stops a long soft gradient from
+   banding, and it is most of why the page feels like a photograph of a sky. */
 .noise-overlay::after {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 1000;
-  opacity: 0.025;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
-  background-size: 200px 200px;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.96 0 0 0 0 0.92 0.6 0.6 0.6 0 -0.4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 256px 256px;
 }
-
 
 /* ─── Text gradient utility ─────────────────── */
 .text-gradient-cosmic {
-  background: linear-gradient(135deg, #edf1f4 0%, #ff5f1f 50%, #5b93f2 100%);
+  background: linear-gradient(135deg, #f6f1ff 0%, #ffab8f 50%, #a99bff 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 /* ─── Glow utilities ─────────────────────────── */
-.glow-blue  { text-shadow: 0 0 20px rgba(91, 147, 242, 0.8); }
-.glow-pink  { text-shadow: 0 0 20px rgba(240, 64, 46, 0.8); }
-.glow-violet { text-shadow: 0 0 20px rgba(255, 95, 31, 0.8); }
-
-/* ─── Search field bezel ─────────────────────────────────────
-   The panning highlight (rainbowPan) is gone: nothing moves that the user
-   didn't move. The bezel itself stays, static, so the field keeps its lit
-   edge until the search row is rebuilt (W3-A: static, lit on :focus-within,
-   in search.css). The class name is kept: it is referenced from the search
-   markup.
-
-   It holds the old pan's rest frame: the band is 300% wide and parked at
-   its left end, so the ring shows only the first third — brushed aluminium
-   going grey → white → a touch of key yellow. Without the 300% the whole
-   band shows at once (yellow, orange and blue round the edge), which is the
-   six-stop rainbow an earlier pass removed for belonging to no palette. */
-.search-rainbow {
-  background-image: linear-gradient(
-    90deg,
-    #8b949d, #e7ebee, #ffc816, #ff5f1f, #5b93f2, #8b949d
-  );
-  background-size: 300% 100%;
-  background-position: 0% 50%;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4);
-}
-
-/* ─── Woven brown crate (the Crate page theme) ── */
-.crate-weave {
-  background-color: #2a1c10;
-  background-image:
-    repeating-linear-gradient( 45deg, rgba(120, 78, 40, 0.55) 0 10px, rgba(70, 44, 22, 0.55) 10px 20px),
-    repeating-linear-gradient(-45deg, rgba(120, 78, 40, 0.30) 0 10px, rgba(45, 28, 14, 0.30) 10px 20px),
-    linear-gradient(180deg, rgba(20, 12, 6, 0.35), rgba(10, 6, 3, 0.6));
-  background-blend-mode: overlay, overlay, normal;
-  box-shadow: inset 0 1px 0 rgba(255, 210, 150, 0.12), -20px 0 60px rgba(0, 0, 0, 0.5);
-}
+.glow-blue  { text-shadow: 0 0 20px rgba(169, 155, 255, 0.8); }
+.glow-pink  { text-shadow: 0 0 20px rgba(255, 111, 145, 0.8); }
+.glow-violet { text-shadow: 0 0 20px rgba(255, 171, 143, 0.8); }
 
 /* ─── Respect reduced-motion: calm everything down ── */
 @media (prefers-reduced-motion: reduce) {
@@ -404,22 +350,10 @@ body {
   }
 }
 
-/* ─── Surfaces: opaque deck, not glass ───────────
-   These were the backdrop-filter recipes (blur 8–22px plus saturate). A
-   backdrop blur re-rasterises everything behind it on every frame that
-   anything behind it moves, and the app stacked several over a scrolling
-   grid. The names are kept so existing markup still gets a surface, but the
-   surface is now the deck itself at 95%: opaque enough to read on, with no
-   filter. An inline `background` on the element still wins over this.
-
-   Interim, until their owners move them onto the deck: every current user
-   sets an inline translucent background, so for them this rule paints
-   nothing, and losing the blur left them see-through rather than opaque —
-   the dock's crate and heart keys (W2-H, rgba(24,24,34,.78)), the album
-   title bar and visual toggle (W2-C, white at 8–10%), the Visualizer's bar
-   (W2-D) and VisualCanvas's toggle (rgba(10,10,18,.66)). It is not forced
-   with !important: the dock's active key is white through the same inline
-   style, and would go dark under its dark icon. */
+/* ─── Surfaces: night, not glass ─────────────────
+   A backdrop blur re-rasterises everything behind it on every frame that
+   anything behind it moves, so nothing here has one. A surface is the night
+   itself, a step lighter, at 95%. */
 .glass,
 .glass-sm,
 .glass-lg {
@@ -451,15 +385,15 @@ body {
   border-radius: 50%;
   --tape-edge: 70%;
   background:
-    radial-gradient(circle, #0a0c14 0 8%, transparent 9%),
+    radial-gradient(circle, #0c0a1d 0 8%, transparent 9%),
     radial-gradient(
       circle,
       transparent 0 25%,
-      #0a0c14 26% 31%,
+      #0c0a1d 26% 31%,
       #3a2a20 32% var(--tape-edge),
       transparent calc(var(--tape-edge) + 1%)
     ),
-    repeating-conic-gradient(#f3e6cc 0deg 44deg, #7a6a55 44deg 60deg);
+    repeating-conic-gradient(#fbeede 0deg 44deg, #7a6a55 44deg 60deg);
   /* Clip the teeth to the hub: without this the conic layer shows through
      beyond the tape as a ring of spikes. */
   -webkit-mask-image: radial-gradient(circle, #000 0 25.5%, transparent 26%),
@@ -489,8 +423,8 @@ body {
    A service that can build the playlist glows like a powered LED — a slow
    breath, not a blink. */
 @keyframes lampBreath {
-  0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(126, 217, 174, 0.85); }
-  50% { opacity: 0.7; box-shadow: 0 0 3px rgba(126, 217, 174, 0.4); }
+  0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(143, 230, 224, 0.85); }
+  50% { opacity: 0.7; box-shadow: 0 0 3px rgba(143, 230, 224, 0.4); }
 }
 .lamp-live { animation: lampBreath 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {

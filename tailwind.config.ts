@@ -9,12 +9,8 @@ const config: Config = {
   ],
   theme: {
     extend: {
-      /* Walkman palette. Values live as CSS custom properties in
-         app/globals.css — see the comment there for where each colour comes
-         from and what it means. Tokens are named for the part of the machine
-         they belong to, so a class says what it is rather than what hue it
-         happens to be: `bg-deck` is the housing, `text-sony` is the transport
-         button, `border-chrome-500` is brushed trim.
+      /* The dusk palette. Values live as CSS custom properties in
+         app/globals.css; see the comment there for what each colour is for.
 
          Each reads the -rgb channel twin with <alpha-value>, because that is
          the only shape Tailwind 3 can apply `/60`-style opacity to. A bare
@@ -40,24 +36,18 @@ const config: Config = {
           400: "rgb(var(--ink-400-rgb) / <alpha-value>)",
           600: "rgb(var(--ink-600-rgb) / <alpha-value>)",
         },
-        sony: "rgb(var(--sony-orange-rgb) / <alpha-value>)",
-        tps: "rgb(var(--tps-blue-rgb) / <alpha-value>)",
-        sport: "rgb(var(--sport-yellow-rgb) / <alpha-value>)",
-        vu: "rgb(var(--vu-red-rgb) / <alpha-value>)",
-        lcd: "rgb(var(--lcd-green-rgb) / <alpha-value>)",
-        /* The painted housing in the chosen finish, and the ink printed on it
-           (app/styles/finish.css). */
-        housing: {
-          DEFAULT: "rgb(var(--housing-rgb) / <alpha-value>)",
-          ink: "rgb(var(--housing-ink-rgb) / <alpha-value>)",
-        },
-        cream: "rgb(var(--label-cream-rgb) / <alpha-value>)",
+        peach: "rgb(var(--peach-rgb) / <alpha-value>)",
+        lilac: "rgb(var(--lilac-rgb) / <alpha-value>)",
+        butter: "rgb(var(--butter-rgb) / <alpha-value>)",
+        rose: "rgb(var(--rose-rgb) / <alpha-value>)",
+        aqua: "rgb(var(--aqua-rgb) / <alpha-value>)",
+        cream: "rgb(var(--cream-rgb) / <alpha-value>)",
         tape: "rgb(var(--tape-brown-rgb) / <alpha-value>)",
       },
       fontFamily: {
         display: ["var(--font-body)", "system-ui", "sans-serif"],
         body: ["var(--font-body)", "system-ui", "sans-serif"],
-        mono: ["var(--font-mono)", "monospace"],
+        mono: ["var(--font-body), sans-serif", { fontFeatureSettings: '"tnum"' }],
       },
       backgroundImage: {
         /* The two signature surfaces. Their values live in app/globals.css so a
@@ -65,10 +55,6 @@ const config: Config = {
            literals at ten call sites. */
         faceplate: "var(--grad-faceplate)",
         transport: "var(--grad-transport)",
-        /* Brushed aluminium: a fine vertical grain over a metal tone. */
-        brushed:
-          "repeating-linear-gradient(90deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 3px), " +
-          "linear-gradient(180deg, #2a323b 0%, #19202f 55%, #151b21 100%)",
       },
       /* The motion scale (lib/motion.ts DUR / EASE / SPRING_CSS), read from the
          custom properties in app/globals.css so reduced motion can zero them
@@ -141,17 +127,15 @@ const config: Config = {
         },
       },
       boxShadow: {
-        /* A lit control, not a neon sign: a tight halo the colour of the part
-           itself, over the deep shadow a physical object casts. */
-        sony: "0 0 18px rgba(255,95,31,0.45), 0 0 52px rgba(255,95,31,0.18)",
-        tps: "0 0 18px rgba(91,147,242,0.45), 0 0 52px rgba(91,147,242,0.18)",
-        sport: "0 0 18px rgba(255,200,22,0.45), 0 0 52px rgba(255,200,22,0.18)",
-        vu: "0 0 18px rgba(240,64,46,0.45), 0 0 52px rgba(240,64,46,0.18)",
-        /* A physical key: bezel highlight above, dark well below — and the
-           same key while it is held down. */
-        key: "inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.5), 0 2px 5px rgba(0,0,0,0.55)",
-        keyed: "inset 0 2px 5px rgba(0,0,0,0.65), inset 0 -1px 0 rgba(255,255,255,0.08)",
-        "card-hover": "0 30px 80px rgba(0,0,0,0.8), 0 0 40px rgba(91,147,242,0.10)",
+        /* Light from the thing itself, over the depth it hangs at. */
+        peach: "0 0 26px rgba(255,171,143,0.38), 0 0 70px rgba(255,171,143,0.16)",
+        lilac: "0 0 26px rgba(169,155,255,0.38), 0 0 70px rgba(169,155,255,0.16)",
+        butter: "0 0 26px rgba(255,223,158,0.38), 0 0 70px rgba(255,223,158,0.16)",
+        rose: "0 0 26px rgba(255,111,145,0.38), 0 0 70px rgba(255,111,145,0.16)",
+        /* A soft key, and the same key held down. */
+        key: "inset 0 0 0 1px rgba(246,241,255,0.1), 0 6px 20px rgba(6,3,20,0.35)",
+        keyed: "inset 0 0 0 1px rgba(246,241,255,0.14)",
+        "card-hover": "0 30px 80px rgba(6,3,20,0.7), 0 0 60px rgba(169,155,255,0.14)",
       },
     },
   },

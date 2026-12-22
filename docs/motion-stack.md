@@ -50,14 +50,14 @@ with licences and caveats in `.claude/skills/THIRD_PARTY.md`. Pulsar's own
 | 5 | [motiondivision/motion](https://github.com/motiondivision/motion) | All UI motion: sheets, presence, layout, crate dock bump, tiles. Migrated from `framer-motion` to `motion/react`. | everywhere; tokens in `lib/motion.ts` |
 | 6 | [greensock/GSAP](https://github.com/greensock/GSAP) | "How it was flipped" timeline on each sample pair: cable draws (DrawSVG), signal dot rides it (MotionPath), timings resolve (ScrambleText). | `lib/gsapLoader.ts`, `components/samples/*`, `components/SamplePage.tsx` |
 | 7 | [juliangarnier/anime](https://github.com/juliangarnier/anime) | Sample lineage graph: new edges draw in, new nodes pop from their parent, ripple on expand. | `lib/animeLoader.ts`, `components/SampleGraph.tsx` |
-| 9 | [rive-app/rive-wasm](https://github.com/rive-app/rive-wasm) | LCD display in the now-playing bar; `isPlaying` / `trackProgress` state-machine inputs and text runs driven by the player (≥1024 px). | `components/RiveDeck.tsx`, `public/rive/` (MIT asset + OFL font, see `NOTICE.md`) |
+| 9 | [rive-app/rive-wasm](https://github.com/rive-app/rive-wasm) | An LCD whose text and progress line are state-machine inputs driven by the player. The floating player has no glass to put it behind any more, so no page draws it at the moment; the component and its test are kept working. | `components/RiveDeck.tsx`, `public/rive/` (MIT asset + OFL font, see `NOTICE.md`) |
 | 10 | [LottieFiles/dotlottie-web](https://github.com/LottieFiles/dotlottie-web) | Cassette "thinking" loader in the Selector, generated as shape-only Lottie in code. | `scripts/motion/build-lottie.ts` → `public/lottie/`, `components/TapeLoader.tsx` |
 
-### 3D — `/experience`
+### 3D: the home sky, Clips, mixtapes (`lib/orbit`, see [`look.md`](look.md)) and `/experience`
 
 | # | Repo | Job |
 |---|---|---|
-| 11 | [mrdoob/three.js](https://github.com/mrdoob/three.js) | renderer, geometry, canvas-drawn sleeves/discs/tapes |
+| 11 | [mrdoob/three.js](https://github.com/mrdoob/three.js) | renderer, geometry, canvas-drawn sleeves/discs/tapes; `lib/orbit` uses it directly, `/experience` through R3F |
 | 12 | [pmndrs/react-three-fiber](https://github.com/pmndrs/react-three-fiber) | the scene as React (`components/three/*`) |
 | 13 | [pmndrs/drei](https://github.com/pmndrs/drei) | two performance helpers only, in `Experience3D.tsx`: `<AdaptiveDpr>`, and the `<PerformanceMonitor>` that drops DPR to 1 when frames decline (back to the tier cap when they recover) and, if it keeps flip-flopping, drops the fx tier to lite (no postprocessing). The camera rig (`Observatory.tsx`) and the crate's contact shadow (`CrateScene.tsx`) are hand-written on R3F/three, not Drei. |
 | 14 | [pmndrs/react-three-rapier](https://github.com/pmndrs/react-three-rapier) | "dig the crate": the visitor's own records drop into a crate and can be flicked (`RecordsPhysics.tsx`; wasm loads only when the set-piece starts) |

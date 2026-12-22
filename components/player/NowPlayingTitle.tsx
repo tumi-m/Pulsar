@@ -69,7 +69,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
   className = "",
 }: NowPlayingTitleProps) {
   const state = usePlayerState();
-  const { current, lastMove, error, skipNote, loading, hasAudio, shuffle, mode } = state;
+  const { current, playing, lastMove, error, skipNote, loading, hasAudio, shuffle, mode } = state;
   const reduced = useReducedMotion();
   const dir = swapDirFor(lastMove);
   // Read at the render a skip causes, which is when it matters.
@@ -143,13 +143,12 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
               data-np-title={current.id}
               className="flex h-11 w-full min-w-0 items-center gap-3"
             >
-              <span
-                className={`relative h-11 w-11 flex-shrink-0 overflow-hidden ${
-                  mini ? "rounded-lg ring-1 ring-white/10" : "rounded-md"
-                }`}
-              >
-                <Artwork src={current.artwork_url} artist={current.artist} title={current.title} sizes="44px" />
-                {artOverlay}
+              <span className="np-art" data-out={playing || undefined}>
+                <span className="np-disc" aria-hidden />
+                <span className="np-cover">
+                  <Artwork src={current.artwork_url} artist={current.artist} title={current.title} genre={current.genre} sizes="44px" />
+                  {artOverlay}
+                </span>
               </span>
               <span className="min-w-0 flex-1 text-left">
                 <span
@@ -162,7 +161,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
                 {status ? (
                   <span
                     className={`mt-0.5 block truncate text-[13px] font-medium ${
-                      status.tone === "warn" ? "text-sport" : "text-ink/65"
+                      status.tone === "warn" ? "text-butter" : "text-ink/65"
                     }`}
                   >
                     {status.text}
@@ -171,8 +170,8 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
                   <span className="mt-0.5 block truncate">{meta}</span>
                 ) : (
                   <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                    {chips && shuffle && <Chip tone="sport">SHUF</Chip>}
-                    {chips && !shuffle && mode === "cont" && <Chip tone="lcd">CONT</Chip>}
+                    {chips && shuffle && <Chip tone="butter">SHUF</Chip>}
+                    {chips && !shuffle && mode === "cont" && <Chip tone="aqua">CONT</Chip>}
                     <span className="truncate text-[13px] leading-tight text-ink/75">{current.artist}</span>
                   </span>
                 )}
@@ -190,11 +189,11 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
   );
 });
 
-function Chip({ tone, children }: { tone: "sport" | "lcd"; children: ReactNode }) {
+function Chip({ tone, children }: { tone: "butter" | "aqua"; children: ReactNode }) {
   return (
     <span
-      className={`flex-shrink-0 rounded-[4px] border px-1 font-mono text-[13px] font-bold leading-[12px] tracking-[0.04em] ${
-        tone === "sport" ? "border-sport/50 text-sport" : "border-lcd/50 text-lcd"
+      className={`flex-shrink-0 rounded-full border px-1.5 font-mono text-[11px] font-medium leading-[14px] ${
+        tone === "butter" ? "border-butter/50 text-butter" : "border-aqua/50 text-aqua"
       }`}
     >
       {children}
@@ -225,17 +224,16 @@ export function MiniDeck() {
   );
 }
 
-/** "0:14 / 0:30" in LCD green — the only part of the strip that ticks. */
+/** "0:14 / 0:30", the only part of the strip that ticks. */
 function MiniTime() {
   const { elapsed, duration } = useTransport();
   return (
     <span
-      className="font-mono text-[13px] tabular-nums text-lcd/80"
-      style={{ textShadow: "0 0 5px rgba(126,217,174,0.4)" }}
+      className="font-mono text-[13px] tabular-nums text-ink/75"
     >
       {/* The length used to fall back to a hard-coded "0:30" — a guess shown as a fact. */}
       {duration ? clock(elapsed) : "-:--"} / {duration ? clock(duration) : "-:--"}
-      <span className="ml-1.5 text-lcd/40">preview</span>
+      <span className="ml-1.5 text-ink/50">preview</span>
     </span>
   );
 }
@@ -280,7 +278,7 @@ function MiniScrub() {
       }}
       className="group absolute inset-x-0 top-0 z-10 h-4 cursor-pointer touch-none"
     >
-      <div className="absolute inset-x-0 top-0 h-[3px] overflow-hidden bg-deck shadow-[inset_0_1px_1px_rgba(0,0,0,0.8)]">
+      <div className="absolute inset-x-0 top-0 h-[3px] overflow-hidden bg-ink/10">
         {/* scaleX, not width, and no transition: a skip resets it in one frame. */}
         <div className="np-scrub-fill h-full w-full bg-transport" style={{ transform: `scaleX(${p})`, transition: "none" }} />
       </div>

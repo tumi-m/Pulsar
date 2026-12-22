@@ -50,9 +50,6 @@ import { TapeLoader } from "./TapeLoader";
 
 const LABEL = "Selector — find music by describing it";
 
-/** The panel: opaque deck, the same in both shells. */
-const SURFACE = "rgb(17,21,31)";
-
 /**
  * How long the result rows take to lay down: staggerParent's cap (0.4 s for
  * the whole list, however long). The new turn's bubble scrolls up once they
@@ -422,10 +419,10 @@ export function AiChat({ releases }: AiChatProps) {
   // in keyword mode? Honest status instead of a silent fallback.
   const status =
     thinking || !lastTurn
-      ? { label: thinking ? "Listening…" : "Standby", color: "#ff5f1f" }
+      ? { label: thinking ? "Listening…" : "Standby", color: "#ffab8f" }
       : lastTurn.source === "llm"
         ? { label: lastTurn.model ?? "DeepSeek", color: "#1DB954" }
-        : { label: "Keyword mode", color: "#ffc816" };
+        : { label: "Keyword mode", color: "#ffdf9e" };
 
   if (!mod) return null;
   const { BottomSheet, PanelBackHost, PanelViews, scrimVariants } = mod;
@@ -466,7 +463,7 @@ export function AiChat({ releases }: AiChatProps) {
       >
         {turns.length === 0 && !thinking && (
           <div className="mx-auto flex h-full min-h-[30dvh] max-w-2xl flex-col justify-center">
-            <p className="font-wide text-[26px] font-extrabold leading-[1.1] tracking-[-0.015em] sm:text-[34px]">
+            <p className="font-wide text-[26px] font-light leading-[1.1] tracking-[-0.035em] sm:text-[34px]">
               What should the room sound like?
             </p>
             <Prompts onAsk={run} className="mt-5" />
@@ -506,7 +503,7 @@ export function AiChat({ releases }: AiChatProps) {
 
       {/* composer */}
       <div className="relative border-t border-white/[0.08] p-3 pt-2.5 sm:p-4 sm:pt-3">
-        <div className="flex items-end gap-2 rounded-xl bg-black/45 p-2 shadow-[inset_0_2px_5px_rgba(0,0,0,0.7)] ring-1 ring-white/[0.12] focus-within:ring-2 focus-within:ring-sony">
+        <div className="flex items-end gap-2 well rounded-[26px] p-2">
           <textarea
             // Opening a conversation puts the cursor where you type (PanelViews
             // focuses this on the push), not on the Close button that happens
@@ -587,7 +584,6 @@ export function AiChat({ releases }: AiChatProps) {
         coverBar
         height="100dvh"
         className="relative"
-        style={{ background: SURFACE }}
       >
         {body}
       </BottomSheet>
@@ -623,10 +619,9 @@ export function AiChat({ releases }: AiChatProps) {
                 aria-modal="true"
                 aria-label={LABEL}
                 {...sheet(reduce, false)}
-                className="pointer-events-auto relative flex h-[min(88dvh,50rem)] w-[min(92vw,66rem)] flex-col overflow-hidden rounded-3xl border border-white/15 text-ink outline-none focus-visible:outline-none 2xl:h-[min(90dvh,56rem)] 2xl:w-[min(88vw,80rem)]"
+                className="panel-sky pointer-events-auto relative flex h-[min(88dvh,50rem)] w-[min(92vw,66rem)] flex-col overflow-hidden rounded-[32px] border border-white/10 text-ink outline-none focus-visible:outline-none 2xl:h-[min(90dvh,56rem)] 2xl:w-[min(88vw,80rem)]"
                 style={{
-                  background: SURFACE,
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.2), 0 24px 70px rgba(0,0,0,0.55)",
+                  boxShadow: "0 40px 120px rgb(4 2 16 / 0.6)",
                 }}
               >
                 {body}
@@ -648,10 +643,10 @@ function Prompts({ onAsk, className = "" }: { onAsk: (q: string) => void; classN
           <button
             type="button"
             onClick={() => onAsk(s)}
-            className="group flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left text-[16px] text-ink/85 transition-colors duration-instant hover:text-ink active:text-sony"
+            className="group flex min-h-12 w-full items-center justify-between gap-3 py-2 text-left text-[16px] text-ink/85 transition-colors duration-instant hover:text-ink active:text-peach"
           >
             <span>{s[0].toUpperCase() + s.slice(1)}</span>
-            <ArrowRight size={17} className="flex-shrink-0 text-ink/65 group-hover:text-sony" aria-hidden />
+            <ArrowRight size={17} className="flex-shrink-0 text-ink/65 group-hover:text-peach" aria-hidden />
           </button>
         </li>
       ))}
@@ -663,20 +658,20 @@ function Prompts({ onAsk, className = "" }: { onAsk: (q: string) => void; classN
 function SurveyPictures() {
   return (
     <span className="grid grid-cols-2 gap-1.5" aria-hidden>
-      <span className="aspect-square rounded-md bg-[linear-gradient(180deg,#20304e_0%,#8a3b45_52%,#e8743a_78%,#1b1010_79%)] bg-cover">
-        <span className="mx-auto mt-[42%] block aspect-square w-[34%] rounded-full bg-[#ffc816]" />
+      <span className="aspect-square rounded-xl bg-[linear-gradient(180deg,#20304e_0%,#8a3b45_52%,#e8743a_78%,#1b1010_79%)] bg-cover">
+        <span className="mx-auto mt-[42%] block aspect-square w-[34%] rounded-full bg-[#ffdf9e]" />
       </span>
-      <span className="relative aspect-square overflow-hidden rounded-md bg-[#071522]">
+      <span className="relative aspect-square overflow-hidden rounded-xl bg-[#071522]">
         {[26, 44, 62, 80].map((t) => (
           <span key={t} className="absolute inset-x-[-25%] h-[40%] rounded-[100%] border-t-2 border-[#6ea3db]" style={{ top: `${t}%` }} />
         ))}
       </span>
-      <span className="flex aspect-square items-center justify-center rounded-md bg-[#2b1a10]">
+      <span className="flex aspect-square items-center justify-center rounded-xl bg-[#2b1a10]">
         <span className="flex aspect-square w-[74%] items-center justify-center rounded-full bg-[repeating-radial-gradient(circle,#0d0a08_0_3px,#241a13_3px_5px)]">
-          <span className="aspect-square w-[34%] rounded-full bg-[#ffc816]" />
+          <span className="aspect-square w-[34%] rounded-full bg-[#ffdf9e]" />
         </span>
       </span>
-      <span className="aspect-square rounded-md bg-[#0b0f14] bg-[linear-gradient(rgba(255,95,31,0.65)_1.5px,transparent_1.5px),linear-gradient(90deg,rgba(255,95,31,0.65)_1.5px,transparent_1.5px)] bg-[size:18px_18px]" />
+      <span className="aspect-square rounded-xl bg-[#0b0f14] bg-[linear-gradient(rgba(255,171,143,0.65)_1.5px,transparent_1.5px),linear-gradient(90deg,rgba(255,171,143,0.65)_1.5px,transparent_1.5px)] bg-[size:18px_18px]" />
     </span>
   );
 }
@@ -723,7 +718,7 @@ function Chooser({
         className="grid min-h-0 flex-1 content-start gap-8 overflow-y-auto overscroll-contain px-5 py-6 lg:grid-cols-[1.35fr_1fr] lg:content-center lg:gap-14 lg:px-12"
       >
         <motion.div variants={item} initial={initial}>
-          <h3 className="font-wide text-[30px] font-extrabold leading-[1.05] tracking-[-0.02em] lg:text-[44px]">
+          <h3 className="font-wide text-[30px] font-light leading-[1.05] tracking-[-0.035em] lg:text-[44px]">
             What should the room sound like?
           </h3>
           <form
@@ -731,7 +726,7 @@ function Chooser({
               e.preventDefault();
               if (q.trim()) onAsk(q.trim());
             }}
-            className="mt-6 flex items-center gap-2 rounded-xl bg-black/45 p-2 shadow-[inset_0_2px_5px_rgba(0,0,0,0.7)] ring-1 ring-white/[0.12] focus-within:ring-2 focus-within:ring-sony"
+            className="mt-6 flex items-center gap-2 well rounded-[26px] p-2"
           >
             <input
               value={q}
@@ -749,7 +744,7 @@ function Chooser({
           </form>
           <Prompts onAsk={onAsk} className="mt-5" />
           {talking && (
-            <button type="button" onClick={() => onAsk("")} className="deck-key press-key mt-5 h-11 px-4 text-[14px] font-semibold">
+            <button type="button" onClick={() => onAsk("")} className="deck-key press-key mt-5 h-11 px-4 text-[14px] font-medium">
               Back to your conversation
             </button>
           )}
@@ -759,11 +754,11 @@ function Chooser({
           variants={item}
           initial={initial}
           onClick={onSurvey}
-          className="press-surface grid grid-cols-[112px_1fr] items-center gap-5 rounded-2xl bg-white/[0.06] p-4 text-left ring-1 ring-inset ring-white/[0.1] transition-colors duration-fast hover:bg-white/[0.09] lg:block lg:self-center lg:p-5"
+          className="press-surface grid grid-cols-[112px_1fr] items-center gap-5 rounded-[28px] bg-white/[0.06] p-4 text-left ring-1 ring-inset ring-white/[0.1] transition-colors duration-fast hover:bg-white/[0.09] lg:block lg:self-center lg:p-5"
         >
           <SurveyPictures />
           <span className="block lg:mt-5">
-            <span className="block text-[18px] font-bold leading-tight">No words? Pick pictures</span>
+            <span className="block text-[18px] font-semibold leading-tight">No words? Pick pictures</span>
             <span className="mt-1.5 block text-[15px] leading-snug text-ink/75">
               The visual survey: {QUIZ.length} pairs, tap the one that feels like you.
             </span>
@@ -797,7 +792,7 @@ function SurveyStart({ onBack, onStart, onClose }: { onBack: () => void; onStart
           <SurveyPictures />
         </span>
         <div>
-          <p className="font-wide text-[28px] font-extrabold leading-[1.08] tracking-[-0.02em] sm:text-[34px]">
+          <p className="font-wide text-[28px] font-light leading-[1.08] tracking-[-0.035em] sm:text-[34px]">
             {QUIZ.length} pairs of pictures
           </p>
           <p className="mt-3 text-[16px] leading-relaxed text-ink/80">
@@ -860,9 +855,9 @@ const TurnBlock = memo(function TurnBlock({
     turn.id,
   ]);
   const chips = [
-    ...turn.signals.moods.map((v) => ({ kind: "moods" as const, v, color: "rgba(255,95,31,0.5)" })),
-    ...turn.signals.genres.map((v) => ({ kind: "genres" as const, v, color: "rgba(91,147,242,0.5)" })),
-    ...turn.signals.decades.map((v) => ({ kind: "decades" as const, v, color: "rgba(255,200,22,0.5)" })),
+    ...turn.signals.moods.map((v) => ({ kind: "moods" as const, v, color: "rgba(255,171,143,0.5)" })),
+    ...turn.signals.genres.map((v) => ({ kind: "genres" as const, v, color: "rgba(169,155,255,0.5)" })),
+    ...turn.signals.decades.map((v) => ({ kind: "decades" as const, v, color: "rgba(255,223,158,0.5)" })),
   ];
 
   return (
@@ -872,7 +867,7 @@ const TurnBlock = memo(function TurnBlock({
         <p
           ref={bubbleRef}
           data-selector-bubble=""
-          className="max-w-[85%] rounded-2xl rounded-br-md bg-white/[0.12] px-4 py-2.5 text-[16px] leading-relaxed text-ink"
+          className="max-w-[85%] rounded-[28px] rounded-br-md bg-white/[0.12] px-4 py-2.5 text-[16px] leading-relaxed text-ink"
         >
           {turn.prompt}
         </p>
@@ -886,7 +881,7 @@ const TurnBlock = memo(function TurnBlock({
               key={`${kind}-${v}`}
               onClick={() => isLast && onDropSignal(kind, v)}
               title={isLast ? `Drop “${v}” and re-curate` : v}
-              className={`rounded-md border px-2.5 py-1.5 text-[13px] font-semibold text-ink/85 transition-colors duration-fast ${
+              className={`rounded-xl border px-2.5 py-1.5 text-[13px] font-semibold text-ink/85 transition-colors duration-fast ${
                 isLast ? "hover:border-white/40 hover:text-ink" : "opacity-70"
               }`}
               style={{ borderColor: color, backgroundColor: `${color.slice(0, 7)}1a` }}
@@ -898,7 +893,7 @@ const TurnBlock = memo(function TurnBlock({
       )}
 
       {turn.results.length === 0 ? (
-        <p className="rounded-2xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-[13px] text-ink/70">
+        <p className="rounded-[28px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 text-[13px] text-ink/70">
           Nothing in the catalog matches that yet — try different words, a genre, or an era.
         </p>
       ) : (
@@ -940,7 +935,7 @@ const TurnBlock = memo(function TurnBlock({
               {turn.results.length > visible && (
                 <button
                   onClick={() => setVisible((v) => v + 12)}
-                  className="min-h-10 px-1 text-[14px] font-semibold text-ink/80 hover:text-ink"
+                  className="min-h-10 px-1 text-[14px] font-medium text-ink/80 hover:text-ink"
                 >
                   +{Math.min(12, turn.results.length - visible)} more
                 </button>
@@ -948,14 +943,14 @@ const TurnBlock = memo(function TurnBlock({
               {visible > 12 && (
                 <button
                   onClick={() => setVisible(12)}
-                  className="min-h-10 px-1 text-[14px] font-semibold text-ink/80 hover:text-ink"
+                  className="min-h-10 px-1 text-[14px] font-medium text-ink/80 hover:text-ink"
                 >
                   Less
                 </button>
               )}
               <button
                 onClick={() => onCrateAll(turn.results)}
-                className="deck-key press-key min-h-10 px-3.5 text-[14px] font-semibold"
+                className="deck-key press-key min-h-10 px-3.5 text-[14px] font-medium"
               >
                 Add all to crate
               </button>
@@ -986,7 +981,7 @@ const ResultRow = memo(function ResultRow({
   return (
     <motion.div
       variants={variants}
-      className="press-surface group flex items-start gap-3 rounded-xl p-2.5 transition-colors duration-fast hover:bg-white/[0.06] sm:gap-4 sm:p-3"
+      className="press-surface group flex items-start gap-3 rounded-[20px] p-2.5 transition-colors duration-fast hover:bg-white/[0.06] sm:gap-4 sm:p-3"
     >
       {/* 30-second preview. Always visible (a phone has no hover to reveal
           it), and it shows real transport state: pause while this row is
@@ -996,7 +991,7 @@ const ResultRow = memo(function ResultRow({
         onClick={() => (isThis ? toggle() : playFrom(queue, index))}
         aria-label={state === "playing" ? `Pause ${r.title}` : `Play a preview of ${r.title}`}
         aria-busy={state === "loading" || undefined}
-        className="group/art relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-xl sm:h-[88px] sm:w-[88px]"
+        className="group/art relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-[20px] sm:h-[88px] sm:w-[88px]"
       >
         <Artwork src={r.artwork_url} artist={r.artist} title={r.title} sizes="(min-width: 640px) 88px, 64px" />
         <span
@@ -1006,8 +1001,8 @@ const ResultRow = memo(function ResultRow({
         >
           {/* A key: it goes 1 px down into its well while the art is held. */}
           <span
-            className={`press-key flex h-9 w-9 items-center justify-center rounded-full shadow-key group-active/art:shadow-keyed group-active/art:[translate:0_1px] ${
-              isThis ? "bg-sony text-deck" : "bg-deck/80 text-ink ring-1 ring-ink/40"
+            className={`press-key flex h-9 w-9 items-center justify-center rounded-full group-active/art:[translate:0_1px] ${
+              isThis ? "bg-peach text-deck" : "on-art"
             }`}
           >
             {state === "loading" ? (
@@ -1027,7 +1022,7 @@ const ResultRow = memo(function ResultRow({
           than scroll, so none is ever unreachable. */}
       <div className="min-w-0 flex-1">
         <p
-          className={`text-[15px] font-bold leading-tight sm:text-[17px] ${isThis ? "text-sony" : "text-ink"}`}
+          className={`text-[15px] font-semibold leading-tight sm:text-[17px] ${isThis ? "text-peach" : "text-ink"}`}
           style={{
             display: "-webkit-box",
             WebkitLineClamp: 2,
@@ -1076,7 +1071,7 @@ function CrateToggle({ release }: { release: Release }) {
       aria-label="Add to a crate"
       className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-ink/20 text-ink/70 transition-colors duration-fast hover:border-white/50 active:bg-white/[0.06]"
     >
-      <CrateIcon size={18} filled={inList} className="text-[#c08a4e]" />
+      <CrateIcon size={18} filled={inList} className="text-peach" />
     </button>
   );
 }

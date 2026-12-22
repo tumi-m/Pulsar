@@ -163,9 +163,9 @@ function CrateScene({ reducedMotion, onStage, onDig, onRecords }: CrateSceneProp
     <group>
       {/* Key light warm and high, a TPS-blue rim from behind. Tuned so the
           brightest ink (sport yellow) stays under the bloom threshold. */}
-      <hemisphereLight args={["#dfe6ee", "#19202f", 1.1]} />
+      <hemisphereLight args={["#dfe6ee", "#1d1846", 1.1]} />
       <directionalLight position={[2.5, 6, 5]} intensity={2.3} color="#fff1e0" />
-      <directionalLight position={[-3, 2.5, -4]} intensity={0.9} color="#5b93f2" />
+      <directionalLight position={[-3, 2.5, -4]} intensity={0.9} color="#a99bff" />
       <Crate />
       {reducedMotion ? (
         <StillRecords specs={specs} kit={kit} onStage={onStage} onDig={onDig} />

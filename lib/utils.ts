@@ -5,14 +5,24 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Making a date formatter costs far more than using one, and
+ * `toLocaleDateString` makes one a call: labelling the grid that way took a
+ * third of a second of every visit. Each is made once.
+ */
+export function dateFormat(options: Intl.DateTimeFormatOptions): (date: Date) => string {
+  let format: Intl.DateTimeFormat | undefined;
+  return (date) => {
+    if (Number.isNaN(date.getTime())) return "Invalid Date";
+    format ??= new Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" });
+    return format.format(date);
+  };
+}
+
+const dayMonthYear = dateFormat({ month: "short", day: "numeric", year: "numeric" });
+
 export function formatDate(dateStr: string): string {
-  const date = new Date(dateStr + "T00:00:00Z");
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  return dayMonthYear(new Date(dateStr + "T00:00:00Z"));
 }
 
 /**
@@ -42,14 +52,14 @@ export function isYesterday(dateStr: string, now: number = Date.now()): boolean 
 }
 
 export const MOOD_COLORS: Record<string, { text: string; glow: string; bg: string }> = {
-  euphoric:    { text: "text-sport",  glow: "shadow-[0_0_20px_rgba(255,200,22,0.4)]",   bg: "bg-sport/10" },
-  melancholic: { text: "text-tps",   glow: "shadow-[0_0_20px_rgba(91,147,242,0.4)]",   bg: "bg-tps/10" },
-  energetic:   { text: "text-vu",   glow: "shadow-[0_0_20px_rgba(240,64,46,0.4)]",   bg: "bg-vu/10" },
-  ambient:     { text: "text-sony", glow: "shadow-[0_0_20px_rgba(255,95,31,0.4)]",  bg: "bg-sony/10" },
-  raw:         { text: "text-vu",   glow: "shadow-[0_0_20px_rgba(240,64,46,0.4)]",   bg: "bg-vu/10" },
-  cinematic:   { text: "text-sony", glow: "shadow-[0_0_20px_rgba(255,95,31,0.4)]",  bg: "bg-sony/10" },
-  hypnotic:    { text: "text-lcd",  glow: "shadow-[0_0_20px_rgba(126,217,174,0.4)]",   bg: "bg-lcd/10" },
-  tender:      { text: "text-ink",  glow: "shadow-[0_0_20px_rgba(237,241,244,0.3)]", bg: "bg-ink/5" },
+  euphoric:    { text: "text-butter",  glow: "shadow-[0_0_20px_rgba(255,223,158,0.4)]",   bg: "bg-butter/10" },
+  melancholic: { text: "text-lilac",   glow: "shadow-[0_0_20px_rgba(169,155,255,0.4)]",   bg: "bg-lilac/10" },
+  energetic:   { text: "text-rose",   glow: "shadow-[0_0_20px_rgba(255,111,145,0.4)]",   bg: "bg-rose/10" },
+  ambient:     { text: "text-peach", glow: "shadow-[0_0_20px_rgba(255,171,143,0.4)]",  bg: "bg-peach/10" },
+  raw:         { text: "text-rose",   glow: "shadow-[0_0_20px_rgba(255,111,145,0.4)]",   bg: "bg-rose/10" },
+  cinematic:   { text: "text-peach", glow: "shadow-[0_0_20px_rgba(255,171,143,0.4)]",  bg: "bg-peach/10" },
+  hypnotic:    { text: "text-aqua",  glow: "shadow-[0_0_20px_rgba(143,230,224,0.4)]",   bg: "bg-aqua/10" },
+  tender:      { text: "text-ink",  glow: "shadow-[0_0_20px_rgba(246,241,255,0.3)]", bg: "bg-ink/5" },
 };
 
 export const MOOD_LABELS: Record<string, string> = {
@@ -121,20 +131,20 @@ export function genreBucket(genre: string | null | undefined): GenreBucket | nul
 
 // Color theming per bucket (reuses the neon palette).
 export const GENRE_COLORS: Record<GenreBucket, { text: string; bg: string }> = {
-  "Hip-Hop":        { text: "text-sport",  bg: "bg-sport/10" },
-  "Afrobeats":      { text: "text-sport",  bg: "bg-sport/10" },
-  "Amapiano":       { text: "text-lcd",  bg: "bg-lcd/10" },
-  "House":          { text: "text-tps",   bg: "bg-tps/10" },
-  "Electronic":     { text: "text-tps",   bg: "bg-tps/10" },
-  "Reggae":         { text: "text-lcd",  bg: "bg-lcd/10" },
-  "Soul / R&B":     { text: "text-sony", bg: "bg-sony/10" },
-  "Gospel":         { text: "text-sport",  bg: "bg-sport/10" },
-  "Pop":            { text: "text-lcd",  bg: "bg-lcd/10" },
-  "Rock":           { text: "text-vu",   bg: "bg-vu/10" },
-  "Metal":          { text: "text-vu",   bg: "bg-vu/10" },
-  "Jazz":           { text: "text-sport",  bg: "bg-sport/10" },
-  "Blues":          { text: "text-tps",   bg: "bg-tps/10" },
-  "Latin":          { text: "text-vu",   bg: "bg-vu/10" },
+  "Hip-Hop":        { text: "text-butter",  bg: "bg-butter/10" },
+  "Afrobeats":      { text: "text-butter",  bg: "bg-butter/10" },
+  "Amapiano":       { text: "text-aqua",  bg: "bg-aqua/10" },
+  "House":          { text: "text-lilac",   bg: "bg-lilac/10" },
+  "Electronic":     { text: "text-lilac",   bg: "bg-lilac/10" },
+  "Reggae":         { text: "text-aqua",  bg: "bg-aqua/10" },
+  "Soul / R&B":     { text: "text-peach", bg: "bg-peach/10" },
+  "Gospel":         { text: "text-butter",  bg: "bg-butter/10" },
+  "Pop":            { text: "text-aqua",  bg: "bg-aqua/10" },
+  "Rock":           { text: "text-rose",   bg: "bg-rose/10" },
+  "Metal":          { text: "text-rose",   bg: "bg-rose/10" },
+  "Jazz":           { text: "text-butter",  bg: "bg-butter/10" },
+  "Blues":          { text: "text-lilac",   bg: "bg-lilac/10" },
+  "Latin":          { text: "text-rose",   bg: "bg-rose/10" },
   "Classical":      { text: "text-ink",  bg: "bg-ink/5" },
   "Folk / Country": { text: "text-ink",  bg: "bg-ink/5" },
 };

@@ -343,7 +343,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
           // Opaque deck under the canvas; no backdrop blur (one at most on
           // screen, and never over moving content — this IS moving content).
           // z-chrome: under the transport, which a panel never covers.
-          className="fixed left-1/2 top-16 z-chrome transform-gpu overflow-hidden rounded-2xl border border-white/15 bg-deck/95"
+          className="fixed left-1/2 top-16 z-chrome transform-gpu overflow-hidden rounded-[28px] border border-white/15 bg-deck/95"
           style={{
             x,
             width: `min(${size.w}px, 92vw)`,
@@ -353,8 +353,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
             // left edge, and on desktop it hugged the left instead of centring.
             // panelBounds and resizePanel are built on this centring.
             marginLeft: `max(${-size.w / 2}px, -46vw)`,
-            boxShadow:
-              "inset 0 1px 0 rgba(255,255,255,0.4), inset 0 -2px 10px rgba(0,0,0,0.4), 0 24px 60px rgba(0,0,0,0.6)",
+            boxShadow: "0 26px 70px rgb(4 2 16 / 0.6)",
           }}
         >
           <VisualCanvas release={release} mode={mode} className="absolute inset-0 h-full w-full" />
@@ -365,18 +364,15 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
           <div
             onPointerDown={(e) => dragControls.start(e)}
             className="glass absolute inset-x-0 top-0 z-10 flex cursor-move select-none items-center justify-between gap-3 border-b border-white/10 px-3 py-2"
-            style={{
-              touchAction: "none",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)",
-            }}
+            style={{ touchAction: "none" }}
           >
             <div className="flex min-w-0 items-center gap-2">
               <Move size={12} className="flex-shrink-0 text-ink/65" />
-              <span className="text-[13px] font-semibold text-ink/65">
+              <span className="text-[13px] font-medium text-ink/65">
                 Visualize
               </span>
               <span className="text-ink/55">·</span>
-              <span className="truncate text-[13px] font-semibold text-ink">
+              <span className="truncate text-[13px] font-medium text-ink">
                 {release.title}
               </span>
               <span className="hidden truncate text-[13px] text-ink/70 sm:inline">
@@ -407,20 +403,20 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
               <div
                 key={clip.kind}
                 aria-hidden
-                className="pointer-events-auto flex max-w-full flex-col items-center gap-0.5 rounded-2xl border border-white/15 px-3 py-1.5 text-center duration-fast animate-in fade-in slide-in-from-top-1"
-                style={{ background: "rgba(10,12,20,0.88)" }}
+                className="pointer-events-auto flex max-w-full flex-col items-center gap-0.5 rounded-[28px] border border-white/15 px-3 py-1.5 text-center duration-fast animate-in fade-in slide-in-from-top-1"
+                style={{ background: "rgba(12,10,29,0.88)" }}
               >
                 <span
                   className={`flex items-center gap-2 text-ink ${
                     clip.kind === "error"
                       ? "text-[13px] leading-snug"
-                      : "font-mono text-[13px] font-bold uppercase tabular-nums tracking-[0.04em]"
+                      : "font-mono text-[13px] font-semibold uppercase tabular-nums tracking-[0.04em]"
                   }`}
                 >
-                  <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${clip.kind === "ready" ? "bg-lcd" : "bg-vu"}`} />
+                  <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${clip.kind === "ready" ? "bg-aqua" : "bg-rose"}`} />
                   {status.head}
                   {status.sound !== null && (
-                    <span className={status.sound ? "text-lcd" : "text-ink/70"}>{status.sound ? "· Sound" : "· Silent"}</span>
+                    <span className={status.sound ? "text-aqua" : "text-ink/70"}>{status.sound ? "· Sound" : "· Silent"}</span>
                   )}
                 </span>
                 {status.note && <span className="text-[13px] leading-snug text-ink/75">{status.note}</span>}
@@ -447,11 +443,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
               {/* macOS-style segmented wheel: active pill centred & raised,
                   neighbours scaled down / faded like a rotary picker */}
               <div
-                className="scrollbar-none flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full border border-white/15 p-1"
-                style={{
-                  background: "rgba(14,18,22,0.88)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), inset 0 -2px 6px rgba(0,0,0,0.4), 0 6px 18px rgba(0,0,0,0.4)",
-                }}
+                className="scrollbar-none flex min-w-0 items-center gap-0.5 on-art overflow-x-auto rounded-full p-1"
               >
                 {VISUAL_MODES.map((mo) => {
                   const active = mo.id === mode;
@@ -463,8 +455,8 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                       disabled={busy && !active}
                       className={`flex-shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold transition-[transform,background-color,color,box-shadow] duration-fast ease-out disabled:opacity-30 ${
                         active
-                          ? "scale-105 bg-white text-deck shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
-                          : "scale-90 text-ink/65 hover:text-ink"
+                          ? "bg-label-cream text-deck"
+                          : "text-ink/75 hover:text-ink"
                       }`}
                     >
                       {mo.label}
@@ -516,7 +508,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                   <button
                     onClick={() => void recorder.current?.saveClipFile(clip.file, clip.canShare)}
                     aria-label={clip.canShare ? "Share clip" : "Save clip"}
-                    className="press-key flex h-10 w-10 items-center justify-center rounded-full text-lcd ring-2 ring-lcd/70"
+                    className="press-key flex h-10 w-10 items-center justify-center rounded-full text-aqua ring-2 ring-aqua/70"
                     style={keyGlass}
                   >
                     {clip.canShare ? <Share2 size={16} strokeWidth={2.5} /> : <Download size={16} strokeWidth={2.5} />}
@@ -538,7 +530,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                         cy="20"
                         r={RING_R}
                         fill="none"
-                        stroke="rgb(var(--vu-red-rgb))"
+                        stroke="rgb(var(--rose-rgb))"
                         strokeWidth="2.5"
                         strokeLinecap="round"
                         strokeDasharray={RING_C}
@@ -560,8 +552,8 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                     style={keyGlass}
                   >
                     <span
-                      className="h-3.5 w-3.5 rounded-full bg-vu"
-                      style={{ boxShadow: "0 0 10px rgb(var(--vu-red-rgb) / 0.8)" }}
+                      className="h-3.5 w-3.5 rounded-full bg-rose"
+                      style={{ boxShadow: "0 0 10px rgb(var(--rose-rgb) / 0.8)" }}
                       aria-hidden
                     />
                   </button>

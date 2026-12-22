@@ -3,7 +3,7 @@
  * session. From the palette rather than an arbitrary hue, so a tape never
  * clashes with the machine it is in.
  */
-const JCARD_ACCENTS = ["#ff5f1f", "#5b93f2", "#ffc816", "#7ed9ae", "#f0402e"] as const;
+const JCARD_ACCENTS = ["#ffab8f", "#a99bff", "#ffdf9e", "#8fe6e0", "#ff6f91"] as const;
 
 export function jcardAccent(seed: string): string {
   let h = 0;

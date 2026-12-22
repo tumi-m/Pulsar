@@ -47,7 +47,7 @@ interface ChainResponse {
 
 // Walkman palette, ordered so adjacent roles stay distinguishable:
 // transport orange, housing blue, sport yellow, LCD green, VU red, J-card cream.
-const ROLE_COLORS = ["#ff5f1f", "#5b93f2", "#ffc816", "#7ed9ae", "#f0402e", "#f3e6cc"];
+const ROLE_COLORS = ["#ffab8f", "#a99bff", "#ffdf9e", "#8fe6e0", "#ff6f91", "#fbeede"];
 
 const edgeKey = (e: GraphEdge) => `${e.from}>${e.to}`;
 const songKey = (n: { artist: string; title: string }) => `${n.artist}::${n.title}`.toLowerCase();
@@ -742,7 +742,7 @@ export function SampleGraph({
   };
 
   return (
-    <div className="relative h-[420px] w-full overflow-hidden rounded-2xl border border-white/10 bg-deck-800 md:h-[480px]">
+    <div className="relative h-[420px] w-full overflow-hidden rounded-[28px] border border-white/10 bg-deck-800 md:h-[480px]">
       <svg
         ref={svgRef}
         className="h-full w-full touch-none"
@@ -761,7 +761,7 @@ export function SampleGraph({
               data-edge={edgeKey(e)}
               d={`M${a.x} ${a.y}L${b.x} ${b.y}`}
               fill="none"
-              stroke="rgba(255,95,31,0.35)"
+              stroke="rgba(255,171,143,0.35)"
               strokeWidth={1.5}
             />
           );
@@ -815,7 +815,7 @@ export function SampleGraph({
                     className="pointer-events-none select-none"
                     fontSize={9}
                     fontWeight={700}
-                    fill="rgba(237,241,244,0.9)"
+                    fill="rgba(246,241,255,0.9)"
                   >
                     {n.title.length > 22 ? n.title.slice(0, 21) + "…" : n.title}
                   </text>
@@ -839,9 +839,9 @@ export function SampleGraph({
 
       {/* loading state */}
       {!ready && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#11151f]/80">
-          <Loader2 size={22} className="animate-spin text-sony" />
-          <span className="ml-3 text-[13px] font-semibold text-ink/70">
+        <div className="absolute inset-0 flex items-center justify-center bg-[#15112e]/80">
+          <Loader2 size={22} className="animate-spin text-peach" />
+          <span className="ml-3 text-[13px] font-medium text-ink/70">
             Tracing sample DNA…
           </span>
         </div>
@@ -854,16 +854,16 @@ export function SampleGraph({
             initial={{ opacity: 0, y: reduced ? 0 : 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduced ? 0 : 12 }}
-            className="absolute bottom-3 left-3 right-3 rounded-xl border border-white/[0.12] bg-[#11151f]/90 p-3 md:right-auto md:max-w-sm"
+            className="absolute bottom-3 left-3 right-3 rounded-[20px] border border-white/[0.12] bg-[#15112e]/90 p-3 md:right-auto md:max-w-sm"
           >
-            <p className="truncate text-[13px] font-bold text-ink">{selNode.title}</p>
+            <p className="truncate text-[13px] font-semibold text-ink">{selNode.title}</p>
             <p className="truncate text-[13px] text-ink/70">{selNode.artist}</p>
             <div className="mt-1.5 flex items-center gap-2">
               {selNode.year && (
                 <span className="font-mono text-[13px] text-ink/65">{selNode.year}</span>
               )}
               <span
-                className="rounded-full px-2 py-0.5 text-[13px] font-semibold"
+                className="rounded-full px-2 py-0.5 text-[13px] font-medium"
                 style={{
                   background: `${ROLE_COLORS[selNode.level % ROLE_COLORS.length]}30`,
                   color: ROLE_COLORS[selNode.level % ROLE_COLORS.length],
@@ -875,14 +875,14 @@ export function SampleGraph({
             <div className="mt-2.5 flex gap-2">
               <button
                 onClick={() => onPlayNode(selNode.artist, selNode.title)}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.12]"
+                className="flex items-center gap-1.5 rounded-2xl border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-white/[0.12]"
               >
                 <Play size={11} fill="currentColor" /> Play
               </button>
               <button
                 onClick={() => void expandNode(selNode)}
                 disabled={selNode.loading}
-                className="flex items-center gap-1.5 rounded-lg border border-sony/40 bg-sony/15 px-3 py-1.5 text-[13px] font-semibold text-sony transition-colors hover:bg-sony/25 disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-2xl border border-peach/40 bg-peach/15 px-3 py-1.5 text-[13px] font-medium text-peach transition-colors hover:bg-peach/25 disabled:opacity-50"
               >
                 {selNode.loading ? "Tracing…" : "Expand chain"}
               </button>
@@ -902,7 +902,7 @@ export function SampleGraph({
           </p>
           <button
             onClick={() => setAttempt((n) => n + 1)}
-            className="min-h-9 rounded-[10px] border border-chrome-700/70 bg-deck-600 px-4 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
+            className="deck-key press-key min-h-11 px-5 text-[14px] font-medium"
           >
             Try again
           </button>

@@ -15,11 +15,11 @@ export default function GlobalError({
     <html lang="en" className="dark">
       <body
         className="bg-deck min-h-screen text-ink"
-        style={{ backgroundColor: "#0a0c14", color: "#edf1f4" }}
+        style={{ backgroundColor: "#0c0a1d", color: "#f6f1ff" }}
       >
         <div className="flex min-h-screen flex-col items-center justify-center gap-5 px-6 text-center">
-          <h1 className="text-4xl font-bold tracking-tight md:text-6xl">Pulsar</h1>
-          <p className="text-[13px] font-semibold opacity-60">
+          <h1 className="text-4xl font-semibold tracking-tight md:text-6xl">Pulsar</h1>
+          <p className="text-[13px] font-medium opacity-60">
             Something skipped
           </p>
           <p className="max-w-sm text-[13px] leading-relaxed opacity-70">
@@ -27,7 +27,7 @@ export default function GlobalError({
           </p>
           <button
             onClick={reset}
-            className="mt-2 min-h-[44px] rounded-full bg-white px-6 py-2.5 text-[13px] font-semibold text-black"
+            className="mt-2 min-h-[44px] rounded-full bg-white px-6 py-2.5 text-[13px] font-medium text-black"
           >
             Try again
           </button>

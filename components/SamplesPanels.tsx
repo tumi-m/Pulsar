@@ -13,12 +13,12 @@ interface Suggest {
 }
 
 const FIELD =
-  "h-14 w-full rounded-lg bg-black/45 px-4 text-[17px] text-ink shadow-[inset_0_2px_5px_rgba(0,0,0,0.7)] ring-1 ring-white/[0.14] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-sony";
+  "well h-14 w-full rounded-full px-5 text-[17px] placeholder:text-ink/60";
 
 /** A field's matches, dropped under it. */
 function Matches({ children }: { children: ReactNode }) {
   return (
-    <ul className="absolute z-20 mt-1.5 max-h-72 w-full overflow-auto rounded-lg border border-white/[0.14] bg-deck-700 p-1.5 shadow-[0_16px_36px_rgba(0,0,0,0.55)]">
+    <ul className="absolute z-20 mt-1.5 max-h-72 w-full overflow-auto rounded-2xl border border-white/[0.14] bg-deck-700 p-1.5 shadow-[0_26px_70px_rgb(4_2_16/0.6)]">
       {children}
     </ul>
   );
@@ -40,7 +40,7 @@ function SongPicker({
 
   return (
     <div className="min-w-0 flex-1">
-      <p className="mb-2 text-[15px] font-semibold">{label}</p>
+      <p className="mb-2 text-[15px] font-medium">{label}</p>
       {value ? (
         <button
           type="button"
@@ -48,10 +48,10 @@ function SongPicker({
           className="deck-key press-key flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left"
         >
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[16px] font-semibold leading-snug">{value.title}</span>
+            <span className="block truncate text-[16px] font-medium leading-snug">{value.title}</span>
             <span className="block truncate text-[14px] text-ink/75">{value.artist}</span>
           </span>
-          <span className="flex-shrink-0 text-[14px] font-semibold text-sony">Change</span>
+          <span className="flex-shrink-0 text-[14px] font-medium text-peach">Change</span>
         </button>
       ) : (
         <div className="relative">
@@ -66,9 +66,9 @@ function SongPicker({
                       onSelect({ artist: r.artist, title: r.title });
                       setQ("");
                     }}
-                    className="min-h-12 w-full rounded-md px-3 py-1.5 text-left hover:bg-white/[0.08]"
+                    className="min-h-12 w-full rounded-xl px-3 py-1.5 text-left hover:bg-white/[0.08]"
                   >
-                    <span className="block truncate text-[15px] font-semibold text-ink">{r.title}</span>
+                    <span className="block truncate text-[15px] font-medium text-ink">{r.title}</span>
                     <span className="block truncate text-[14px] text-ink/75">{r.artist}</span>
                   </button>
                 </li>
@@ -148,7 +148,7 @@ function PathStep({ first, replayed, children }: { first: boolean; replayed: boo
     <>
       {!first && (
         <li className="flex items-center gap-3 py-0.5 pl-[27px] text-[14px] text-ink/75">
-          <ArrowDown size={18} className="flex-shrink-0 text-sony" aria-hidden />
+          <ArrowDown size={18} className="flex-shrink-0 text-peach" aria-hidden />
           {replayed ? "replayed, not lifted" : "sample"}
         </li>
       )}
@@ -171,7 +171,7 @@ export function CanonPanel({ artists, decades }: { artists: ArtistRow[]; decades
         <ol className="divide-y divide-white/10">
           {artists.map((row) => (
             <li key={row.artist} className="flex items-baseline gap-4 py-3">
-              <span className="min-w-0 flex-1 truncate text-[17px] font-semibold text-ink">{row.artist}</span>
+              <span className="min-w-0 flex-1 truncate text-[17px] font-medium text-ink">{row.artist}</span>
               <span className="flex-shrink-0 text-[14px] tabular-nums text-ink/80">
                 {row.sampledCount} {row.sampledCount === 1 ? "song" : "songs"}
               </span>
@@ -186,9 +186,9 @@ export function CanonPanel({ artists, decades }: { artists: ArtistRow[]; decades
         <ol className="space-y-2.5">
           {decades.map((d) => (
             <li key={d.decade} className="grid grid-cols-[58px_1fr_28px] items-center gap-3 text-[15px] tabular-nums">
-              <span className="font-semibold text-ink">{d.decade}</span>
+              <span className="font-medium text-ink">{d.decade}</span>
               <span className="h-6 rounded-[3px] bg-white/[0.06]" aria-hidden>
-                <span className="block h-full rounded-[3px] bg-sony" style={{ width: `${(d.count / maxDecade) * 100}%` }} />
+                <span className="block h-full rounded-[3px] bg-peach" style={{ width: `${(d.count / maxDecade) * 100}%` }} />
               </span>
               <span className="text-right text-ink/85">{d.count}</span>
             </li>
@@ -242,7 +242,7 @@ export function ArtistPanel({
                 <button
                   type="button"
                   onClick={() => choose(a)}
-                  className="min-h-12 w-full truncate rounded-md px-3 text-left text-[16px] font-semibold text-ink hover:bg-white/[0.08]"
+                  className="min-h-12 w-full truncate rounded-xl px-3 text-left text-[16px] font-medium text-ink hover:bg-white/[0.08]"
                 >
                   {a}
                 </button>
@@ -255,7 +255,7 @@ export function ArtistPanel({
       {!profile && (
         <div className="mt-6 flex flex-wrap gap-2">
           {["James Brown", "Kanye West", "Daft Punk", "The Winstons"].map((a) => (
-            <button key={a} type="button" onClick={() => choose(a)} className="deck-key press-key h-11 px-4 text-[15px] font-semibold">
+            <button key={a} type="button" onClick={() => choose(a)} className="deck-key press-key h-11 px-4 text-[15px] font-medium">
               {a}
             </button>
           ))}
@@ -264,7 +264,7 @@ export function ArtistPanel({
 
       {profile && (
         <div className="mt-8">
-          <h2 className="font-wide text-[30px] font-extrabold leading-tight tracking-[-0.02em] md:text-[40px]">{profile.artist}</h2>
+          <h2 className="font-wide text-[30px] font-light leading-tight tracking-[-0.035em] md:text-[40px]">{profile.artist}</h2>
           {profile.samples.length === 0 && profile.sampledBy.length === 0 ? (
             <p className="mt-2 text-[15px] leading-relaxed text-ink/80">Not in the sample catalogue yet.</p>
           ) : (
@@ -351,7 +351,7 @@ export function PeoplePanel({ releases }: { releases: Release[] }) {
         <ol className="grid grid-cols-1 gap-x-12 md:grid-cols-2">
           {people.map((p) => (
             <li key={p.slug} className="min-w-0 border-b border-white/10 py-3">
-              <p className="truncate text-[17px] font-semibold text-ink">{p.name}</p>
+              <p className="truncate text-[17px] font-medium text-ink">{p.name}</p>
               <p className="truncate text-[14px] text-ink/75">
                 {(Object.keys(p.roles) as CreditRole[])
                   .filter((r) => p.roles[r]?.length)

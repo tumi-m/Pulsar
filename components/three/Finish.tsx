@@ -17,7 +17,7 @@ import { useSceneTime } from "@/components/three/sceneClock";
  * whisper, and a chromatic-aberration swell that only rides the curtain.
  *
  * The Canvas is `flat` (no tone mapping) and so is this chain, so the deck
- * background reads exactly #0a0c14 whether or not the composer is mounted.
+ * background reads exactly #0c0a1d whether or not the composer is mounted.
  * Reduced motion keeps bloom and vignette but drops the grain (it changes
  * every frame) and the aberration (it moves).
  *

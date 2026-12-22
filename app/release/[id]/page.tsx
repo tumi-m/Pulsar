@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getReleases } from "@/lib/supabase";
 import { getLiveFeed } from "@/lib/feed";
 import { CATALOG } from "@/lib/catalog";
+import { SOCIAL } from "@/lib/social";
 import type { Release } from "@/lib/types";
 import { ReleasePlate } from "@/components/ReleasePlate";
 
@@ -44,11 +45,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const r = await findRelease(id);
-  if (!r) return { title: "Release — PULSAR" };
-  const title = `${r.title} by ${r.artist} — PULSAR`;
+  if (!r) return { title: "A record on Pulsar" };
+  const title = `${r.title} by ${r.artist}, on Pulsar`;
   const description =
     r.curator_note ??
-    `${r.title} by ${r.artist}${r.genre ? ` · ${r.genre}` : ""}. Listen on PULSAR — daily music discovery.`;
+    `${r.title} by ${r.artist}${r.genre ? ` · ${r.genre}` : ""}. Hear it on Pulsar.`;
   return {
     title,
     description,
@@ -56,14 +57,14 @@ export async function generateMetadata({
       title,
       description,
       type: "music.album",
-      images: r.artwork_url ? [{ url: r.artwork_url, width: 1200, height: 1200 }] : [],
+      images: r.artwork_url ? [{ url: r.artwork_url, width: 1200, height: 1200 }] : [SOCIAL],
       url: `/release/${r.id}`,
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: r.artwork_url ? [r.artwork_url] : [],
+      images: [r.artwork_url ?? SOCIAL.url],
     },
   };
 }
@@ -118,7 +119,7 @@ export default async function ReleasePage({
                   href={l.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="deck-key press-key flex h-12 items-center px-5 text-[15px] font-semibold"
+                  className="deck-key press-key flex h-12 items-center px-5 text-[15px] font-medium"
                 >
                   {DSP_LABEL[l.key]}
                 </a>
@@ -128,7 +129,7 @@ export default async function ReleasePage({
         )}
         <Link
           href="/"
-          className="mt-9 inline-flex min-h-11 items-center text-[16px] font-semibold underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
+          className="mt-9 inline-flex min-h-11 items-center text-[16px] font-medium underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
         >
           See what else is out
         </Link>

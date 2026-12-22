@@ -34,9 +34,9 @@ import { useSceneTime } from "@/components/three/sceneClock";
  * no travel, the records already at rest.
  */
 
-const VOID = "#0a0c14";
-const ION = "#5b93f2";
-const MIST = "#232d40";
+const VOID = "#0c0a1d";
+const ION = "#a99bff";
+const MIST = "#2f2762";
 
 const CrateScene = lazy(loadCrateScene);
 

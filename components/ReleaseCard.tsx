@@ -60,9 +60,6 @@ interface Press {
   unwatch: () => void;
 }
 
-/** The keys' graphite: the same housing as the transport's ⏮ / ⏭ (W2-D). */
-const GRAPHITE = "border border-chrome-700/70 bg-deck-600 shadow-key";
-
 /**
  * One record in the grid.
  *
@@ -386,13 +383,10 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
 
           {/* fresh-drop pill — more visible than a dot */}
           {isFresh && !armed && (
-            // A shop sticker on the case: Sports-Walkman yellow, dark type,
-            // a couple of degrees off square. Yellow is the palette's "new",
-            // and at 7px white-on-translucent it was the least legible text
-            // on the tile.
+            // Butter is the palette's "new", with dark type so it reads on any
+            // artwork.
             <span
-              className="absolute right-1.5 top-1.5 z-10 -rotate-3 rounded-[3px] bg-sport px-1.5 py-0.5 text-[13px] font-bold text-deck"
-              style={{ boxShadow: "0 1px 0 rgba(255,255,255,0.45) inset, 0 2px 6px rgba(0,0,0,0.5)" }}
+              className="absolute right-2 top-2 z-10 rounded-full bg-butter px-2 py-0.5 text-[13px] font-semibold text-deck"
             >
               New
             </span>
@@ -405,13 +399,9 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
             <span
               title="Picked for you"
               aria-label="Picked for you"
-              className="absolute left-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full"
-              style={{
-                background: "rgba(10,12,20,0.55)",
-                boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.28), 0 2px 8px rgba(0,0,0,0.5)",
-              }}
+              className="on-art absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full"
             >
-              <Sparkles size={11} className="text-sony" />
+              <Sparkles size={11} className="text-peach" />
             </span>
           )}
 
@@ -421,7 +411,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
               armed ? "opacity-100" : "opacity-0"
             }`}
           >
-            <p className={`font-semibold leading-tight text-ink ${big ? "text-lg" : "text-[14px]"} line-clamp-1`}>
+            <p className={`font-medium leading-tight text-ink ${big ? "text-lg" : "text-[14px]"} line-clamp-1`}>
               {release.title}
             </p>
             <p className="truncate text-[13px] text-ink/80">{release.artist}</p>
@@ -454,31 +444,31 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
           // keyboard focus; hidden, it takes no pointer at all — an opacity-0
           // button still takes taps, so tapping a tile's centre played it
           // instead of opening the album (tiles.css).
-          className={`tile-ctrl tile-ctrl-play press-key flex items-center justify-center rounded-full ${GRAPHITE} ${
+          className={`tile-ctrl tile-ctrl-play press-key flex items-center justify-center rounded-full on-art ${
             big ? "h-20 w-20" : "h-14 w-14"
           }`}
         >
           {isPlayingThis ? (
-            <Pause size={big ? 26 : 18} className="text-sony" fill="currentColor" aria-hidden />
+            <Pause size={big ? 26 : 18} className="text-peach" fill="currentColor" aria-hidden />
           ) : (
             <Play size={big ? 26 : 18} className="ml-0.5 text-ink" fill="currentColor" aria-hidden />
           )}
         </button>
       </div>
 
-      {/* quick actions — a graphite key strip across the top of the tile:
+      {/* quick actions — one pill across the top of the tile:
           Share · Favourite · Crate. Opaque deck, no blur. */}
       {/* Hidden means untouchable (tiles.css). Invisible, these took taps: on
           a phone, tapping near the top of any tile silently favourited it. */}
       <div
-        className={`tile-ctrl tile-quick absolute inset-x-2 top-2 z-20 flex items-stretch overflow-hidden rounded-full ${GRAPHITE}`}
+        className={`tile-ctrl tile-quick absolute inset-x-2 top-2 z-20 flex items-stretch overflow-hidden rounded-full on-art`}
       >
         <button
           type="button"
           onClick={async (e) => {
             e.stopPropagation();
             const url = typeof window !== "undefined" ? window.location.href : "";
-            const data = { title: `${release.title} — ${release.artist}`, text: "Found on PULSAR", url };
+            const data = { title: `${release.title} — ${release.artist}`, text: "Found on Pulsar", url };
             try {
               if (navigator.share) await navigator.share(data);
               else await navigator.clipboard.writeText(url);
@@ -487,11 +477,11 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
             }
           }}
           aria-label="Share"
-          className={`press-key flex flex-1 items-center justify-center hover:bg-tps/15 ${big ? "h-12" : "h-10"}`}
+          className={`press-key flex flex-1 items-center justify-center hover:bg-lilac/15 ${big ? "h-12" : "h-10"}`}
         >
-          <Share2 size={big ? 20 : 17} className="text-tps" aria-hidden />
+          <Share2 size={big ? 20 : 17} className="text-lilac" aria-hidden />
         </button>
-        <span className="my-2 w-px bg-chrome-700/70" aria-hidden />
+        <span className="my-2 w-px bg-ink/20" aria-hidden />
         <button
           type="button"
           onClick={(e) => {
@@ -499,7 +489,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
             toggleFavorite(release);
           }}
           aria-label={fav ? "Remove from favorites" : "Add to favorites"}
-          className={`press-key flex flex-1 items-center justify-center hover:bg-vu/15 ${big ? "h-12" : "h-10"}`}
+          className={`press-key flex flex-1 items-center justify-center hover:bg-rose/15 ${big ? "h-12" : "h-10"}`}
         >
           {/* Pops when it fills, so a tap visibly "took". */}
           <motion.span
@@ -509,10 +499,10 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
             initial={fav ? "hidden" : false}
             animate="show"
           >
-            <Heart size={big ? 22 : 19} className={fav ? "fill-vu text-vu" : "text-vu"} aria-hidden />
+            <Heart size={big ? 22 : 19} className={fav ? "fill-rose text-rose" : "text-rose"} aria-hidden />
           </motion.span>
         </button>
-        <span className="my-2 w-px bg-chrome-700/70" aria-hidden />
+        <span className="my-2 w-px bg-ink/20" aria-hidden />
         <button
           type="button"
           onClick={(e) => {
@@ -520,7 +510,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
             request("pulsar-crate-picker", release);
           }}
           aria-label="Add to a crate"
-          className={`press-key flex flex-1 items-center justify-center hover:bg-[#c08a4e]/20 ${big ? "h-12" : "h-10"}`}
+          className={`press-key flex flex-1 items-center justify-center hover:bg-peach/20 ${big ? "h-12" : "h-10"}`}
         >
           <motion.span
             key={inList ? "in" : "out"}
@@ -529,7 +519,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
             initial={inList ? "hidden" : false}
             animate="show"
           >
-            <CrateIcon size={big ? 22 : 19} filled={inList} className="text-[#e0a45c]" />
+            <CrateIcon size={big ? 22 : 19} filled={inList} className="text-peach" />
           </motion.span>
         </button>
       </div>

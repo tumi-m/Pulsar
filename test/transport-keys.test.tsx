@@ -253,12 +253,14 @@ describe("TransportKeys", () => {
     expect(actions.toggle).not.toHaveBeenCalled();
   });
 
-  it("the desktop bank sits in the recessed tray; the others don't", () => {
-    const { container, unmount } = render(<TransportKeys variant="bar" />);
-    expect(container.querySelector("[data-transport=bar]")).toHaveClass("tk-tray");
-    unmount();
-    const phone = render(<TransportKeys variant="barPhone" />);
-    expect(phone.container.querySelector("[data-transport=barPhone]")).not.toHaveClass("tk-tray");
+  it("marks play as the main key and the two beside it as side keys, in every bank", () => {
+    for (const variant of ["bar", "barPhone"] as const) {
+      const { container, unmount } = render(<TransportKeys variant={variant} />);
+      const bank = container.querySelector(`[data-transport=${variant}]`)!;
+      expect([...bank.querySelectorAll(".tk-key")].map((k) => k.classList.contains("tk-key-main"))).toEqual([false, true, false]);
+      expect(bank.querySelectorAll(".tk-key-side")).toHaveLength(2);
+      unmount();
+    }
   });
 });
 
@@ -391,7 +393,7 @@ describe("NowPlayingBar", () => {
       const meters = await screen.findAllByTestId("meter");
       expect(meters).toHaveLength(1);
       expect(meters[0]).toHaveAttribute("data-bars", bars);
-      const lcd = container.querySelector(".np-lcd");
+      const lcd = container.querySelector(".np-count");
       if (inLcd) expect(lcd).toContainElement(meters[0]);
       else expect(lcd).toBeNull();
       unmount();

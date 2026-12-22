@@ -124,12 +124,12 @@ export function on<K extends PulsarEventName>(
   return () => window.removeEventListener(name, listener);
 }
 /* ── requests that open a panel ──────────────────────────────────
-   The navbar lives in app/layout.tsx and is clickable as soon as the layout
-   hydrates. The panels its keys open (the Selector, Samples, the crate) are
-   inside the page, behind app/loading.tsx's Suspense boundary, and only start
-   listening once that boundary hydrates. A press in between was a plain event
-   with nobody listening: no panel, no message, and the second press worked.
-   Measured on a production build: up to a second on a throttled phone.
+   The navbar lives in app/layout.tsx and works on every page. The panels its
+   keys open (the Selector, Samples, the crate) are their own chunks, or on the
+   home page, and only listen once they have arrived. A press in between was a
+   plain event with nobody listening: no panel, no message, and the second
+   press worked. Measured on a production build: up to a second on a throttled
+   phone.
 
    So a press is a request that waits. `request` remembers it and emits it;
    `onRequest` replays a waiting one when its listener mounts, and an event

@@ -64,7 +64,7 @@ const REELS = [
     top: `${((60 - r) / 120) * 100}%`,
     width: `${((r * 2) / 240) * 100}%`,
     height: `${((r * 2) / 120) * 100}%`,
-    background: `radial-gradient(closest-side, #0a0c14 ${(GAP / r) * 100}%, #3a2a20 0)`,
+    background: `radial-gradient(closest-side, #0c0a1d ${(GAP / r) * 100}%, #3a2a20 0)`,
   },
   hub: {
     width: `${(HUB / r) * 100}%`,
@@ -73,9 +73,9 @@ const REELS = [
     // at 7px across nobody can tell) over the dark spindle hole, one upright
     // as in the Lottie's first frame.
     background: [
-      `radial-gradient(closest-side, #0a0c14 ${(2.6 / HUB) * 100}%, transparent 0)`,
-      `radial-gradient(closest-side, transparent ${(7.5 / HUB) * 100}%, #f3e6cc 0)`,
-      "repeating-conic-gradient(from -15deg, #f3e6cc 0 30deg, #0a0c14 0 60deg)",
+      `radial-gradient(closest-side, #0c0a1d ${(2.6 / HUB) * 100}%, transparent 0)`,
+      `radial-gradient(closest-side, transparent ${(7.5 / HUB) * 100}%, #fbeede 0)`,
+      "repeating-conic-gradient(from -15deg, #fbeede 0 30deg, #0c0a1d 0 60deg)",
     ].join(", "),
     // animate-spin is clockwise; a reel in play turns the other way.
     animationDuration: turn,

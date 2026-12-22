@@ -1,0 +1,177 @@
+/* ─── controls.css: keys, type and cards ─────────────────────────────────
+   One loud thing on any surface: the cream pill. Everything else you can
+   press is a quiet pill the sky shows through. Warmth means sound: peach is
+   what is playing, loved or on. */
+
+/* The primary key: a cream pill with a sunrise behind it when you reach for it. */
+.play-key {
+  color: #1c1238;
+  background: rgb(var(--cream-rgb));
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgb(8 4 24 / 0.3);
+  transition: translate var(--dur-instant) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .play-key:hover {
+    background: #fff;
+    box-shadow: 0 0 34px -4px color-mix(in srgb, var(--sky-sun) 85%, transparent), 0 1px 2px rgb(8 4 24 / 0.3);
+  }
+}
+.play-key:active {
+  background: #ecdccb;
+  box-shadow: none;
+}
+
+/* A quiet key: a pill the night shows through. `alu-key` floats on open sky,
+   `deck-key` sits on a panel. */
+.alu-key,
+.deck-key {
+  color: rgb(var(--ink-100-rgb));
+  background: rgb(var(--ink-100-rgb) / 0.085);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.13);
+  transition: translate var(--dur-instant) var(--ease-out), background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.alu-key {
+  /* Over the sky and whatever scrolls under it: enough night to read on. */
+  background: rgb(var(--deck-800-rgb) / 0.62);
+}
+@media (hover: hover) {
+  .alu-key:hover {
+    background: rgb(var(--deck-600-rgb) / 0.86);
+    box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.26);
+  }
+  .deck-key:hover {
+    background: rgb(var(--ink-100-rgb) / 0.15);
+    box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.22);
+  }
+}
+.alu-key:active,
+.deck-key:active {
+  background: rgb(var(--ink-100-rgb) / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.13);
+}
+.alu-key[aria-pressed="true"],
+.deck-key[aria-pressed="true"],
+.deck-key[aria-expanded="true"] {
+  color: rgb(var(--peach-rgb));
+  background: rgb(var(--peach-rgb) / 0.13);
+  box-shadow: inset 0 0 0 1px rgb(var(--peach-rgb) / 0.42);
+}
+/* Two lines of words don't fit a pill. */
+.deck-key.is-card {
+  border-radius: 20px;
+}
+
+
+/* Somewhere to type: a darker pool in the panel, with a warm edge while you do. */
+.well {
+  color: rgb(var(--ink-100-rgb));
+  background: rgb(var(--deck-900-rgb) / 0.55);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.13);
+  outline: none;
+  transition: box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.well:focus,
+.well:focus-within {
+  background: rgb(var(--deck-900-rgb) / 0.75);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--peach-rgb) / 0.75);
+}
+
+/* A row of choices where one is chosen: the chosen one is the cream pill. */
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  font-weight: 550;
+  color: rgb(var(--ink-100-rgb) / 0.78);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .pick:hover { color: rgb(var(--ink-100-rgb)); background: rgb(var(--ink-100-rgb) / 0.08); }
+}
+.pick[aria-pressed="true"],
+.pick[aria-selected="true"] {
+  color: #1c1238;
+  background: rgb(var(--cream-rgb));
+}
+
+/* Something small standing on artwork: a key, a badge. Night, and nearly solid,
+   because the artwork can be any colour. */
+.on-art {
+  color: rgb(var(--ink-100-rgb));
+  background: rgb(var(--deck-900-rgb) / 0.78);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.2);
+}
+
+/* ── Lettering ───────────────────────────────────────────────
+   Archivo's width axis does the talking: names are light and wide, like type
+   on a quiet record sleeve; a cassette label is condensed. */
+.font-wide {
+  font-stretch: 116%;
+}
+.font-narrow {
+  font-stretch: 78%;
+}
+.key-legend {
+  font-size: 13.5px;
+  font-weight: 550;
+  font-stretch: 103%;
+  line-height: 1;
+}
+
+/* A small readout: a counter, a line of status. */
+.lcd {
+  color: rgb(var(--aqua-rgb));
+  background: rgb(var(--deck-900-rgb) / 0.55);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(var(--aqua-rgb) / 0.2);
+}
+
+/* A slip that floats up from the corner. */
+.export-card {
+  padding: 18px;
+  border-radius: 24px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 26px 70px rgb(4 2 16 / 0.6);
+}
+.panel-link {
+  font-weight: 550;
+  color: rgb(var(--ink-100-rgb));
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--ink-100-rgb) / 0.35);
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .panel-link:hover { text-decoration-color: currentColor; }
+}
+
+/* A sky in the menu: the sky itself, with a record coming up over the edge. */
+.sky-swatch {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  color: #fff8f0;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 48%, var(--sky-low) 82%, var(--sky-sun) 100%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+.sky-swatch::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -58px;
+  width: 128px;
+  height: 74px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--sky-sun) 0 25%, #17102b 26% 31%, transparent 32%),
+    repeating-radial-gradient(closest-side, #150e29 0 4%, #2b2146 4% 5.4%);
+}
+.sky-swatch[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px rgb(var(--deck-800-rgb)),
+    0 0 0 4px rgb(var(--cream-rgb));
+}

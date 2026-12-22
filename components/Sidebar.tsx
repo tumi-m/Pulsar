@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { X, Heart, CloudUpload, Check, ListChecks } from "lucide-react";
+import { CassetteTape, X, Heart, CloudUpload, Check, ListChecks } from "lucide-react";
 import { Segmented } from "./Segmented";
 import { useSheetModule } from "@/lib/useSheetModule";
 import { useAtHome } from "@/lib/useAtHome";
@@ -38,7 +38,7 @@ import {
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-white/10 px-5 py-6">
-      <h3 className="mb-3 text-[16px] font-bold [font-stretch:108%]">{label}</h3>
+      <h3 className="mb-3 text-[16px] font-semibold [font-stretch:108%]">{label}</h3>
       {children}
     </section>
   );
@@ -63,7 +63,7 @@ export function Sidebar() {
   const quests = useQuests();
   const quest = trackedQuest(quests);
   const [format, setFormat] = useState<MediaFormat>("vinyl");
-  const [themeId, setThemeId] = useState("tps-l2");
+  const [themeId, setThemeId] = useState("nebula");
   const [aiMode, setAiMode] = useState<AiMode>("chat");
   const [showType, setShowType] = useState<ShowType>("all");
   const [counts, setCounts] = useState({ fav: 0, crate: 0 });
@@ -114,7 +114,7 @@ export function Sidebar() {
   return (
     <SidePanel open={open} onClose={() => setOpen(false)} label="Menu" side="left" width="min(92vw, 400px)" top="0px" modal>
       <div className="panel-head">
-        <Link href="/" onClick={() => setOpen(false)} className="font-wide flex-1 text-[24px] font-extrabold tracking-[-0.03em]" aria-label="Pulsar home">
+        <Link href="/" onClick={() => setOpen(false)} className="wordmark flex-1" aria-label="Pulsar home">
           Pulsar
         </Link>
         <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="panel-key">
@@ -124,17 +124,17 @@ export function Sidebar() {
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <nav aria-label="Collection" className="grid grid-cols-2 gap-2 px-5 py-5">
-          <button type="button" onClick={() => openCrate("playlist")} className="deck-key press-key flex h-[72px] items-center gap-3 px-4 text-left">
-            <CrateIcon size={24} filled className="flex-shrink-0 text-[#d9a368]" />
+          <button type="button" onClick={() => openCrate("playlist")} className="deck-key is-card press-key flex h-[76px] items-center gap-3 px-4 text-left">
+            <CrateIcon size={24} filled className="flex-shrink-0 text-peach" />
             <span>
-              <span className="block text-[16px] font-bold leading-tight">Crate</span>
+              <span className="block text-[16px] font-semibold leading-tight">Crate</span>
               <span className="block text-[14px] text-ink/75">{counts.crate} saved</span>
             </span>
           </button>
-          <button type="button" onClick={() => openCrate("favorites")} className="deck-key press-key flex h-[72px] items-center gap-3 px-4 text-left">
-            <Heart size={22} className="flex-shrink-0 fill-vu text-vu" aria-hidden />
+          <button type="button" onClick={() => openCrate("favorites")} className="deck-key is-card press-key flex h-[76px] items-center gap-3 px-4 text-left">
+            <Heart size={22} className="flex-shrink-0 fill-rose text-rose" aria-hidden />
             <span>
-              <span className="block text-[16px] font-bold leading-tight">Favorites</span>
+              <span className="block text-[16px] font-semibold leading-tight">Favorites</span>
               <span className="block text-[14px] text-ink/75">{counts.fav} loved</span>
             </span>
           </button>
@@ -144,22 +144,30 @@ export function Sidebar() {
               setOpen(false);
               afterClose(() => request("pulsar-open-quests"));
             }}
-            className="deck-key press-key col-span-2 flex h-[72px] items-center gap-3 px-4 text-left"
+            className="deck-key is-card press-key col-span-2 flex h-[76px] items-center gap-3 px-4 text-left"
           >
-            <ListChecks size={23} className="flex-shrink-0 text-lcd" aria-hidden />
+            <ListChecks size={23} className="flex-shrink-0 text-aqua" aria-hidden />
             <span className="min-w-0">
-              <span className="block text-[16px] font-bold leading-tight">Quests</span>
+              <span className="block text-[16px] font-semibold leading-tight">Quests</span>
               <span className="block truncate text-[14px] text-ink/75">
                 {quest ? `${quest.title}, ${doneCount(quest, quests.progress[quest.id])} of ${quest.steps.length}` : "Listening missions, one a day"}
               </span>
             </span>
           </button>
+          <Link href="/mixtapes" onClick={() => setOpen(false)} className="deck-key is-card press-key relative col-span-2 flex h-[76px] items-center gap-3 overflow-hidden px-4 text-left">
+            <CassetteTape size={23} strokeWidth={1.8} className="flex-shrink-0 text-lilac" aria-hidden />
+            <span>
+              <span className="block text-[16px] font-semibold leading-tight">Mixtapes</span>
+              <span className="block text-[14px] text-ink/75">Twelve, made by Pulsar</span>
+            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/tapes/kitchen-light.avif" alt="" width={760} height={540} loading="lazy" className="absolute -right-3 top-1/2 w-[132px] -translate-y-[42%] rotate-6" />
+          </Link>
         </nav>
 
-        {/* The machine's paint. Each swatch is the housing itself, with its trim
-            and its one orange key (app/styles/finish.css paints it from
-            data-finish, the same rule that paints the page). */}
-        <Section label="Finish">
+        {/* Each swatch is the sky itself, painted by the same rule that paints the
+            page (data-sky, app/styles/sky.css), with a record coming up. */}
+        <Section label="Sky">
           <div className="grid grid-cols-2 gap-2.5">
             {THEMES.map((t) => {
               const on = themeId === t.id;
@@ -172,17 +180,12 @@ export function Sidebar() {
                     setThemeId(t.id);
                     saveTheme(t.id);
                   }}
-                  data-finish={t.id}
-                  className="finish-swatch housing press-key relative flex h-[84px] last:odd:col-span-2 flex-col justify-between rounded-lg px-3 pb-3.5 pt-2.5 text-left"
+                  data-sky={t.id}
+                  className="sky-swatch press-key h-[92px] px-4 pt-3 text-left last:odd:col-span-2"
                 >
-                  <span className="font-wide text-[15px] font-bold leading-tight">{t.name}</span>
-                  <span className="flex items-center gap-1.5" aria-hidden>
-                    <span className="play-key h-3.5 w-7 !rounded-[3px]" />
-                    <span className="alu-key h-3.5 w-3.5 !rounded-[3px]" />
-                    <span className="alu-key h-3.5 w-3.5 !rounded-[3px]" />
-                  </span>
+                  <span className="block h-full text-[15px] font-medium leading-tight">{t.name}</span>
                   {on && (
-                    <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-housing-ink text-housing" aria-hidden>
+                    <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-cream text-deck" aria-hidden>
                       <Check size={15} strokeWidth={3} />
                     </span>
                   )}
@@ -233,7 +236,7 @@ export function Sidebar() {
               window.dispatchEvent(new CustomEvent("pulsar-retake-quiz"));
               setOpen(false);
             }}
-            className="deck-key press-key mt-3 h-11 px-4 text-[14px] font-semibold"
+            className="deck-key press-key mt-3 h-11 px-4 text-[14px] font-medium"
           >
             Retake the taste quiz
           </button>
@@ -250,23 +253,23 @@ export function Sidebar() {
             role="switch"
             aria-checked={sounds}
             onClick={() => setSounds(!sounds)}
-            className="press-surface flex min-h-14 w-full items-center justify-between gap-4 rounded-lg text-left"
+            className="press-surface flex min-h-14 w-full items-center justify-between gap-4 rounded-2xl text-left"
           >
             <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-ink">Interface sounds</span>
+              <span className="block text-[15px] font-medium text-ink">Interface sounds</span>
               <span className="block text-[14px] text-ink/75">Tape-deck sounds for keys, crates and exports</span>
             </span>
             <span
               aria-hidden="true"
               className={`flex h-7 w-12 flex-shrink-0 items-center rounded-full border px-[3px] transition-colors duration-fast ${
-                sounds ? "border-lcd bg-lcd/30" : "border-white/30 bg-black/40"
+                sounds ? "border-aqua bg-aqua/30" : "border-white/30 bg-black/40"
               }`}
             >
               {/* The lit LED slides across. Plain CSS, and it snaps under
                   reduced motion. */}
               <span
                 className={`h-5 w-5 rounded-full transition-transform duration-fast ease-out motion-reduce:transition-none ${
-                  sounds ? "translate-x-5 bg-lcd" : "translate-x-0 bg-ink/70"
+                  sounds ? "translate-x-5 bg-aqua" : "translate-x-0 bg-ink/70"
                 }`}
               />
             </span>
@@ -278,8 +281,8 @@ export function Sidebar() {
           <Section label="Sync">
                 {syncUser ? (
                   <div>
-                    <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-                      <Check size={14} className="text-tps" />
+                    <p className="flex items-center gap-2 text-[15px] font-medium text-ink">
+                      <Check size={14} className="text-lilac" />
                       Synced across devices
                     </p>
                     <p className="mt-1 text-[14px] leading-relaxed text-ink/75">
@@ -287,15 +290,15 @@ export function Sidebar() {
                     </p>
                     <button
                       onClick={() => signOut()}
-                      className="mt-2.5 deck-key press-key flex h-11 items-center px-4 text-[14px] font-semibold"
+                      className="mt-2.5 deck-key press-key flex h-11 items-center px-4 text-[14px] font-medium"
                     >
                       Sign out
                     </button>
                   </div>
                 ) : (
                   <div>
-                    <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-                      <CloudUpload size={14} className="text-sony" />
+                    <p className="flex items-center gap-2 text-[15px] font-medium text-ink">
+                      <CloudUpload size={14} className="text-peach" />
                       Keep my collection
                     </p>
                     <p className="mt-1 text-[14px] leading-relaxed text-ink/75">
@@ -303,7 +306,7 @@ export function Sidebar() {
                       across devices.
                     </p>
                     {emailState === "sent" ? (
-                      <p className="mt-2.5 rounded-lg border border-tps/30 bg-tps/10 px-3 py-2 text-[13px] text-tps">
+                      <p className="mt-2.5 rounded-2xl border border-lilac/30 bg-lilac/10 px-3 py-2 text-[13px] text-lilac">
                         Check your email for the sign-in link.
                       </p>
                     ) : (
@@ -315,19 +318,19 @@ export function Sidebar() {
                           onKeyDown={(e) => e.key === "Enter" && sendLink()}
                           placeholder="you@email.com"
                           aria-label="Email for magic link"
-                          className="min-h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-black/40 px-3 text-[16px] text-ink outline-none placeholder:text-ink/60 focus:border-sony/50"
+                          className="min-h-11 min-w-0 flex-1 well rounded-full px-4 text-[16px] placeholder:text-ink/60"
                         />
                         <button
                           onClick={sendLink}
                           disabled={emailState === "sending"}
-                          className="play-key press-key min-h-11 flex-shrink-0 px-4 text-[14px] font-semibold disabled:opacity-50"
+                          className="play-key press-key min-h-11 flex-shrink-0 px-4 text-[14px] font-medium disabled:opacity-50"
                         >
                           {emailState === "sending" ? "Sending…" : "Send link"}
                         </button>
                       </div>
                     )}
                     {emailState === "error" && (
-                      <p className="mt-2 text-[13px] text-sport">Couldn&apos;t send — try again.</p>
+                      <p className="mt-2 text-[13px] text-butter">Couldn&apos;t send — try again.</p>
                     )}
                   </div>
                 )}

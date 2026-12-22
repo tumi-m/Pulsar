@@ -58,16 +58,7 @@ export function MiniPlayer({
           initial="hidden"
           animate="show"
           exit="exit"
-          className={`relative overflow-hidden rounded-2xl border border-chrome-700/50 ${className}`}
-          // The same brushed faceplate as the main transport, so the two read
-          // as one machine rather than a player and a lookalike. Opaque: it
-          // sits over moving content in the Selector.
-          style={{
-            background:
-              "repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 1px, transparent 1px 3px)," +
-              "linear-gradient(180deg, rgb(38,46,55), rgb(22,27,33))",
-            boxShadow: "inset 0 1px 0 rgba(231,235,238,0.14)",
-          }}
+          className={`np-mini relative overflow-hidden ${className}`}
         >
           <div className="flex items-center gap-2.5 p-2.5 pt-3.5">
             <MiniDeck />
@@ -77,7 +68,7 @@ export function MiniPlayer({
                 type="button"
                 onClick={onExpand}
                 aria-label="Open visualiser"
-                className="press-key hidden h-10 w-10 flex-shrink-0 items-center justify-center rounded-[10px] border border-chrome-700/70 bg-deck-600 text-ink-400 shadow-key transition-colors duration-instant hover:text-ink sm:flex"
+                className="press-key hidden h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-ink/75 transition-colors duration-instant hover:bg-ink/10 hover:text-ink sm:flex"
               >
                 <Maximize2 size={15} />
               </button>
@@ -87,7 +78,7 @@ export function MiniPlayer({
               type="button"
               onClick={stop}
               aria-label="Stop preview"
-              className="hidden h-10 w-10 flex-shrink-0 items-center justify-center rounded-[10px] text-ink-600 transition-colors duration-instant hover:bg-deck-600 hover:text-ink sm:flex"
+              className="hidden h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-ink/60 transition-colors duration-instant hover:bg-ink/10 hover:text-ink sm:flex"
             >
               <X size={16} />
             </button>

@@ -184,7 +184,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
 
   return (
     <div>
-      <p className="font-wide text-[24px] font-extrabold leading-tight tracking-[-0.015em] text-ink [overflow-wrap:anywhere]">{crateName}</p>
+      <p className="font-wide text-[24px] font-light leading-tight tracking-[-0.035em] text-ink [overflow-wrap:anywhere]">{crateName}</p>
       <p className="mt-1 text-[15px] text-ink/75">
         {count} {count === 1 ? "record" : "records"}
       </p>
@@ -221,7 +221,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
                     <p.Icon />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] font-semibold leading-snug text-ink">{p.label}</span>
+                    <span className="block text-[16px] font-medium leading-snug text-ink">{p.label}</span>
                     <span className="block text-[14px] leading-snug text-ink/75">
                       {again
                         ? "Updates the playlist you made before"
@@ -243,7 +243,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
           type="button"
           onClick={() => file("csv")}
           aria-disabled={filing !== null}
-          className="deck-key press-key flex min-h-12 items-center justify-center gap-2 text-[14px] font-semibold aria-disabled:cursor-wait aria-disabled:opacity-70"
+          className="deck-key press-key flex min-h-12 items-center justify-center gap-2 text-[14px] font-medium aria-disabled:cursor-wait aria-disabled:opacity-70"
         >
           {filing === "csv" ? <Spinner /> : <Download size={16} aria-hidden />} {filing === "csv" ? "Finding songs…" : "Save as CSV"}
         </button>
@@ -251,7 +251,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
           type="button"
           onClick={() => file("copy")}
           aria-disabled={filing !== null}
-          className="deck-key press-key flex min-h-12 items-center justify-center gap-2 text-[14px] font-semibold aria-disabled:cursor-wait aria-disabled:opacity-70"
+          className="deck-key press-key flex min-h-12 items-center justify-center gap-2 text-[14px] font-medium aria-disabled:cursor-wait aria-disabled:opacity-70"
         >
           {filing === "copy" ? <Spinner /> : <Copy size={16} aria-hidden />} {filing === "copy" ? "Finding songs…" : "Copy songs"}
         </button>
@@ -263,7 +263,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
           onClick={shareCard}
           aria-disabled={drawing}
           aria-busy={drawing}
-          className="deck-key press-key col-span-2 flex min-h-12 items-center justify-center gap-2 text-[14px] font-semibold aria-disabled:cursor-wait aria-disabled:opacity-70"
+          className="deck-key press-key col-span-2 flex min-h-12 items-center justify-center gap-2 text-[14px] font-medium aria-disabled:cursor-wait aria-disabled:opacity-70"
         >
           {drawing ? <Spinner /> : <Share2 size={16} aria-hidden />}
           {drawing ? "Drawing card…" : "Share card"}
@@ -277,7 +277,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
           drawing
             ? "sr-only"
             : card.msg
-              ? `mt-2 text-[14px] leading-relaxed ${card.state === "error" ? "text-vu" : "text-lcd"}`
+              ? `mt-2 text-[14px] leading-relaxed ${card.state === "error" ? "text-rose" : "text-aqua"}`
               : undefined
         }
       >
@@ -299,7 +299,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
 
       {/* ── For the site owner ─────────────────────────────────────── */}
       <details className="group mt-5 border-t border-white/10">
-        <summary className="flex cursor-pointer list-none items-center min-h-12 justify-between text-[14px] font-semibold text-ink/80 hover:text-ink">
+        <summary className="flex cursor-pointer list-none items-center min-h-12 justify-between text-[14px] font-medium text-ink/80 hover:text-ink">
           Set up services (site owner)
           <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
         </summary>
@@ -325,10 +325,10 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
             const setup = SETUP[p.key];
             return (
               <div key={p.key} className="border-t border-white/[0.06] pt-2.5">
-                <p className="flex items-center gap-2 text-[13px] font-bold text-ink">
-                  <span className={`h-1.5 w-1.5 rounded-full ${ready ? "bg-lcd" : "bg-vu"}`} />
+                <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+                  <span className={`h-1.5 w-1.5 rounded-full ${ready ? "bg-aqua" : "bg-rose"}`} />
                   {p.label}
-                  <span className={`text-[13px] font-normal ${ready ? "text-lcd" : "text-ink/80"}`}>
+                  <span className={`text-[13px] font-normal ${ready ? "text-aqua" : "text-ink/80"}`}>
                     {ready ? "ready" : missing.length ? `missing ${missing.join(", ")}` : "not configured"}
                   </span>
                 </p>
@@ -343,7 +343,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
                   href={setup.console}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-1 inline-block text-[13px] text-tps underline decoration-dotted underline-offset-2"
+                  className="mt-1 inline-block text-[13px] text-lilac underline decoration-dotted underline-offset-2"
                 >
                   {setup.consoleLabel} ↗
                 </a>

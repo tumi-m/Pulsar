@@ -1,0 +1,75 @@
+# The look: a record shop with the gravity switched off
+
+What Pulsar is meant to feel like: late, quiet, a little nostalgic. Covers,
+records and hand-written cassettes adrift in a dusk sky, with room around them.
+References: the crate at the back of a shop, the inside of a cassette case,
+cosmos.so's calm wall of pictures, the horizon from very high up.
+
+It replaces the painted hi-fi front ("Walkman housing") that came before it.
+The rules on motion in [`redesign.md`](redesign.md) §2 still hold.
+
+## Parts
+
+| Part | Where | Note |
+|---|---|---|
+| Seven skies | `app/styles/sky.css`, `lib/theme.ts` | five colours each (`--sky-top/mid/low/sun/cool`); everything else is mixed from them |
+| Clouds, stars | `components/Ambient.tsx`, `public/sky/` | one fixed layer; `npm run motion:sky` redraws the pictures |
+| Keys | `app/styles/controls.css` | `.play-key` cream, the one thing to press; `.alu-key` on the sky; `.deck-key` on a panel; `.pick` for a choice; `.well` for typing; `.on-art` over a cover |
+| Panels | `components/ui/Sheet.tsx`, `.panel-sky` | floating, rounded, night with the horizon at the foot; no blur |
+| Type | Archivo on its width axis | `.font-wide` at weight 300 for names; body at normal width; 13 px floor; sentence case |
+| Colour as meaning | `app/globals.css` | peach: sound and "on"; lilac: information; butter: new; rose: loved, or going; aqua: done, connected; cream: paper |
+
+## Things in three dimensions
+
+`lib/orbit` holds everything drawn with three.js. No page imports it directly:
+each asks `welcome()` (`lib/orbit/page.ts`) first, which says no on data saver,
+on very small devices, and where the browser would have to draw WebGL on the
+processor. Then the page keeps the photograph it already has, taken of the same
+scene, so nothing is missing and nothing jumps.
+
+| Scene | Class | Photograph |
+|---|---|---|
+| The home page's record and what drifts over it | `Orbit` in `lib/orbit/index.ts` | `public/sky/planet-*.avif` (`render-orbit.mjs`) |
+| Clips: sleeves, records and tapes in one sky | `Space` in `lib/orbit/space.ts` | the cover itself |
+| A mixtape on its own page | `Cassette` in `lib/orbit/cassette.ts` | `public/tapes/*.avif` (`render-tapes.mjs`) |
+
+Each stage stops when it is off screen, hidden, or under a panel; draws thirty
+frames a second when only drifting; and gives up pixels, then movement, if a
+machine can't keep up. To look at the 3D on a machine with no graphics chip,
+set `localStorage.pulsar_3d = "on"`.
+
+## Clips
+
+`/clips` is one record at a time, a few seconds each, a swipe apart.
+`lib/clips/feed.ts` deals them (For you, Samples, By ear) and keeps the same
+artist from coming round twice; `lib/clips/lines.ts` writes the caption;
+`lib/clips/answers.ts` answers the chat from the sleeve notes when there is no
+model behind `/api/record-chat`, or it doesn't answer. Samples plays the two
+records of a pair one after the other. By ear plays one unnamed.
+
+Previews are thirty seconds from a point nobody publishes, so a sample's
+timestamp is written as a fact. Only a connected service can start there.
+
+## Mixtapes
+
+`lib/mixtapes.ts`: twelve tapes of twelve songs, two sides. To add one, add it
+there and run `node scripts/motion/render-tapes.mjs <slug>` (it needs a
+hand-writing font in `FONT`; `public/fonts/covered-by-your-grace.woff2` is it).
+`test/mixtapes.test.ts` checks the lengths, that no song is on two tapes, that
+years agree with the sample catalogue, and that the pictures exist.
+
+## Records with no artwork
+
+`lib/sleeve` prints one: a stock, four inks and a picture chosen by the record's
+name and genre, so it is always the same sleeve. The page draws it as SVG and
+text (`components/Artwork.tsx`), and `lib/sleeve/print.ts` puts the same thing
+on a canvas for textures and video.
+
+## What people take away
+
+- Share cards (`lib/cards`, `/api/card`): drawn by Satori over
+  `public/cards/sky-*.jpg` (`npm run motion:card-skies`). `npm run motion:cards`
+  writes samples to `motion/out/cards`.
+- The crate video (`remotion/`): the same sky, made in the visitor's browser or
+  with `npm run motion:render`. The browser's renderer draws a subset of CSS: one
+  linear gradient per element, no inset shadows, no z-index.

@@ -1,29 +1,92 @@
-/* ─── player.css — the transport: key tray, mode lamp, LCD flash ───
-   Owner: W2-D (transport UI). docs/redesign.md §5.4, §5.7, §7.1 W2-D.
-   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
-   globals.css. Created empty by W1-1; only its owner writes here. */
+/* ─── player.css: the player, wherever it is ─────────────────────────────
+   A dock floating at the foot of the page. The record comes out of its sleeve
+   and turns while it plays; the one cream key is play. */
 
-/* ── The key bank (components/player/TransportKeys.tsx) ─────────────
-   ⏮ ▶ ⏭ never move except the 1 px press (.press-key). Unlit keys keep their
-   place and their focus: they carry aria-disabled, never `disabled`, so a
-   keyboard user who reaches the end of a list still has the key under them. */
-
-/* Desktop: the three keys sit in a recessed tray, like a deck's key well. */
-.tk-tray {
-  border-radius: 14px;
-  padding: 4px;
-  background: linear-gradient(180deg, #0c1014 0%, #12171c 100%);
+/* ── The dock (components/player/NowPlayingBar.tsx) ────────── */
+.np-float {
+  padding: 0 12px calc(12px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.np-float > * { pointer-events: auto; }
+.np-dock {
+  position: relative;
+  max-width: 1080px;
+  margin: 0 auto;
+  border-radius: 26px;
+  background:
+    radial-gradient(60% 180% at 8% 120%, color-mix(in oklab, var(--sky-low) 30%, transparent), transparent 70%),
+    rgb(var(--deck-700-rgb));
   box-shadow:
-    inset 0 1px 3px rgba(0, 0, 0, 0.85),
-    inset 0 -1px 0 rgba(231, 235, 238, 0.05),
-    0 1px 0 rgba(231, 235, 238, 0.08);
+    inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12),
+    0 18px 50px rgb(4 2 16 / 0.55);
+}
+.np-mini {
+  border-radius: 22px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12);
+}
+@media (min-width: 768px) {
+  .np-float { padding: 0 20px 16px; }
 }
 
+/* The record and its sleeve. Its sheen stays put, as light does; the label is
+   what you see turning. */
+.np-art {
+  position: relative;
+  flex: none;
+  width: 62px;
+  height: 44px;
+}
+.np-cover {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44px;
+  overflow: hidden;
+  border-radius: 7px;
+  box-shadow: 0 2px 8px rgb(4 2 16 / 0.45);
+}
+.np-disc {
+  position: absolute;
+  left: 19px;
+  top: 1px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  transform: translateX(-17px);
+  transition: transform 520ms var(--ease-out);
+  background:
+    conic-gradient(from 24deg, transparent 0 8%, rgb(255 255 255 / 0.32) 14%, transparent 21% 50%, rgb(255 255 255 / 0.2) 59%, transparent 67%),
+    repeating-radial-gradient(closest-side, #171029 0 5%, #2a2145 5% 7%);
+  box-shadow: 0 2px 8px rgb(4 2 16 / 0.5);
+}
+.np-art[data-out] .np-disc { transform: none; }
+.np-disc::after {
+  content: "";
+  position: absolute;
+  inset: 31%;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #171029 0 15%, transparent 17%),
+    conic-gradient(var(--sky-sun) 0 38%, var(--sky-low) 38% 50%, var(--sky-sun) 50% 88%, var(--sky-low) 88%);
+  /* 33⅓ */
+  animation: discTurn 1.8s linear infinite;
+  animation-play-state: paused;
+}
+.np-art[data-out] .np-disc::after { animation-play-state: running; }
+html[data-hidden] .np-disc::after { animation-play-state: paused; }
+@keyframes discTurn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .np-disc::after { animation: none; }
+}
+
+/* ── The key bank (components/player/TransportKeys.tsx) ─────────────
+   ⏮ ▶ ⏭ never move except the 1 px press (.press-key). Dimmed keys keep their
+   place and their focus: they carry aria-disabled, never `disabled`, so a
+   keyboard user who reaches the end of a list still has the key under them. */
 .tk-key {
   position: relative;
   -webkit-tap-highlight-color: transparent;
 }
-
 /* A smaller key keeps a 44 px target: the hit area grows, the key doesn't. */
 .tk-key::before {
   content: "";
@@ -34,80 +97,75 @@
   height: max(100%, 44px);
   translate: -50% -50%;
 }
-
-/* Unlit: no press travel, no keyed shadow — it is not a key right now. */
-.tk-key[aria-disabled="true"] {
-  cursor: default;
+.tk-key-side { color: rgb(var(--ink-100-rgb) / 0.86); }
+.tk-key-main {
+  color: #1c1238;
+  background: rgb(var(--cream-rgb));
+}
+.np-dock[data-playing="true"] .tk-key-main {
+  box-shadow: 0 0 30px -6px color-mix(in srgb, var(--sky-sun) 80%, transparent);
+}
+.tk-key[aria-disabled="true"] { cursor: default; }
+.tk-key[aria-disabled="true"]:active { translate: none; }
+.tk-key-side[aria-disabled="true"] { color: rgb(var(--ink-100-rgb) / 0.26); }
+.tk-key-main[aria-disabled="true"] {
+  color: rgb(var(--ink-100-rgb) / 0.35);
+  background: rgb(var(--ink-100-rgb) / 0.1);
   box-shadow: none;
 }
-.tk-key[aria-disabled="true"]:active {
-  translate: none;
-  box-shadow: none;
-}
-
 @media (hover: hover) {
-  .tk-key-graphite:not([aria-disabled="true"]):hover {
-    background-color: #2c353f;
-  }
-  .tk-key-main:not([aria-disabled="true"]):hover {
-    filter: brightness(1.1);
-  }
+  .tk-key-side:not([aria-disabled="true"]):hover { background: rgb(var(--ink-100-rgb) / 0.1); }
+  .tk-key-main:not([aria-disabled="true"]):hover { background: #fff; }
 }
 
-/* ── The LCD (NowPlayingBar, desktop) ─────────────────────────────── */
-.np-lcd {
-  background: linear-gradient(180deg, #0b1410 0%, #0e1a14 100%);
-  box-shadow:
-    inset 0 1px 3px rgba(0, 0, 0, 0.9),
-    0 1px 0 rgba(231, 235, 238, 0.08);
+/* Shuffle, crate, full screen. */
+.np-util {
+  color: rgb(var(--ink-100-rgb) / 0.72);
+  transition: color var(--dur-instant) var(--ease-out), background-color var(--dur-instant) var(--ease-out), translate var(--dur-instant) var(--ease-out);
 }
-.np-lcd-text {
-  text-shadow: 0 0 6px rgba(126, 217, 174, 0.55);
+@media (hover: hover) {
+  .np-util:hover { color: rgb(var(--ink-100-rgb)); background: rgb(var(--ink-100-rgb) / 0.1); }
 }
-
-/* ▸▸ FF / REW ◂◂ / 0:00 on a skip: the counter line swaps its text for
-   DUR.slow (NowPlayingBar). A text change, not travel, so it also runs under
-   reduced motion; it is just brighter while it shows. */
-.np-lcd-flash {
-  color: rgb(var(--lcd-green-rgb));
-  text-shadow: 0 0 8px rgba(126, 217, 174, 0.9);
+.np-util[aria-pressed="true"],
+.np-util[data-on] {
+  color: rgb(var(--peach-rgb));
+  background: rgb(var(--peach-rgb) / 0.14);
 }
 
-/* The mode lamp: LOOP / CONT / SHUF. An LED beside the word, lit in the
-   mode's colour; the word itself stays LCD green. */
+/* ── The counter ───────────────────────────────────────────────────
+   Where you are in the list, over where you are in the song. ▸▸ FF / REW ◂◂
+   on a skip swaps the first line for DUR.slow: a text change, not travel, so it
+   also runs under reduced motion. */
+.np-lcd-flash { color: rgb(var(--peach-rgb)); }
+
+/* The mode lamp: a light beside the word. */
 .np-lamp-led {
   width: 5px;
   height: 5px;
   border-radius: 9999px;
-  background: rgba(126, 217, 174, 0.25);
+  background: rgb(var(--ink-100-rgb) / 0.25);
 }
-.np-lamp[data-mode="cont"] .np-lamp-led {
-  background: rgb(var(--lcd-green-rgb));
-  box-shadow: 0 0 6px rgba(126, 217, 174, 0.85);
-}
-.np-lamp[data-mode="shuf"] .np-lamp-led {
-  background: rgb(var(--sport-yellow-rgb));
-  box-shadow: 0 0 6px rgba(255, 200, 22, 0.85);
-}
+.np-lamp[data-mode="cont"] .np-lamp-led { background: rgb(var(--aqua-rgb)); }
+.np-lamp[data-mode="shuf"] .np-lamp-led { background: rgb(var(--peach-rgb)); }
 
-/* Lamps on the utility keys and the track-menu rows (Shuffle, Continuous). */
+/* Lamps on the track-menu rows (Shuffle, Continuous). */
 .np-led {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 9999px;
-  background: rgba(231, 235, 238, 0.14);
+  background: rgb(var(--ink-100-rgb) / 0.16);
   flex-shrink: 0;
 }
 .np-led[data-on="true"] {
-  background: rgb(var(--sport-yellow-rgb));
-  box-shadow: 0 0 6px rgba(255, 200, 22, 0.85);
+  background: rgb(var(--peach-rgb));
+  box-shadow: 0 0 10px rgb(var(--peach-rgb) / 0.7);
 }
 
 /* ── The scrubber ───────────────────────────────────────────────────
    Compositor only: the fill is a scaleX and the thumb a translateX, both
    written by NowPlayingBar. A tick glides at --dur-base; a jump back (a
    skip, a restart, the preview looping round) is written with the
-   transition off, so the fill resets with no width travel (§5.7). */
+   transition off, so the fill resets with no width travel. */
 .np-scrub-fill {
   transform-origin: 0 50%;
   transform: scaleX(0);
@@ -120,32 +178,28 @@
 }
 
 /* ── The track menu ─────────────────────────────────────────────────
-   The bar's "where to?" menu. While it is open html[data-bar-menu] is set
-   (contract §6), so other chrome can step aside. */
+   The bar's "where to?" menu. While it is open html[data-bar-menu] is set,
+   so other chrome can step aside. */
 .np-menu {
-  background: linear-gradient(180deg, rgba(33, 40, 48, 0.98), rgba(20, 25, 30, 0.98));
-  box-shadow:
-    inset 0 1px 0 rgba(231, 235, 238, 0.16),
-    0 22px 60px rgba(0, 0, 0, 0.7);
+  padding-bottom: 8px;
+  border-radius: 24px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 26px 70px rgb(4 2 16 / 0.6);
 }
 @media (hover: hover) {
-  .np-menu-row:hover {
-    background-color: rgb(255 255 255 / 0.06);
-  }
+  .np-menu-row:hover { background-color: rgb(var(--ink-100-rgb) / 0.07); }
 }
 
-/* ── playing from a service ────────────────────────────────────── */
+/* ── Playing from a service ────────────────────────────────────── */
 .service-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px;
-  border-radius: 13px;
-  background: rgb(255 255 255 / 0.045);
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: rgb(var(--ink-100-rgb) / 0.055);
 }
-.service-row.is-on {
-  background: rgb(var(--lcd-green-rgb) / 0.12);
-}
+.service-row.is-on { background: rgb(var(--aqua-rgb) / 0.12); }
 
 /* YouTube's own player. Its terms: at least 200px each way, in view, nothing
    on top of it. So it takes the corner above the bar, and other corner things
@@ -153,14 +207,14 @@
 .video-well {
   position: fixed;
   z-index: 50;
-  right: 16px;
-  bottom: calc(var(--player-h, 0px) + 16px);
+  right: 20px;
+  bottom: calc(var(--player-h, 0px) + 12px);
   width: 356px;
   height: 200px;
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: 20px;
   background: #000;
-  box-shadow: 0 20px 44px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.14);
+  box-shadow: 0 20px 44px rgb(4 2 16 / 0.55), 0 0 0 1px rgb(var(--ink-100-rgb) / 0.14);
 }
 .video-well.is-docked {
   right: auto;
@@ -175,24 +229,21 @@
 html[data-video-well] { --well-h: 216px; }
 @media (max-width: 639px) { html[data-video-well] { --well-h: 226px; } }
 
-/* A moment in a song, on the sample pages: a counter you can press. */
+/* A moment in a song, on the sample pages: a time you can press. */
 .time-chip {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
-  padding: 0 10px 0 9px;
-  border: 1px solid rgb(0 0 0 / 0.7);
-  border-radius: 7px;
-  color: rgb(var(--lcd-green-rgb));
-  background: linear-gradient(180deg, #06120d 0%, #0b1c15 100%);
-  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 255 255 / 0.16);
-  font-family: var(--font-mono);
-  font-size: 14px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  color: rgb(var(--peach-rgb));
+  background: rgb(var(--peach-rgb) / 0.13);
+  font-size: 13.5px;
   font-variant-numeric: tabular-nums;
 }
-.time-chip::after { content: ""; position: absolute; inset: -8px -6px; }
+.time-chip::after { content: ""; position: absolute; inset: -7px -6px; }
 @media (hover: hover) {
-  .time-chip:hover { background: linear-gradient(180deg, #0a1c14 0%, #123023 100%); }
+  .time-chip:hover { background: rgb(var(--peach-rgb) / 0.24); }
 }

@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Chivo_Mono } from "next/font/google";
+import { Archivo } from "next/font/google";
 import "./globals.css";
 /* One partial per surface, one owner each (docs/redesign.md §4.1). After
    globals.css so they can build on its tokens and components layer. */
-import "./styles/finish.css";
-import "./styles/ambient.css";
+import "./styles/sky.css";
+import "./styles/controls.css";
 import "./styles/grid.css";
 import "./styles/tiles.css";
 import "./styles/album.css";
@@ -25,27 +25,26 @@ import { LazyQuests } from "@/components/quests/LazyQuests";
 import { LazyServices } from "@/components/connect/LazyServices";
 import { LazyExportCenter } from "@/components/export/LazyExportCenter";
 import { PREPAINT_SCRIPT } from "@/lib/prepaint";
-import { FINISH_SCRIPT } from "@/lib/theme";
+import { SOCIAL } from "@/lib/social";
+import { SKY_SCRIPT } from "@/lib/theme";
 
 export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_APP_URL ?? "https://pulsar-ten-sigma.vercel.app"
   ),
-  title: "PULSAR — Daily Music Discovery",
+  title: "Pulsar: music discovery",
   description:
-    "The best new music — every day. Curated by AI across genres. One-click access to Spotify, Apple Music, Tidal, SoundCloud, and YouTube Music.",
+    "New releases, mixtapes, samples and thirty-second clips, adrift in one sky. Listen here, or take a crate to Spotify, Apple Music, YouTube Music or Tidal.",
   keywords: ["music discovery", "new music", "daily releases", "indie music", "electronic music"],
   manifest: "/manifest.json",
   openGraph: {
-    title: "PULSAR — Daily Music Discovery",
-    description: "The best new music — every day.",
+    title: "Pulsar: music discovery",
+    description: "A sky full of records. Pick one out of the air.",
     type: "website",
+    images: [SOCIAL],
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "PULSAR — Daily Music Discovery",
-    description: "The best new music — every day.",
-  },
+  // Its words and picture are the page's own openGraph ones.
+  twitter: { card: "summary_large_image" },
 };
 
 /**
@@ -58,25 +57,20 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0a0c14",
+  themeColor: "#0c0a1d",
 };
 
 /**
  * One family, three voices. Archivo carries a width axis, so the same file is
- * the expanded lettering printed on the housing (`font-wide`), the body text,
- * and the condensed lettering squeezed onto a cassette label (`font-narrow`).
- * Chivo Mono, from the same foundry, is the LCD: counters and times only.
- * Self-hosted via next/font; Tailwind maps `font-display/body/mono` to these.
+ * light, wide lettering names are set in (`font-wide`), the body text, and the
+ * condensed lettering squeezed onto a cassette label (`font-narrow`).
+ * Counters and times are the same face with figures of one width (`font-mono`).
+ * Self-hosted via next/font; Tailwind maps `font-display/body/mono` to it.
  */
 const fontBody = Archivo({
   subsets: ["latin"],
   axes: ["wdth"],
   variable: "--font-body",
-  display: "swap",
-});
-const fontMono = Chivo_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
   display: "swap",
 });
 
@@ -88,7 +82,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`dark ${fontBody.variable} ${fontMono.variable}`}
+      className={`dark ${fontBody.variable}`}
       // The pre-paint script below writes --cols and the grid's data-*
       // attributes on <html> before hydration; they are the client's to own.
       suppressHydrationWarning
@@ -97,21 +91,19 @@ export default function RootLayout({
         {/* First in <head>: the grid's columns and grouping from the viewport
             and the stored pinch zoom, before anything paints (lib/prepaint.ts). */}
         <script dangerouslySetInnerHTML={{ __html: PREPAINT_SCRIPT }} />
-        {/* The machine's finish (html[data-finish]), so a Sports owner never
-            sees a flash of TPS-L2 blue. */}
-        <script dangerouslySetInnerHTML={{ __html: FINISH_SCRIPT }} />
+        {/* The chosen sky (html[data-sky]), so nobody sees a flash of the wrong one. */}
+        <script dangerouslySetInnerHTML={{ __html: SKY_SCRIPT }} />
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/icon.svg" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </head>
       <body className="noise-overlay bg-deck min-h-screen">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-flight focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-black"
+          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-flight focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-black"
         >
           Skip to content
         </a>
-        {/* The calm stage: the theme's gradient, a static glow and star dots.
-            Static, no canvas, no loop; nothing on /experience. */}
+        {/* The sky every page hangs in; nothing on /experience, which has its own. */}
         <Ambient />
 
         <PlayerProvider>

@@ -11,17 +11,18 @@
 .album-sleeve {
   aspect-ratio: 1;
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.1),
-    0 14px 34px rgb(0 0 0 / 0.5);
+    0 24px 60px rgb(4 2 16 / 0.6),
+    0 0 90px -20px color-mix(in srgb, var(--sky-low) 55%, transparent);
 }
 .album-h {
   display: flex;
   align-items: baseline;
   gap: 10px;
   margin-bottom: 8px;
-  font-size: 18px;
-  font-weight: 750;
-  font-stretch: 108%;
+  font-size: 20px;
+  font-weight: 380;
+  font-stretch: 114%;
+  letter-spacing: -0.02em;
 }
 .album-h-count {
   font-size: 14px;

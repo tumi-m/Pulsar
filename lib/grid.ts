@@ -1,5 +1,5 @@
 import type { Release } from "./types";
-import { formatDate, localISODate } from "./utils";
+import { dateFormat, formatDate, localISODate } from "./utils";
 
 /**
  * Pulsar — Grid helpers (pure)
@@ -129,14 +129,15 @@ const bucketOf = (d: string, level: SectionLevel): string => {
   return level === "year" ? d.slice(0, 4) : level === "month" ? d.slice(0, 7) : d;
 };
 
+const firstOf = (d: string) => new Date(`${d.slice(0, 7)}-01T00:00:00Z`);
+const monthYear = dateFormat({ month: "long", year: "numeric" });
+const monthOnly = dateFormat({ month: "long" });
+
 /** A bucket's label with absolute dates only: the same on the server and the client. */
 const absoluteLabel = (d: string, level: SectionLevel): string => {
   if (isUndated(d)) return "Release date unknown";
   if (level === "day") return formatDate(d);
-  if (level === "month") {
-    const dt = new Date(`${d.slice(0, 7)}-01T00:00:00Z`);
-    return dt.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-  }
+  if (level === "month") return monthYear(firstOf(d));
   return d.slice(0, 4);
 };
 
@@ -216,16 +217,13 @@ const LEVELS: readonly SectionLevel[] = ["year", "month", "day"];
  */
 export const SECTION_MIN: Readonly<Record<SectionLevel, number>> = { day: 9, month: 11, year: 13 };
 
-const MONTH = (d: string, opts: Intl.DateTimeFormatOptions) =>
-  new Date(`${d.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
-
 /** "August – November 2024", "Dec 12 – Dec 20, 2024", "2019 – 2023": oldest to newest. */
 export function rangeLabel(newest: string, oldest: string, level: SectionLevel): string {
   if (bucketOf(newest, level) === bucketOf(oldest, level)) return absoluteLabel(newest, level);
   if (level === "year") return `${oldest.slice(0, 4)} – ${newest.slice(0, 4)}`;
   const sameYear = newest.slice(0, 4) === oldest.slice(0, 4);
   if (level === "month") {
-    const from = sameYear ? MONTH(oldest, { month: "long" }) : MONTH(oldest, { month: "long", year: "numeric" });
+    const from = (sameYear ? monthOnly : monthYear)(firstOf(oldest));
     return `${from} – ${absoluteLabel(newest, level)}`;
   }
   const from = formatDate(oldest);

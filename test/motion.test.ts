@@ -456,13 +456,11 @@ describe("press and ride: the shared CSS hooks", () => {
     );
   });
 
-  it(".press-key goes 1 px down into its well with the keyed shadow, at instant", () => {
+  it(".press-key goes 1 px down, at instant", () => {
     const base = rule(css, ".press-key");
     expect(base).toContain("transition-duration: var(--dur-instant)");
     const down = css.match(/\.press-key:active\s*\{[^}]*\}/g)?.join("\n") ?? "";
     expect(down).toContain("translate: 0 1px");
-    // @apply active:shadow-keyed resolves to the keyed (pressed) shadow.
-    expect(down).toMatch(/inset 0 2px 5px/);
     // It must not write `transform`: that would wipe .ride-bar or Motion's.
     expect(down).not.toMatch(/(^|[\s;{])transform\s*:/);
   });
@@ -490,17 +488,6 @@ describe("the calm stage left no loops behind", () => {
     for (const c of ["tile-float", "art-sheen", "aurora-blob", "pulsar-bubble"]) {
       expect(globals, c).not.toMatch(new RegExp(`\\.${c}\\b`));
     }
-  });
-
-  it("the search bezel holds the old pan's rest frame, not the whole six-stop band", () => {
-    // Without the 300% size the ring shows grey, white, yellow, orange and
-    // blue all at once: the rainbow an earlier pass removed. Parked at 0 it is
-    // the brushed-metal third the pan used to rest on.
-    const r = globals.match(/\.search-rainbow\s*\{([^}]*)\}/)?.[1];
-    expect(r, ".search-rainbow").toBeDefined();
-    expect(r).toMatch(/background-size:\s*300% 100%/);
-    expect(r).toMatch(/background-position:\s*0%/);
-    expect(r).not.toMatch(/(^|[\s;{])animation/);
   });
 
   it(".glass* is the opaque deck at 95%, with no backdrop filter", () => {

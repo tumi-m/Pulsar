@@ -65,9 +65,9 @@ export function LevelMeter({
     const root = getComputedStyle(document.documentElement);
     const tone = (name: string, fallback: string) => root.getPropertyValue(name).trim() || fallback;
     const LED = {
-      low: tone("--lcd-green", "#7ed9ae"),
-      high: tone("--sport-yellow", "#ffc816"),
-      peak: tone("--vu-red", "#f0402e"),
+      low: tone("--aqua", "#8fe6e0"),
+      high: tone("--butter", "#ffdf9e"),
+      peak: tone("--rose", "#ff6f91"),
     };
     const ledFor = (k: number, n: number) => {
       const f = (k + 1) / n;
@@ -170,7 +170,7 @@ export function LevelMeter({
           <span key={i} className="flex h-full flex-1 flex-col-reverse gap-px">
             {Array.from({ length: segments }, (_, k) => {
               const f = (k + 1) / segments;
-              const bg = f > 0.86 ? "var(--vu-red)" : f > 0.62 ? "var(--sport-yellow)" : "var(--lcd-green)";
+              const bg = f > 0.86 ? "var(--rose)" : f > 0.62 ? "var(--butter)" : "var(--aqua)";
               return <span key={k} className="flex-1" style={{ background: bg, opacity: k < 2 ? 0.8 : 0.14 }} />;
             })}
           </span>

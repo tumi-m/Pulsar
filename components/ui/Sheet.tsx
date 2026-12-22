@@ -65,10 +65,6 @@ import { cn } from "@/lib/utils";
  *
  *   scrim    fixed, the whole screen down to the bar's top; opacity only.
  *            Rides the bar (`.ride-bar`) unless it covers it.
- *   skirt    side shell only: a strip of the panel's surface under the
- *            transport (z-chrome, below the bar). The column ends at the bar's
- *            top, so when the bar first arrives the column is shorter at once
- *            and the bar rises over the skirt instead of over a gap of bare page.
  *   layer    fixed inset-0, pointer-events none, the z rung. A sheet's layer
  *            rides the bar: when the transport appears under an open sheet,
  *            the sheet and its scrim glide up with it rather than jump.
@@ -382,8 +378,8 @@ export type ResponsivePanelProps = SidePanelProps &
    has no controls yet, and the app's global :focus-visible ring around a
    whole panel marks nothing a visitor can act on. Its controls keep theirs. */
 const SURFACE =
-  "flex min-h-0 flex-col overflow-hidden border-white/10 bg-deck-800 text-ink outline-none focus-visible:outline-none";
-const SHADOW = "shadow-[0_0_44px_rgba(0,0,0,0.5)]";
+  "panel-sky pointer-events-auto flex min-h-0 flex-col overflow-hidden border-white/[0.13] text-ink outline-none focus-visible:outline-none";
+const SHADOW = "shadow-[0_20px_70px_rgb(4_2_16/0.6)]";
 
 type Shell = "side" | "sheet";
 
@@ -440,7 +436,7 @@ function PanelSurface({
   if (open && !present) setPresent(true);
 
   // A shell change while open is not an entrance. The slide takes the new
-  // shell's resting transform at once, and a scrim or skirt that the new
+  // shell's resting transform at once, and a scrim that the new
   // shell adds is simply there. Reset when the panel closes, so the next
   // opening enters as usual.
   const [shown, setShown] = useState({ shell, inPlace: false });
@@ -533,22 +529,6 @@ function PanelSurface({
             data-panel-scrim=""
           />
         )}
-        {open && !sheet && (
-          <motion.div
-            key="skirt"
-            aria-hidden
-            variants={slide}
-            initial={inPlace ? false : "hidden"}
-            animate="show"
-            exit="exit"
-            className={cn(
-              "pointer-events-none fixed bottom-0 z-chrome border-white/10 bg-deck-800",
-              left ? "left-0 border-r" : "right-0 border-l"
-            )}
-            style={{ width, maxWidth: "100vw", height: "var(--player-h, 0px)" }}
-            data-panel-skirt=""
-          />
-        )}
       </AnimatePresence>
       {present && (
         <div
@@ -580,9 +560,12 @@ function PanelSurface({
                 animate="show"
                 exit="exit"
                 className={cn(
-                  "pointer-events-auto absolute",
-                  sheet ? "inset-x-0 bottom-0" : left ? "left-0" : "right-0"
+                  "absolute",
+                  sheet ? "inset-x-0 bottom-0" : left ? "left-0 py-3 pl-3" : "right-0 pb-3 pr-3 pt-2"
                 )}
+                // The column floats: its margin is padding here, so the slide
+                // still leaves by exactly its own width and the wall makes
+                // room for the whole of it.
                 style={sheet ? undefined : { top, bottom: "var(--player-h, 0px)", width, maxWidth: "100vw" }}
                 data-panel-slide=""
               >
@@ -607,10 +590,8 @@ function PanelSurface({
                     SURFACE,
                     SHADOW,
                     sheet
-                      ? "rounded-t-2xl border border-b-0"
-                      : left
-                        ? "h-full rounded-r-2xl border-y border-r"
-                        : "h-full rounded-l-2xl border-y border-l",
+                      ? "rounded-t-[28px] border border-b-0"
+                      : "h-full rounded-[28px] border",
                     className
                   )}
                   style={{ y, ...(sheet ? { height, maxHeight: room } : null), ...style }}

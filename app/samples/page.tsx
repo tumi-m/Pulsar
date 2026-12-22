@@ -3,15 +3,17 @@ import { getReleases } from "@/lib/supabase";
 import { CATALOG } from "@/lib/catalog";
 import { SamplesClient } from "@/components/SamplesClient";
 import type { Release } from "@/lib/types";
+import { SOCIAL } from "@/lib/social";
 
 export const metadata: Metadata = {
-  title: "PULSAR — Sample DNA",
+  title: "Samples on Pulsar: what songs are built from",
   description:
-    "WhoSampled-style sample breakdowns: what a song samples, what sampled it, covers and remixes — traced through MusicBrainz and the Cover Art Archive.",
+    "What a song was built from, who built on it next, and the second it happens. Hear both sides.",
   openGraph: {
-    title: "PULSAR — Sample DNA",
-    description: "Trace any song's sample lineage — what it samples and what sampled it.",
+    title: "Samples on Pulsar: what songs are built from",
+    description: "What a song was built from, and who built on it next.",
     type: "website",
+    images: [SOCIAL],
   },
 };
 

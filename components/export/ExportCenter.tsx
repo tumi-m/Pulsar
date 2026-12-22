@@ -193,7 +193,7 @@ export function ExportCenter() {
               {build && (
                 <>
                   <div className="flex items-center gap-3.5">
-                    <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-[7px] bg-black/40">
+                    <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl bg-black/40">
                       <AnimatePresence initial={false}>
                         {build.current && (
                           <motion.span
@@ -215,7 +215,7 @@ export function ExportCenter() {
                       </AnimatePresence>
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[16px] font-semibold leading-snug">{build.job.name}</p>
+                      <p className="truncate text-[16px] font-medium leading-snug">{build.job.name}</p>
                       <p className="truncate text-[14px] text-ink/75" aria-live="polite">
                         {build.done >= build.job.releases.length
                           ? `Saving to ${label}`
@@ -238,12 +238,12 @@ export function ExportCenter() {
                       className="h-[7px] flex-1 overflow-hidden rounded-[2px] bg-black/50"
                     >
                       <span
-                        className="block h-full origin-left bg-sony transition-transform duration-base ease-out"
+                        className="block h-full origin-left bg-peach transition-transform duration-base ease-out"
                         style={{ transform: `scaleX(${build.done / Math.max(1, build.job.releases.length)})` }}
                       />
                     </span>
                     {build.done < build.job.releases.length && (
-                      <button type="button" onClick={cancel} className="deck-key press-key h-10 px-3.5 text-[14px] font-semibold">
+                      <button type="button" onClick={cancel} className="deck-key press-key h-10 px-3.5 text-[14px] font-medium">
                         Cancel
                       </button>
                     )}
@@ -254,11 +254,11 @@ export function ExportCenter() {
               {made && !build && (
                 <>
                   <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-lcd text-deck">
+                    <span className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-aqua text-deck">
                       <Check size={17} strokeWidth={3} aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[16px] font-semibold leading-snug" role="status">
+                      <p className="text-[16px] font-medium leading-snug" role="status">
                         {made.updated
                           ? made.addedTracks === 0
                             ? `${made.name} was already up to date`
@@ -273,10 +273,10 @@ export function ExportCenter() {
                     </div>
                     <CloseKey onClick={() => setMade(null)} />
                   </div>
-                  {made.note && <p className="mt-3 rounded-lg bg-sport/15 px-3 py-2 text-[14px] leading-snug text-sport">{made.note}</p>}
+                  {made.note && <p className="mt-3 rounded-2xl bg-butter/15 px-3 py-2 text-[14px] leading-snug text-butter">{made.note}</p>}
                   {made.unmatched && made.unmatched.length > 0 && (
                     <details className="mt-2.5">
-                      <summary className="group flex min-h-10 cursor-pointer list-none items-center gap-1.5 text-[14px] font-semibold text-ink/80 hover:text-ink">
+                      <summary className="group flex min-h-10 cursor-pointer list-none items-center gap-1.5 text-[14px] font-medium text-ink/80 hover:text-ink">
                         {made.unmatched.length} not found on {label}
                         <ChevronDown size={15} aria-hidden className="transition-transform duration-fast [details[open]_&]:rotate-180" />
                       </summary>
@@ -302,9 +302,9 @@ export function ExportCenter() {
               {failure && !build && (
                 <>
                   <div className="flex items-start gap-3">
-                    <TriangleAlert size={22} className="mt-0.5 flex-shrink-0 text-vu" aria-hidden />
+                    <TriangleAlert size={22} className="mt-0.5 flex-shrink-0 text-rose" aria-hidden />
                     <div className="min-w-0 flex-1" role="alert">
-                      <p className="text-[16px] font-semibold leading-snug">{failure.job.name} didn&rsquo;t export</p>
+                      <p className="text-[16px] font-medium leading-snug">{failure.job.name} didn&rsquo;t export</p>
                       <p className="mt-1 text-[14px] leading-relaxed text-ink/80">{failure.message}</p>
                     </div>
                     <CloseKey onClick={() => setFailure(null)} />
@@ -328,14 +328,14 @@ export function ExportCenter() {
                     <button
                       type="button"
                       onClick={() => void run(failure.job)}
-                      className="deck-key press-key h-11 flex-1 whitespace-nowrap px-4 text-[14px] font-semibold"
+                      className="deck-key press-key h-11 flex-1 whitespace-nowrap px-4 text-[14px] font-medium"
                     >
                       Try again
                     </button>
                     <button
                       type="button"
                       onClick={() => void saveSongs(failure.job).then(say)}
-                      className="deck-key press-key h-11 flex-1 whitespace-nowrap px-4 text-[14px] font-semibold"
+                      className="deck-key press-key h-11 flex-1 whitespace-nowrap px-4 text-[14px] font-medium"
                     >
                       Save as CSV
                     </button>
@@ -347,7 +347,7 @@ export function ExportCenter() {
                         href={DEV_CONSOLE[failure.job.provider]!.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="font-semibold text-ink underline decoration-white/30 underline-offset-2 hover:decoration-current"
+                        className="font-medium text-ink underline decoration-white/30 underline-offset-2 hover:decoration-current"
                       >
                         {DEV_CONSOLE[failure.job.provider]!.label}
                       </a>
@@ -375,7 +375,7 @@ export function ExportCenter() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: reduced ? DUR.instant : DUR.fast, ease: EASE.out }}
-              className="absolute bottom-0 max-w-[min(92vw,30rem)] rounded-[10px] bg-label-cream px-4 py-2.5 text-center text-[15px] font-semibold leading-snug text-deck shadow-[0_14px_34px_rgba(0,0,0,0.5)]"
+              className="absolute bottom-0 max-w-[min(92vw,30rem)] rounded-[18px] bg-label-cream px-4 py-2.5 text-center text-[15px] font-medium leading-snug text-deck shadow-[0_14px_34px_rgba(0,0,0,0.5)]"
             >
               {toast.text}
             </motion.p>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AudioLines, Menu, Sparkles } from "lucide-react";
+import { CassetteTape, AudioLines, GalleryVerticalEnd, Menu, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
 import { request } from "@/lib/events";
 import { useAtHome } from "@/lib/useAtHome";
@@ -16,9 +16,9 @@ const SHOW_AFTER = 24;
 const MIN_Y = 90;
 
 /**
- * The top edge of the housing (app/styles/finish.css, chrome.css): the same
- * paint as the faceplate below it on the home page, closed by a strip of
- * aluminium trim once that has scrolled away (and always on other routes).
+ * The top of the sky: the name, and the few places to go (app/styles/
+ * chrome.css). It has no plate of its own; once the hero has gone, what scrolls
+ * under it goes into the night first.
  *
  * From lg up it never moves. Below lg it is the one thing that answers a
  * scroll: it slides away going down and comes back going up, with enough
@@ -65,30 +65,47 @@ export function Navbar() {
       aria-label="Main"
       // Off-screen keys must not be reachable by Tab.
       inert={hidden}
-      className={`site-nav housing fixed inset-x-0 top-0 z-chrome h-14 ${hidden ? "-translate-y-[72px]" : ""}`}
+      className={`site-nav fixed inset-x-0 top-0 z-chrome h-14 ${hidden ? "-translate-y-[88px]" : ""}`}
     >
-      <div className="mx-auto flex h-full max-w-screen-2xl items-center gap-2 px-3 md:px-6 lg:px-8">
+      <div className="mx-auto flex h-full max-w-[1720px] items-center gap-2 px-3 md:px-5 lg:px-7">
         <button
           type="button"
           onClick={() => request("pulsar-toggle-sidebar")}
           aria-label="Open menu"
           className="alu-key press-key flex h-10 w-10 flex-shrink-0 items-center justify-center"
         >
-          <Menu size={18} strokeWidth={2.4} aria-hidden />
+          <Menu size={18} strokeWidth={1.9} aria-hidden />
         </button>
-        <Link href="/" className="font-wide px-1.5 max-[389px]:px-0.5 text-[25px] font-extrabold leading-none tracking-[-0.03em] md:text-[28px]">
+        <Link href="/" className="wordmark px-2 max-[389px]:px-1">
           Pulsar
         </Link>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <QuestTracker />
+          <Link
+            href="/clips"
+            aria-label="Clips: records, a few seconds at a time"
+            aria-current={pathname === "/clips" ? "page" : undefined}
+            className="alu-key press-key flex h-10 min-w-10 items-center justify-center gap-2 sm:px-4"
+          >
+            <GalleryVerticalEnd size={16} strokeWidth={1.9} aria-hidden />
+            <span className="key-legend hidden sm:inline">Clips</span>
+          </Link>
+          <Link
+            href="/mixtapes"
+            aria-current={pathname.startsWith("/mixtapes") ? "page" : undefined}
+            className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 lg:flex"
+          >
+            <CassetteTape size={16} strokeWidth={1.9} aria-hidden />
+            <span className="key-legend">Mixtapes</span>
+          </Link>
           <button
             type="button"
             onClick={() => (pathname === "/samples" ? window.scrollTo({ top: 0 }) : open(() => request("pulsar-open-samples")))}
             aria-label="Samples: songs built from other records"
-            className="alu-key press-key flex h-10 min-w-10 items-center justify-center gap-2 px-3 sm:px-3.5"
+            className="alu-key press-key flex h-10 min-w-10 items-center justify-center gap-2 max-[359px]:hidden sm:px-4"
           >
-            <AudioLines size={16} strokeWidth={2.4} aria-hidden />
+            <AudioLines size={16} strokeWidth={1.9} aria-hidden />
             <span className="key-legend hidden sm:inline">Samples</span>
           </button>
           {/* data-crate-target is where flyToCrate() lands a saved record. A
@@ -99,24 +116,23 @@ export function Navbar() {
             onClick={() => open(() => request("pulsar-open-crate", "playlist"))}
             aria-label={`Your crate, ${count} ${count === 1 ? "record" : "records"}`}
             data-crate-target=""
-            className="alu-key press-key hidden h-10 items-center gap-2 px-3.5 lg:flex"
+            className="alu-key press-key hidden h-10 items-center gap-2 px-4 lg:flex"
           >
-            <CrateIcon size={16} filled className="text-[#8a5520]" />
+            <CrateIcon size={16} filled={count > 0} className={count > 0 ? "text-peach" : ""} />
             <span className="key-legend">Crate</span>
-            {count > 0 && <span className="font-mono text-[13px] font-bold tabular-nums">{count}</span>}
+            {count > 0 && <span className="font-mono text-[13px] tabular-nums text-peach">{count}</span>}
           </button>
           <button
             type="button"
             onClick={() => open(() => request("pulsar-ai-activate"))}
             aria-label="Selector: pick music by chat or visual survey"
-            className="play-key press-key flex h-10 items-center gap-2 px-3.5"
+            className="play-key press-key flex h-10 items-center gap-2 px-4"
           >
-            <Sparkles size={15} strokeWidth={2.4} aria-hidden className="max-[389px]:hidden" />
+            <Sparkles size={15} strokeWidth={2} aria-hidden className="max-[429px]:hidden" />
             <span className="key-legend">Selector</span>
           </button>
         </div>
       </div>
-      <div className="site-nav-trim housing-trim" aria-hidden />
     </nav>
   );
 }

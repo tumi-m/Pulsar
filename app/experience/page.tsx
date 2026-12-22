@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useState, useSyncExternalStore } from "react";
 import { Experience3D } from "@/components/three/Experience3D";
 import { BassLoader } from "@/components/three/BassLoader";
 import { useHeldReadout } from "@/components/three/useHeldReadout";
@@ -20,12 +21,10 @@ import type { FxTier } from "@/lib/three/quality";
 function Fallback() {
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center bg-deck px-6 text-center">
-      <h1 className="text-3xl font-bold text-ink">
-        A universe of music
-      </h1>
-      <p className="mt-3 max-w-sm text-sm text-ink/65">
-        Your device or preferences opted out of the immersive 3D layer — the
-        accessible experience is served instead. Nothing is lost.
+      <h1 className="font-wide text-[34px] font-light text-ink">A universe of music</h1>
+      <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-ink/75">
+        This one is drawn live in 3D, and this device would rather not. Everything
+        else is on the <Link href="/" className="text-peach underline underline-offset-4">home page</Link>.
       </p>
     </div>
   );
@@ -39,9 +38,11 @@ const LOADER = <BassLoader />;
 /** Pointer gestures for sighted visitors — visual only (see the caption below). */
 const HINT: Partial<Record<Stage, string>> = {
   dropping: "Digging…",
-  settled: "Drag a record to flick it · tap to toss",
+  settled: "Drag a record to flick it, or tap to toss it",
   static: "Tap a record to read its label",
 };
+
+const still = () => () => {};
 
 export default function ExperiencePage() {
   const [perf, setPerf] = useState<PerfSample | null>(null);
@@ -49,11 +50,12 @@ export default function ExperiencePage() {
   const [readout, onDig] = useHeldReadout();
   const [records, setRecords] = useState<string[]>([]);
   const [fx, setFx] = useState<FxTier | null>(null);
+  const hud = useSyncExternalStore(still, () => new URLSearchParams(location.search).has("hud"), () => false);
 
   return (
     <>
       {/* a11y title — the 3D wordmark is decorative until it assembles */}
-      <h1 className="sr-only">PULSAR — a universe of music</h1>
+      <h1 className="sr-only">Pulsar: a universe of music</h1>
       {/* The canvas can't be focused or operated without a pointer, so what
           picking a record would tell you is here as text instead. */}
       {records.length ? (
@@ -74,21 +76,20 @@ export default function ExperiencePage() {
         onFx={setFx}
       />
 
-      {/* dev readout — Off-White industrial numbering */}
+      {/* What the scene costs, for whoever is working on it: /experience?hud */}
       <div
         aria-hidden="true"
         data-three-hud=""
         data-stage={stage}
         data-fx={fx ?? ""}
-        className="pointer-events-none fixed left-5 top-16 z-10 font-mono text-[13px] text-ink/70"
+        hidden={!hud}
+        className="pointer-events-none fixed left-5 top-20 z-10 font-mono text-[13px] text-ink/70"
       >
-        <p>{stage === "opening" ? "01 / Observatory" : "02 / Dig the crate"}</p>
-        <p className="mt-1 text-ink/55">
-          {perf
-            ? `${perf.fps} fps · ${perf.frameMs.toFixed(1)}ms${perf.overBudget ? " · over" : ""}`
-            : "probing…"}
+        <p>{stage === "opening" ? "Observatory" : "Dig the crate"}</p>
+        <p className="mt-1">
+          {perf ? `${perf.fps} fps, ${perf.frameMs.toFixed(1)} ms${perf.overBudget ? ", over" : ""}` : "measuring"}
         </p>
-        {fx ? <p className="mt-1 text-ink/55">fx · {fx === "full" ? "bloom finish" : "lite"}</p> : null}
+        {fx ? <p className="mt-1">{fx === "full" ? "bloom" : "no bloom"}</p> : null}
       </div>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-6 z-10 flex justify-center px-6">
@@ -99,16 +100,13 @@ export default function ExperiencePage() {
           <p aria-live="polite" className="sr-only">
             {readout ?? ""}
           </p>
-          {/* the held record's label reads out like the deck's LCD */}
+          {/* what is written on the record in your hand */}
           <p
             aria-hidden="true"
             data-three-caption=""
-            className="min-h-[1.25rem] font-mono text-[13px] text-lcd/80"
+            className="min-h-[1.5rem] text-[16px] text-ink/85"
           >
             {readout ?? HINT[stage] ?? ""}
-          </p>
-          <p className="text-[13px] font-semibold text-ink/55">
-            starfield · constellation wordmark · curtain reveal · crate physics · bloom finish · perf-gated
           </p>
         </div>
       </div>

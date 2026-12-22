@@ -9,8 +9,8 @@ import { playSfx } from "@/lib/sfx";
  * The transport's key bank: ⏮ ▶ ⏭ (docs/redesign.md §5.4).
  *
  * All three keys are always rendered, so nothing shifts when a list runs out.
- * ▶ is the one orange key; ⏮ and ⏭ are graphite. A key that can't act right
- * now is unlit grey with `aria-disabled="true"` — never the `disabled`
+ * ▶ is the one cream key; ⏮ and ⏭ are quiet. A key that can't act right
+ * now is dimmed, with `aria-disabled="true"` — never the `disabled`
  * attribute, which would drop keyboard focus the moment the last record of a
  * list started playing.
  *
@@ -30,28 +30,26 @@ import { playSfx } from "@/lib/sfx";
 export type TransportVariant = "bar" | "barPhone" | "mini";
 
 interface Look {
-  /** The bank: gap, and the tray on desktop. */
+  /** The bank: the space between the keys. */
   bank: string;
   side: string;
   main: string;
   sideIcon: number;
   mainIcon: number;
-  radius: string;
 }
 
 const LOOKS: Record<TransportVariant, Look> = {
-  // Desktop bar: [⏮ 44][▶ 56×48][⏭ 44] in a recessed tray.
-  bar: { bank: "tk-tray gap-1.5", side: "h-11 w-11", main: "h-12 w-14", sideIcon: 17, mainIcon: 20, radius: "rounded-[10px]" },
-  // Phone bar: [⏮ 40×44][▶ 52×48][⏭ 40×44]; the sides get 44 px hit areas.
-  barPhone: { bank: "gap-1.5", side: "h-11 w-10", main: "h-12 w-[52px]", sideIcon: 16, mainIcon: 20, radius: "rounded-[10px]" },
-  // MiniPlayer: [⏮ 36×40][▶ 44×40][⏭ 36×40], 44 px hit areas.
-  mini: { bank: "gap-2", side: "h-10 w-9", main: "h-10 w-11", sideIcon: 15, mainIcon: 17, radius: "rounded-[10px]" },
+  // Desktop bar: [⏮ 44][▶ 52][⏭ 44].
+  bar: { bank: "gap-1.5", side: "h-11 w-11", main: "h-[52px] w-[52px]", sideIcon: 18, mainIcon: 21 },
+  // Phone bar: [⏮ 36×44][▶ 48][⏭ 36×44]; the sides get 44 px hit areas.
+  barPhone: { bank: "gap-1", side: "h-11 w-9", main: "h-12 w-12", sideIcon: 17, mainIcon: 20 },
+  // MiniPlayer: [⏮ 36×40][▶ 40][⏭ 36×40], 44 px hit areas.
+  mini: { bank: "gap-2", side: "h-10 w-9", main: "h-10 w-10", sideIcon: 16, mainIcon: 17 },
 };
 
-const GRAPHITE =
-  "tk-key tk-key-graphite press-key flex flex-shrink-0 items-center justify-center border border-chrome-700/70 bg-deck-600 shadow-key aria-disabled:border-chrome-700/40 aria-disabled:bg-deck-700 aria-disabled:text-ink-600 text-ink";
-const ORANGE =
-  "tk-key tk-key-main press-key flex flex-shrink-0 items-center justify-center border border-[#b84516] bg-transport text-deck shadow-key aria-disabled:border-chrome-700/60 aria-disabled:bg-deck-600 aria-disabled:bg-none aria-disabled:text-ink-600";
+/* Drawn in app/styles/player.css. */
+const SIDE = "tk-key tk-key-side press-key flex flex-shrink-0 items-center justify-center rounded-full";
+const MAIN = "tk-key tk-key-main press-key flex flex-shrink-0 items-center justify-center rounded-full";
 
 export interface TransportKeysProps {
   variant?: TransportVariant;
@@ -102,7 +100,7 @@ export const TransportKeys = memo(function TransportKeys({ variant = "bar", clas
         aria-keyshortcuts="Shift+P"
         aria-disabled={canPrev ? undefined : "true"}
         title={desktop ? "Previous track (Shift+P)" : undefined}
-        className={`${GRAPHITE} ${look.side} ${look.radius}`}
+        className={`${SIDE} ${look.side}`}
       >
         <SkipBack size={look.sideIcon} fill="currentColor" aria-hidden />
       </button>
@@ -112,7 +110,7 @@ export const TransportKeys = memo(function TransportKeys({ variant = "bar", clas
         onClick={press(mainActs, retry && current ? () => play(current) : toggle)}
         aria-label={mainLabel}
         aria-disabled={mainLit ? undefined : "true"}
-        className={`${ORANGE} ${look.main} ${variant === "mini" ? look.radius : "rounded-[12px]"}`}
+        className={`${MAIN} ${look.main}`}
       >
         {loading ? (
           <Loader2 size={look.mainIcon} className="animate-spin" aria-hidden />
@@ -132,7 +130,7 @@ export const TransportKeys = memo(function TransportKeys({ variant = "bar", clas
         aria-keyshortcuts="Shift+N"
         aria-disabled={canNext ? undefined : "true"}
         title={desktop ? "Next track (Shift+N)" : undefined}
-        className={`${GRAPHITE} ${look.side} ${look.radius}`}
+        className={`${SIDE} ${look.side}`}
       >
         <SkipForward size={look.sideIcon} fill="currentColor" aria-hidden />
       </button>

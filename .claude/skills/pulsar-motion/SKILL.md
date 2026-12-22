@@ -25,8 +25,9 @@ Workflow({ name: "motion-loop", args: { brief: "a 15s vertical teaser of the Sam
    A brief without acceptance criteria can't be reviewed.
 2. **Design** — pick tools by layer (table below) and beats with timings
    *before* writing code. Reuse the tokens: `lib/motion.ts` (EASE, DUR,
-   SPRING), the Walkman palette in `tailwind.config.ts` / `remotion/tokens.ts`,
-   Inter + Space Mono.
+   SPRING), the palette in `tailwind.config.ts` / `remotion/tokens.ts`, and
+   the look itself in `docs/look.md` (dusk sky, floating things, light wide
+   Archivo).
 3. **Animate** — read the library's vendored skill first (see Routing).
 4. **Build** — wire it into the app or the composition; keep heavy libraries
    lazy (rules below).

@@ -23,6 +23,8 @@ export type QueueSource =
   | "samples"
   | "quest"
   | "discography"
+  | "clips"
+  | "playlist"
   | "single";
 
 export type PlayMode = "loop" | "cont";
@@ -83,7 +85,7 @@ export interface Entry {
   queue?: Queue | null;
 }
 
-/** Sources with an end: shuffle walks a fixed permutation of them. */
+/** Sources with an end: shuffle walks a fixed permutation of them. Clips aren't one: the feed on screen is the order. */
 export const BOUNDED_SOURCES: ReadonlySet<QueueSource> = new Set<QueueSource>([
   "album",
   "crate",
@@ -92,6 +94,7 @@ export const BOUNDED_SOURCES: ReadonlySet<QueueSource> = new Set<QueueSource>([
   "samples",
   "quest",
   "discography",
+  "playlist",
 ]);
 
 /** History keeps this many started items, from any source. */

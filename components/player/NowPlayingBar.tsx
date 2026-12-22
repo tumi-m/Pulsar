@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowRight,
@@ -30,12 +31,11 @@ import { playSfx } from "@/lib/sfx";
 import type { Release } from "@/lib/types";
 
 /**
- * Now-Playing bar — the persistent bottom transport, built as the top panel of
- * a Walkman: brushed aluminium face, a groove the tape position runs along, an
- * LCD for the queue, time and level, and one orange key that does the thing
- * you came for (docs/redesign.md §5.4, §5.7).
+ * Now-Playing bar: the player, floating at the foot of every page. The record
+ * slides out of its sleeve and turns while it plays, the song runs along the
+ * top edge, and one cream key does the thing you came for.
  *
- * Desktop (≥ 768): [track ▸ menu] · [Rive glass, xl] [LCD] [⏮ ▶ ⏭ tray] |
+ * Desktop (≥ 768): [track ▸ menu] · [source] [counter] [⏮ ▶ ⏭] |
  * [Shuffle][Crate][Visualise] [× Close].
  * Phone: [track ⌃ menu] [⏮ ▶ ⏭]; Shuffle, Crate, Visualise and Close live in
  * the track menu.
@@ -61,17 +61,6 @@ const NowPlayingTitle = dynamic(
   { ssr: false, loading: () => <TitleStandIn /> },
 );
 const LevelMeter = dynamic(() => import(/* webpackChunkName: "bar-deck" */ "./LevelMeter").then((m) => m.LevelMeter), { ssr: false });
-const RiveDeck = dynamic(() => import(/* webpackChunkName: "bar-deck" */ "../RiveDeck").then((m) => m.RiveDeck), {
-  ssr: false,
-  // RiveDeck's own unlit glass, so the slot is there from the first frame.
-  loading: () => (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none relative block h-11 flex-shrink-0 overflow-hidden rounded-md"
-      style={{ aspectRatio: "210 / 108", background: "#0d0e10" }}
-    />
-  ),
-});
 const Visualizer = dynamic(() => import("../Visualizer").then((m) => m.Visualizer), { ssr: false });
 
 /** Fetch the title block while nothing is happening, so the first play finds it. */
@@ -97,14 +86,17 @@ export function preloadTransport(): () => void {
  * real block takes its place without moving a thing.
  */
 export function TitleStandIn() {
-  const { current } = usePlayerState();
+  const { current, playing } = usePlayerState();
   return (
     <span className="relative flex min-w-0 flex-1">
       <span className="relative block h-11 min-w-0 flex-1 overflow-hidden">
         {current && (
           <span data-np-title={current.id} className="flex h-11 w-full min-w-0 items-center gap-3">
-            <span className="relative h-11 w-11 flex-shrink-0 overflow-hidden rounded-md">
-              <span className="absolute inset-0 bg-deck-600" />
+            <span className="np-art" data-out={playing || undefined}>
+              <span className="np-disc" aria-hidden />
+              <span className="np-cover">
+                <span className="absolute inset-0 bg-deck-600" />
+              </span>
             </span>
             <span className="min-w-0 flex-1 text-left">
               <span className="block truncate text-[15px] font-semibold leading-tight text-ink lg:text-[16px]">
@@ -150,22 +142,22 @@ function useInCrate(id: string | null): boolean {
 }
 
 const MD_QUERY = "(min-width: 768px)";
-const XL_QUERY = "(min-width: 1280px)";
 const MENU_ID = "np-track-menu";
 
 /** What the LCD's counter line says for DUR.slow after a move. */
 const FLASH: Partial<Record<Move, string>> = { next: "▸▸ FF", prev: "REW ◂◂", restart: "0:00" };
 
 const UTIL_KEY =
-  "press-key relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] border shadow-key";
+  "np-util press-key relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full";
 
 export function NowPlayingBar() {
   const atHome = useAtHome();
+  // A clip is its own player: the bar comes back when you leave.
+  const away = usePathname() === "/clips";
   const { current, playing, shuffle, mode, queue, lastMove, moveSeq, service } = usePlayerState();
   const { stop, ensureGraph, getAnalyser, toggleShuffle, setMode, next } = usePlayerActions();
   const desktop = useMediaQuery(MD_QUERY);
   const lg = useMediaQuery(LG_QUERY);
-  const xl = useMediaQuery(XL_QUERY);
   const reduced = useReducedMotion();
   const [expanded, setExpanded] = useState<Release | null>(null);
   // "Where do you want to go?" menu, opened by tapping the track. It belongs
@@ -209,7 +201,7 @@ export function NowPlayingBar() {
   useEffect(() => {
     const root = document.documentElement;
     const el = barRef.current;
-    if (!current || !el) {
+    if (!current || away || !el) {
       root.style.setProperty("--player-h", "0px");
       return;
     }
@@ -224,7 +216,7 @@ export function NowPlayingBar() {
       root.style.setProperty("--player-h", "0px");
       root.removeAttribute("data-player-open");
     };
-  }, [current]);
+  }, [current, away]);
 
   // Dismiss on a press anywhere outside the menu, or Escape. A document
   // listener: the bar's transform makes it the containing block for fixed
@@ -295,29 +287,21 @@ export function NowPlayingBar() {
   return (
     <>
       <AnimatePresence>
-        {current && (
+        {current && !away && (
           <motion.div
             ref={barRef}
             role="region"
             aria-label="Player"
-            // First appearance: a slide, never a fade — the bar is opaque
-            // hardware, not glass. The whole transform string animates so
+            // First appearance: it floats up. The whole transform string animates so
             // Motion can hand it to WAAPI. Under reduced motion it is simply
             // there.
             initial={reduced ? false : { transform: "translateY(100%)" }}
             animate={{ transform: "translateY(0%)" }}
             exit={reduced ? { opacity: 0, transition: { duration: DUR.instant } } : { transform: "translateY(100%)" }}
             transition={SPRING}
-            className="fixed inset-x-0 bottom-0 z-player border-t border-chrome-300/25 pb-[env(safe-area-inset-bottom)]"
-            style={{
-              // Brushed aluminium: a fine vertical grain over a cool metal tone,
-              // with the polished lip of the top bezel catching the light.
-              background:
-                "repeating-linear-gradient(90deg, rgba(255,255,255,0.035) 0 1px, transparent 1px 3px)," +
-                "linear-gradient(180deg, rgb(38,46,55) 0%, rgb(22,27,33) 60%, rgb(16,20,24) 100%)",
-              boxShadow: "inset 0 1px 0 rgba(231,235,238,0.18), 0 -18px 40px rgba(0,0,0,0.45)",
-            }}
+            className="np-float fixed inset-x-0 bottom-0 z-player"
           >
+            <div className="np-dock" data-playing={playing}>
             <AnimatePresence
               onExitComplete={() => {
                 // The visualiser waits for the menu to leave, so the two never
@@ -337,14 +321,14 @@ export function NowPlayingBar() {
                   initial="hidden"
                   animate="show"
                   exit="exit"
-                  className="np-menu absolute bottom-full left-3 mb-2 max-h-[calc(100dvh-var(--player-h,0px)-72px)] w-[min(calc(100vw-24px),320px)] overflow-y-auto overscroll-contain rounded-2xl border border-white/[0.12] md:left-6 lg:left-8"
+                  className="np-menu absolute bottom-full left-0 mb-2.5 max-h-[calc(100dvh-var(--player-h,0px)-72px)] w-[min(100%,330px)] overflow-y-auto overscroll-contain"
                 >
                   <MenuHeader queue={queue} />
 
                   {queue?.canNext && (
                     <MenuRow
                       icon={<SkipForward size={15} fill="currentColor" />}
-                      tone="bg-lcd/15 text-lcd"
+                      tone="bg-aqua/15 text-aqua"
                       label={
                         queue.upNext
                           ? `Up next: ${queue.upNext.title} — ${queue.upNext.artist}`
@@ -372,7 +356,7 @@ export function NowPlayingBar() {
 
                   <MenuRow
                     icon={<CrateIcon size={15} filled={inCrate} />}
-                    tone="bg-[#c08a4e]/20 text-[#e0a45c]"
+                    tone="bg-peach/15 text-peach"
                     onClick={() => {
                       closeMenu();
                       request("pulsar-crate-picker", current);
@@ -383,7 +367,7 @@ export function NowPlayingBar() {
 
                   <MenuRow
                     icon={<Radio size={15} />}
-                    tone="bg-sony/20 text-sony"
+                    tone="bg-peach/20 text-peach"
                     onClick={() => {
                       closeMenu();
                       request("pulsar-open-services", null);
@@ -394,7 +378,7 @@ export function NowPlayingBar() {
 
                   <MenuRow
                     icon={<Shuffle size={15} />}
-                    tone="bg-sport/15 text-sport"
+                    tone="bg-butter/15 text-butter"
                     pressed={shuffle}
                     onClick={toggleShuffle}
                   >
@@ -403,7 +387,7 @@ export function NowPlayingBar() {
 
                   <MenuRow
                     icon={<ArrowRight size={15} />}
-                    tone="bg-lcd/15 text-lcd"
+                    tone="bg-aqua/15 text-aqua"
                     pressed={mode === "cont"}
                     onClick={() => setMode(mode === "cont" ? "loop" : "cont")}
                   >
@@ -412,7 +396,7 @@ export function NowPlayingBar() {
 
                   <MenuRow
                     icon={<Sparkles size={15} />}
-                    tone="bg-sony/20 text-sony"
+                    tone="bg-peach/20 text-peach"
                     onClick={(e) => {
                       // The analyser is built inside the tap; the panel opens
                       // once the menu has finished leaving.
@@ -428,7 +412,7 @@ export function NowPlayingBar() {
 
                   <MenuRow
                     icon={<ListMusic size={15} />}
-                    tone="bg-tps/20 text-tps"
+                    tone="bg-lilac/20 text-lilac"
                     onClick={() => {
                       closeMenu();
                       // ReleaseGrid owns the album sheet. A track display's id
@@ -444,7 +428,7 @@ export function NowPlayingBar() {
 
                   <MenuRow
                     icon={<Disc3 size={15} />}
-                    tone="bg-[#c08a4e]/20 text-[#e0a45c]"
+                    tone="bg-peach/15 text-peach"
                     onClick={() => {
                       closeMenu();
                       atHome(() => request("pulsar-open-discography", current));
@@ -483,9 +467,7 @@ export function NowPlayingBar() {
             <BarScrubber scrub={scrub} setScrub={setScrub} />
 
             <div
-              className={`mx-auto flex max-w-screen-2xl items-center ${
-                desktop ? "gap-2 px-6 py-2.5 lg:gap-3 lg:px-8" : "gap-3 px-4 py-2"
-              }`}
+              className={`flex items-center ${desktop ? "gap-2 py-2.5 pl-3 pr-2.5 lg:gap-3" : "gap-2 py-2 pl-2 pr-2.5"}`}
             >
               {/* The track: art, title, status. A tap opens the menu. Desktop:
                   sized to its content (up to 22rem). Phone: it takes what the
@@ -502,7 +484,7 @@ export function NowPlayingBar() {
                 aria-controls={menuOpen ? MENU_ID : undefined}
                 aria-label={`${current.title} by ${current.artist} — open options`}
                 data-crate-target={desktop ? undefined : "4"}
-                className={`group press-surface flex min-w-0 items-center gap-1.5 rounded-lg py-0.5 pl-0.5 pr-1.5 text-left ${
+                className={`group press-surface flex min-w-0 items-center gap-1.5 rounded-[28px] py-0.5 pl-0.5 pr-1.5 text-left ${
                   desktop ? "max-w-[22rem] flex-initial" : "flex-1"
                 }`}
               >
@@ -519,7 +501,7 @@ export function NowPlayingBar() {
                             playing={playing}
                             getAnalyser={getAnalyser}
                             bars={5}
-                            className="h-full w-full text-lcd drop-shadow-[0_0_6px_rgba(126,217,174,0.6)]"
+                            className="h-full w-full text-cream drop-shadow-[0_1px_3px_rgba(6,3,20,0.7)]"
                           />
                         </span>
                       )}
@@ -541,11 +523,6 @@ export function NowPlayingBar() {
               </button>
 
               {desktop && <span className="min-w-0 flex-1" aria-hidden />}
-
-              {/* The title's glass: Rive's LCD, lit by the player state. xl
-                  only — below that the bar has no width to spare, and nothing
-                  is fetched. */}
-              {desktop && xl && <DeckGlass scrub={scrub} />}
 
               {desktop && lg && <SourceKey service={service} />}
 
@@ -581,10 +558,9 @@ export function NowPlayingBar() {
                     aria-label="Shuffle"
                     aria-pressed={shuffle}
                     title="Shuffle"
-                    className={`${UTIL_KEY} border-chrome-700/70 bg-deck-600 ${shuffle ? "text-sport" : "text-ink/75"}`}
+                    className={UTIL_KEY}
                   >
                     <Shuffle size={16} />
-                    <span className="np-led absolute right-1.5 top-1.5" data-on={shuffle} aria-hidden />
                   </button>
 
                   {/* Add to crate — the crate's flight target on desktop. */}
@@ -597,11 +573,10 @@ export function NowPlayingBar() {
                     aria-label="Add to a crate"
                     title={inCrate ? "In a crate" : "Add to a crate"}
                     data-crate-target="4"
-                    className={`${UTIL_KEY} ${
-                      inCrate ? "border-[#c08a4e]/60 bg-[#c08a4e]/20" : "border-chrome-700/70 bg-deck-600"
-                    }`}
+                    className={UTIL_KEY}
+                    data-on={inCrate || undefined}
                   >
-                    <CrateIcon size={17} filled={inCrate} className={inCrate ? "text-[#c08a4e]" : "text-ink/75"} />
+                    <CrateIcon size={17} filled={inCrate} />
                   </button>
 
                   <button
@@ -612,7 +587,7 @@ export function NowPlayingBar() {
                     }}
                     aria-label="Open visualizer"
                     title="Visualise"
-                    className={`${UTIL_KEY} border-chrome-700/70 bg-deck-600 text-ink-400`}
+                    className={UTIL_KEY}
                   >
                     <Maximize2 size={16} />
                   </button>
@@ -624,12 +599,13 @@ export function NowPlayingBar() {
                     onClick={stop}
                     aria-label="Close player"
                     title="Close player"
-                    className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] text-ink-600 transition-colors duration-instant hover:bg-deck-600 hover:text-ink"
+                    className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-ink/55 transition-colors duration-instant hover:bg-ink/10 hover:text-ink"
                   >
                     <X size={17} />
                   </button>
                 </>
               )}
+            </div>
             </div>
           </motion.div>
         )}
@@ -663,9 +639,9 @@ function SourceKey({ service }: { service: ServiceId | null }) {
       }}
       aria-label={service ? `Whole songs from ${label}. Change` : "Playing a 30-second preview. Hear whole songs"}
       title={service ? "Listen with" : "Hear whole songs"}
-      className="press-key flex h-11 flex-shrink-0 items-center gap-2 rounded-[10px] px-3 text-[14px] font-semibold text-ink/80 hover:text-ink"
+      className="press-key flex h-11 flex-shrink-0 items-center gap-2 rounded-full px-3 text-[14px] text-ink/80 hover:text-ink"
     >
-      <span className={`h-2 w-2 rounded-full ${service ? "bg-lcd" : "bg-chrome-500"}`} aria-hidden />
+      <span className={`h-2 w-2 rounded-full ${service ? "bg-aqua" : "bg-chrome-500"}`} aria-hidden />
       {label}
     </button>
   );
@@ -675,7 +651,7 @@ function SourceKey({ service }: { service: ServiceId | null }) {
 
 function MenuHeader({ queue }: { queue: QueueInfo | null }) {
   return (
-    <p className="truncate border-b border-white/[0.08] px-4 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-ink/65">
+    <p className="truncate px-5 pb-1.5 pt-4 text-[13px] text-ink/65">
       {queue ? (
         <>
           {queue.label} · {queue.pos} of {queue.len}
@@ -712,8 +688,8 @@ function MenuRow({
       aria-pressed={pressed}
       className="np-menu-row press-surface flex min-h-[44px] w-full items-center gap-3 px-4 py-2 text-left"
     >
-      <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg ${tone}`}>{icon}</span>
-      <span className="min-w-0 flex-1 text-[13px] font-medium text-ink">{children}</span>
+      <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${tone}`}>{icon}</span>
+      <span className="min-w-0 flex-1 text-[14px] text-ink">{children}</span>
       {pressed !== undefined && <span className="np-led" data-on={pressed} aria-hidden />}
     </button>
   );
@@ -747,22 +723,22 @@ function Lcd({
 }) {
   const lamp = shuffle ? "shuf" : mode;
   return (
-    <span className="np-lcd flex h-11 flex-shrink-0 items-center gap-2 rounded-md border border-black/60 pl-2.5 pr-1 lg:gap-2.5">
+    <span className="np-count flex h-11 flex-shrink-0 items-center gap-2 pl-2.5 pr-1 lg:gap-2.5">
       {/* Two lines, fixed width, so a flash or a longer label never moves the
           keys beside it: `LABEL 03/12` over `0:14 / 0:30`. */}
-      <span className="np-lcd-text flex w-[96px] flex-col justify-center gap-1 font-mono leading-none text-lcd">
-        <span className="flex h-[10px] items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.04em]" data-lcd="counter">
+      <span className="flex w-[100px] flex-col justify-center gap-1.5 font-mono leading-none text-ink">
+        <span className="flex h-[10px] items-center gap-1.5 text-[11.5px]" data-lcd="counter">
           {flash ? (
             <span className="np-lcd-flash">{flash}</span>
           ) : queue ? (
             <>
-              <span className="min-w-0 truncate text-lcd/60">{queue.label}</span>
+              <span className="min-w-0 truncate text-ink/60">{queue.label}</span>
               <span className="flex-shrink-0 tabular-nums">
                 {pad(queue.pos, queue.len)}/{pad(queue.len, queue.len)}
               </span>
             </>
           ) : (
-            <span className="text-lcd/60">--/--</span>
+            <span className="text-ink/60">--/--</span>
           )}
         </span>
         <LcdTime scrub={scrub} />
@@ -783,7 +759,7 @@ function Lcd({
         aria-label="Continuous play"
         aria-pressed={mode === "cont"}
         title={mode === "cont" ? "Continuous: plays on through the list — click for loop" : "Loop: the preview repeats — click for continuous"}
-        className="np-lamp press-surface flex h-9 w-[46px] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-[6px] font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-lcd"
+        className="np-lamp press-surface flex h-9 w-[46px] flex-shrink-0 flex-col items-center justify-center gap-1 rounded-full font-mono text-[11px] text-ink/75"
       >
         <span className="np-lamp-led" aria-hidden />
         {lamp === "shuf" ? "SHUF" : lamp === "cont" ? "CONT" : "LOOP"}
@@ -801,18 +777,12 @@ function LcdTime({ scrub }: { scrub: number | null }) {
   // With no length known there is no tape loaded: a deck shows dashes, not a
   // confident "0:00 / 0:00" that reads as a zero-second track.
   return (
-    <span className="text-[12px] tabular-nums tracking-[0.04em]" data-lcd="time">
+    <span className="text-[12px] tabular-nums" data-lcd="time">
       {duration > 0 ? clock(scrub !== null ? scrub * duration : elapsed) : "-:--"}
-      <span className="text-lcd/35"> / </span>
-      <span className="text-lcd/70">{duration > 0 ? clock(duration) : "-:--"}</span>
+      <span className="text-ink/35"> / </span>
+      <span className="text-ink/60">{duration > 0 ? clock(duration) : "-:--"}</span>
     </span>
   );
-}
-
-/** The Rive glass, fed the shown position (the scrub while dragging). */
-function DeckGlass({ scrub }: { scrub: number | null }) {
-  const { progress } = useTransport();
-  return <RiveDeck progress={scrub ?? progress} />;
 }
 
 /* ── the scrubber ─────────────────────────────────────────────── */
@@ -881,15 +851,15 @@ const BarScrubber = memo(function BarScrubber({
         setScrub(null);
       }}
       onPointerCancel={() => setScrub(null)}
-      className="group absolute -top-2 left-0 right-0 z-10 h-5 cursor-pointer touch-none"
+      className="group absolute -top-2 left-6 right-6 z-10 h-5 cursor-pointer touch-none"
     >
-      <div className="absolute left-0 right-0 top-2 h-1 overflow-hidden rounded-full bg-deck shadow-[inset_0_1px_2px_rgba(0,0,0,0.85)]">
+      <div className="absolute left-0 right-0 top-[7px] h-[3px] overflow-hidden rounded-full bg-ink/15">
         <div ref={fillRef} className="np-scrub-fill h-full w-full bg-transport" />
       </div>
       {/* thumb — on hover, and always while dragging */}
       <span ref={thumbRef} className="np-scrub-thumb-track pointer-events-none absolute inset-x-0 top-0 h-full">
         <span
-          className={`absolute left-0 top-1/2 -ml-1.5 -mt-1.5 h-3 w-3 rounded-full border border-chrome-500 bg-gradient-to-b from-chrome-100 to-chrome-300 shadow-key transition-opacity duration-fast ${
+          className={`absolute left-0 top-1/2 -ml-1.5 -mt-1.5 h-3 w-3 rounded-full bg-cream shadow-peach transition-opacity duration-fast ${
             scrubbing ? "opacity-100" : "opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
           }`}
         />

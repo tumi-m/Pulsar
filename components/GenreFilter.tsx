@@ -13,11 +13,11 @@ interface GenreFilterProps {
 export function GenreFilter({ active, onChange, available, layout = "row" }: GenreFilterProps) {
   const genres = GENRE_BUCKETS.filter((g) => available.includes(g));
   const tab = (on: boolean) =>
-    `flex-shrink-0 whitespace-nowrap rounded-[8px] px-3 text-[14px] font-semibold transition-colors duration-instant ${
+    `flex-shrink-0 whitespace-nowrap rounded-full px-3.5 text-[14px] font-semibold transition-colors duration-instant ${
       layout === "wrap" ? "min-h-10 border" : "min-h-9"
     } ${
       on
-        ? "border-transparent bg-chrome-100 text-deck"
+        ? "border-transparent bg-cream text-deck"
         : "border-white/[0.12] text-ink/75 hover:text-ink active:bg-white/[0.08]"
     }`;
 

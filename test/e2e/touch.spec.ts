@@ -42,6 +42,8 @@ test("tapping a release tile opens its album", async ({ page }) => {
   await page.goto("/");
   const cover = page.locator("button[aria-label*='Open album']").first();
   await cover.waitFor({ timeout: 15000 });
+  await cover.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
   const box = (await cover.boundingBox())!;
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator("[role=dialog][aria-label*=' by ']")).toHaveCount(1, { timeout: 5000 });

@@ -199,7 +199,7 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
                   href={`https://www.whosampled.com/search/?q=${encodeURIComponent(query.trim())}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-semibold text-ink underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
+                  className="font-medium text-ink underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
                 >
                   {noSuggestions && !notFound ? "look it up on WhoSampled" : "Look it up on WhoSampled"}
                 </a>
@@ -272,9 +272,9 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
                     <ul className="divide-y divide-white/10">
                       {marked.map((m) => (
                         <li key={`${m.subject}::${m.sample}`} className="py-3">
-                          <p className="truncate text-[15px] font-semibold text-ink">{m.subject}</p>
+                          <p className="truncate text-[15px] font-medium text-ink">{m.subject}</p>
                           <p className="truncate text-[14px] text-ink/75">samples {m.sample}</p>
-                          <p className="mt-0.5 font-mono text-[13px] text-lcd">{m.mark}</p>
+                          <p className="mt-0.5 font-mono text-[13px] text-aqua">{m.mark}</p>
                         </li>
                       ))}
                     </ul>
@@ -283,7 +283,7 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
               </>
             )}
 
-            <Link href="/samples" className="deck-key press-key mt-8 flex h-12 items-center justify-center gap-2 text-[15px] font-semibold">
+            <Link href="/samples" className="deck-key press-key mt-8 flex h-12 items-center justify-center gap-2 text-[15px] font-medium">
               Connect songs, artists and people <ArrowRight size={17} aria-hidden />
             </Link>
           </div>

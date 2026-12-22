@@ -1,17 +1,15 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { THEMES } from "@/lib/theme";
 
 /**
- * The calm stage (docs/redesign.md §4.2). Four ambient layers used to move
- * behind content nobody was looking at — a pulsing glow, a canvas particle
- * field on a rAF loop, seven Motion loops writing inline styles every frame
- * and sixteen CSS bubbles — and every frame of it was paid for while the
- * visitor scrolled. One static <Ambient/> replaces them. These pin "static":
- * no canvas, no loop, nothing that animates, and nothing at all on
- * /experience, which draws its own scene.
+ * The sky behind every page. An earlier stage had four ambient layers moving on
+ * scripts, and every frame of it was paid for while somebody scrolled. This one
+ * may drift, and only like this: painted layers, moved by CSS transforms alone,
+ * held still while the page scrolls, while a panel is open and while the tab is
+ * hidden, and absent on /experience, which draws its own scene.
  */
 
 let pathname = "/";
@@ -30,27 +28,12 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("<Ambient/>", () => {
-  it("is one fixed, decorative layer: the finish's flat tone", () => {
+  it("is one decorative stage with two clouds and the stars", () => {
     const { container } = render(<Ambient />);
-    const stage = container.querySelector(".ambient");
-    expect(stage).not.toBeNull();
+    const stage = container.querySelector(".sky");
     expect(stage).toHaveAttribute("aria-hidden", "true");
     expect(container.children).toHaveLength(1);
-    const layers = [...stage!.children].map((el) => el.className);
-    expect(layers).toEqual(["ambient-layer ambient-wash"]);
-  });
-
-  it("paints the active finish's tone, and follows a change", () => {
-    const { container } = render(<Ambient />);
-    const wash = container.querySelector<HTMLElement>(".ambient-wash")!;
-    expect(wash.style.background).not.toBe("");
-    const before = wash.style.background;
-    const other = THEMES.find((t) => t.bg !== THEMES[0].bg);
-    expect(other, "a second theme with a different wash").toBeDefined();
-    act(() => {
-      window.dispatchEvent(new CustomEvent("pulsar-theme-change", { detail: other!.id }));
-    });
-    expect(wash.style.background).not.toBe(before);
+    expect([...stage!.children].map((el) => el.className)).toEqual(["sky-cloud sky-cloud-a", "sky-cloud sky-cloud-b", "sky-stars"]);
   });
 
   it("has no canvas, no animation class and no inline transition", () => {
@@ -90,21 +73,29 @@ describe("<Ambient/>", () => {
     for (const p of ["/", "/samples", "/experiences"]) {
       pathname = p;
       const { container, unmount } = render(<Ambient />);
-      expect(container.querySelector(".ambient"), p).not.toBeNull();
+      expect(container.querySelector(".sky"), p).not.toBeNull();
       unmount();
     }
   });
 });
 
-describe("ambient.css", () => {
-  const css = stripComments(read("app/styles/ambient.css"));
+describe("sky.css", () => {
+  const css = stripComments(read("app/styles/sky.css"));
 
-  it("animates nothing itself", () => {
-    expect(css).not.toMatch(/@keyframes/);
-    expect(css).not.toMatch(/(^|[\s;{])animation(-name)?\s*:/);
-    expect(css).not.toMatch(/(^|[\s;{])transition\s*:/);
-    expect(css).not.toMatch(/will-change/);
+  it("has all five colours for every sky you can choose", () => {
+    for (const { id } of THEMES) {
+      const rule = css.match(new RegExp(`\\[data-sky="${id}"\\][^{]*\\{([^}]*)\\}`))?.[1] ?? "";
+      for (const v of ["top", "mid", "low", "sun", "cool"]) expect(rule, `${id} --sky-${v}`).toMatch(new RegExp(`--sky-${v}:\\s*#[0-9a-f]{6}`));
+    }
+  });
+
+  it("moves with transforms and nothing else", () => {
+    const frames = [...css.matchAll(/@keyframes\s+(\w+)\s*\{((?:[^{}]*\{[^}]*\})*)/g)];
+    expect(frames.length).toBeGreaterThan(0);
+    for (const [, name, body] of frames)
+      for (const [, prop] of body.matchAll(/[{;]\s*([a-z-]+)\s*:/g)) expect(prop, name).toBe("transform");
     expect(css).not.toMatch(/backdrop-filter|filter\s*:\s*blur/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.sky-cloud\s*\{\s*animation:\s*none/);
   });
 
   it("is plain CSS: no @layer (partials are imported after globals.css)", () => {
@@ -112,7 +103,7 @@ describe("ambient.css", () => {
   });
 
   it("is a fixed, non-interactive layer under the content", () => {
-    const rule = css.match(/\.ambient\s*\{([^}]*)\}/)?.[1] ?? "";
+    const rule = css.match(/\.sky\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(rule).toMatch(/position:\s*fixed/);
     expect(rule).toMatch(/pointer-events:\s*none/);
     expect(rule).toMatch(/z-index:\s*0/);
@@ -127,7 +118,7 @@ describe("ambient.css", () => {
     // The ambient loops still defined in globals.css are on both lists.
     for (const flag of ["data-scrolling", "data-overlay"]) {
       const selectors = [...css.matchAll(new RegExp(`(html\\[${flag}\\][^{]*)\\{`, "g"))].map((m) => m[1]).join(" ");
-      for (const loop of [".lamp-live", ".skeleton", ".jcard-window"]) {
+      for (const loop of [".sky-cloud", ".lamp-live", ".skeleton", ".jcard-window"]) {
         expect(selectors, `${flag} ${loop}`).toContain(loop);
       }
     }
@@ -158,16 +149,10 @@ describe("ambient.css", () => {
 });
 
 describe("the stage it replaced is gone", () => {
-  it("ParticleField, FloatingObjects and Bubbles are deleted", () => {
-    for (const f of ["ParticleField", "FloatingObjects", "Bubbles"]) {
+  it("ThemedBackground, ParticleField, FloatingObjects and Bubbles are deleted", () => {
+    for (const f of ["ThemedBackground", "ParticleField", "FloatingObjects", "Bubbles"]) {
       expect(existsSync(join(ROOT, `components/${f}.tsx`)), f).toBe(false);
     }
-  });
-
-  it("ThemedBackground no longer breathes or cross-fades", () => {
-    const src = stripComments(read("components/ThemedBackground.tsx"));
-    expect(src).not.toMatch(/animate-pulse-glow/);
-    expect(src).not.toMatch(/transition-|duration-/);
   });
 });
 
@@ -196,8 +181,8 @@ describe("app/layout.tsx", () => {
     const imports = [...code.matchAll(/^import\s+"\.\/(.+?\.css)";/gm)].map((m) => m[1]);
     expect(imports).toEqual([
       "globals.css",
-      "styles/finish.css",
-      "styles/ambient.css",
+      "styles/sky.css",
+      "styles/controls.css",
       "styles/grid.css",
       "styles/tiles.css",
       "styles/album.css",
@@ -208,11 +193,8 @@ describe("app/layout.tsx", () => {
     ]);
   });
 
-  it("each partial exists, names its owner and uses no @layer", () => {
-    for (const name of ["ambient", "grid", "tiles", "album", "player", "chrome", "dock", "search"]) {
-      const src = read(`app/styles/${name}.css`);
-      expect(src, name).toMatch(/Owner:\s*W\d-[0-9A-Z]+/);
-      expect(stripComments(src), name).not.toMatch(/@layer/);
-    }
+  it("no partial uses @layer", () => {
+    for (const name of ["sky", "controls", "grid", "tiles", "album", "player", "chrome", "dock", "search"])
+      expect(stripComments(read(`app/styles/${name}.css`)), name).not.toMatch(/@layer/);
   });
 });

@@ -95,7 +95,8 @@ html[data-scrolling] .tile-btn:active {
   pointer-events: auto;
 }
 
-/* While the controls show, the cover lifts a little and takes the Sony ring. */
+/* While the controls show, the cover floats up off the wall, with a little of
+   the horizon behind it. */
 .tile-cover {
   transition:
     transform var(--dur-base) var(--ease-out),
@@ -103,10 +104,10 @@ html[data-scrolling] .tile-btn:active {
 }
 .tile[data-hover] .tile-cover,
 .tile[data-revealed] .tile-cover {
-  transform: scale(1.03);
+  transform: translateY(-5px) scale(1.025);
   box-shadow:
-    0 0 0 2px rgb(var(--sony-orange-rgb) / 0.5),
-    0 18px 50px -12px rgb(var(--sony-orange-rgb) / 0.45);
+    0 26px 60px -14px rgb(4 2 16 / 0.8),
+    0 10px 70px -6px color-mix(in srgb, var(--sky-low) 62%, transparent);
 }
 
 /* ── Compact ───────────────────────────────────────────────────
@@ -124,13 +125,13 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
 
 /* ── Held ──────────────────────────────────────────────────────
    A long-press shows that it has taken — the cover sinks a little and takes
-   the Sony ring — and reveals nothing under the finger. The controls arrive
+   a ring — and reveals nothing under the finger. The controls arrive
    when it lifts, and the click that lift produces is swallowed. A key going
    down is a state change, so it stays under reduced motion (it just arrives
    at once: --dur-fast is 0 there). */
 .tile[data-held] .tile-btn {
   transform: scale(0.97);
-  box-shadow: 0 0 0 2px rgb(var(--sony-orange-rgb) / 0.5);
+  box-shadow: 0 0 0 2px rgb(var(--peach-rgb) / 0.5);
 }
 
 /* ── Enter ─────────────────────────────────────────────────────
@@ -168,13 +169,13 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
    appears at the cover's edge and spreads out as it fades. 900 ms, once. */
 @keyframes tilePulse {
   0% {
-    box-shadow: 0 0 0 0 rgb(var(--sony-orange-rgb) / 0);
+    box-shadow: 0 0 0 0 rgb(var(--peach-rgb) / 0);
   }
   15% {
-    box-shadow: 0 0 0 3px rgb(var(--sony-orange-rgb) / 0.85);
+    box-shadow: 0 0 0 3px rgb(var(--peach-rgb) / 0.85);
   }
   100% {
-    box-shadow: 0 0 0 14px rgb(var(--sony-orange-rgb) / 0);
+    box-shadow: 0 0 0 14px rgb(var(--peach-rgb) / 0);
   }
 }
 .tile-pulse .tile-btn,
@@ -195,6 +196,6 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
   .tile-pulse .tile-btn,
   .tile-btn.tile-pulse {
     animation: none;
-    box-shadow: 0 0 0 2px rgb(var(--sony-orange-rgb) / 0.6);
+    box-shadow: 0 0 0 2px rgb(var(--peach-rgb) / 0.6);
   }
 }
