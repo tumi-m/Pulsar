@@ -63,7 +63,7 @@ export async function GET(req: NextRequest) {
           artwork: song?.artworkUrl100?.replace("100x100bb", "600x600bb") ?? null,
         },
       },
-      { headers: { "Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
+      { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
     );
   } catch {
     return NextResponse.json({ album: null });

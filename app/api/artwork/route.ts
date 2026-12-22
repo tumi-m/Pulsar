@@ -12,6 +12,9 @@ export const runtime = "nodejs";
  *
  * Netlify caches function responses by PATH ONLY unless told to key on the
  * query string: without `Netlify-Vary`, every album got the first cached cover.
+ *
+ * CDN-Cache-Control is what Vercel's edge reads: without it (or s-maxage) it
+ * keeps nothing, and every tile of every visit is a new search.
  */
 const VARY = { "Netlify-Vary": "query" };
 
@@ -26,7 +29,7 @@ function refused(status: number, error: string, seconds: number) {
         // each of them again on every visit: that is what used up the limit
         // the records with covers needed.
         "Cache-Control": seconds ? `public, max-age=${Math.min(seconds, 600)}` : "no-store",
-        ...(seconds ? { "Netlify-CDN-Cache-Control": `public, s-maxage=${seconds}` } : {}),
+        ...(seconds ? { "CDN-Cache-Control": `public, max-age=${seconds}` } : {}),
       },
     }
   );
@@ -55,6 +58,7 @@ export async function GET(req: NextRequest) {
           ...VARY,
           "Content-Type": type,
           "Cache-Control": "public, max-age=31536000, immutable",
+          "CDN-Cache-Control": "public, max-age=31536000",
           // Kept in Netlify's durable (global) cache too.
           "Netlify-CDN-Cache-Control": "public, durable, s-maxage=31536000, immutable",
         },

@@ -130,7 +130,7 @@ export async function GET(req: NextRequest) {
     if (pinned) {
       return NextResponse.json<YtVideoResponse>(
         { videoId: pinned, reason: "pinned" },
-        { headers: { "Cache-Control": "public, max-age=86400" } }
+        { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400" } }
       );
     }
   }
@@ -155,6 +155,7 @@ export async function GET(req: NextRequest) {
         // Only cache a real answer. Caching a transient failure for a day is
         // how a five-minute quota blip became a day-long outage.
         "Cache-Control": videoId ? "public, max-age=86400" : "no-store",
+        ...(videoId ? { "CDN-Cache-Control": "public, max-age=86400" } : {}),
       },
     }
   );

@@ -184,6 +184,6 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(
     { nodes, edges, depth: Math.max(...nodes.map((n) => n.level)) },
-    { headers: { "Cache-Control": "public, max-age=604800", "Netlify-Vary": "query" } }
+    { headers: { "Cache-Control": "public, max-age=604800", "CDN-Cache-Control": "public, max-age=604800", "Netlify-Vary": "query" } }
   );
 }

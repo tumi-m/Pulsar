@@ -178,7 +178,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       { samples },
-      { headers: { "Netlify-Vary": "query", "Cache-Control": "public, max-age=604800" } }
+      { headers: { "Netlify-Vary": "query", "Cache-Control": "public, max-age=604800", "CDN-Cache-Control": "public, max-age=604800" } }
     );
   } catch {
     // MusicBrainz unreachable — still return the curated hits.

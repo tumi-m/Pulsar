@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
     // Found, or genuinely absent: both are stable answers worth caching.
     return NextResponse.json(
       { lyrics },
-      { headers: { "Netlify-Vary": "query", "Cache-Control": "public, max-age=2592000" } }
+      { headers: { "Netlify-Vary": "query", "Cache-Control": "public, max-age=2592000", "CDN-Cache-Control": "public, max-age=2592000" } }
     );
   } catch {
     // The source failed. Say so, and don't let anything cache it.

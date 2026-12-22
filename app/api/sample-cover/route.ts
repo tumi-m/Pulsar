@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       { url },
-      { headers: { "Cache-Control": "public, max-age=2592000, immutable" } }
+      { headers: { "Cache-Control": "public, max-age=2592000, immutable", "CDN-Cache-Control": "public, max-age=2592000" } }
     );
   } catch {
     return NextResponse.json({ url: null }, { status: 404 });

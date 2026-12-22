@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
         "Content-Type": "audio/mpeg",
         "X-Content-Type-Options": "nosniff",
         "Access-Control-Allow-Origin": req.headers.get("origin") ?? "*",
-        "Cache-Control": "public, max-age=86400, immutable",
+        "Cache-Control": "public, max-age=86400, immutable", "CDN-Cache-Control": "public, max-age=86400",
         "Netlify-Vary": "query",
         "Netlify-CDN-Cache-Control": "public, durable, s-maxage=604800, immutable",
       },

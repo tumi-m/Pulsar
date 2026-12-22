@@ -134,6 +134,6 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(
     { tracks: result.tracks, releaseDate: result.releaseDate },
-    { headers: { "Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
+    { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
   );
 }

@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
     releases.sort((a, b) => (a.release_date < b.release_date ? 1 : -1));
     return NextResponse.json(
       { releases },
-      { headers: { "Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
+      { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
     );
   } catch {
     return NextResponse.json({ releases: [] });

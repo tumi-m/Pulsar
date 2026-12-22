@@ -152,7 +152,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(preview, {
     headers: {
-      "Cache-Control": "public, max-age=86400",
+      "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400",
       "Netlify-Vary": "query",
     },
   });
