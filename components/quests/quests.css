@@ -1,0 +1,213 @@
+/* ─── quests.css: the quest card, its stamp, the shelf ───
+   Loaded with components/quests/Quests. A quest is a cassette's J-card: paper
+   on the dark panel, with a coloured spine that carries the badge. Finishing
+   it moves that spine to the shelf. Colours are set here, not from the theme:
+   paper stays paper in every finish. */
+.jc {
+  --jc-ink: #171310;
+  position: relative;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  overflow: hidden;
+  border-radius: 6px;
+  color: var(--jc-ink);
+  background: linear-gradient(180deg, #f7f0df 0%, #ecdfc3 100%);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.5),
+    0 14px 30px rgb(0 0 0 / 0.45);
+}
+.jc-spine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: #14100c;
+  background: var(--accent);
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  font-size: 17px;
+  font-weight: 800;
+  font-stretch: 78%;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* The fold, where the spine turns into the front. */
+.jc > .jc-spine {
+  box-shadow: -1px 0 0 rgb(0 0 0 / 0.28);
+}
+.jc-title {
+  font-size: 33px;
+  font-weight: 850;
+  font-stretch: 80%;
+  line-height: 0.98;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.jc-step {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+  border-top: 1px solid rgb(23 19 16 / 0.2);
+  padding: 11px 0;
+}
+.jc-num {
+  position: relative;
+  display: flex;
+  height: 40px;
+  align-items: center;
+  font-size: 22px;
+  font-weight: 800;
+  font-stretch: 78%;
+  font-variant-numeric: tabular-nums;
+}
+.jc-tick {
+  position: absolute;
+  left: -5px;
+  top: 3px;
+  height: 34px;
+  width: 34px;
+  overflow: visible;
+  fill: none;
+  stroke: #c2340f;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.jc-tick path {
+  stroke-dasharray: 1;
+}
+.jc-tick[data-fresh] path {
+  animation: jc-draw 420ms 220ms var(--ease-out) both;
+}
+@keyframes jc-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+/* Counted steps: tape winding from one end to the other. */
+.jc-pack {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(23 19 16 / 0.16);
+}
+.jc-pack > span {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--jc-ink);
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+/* A hint arrives on a strip of label tape. */
+.jc-hint {
+  border-radius: 2px;
+  padding: 8px 10px;
+  color: #fbf6ea;
+  background: #1f262d;
+  font-size: 14.5px;
+  line-height: 1.4;
+  animation: jc-hint var(--dur-base) var(--ease-out) both;
+}
+@keyframes jc-hint {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+/* A new card drops into the slot, and its tracks deal in under it. */
+.jc[data-arrive] {
+  animation: jc-drop var(--dur-slow) var(--ease-out) both;
+}
+@keyframes jc-drop {
+  from { opacity: 0; transform: translateY(-26px) rotate(-1.4deg); }
+}
+.jc[data-arrive] .jc-step {
+  animation: jc-deal var(--dur-base) calc(140ms + var(--i) * 55ms) var(--ease-out) both;
+}
+@keyframes jc-deal {
+  from { opacity: 0; transform: translateX(-10px); }
+}
+.jc-stamp {
+  flex: none;
+  border: 5px solid currentColor;
+  border-radius: 6px;
+  padding: 5px 13px 4px;
+  color: #c2340f;
+  font-size: 40px;
+  font-weight: 900;
+  font-stretch: 84%;
+  line-height: 1;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  rotate: -9deg;
+  animation: jc-stamp 380ms 520ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+@keyframes jc-stamp {
+  from { opacity: 0; transform: scale(1.7); }
+  45% { opacity: 1; }
+}
+
+/* The shelf: spines standing in a rack, newest first, with empty slots. */
+.rack {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: 20px;
+  padding: 14px;
+  background: rgb(var(--deck-900-rgb) / 0.55);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.1);
+}
+/* What is left of the rack: slot-sized places, a whole number of them. */
+.rack-rest {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 172px;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.055) calc(100% - 5px), transparent 0) 0 0 / 45px 100% round;
+}
+.rack .jc-spine {
+  position: relative;
+  height: 172px;
+  width: 40px;
+  justify-content: flex-end;
+  padding: 11px 0;
+  border-radius: 3px;
+  box-shadow:
+    inset 1px 0 0 rgb(255 255 255 / 0.35),
+    inset -2px 0 3px rgb(0 0 0 / 0.25);
+}
+/* One pass of light over a spine that has just arrived. */
+.rack .jc-spine[data-new]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, transparent 30%, rgb(255 255 255 / 0.65) 50%, transparent 70%);
+  animation: rack-sweep 700ms 420ms ease-out both;
+}
+@keyframes rack-sweep {
+  from { transform: translateY(100%); }
+  to { transform: translateY(-100%); }
+}
+
+/* "Step done", wherever you are: a readout above the transport. */
+.quest-strip {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--player-h, 0px) + 16px);
+  z-index: 80;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  translate: -50% 0;
+}
+@media (min-width: 1024px) {
+  .quest-strip { bottom: calc(var(--player-h, 0px) + 20px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jc-tick[data-fresh] path,
+  .jc-hint,
+  .jc[data-arrive],
+  .jc[data-arrive] .jc-step,
+  .jc-stamp,
+  .rack .jc-spine[data-new]::after { animation: none; }
+  .rack .jc-spine[data-new]::after { content: none; }
+  .jc-pack > span { transition: none; }
+}

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { pickBestMatch } from "@/lib/match";
+import { artistMatches, nameKey, pickBestMatch } from "@/lib/match";
 
 export const runtime = "nodejs";
 
@@ -12,9 +12,6 @@ export const runtime = "nodejs";
  * clickable song title → full tracklist.
  */
 
-const norm = (s: string) =>
-  s.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
-
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const artist = searchParams.get("artist")?.slice(0, 200);
@@ -24,7 +21,6 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const nt = norm(title);
     const res = await fetch(
       `https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${title}`)}&entity=song&limit=10`,
       { signal: AbortSignal.timeout(8000), next: { revalidate: 86400 } }
@@ -37,7 +33,12 @@ export async function GET(req: NextRequest) {
       collectionName?: string;
       trackCount?: number;
       artworkUrl100?: string;
+      /** Only there when the album is somebody else's: a compilation, a soundtrack. */
+      collectionArtistName?: string;
     }> = data.results ?? [];
+    // Their own album before "Now 45", which has the song as well.
+    const own = (r: (typeof results)[number]) => !r.collectionArtistName || artistMatches(artist, r.collectionArtistName);
+    results.sort((a, b) => Number(own(b)) - Number(own(a)));
 
     // The song by our artist whose title matches — read its parent collection.
     // No artist-only fallback: picking any track by the artist would send the
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
     const trackCount = song?.trackCount ?? 0;
 
     // Only a "project" if it has more than one track and isn't the single itself.
-    if (!collection || trackCount <= 1 || norm(collection) === nt) {
+    if (!collection || trackCount <= 1 || nameKey(collection) === nameKey(title)) {
       return NextResponse.json({ album: null });
     }
 
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
           artwork: song?.artworkUrl100?.replace("100x100bb", "600x600bb") ?? null,
         },
       },
-      { headers: { "Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
+      { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
     );
   } catch {
     return NextResponse.json({ album: null });

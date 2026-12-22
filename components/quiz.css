@@ -1,0 +1,116 @@
+/* ─── quiz.css: the survey's pictures, full screen and on the home page ───
+   Movement is transform and opacity only, and stops under reduced motion:
+   every picture is composed to be looked at still. */
+.mood {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: rgb(var(--deck-700-rgb));
+}
+.mood img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: mood-drift 26s ease-in-out infinite alternate;
+}
+.mood[data-kind="ocean"] img,
+.mood[data-kind="grid"] img,
+.mood[data-kind="silk"] img { animation-name: mood-drift-back; }
+@keyframes mood-drift {
+  from { transform: scale(1.04) translate3d(-1%, 0.6%, 0); }
+  to { transform: scale(1.12) translate3d(1.4%, -1.6%, 0); }
+}
+@keyframes mood-drift-back {
+  from { transform: scale(1.12) translate3d(1.6%, -1%, 0); }
+  to { transform: scale(1.04) translate3d(-1%, 0.8%, 0); }
+}
+/* The storm: a flash inside the cloud, twice in quick succession, now and then. */
+.mood[data-kind="storm"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(46% 34% at 42% 50%, #ffe6d2, rgb(255 196 190 / 0.4) 45%, transparent 100%);
+  mix-blend-mode: soft-light;
+  animation: mood-flash 6.5s linear infinite;
+}
+@keyframes mood-flash {
+  0%, 70%, 76%, 100% { opacity: 0; }
+  71.5% { opacity: 1; }
+  73% { opacity: 0.25; }
+  74% { opacity: 0.85; }
+}
+/* The television: a bar of light that never quite settles. */
+.mood[data-kind="static"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34%;
+  background: linear-gradient(180deg, transparent, rgb(255 244 236 / 0.13) 60%, rgb(255 244 236 / 0.2) 94%, transparent);
+  animation: mood-roll 7s linear infinite;
+}
+@keyframes mood-roll {
+  from { transform: translateY(-110%); }
+  to { transform: translateY(320%); }
+}
+
+/* ── A picture you can press ───────────────────────────────── */
+.mood-key {
+  position: relative;
+  display: block;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 28px;
+  outline: none;
+  transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
+}
+.mood-key::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+.mood-key:active { transform: scale(0.985); transition-duration: var(--dur-instant); }
+.mood-key:focus-visible::after { box-shadow: inset 0 0 0 4px rgb(var(--cream-rgb)); }
+@media (hover: hover) {
+  .mood-key:hover::after { box-shadow: inset 0 0 0 2px rgb(var(--cream-rgb)); }
+}
+
+/* ── Full screen ───────────────────────────────────────────── */
+.quiz-pair .mood-key { animation: quiz-in var(--dur-slow) var(--ease-out) both; }
+.quiz-pair .mood-key + .mood-key { animation-delay: 70ms; }
+@keyframes quiz-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.985); }
+}
+/* The one you chose stays a moment; the other goes. */
+.quiz-pair[data-chosen] .mood-key { animation: none; pointer-events: none; }
+.quiz-pair[data-chosen] .mood-key:not([data-on]) { opacity: 0; transform: scale(0.97); }
+.quiz-pair[data-chosen] .mood-key[data-on] { transform: scale(1.012); }
+.quiz-pair[data-chosen] .mood-key[data-on]::after { box-shadow: inset 0 0 0 3px rgb(var(--cream-rgb)); }
+
+/* ── On the home page ──────────────────────────────────────── */
+.taste-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.taste-pair .mood-key { height: clamp(168px, 27vw, 380px); }
+@media (min-width: 768px) {
+  .taste-pair { gap: 18px; }
+}
+/* Answered, or not now: decided before the first paint (lib/prepaint.ts). */
+html[data-tasted] .taste-invite { display: none; }
+
+html:is([data-hidden], [data-scrolling]) .mood :is(img, *),
+html:is([data-hidden], [data-scrolling]) .mood::after { animation-play-state: paused; }
+html[data-overlay] .taste-invite .mood img,
+html[data-overlay] .taste-invite .mood::after { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .mood img,
+  .mood::after,
+  .quiz-pair .mood-key { animation: none; }
+  .mood[data-kind="storm"]::after { opacity: 0; }
+  .mood[data-kind="static"]::after { display: none; }
+}

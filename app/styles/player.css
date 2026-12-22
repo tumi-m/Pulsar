@@ -1,0 +1,266 @@
+/* ─── player.css: the player, wherever it is ─────────────────────────────
+   A dock floating at the foot of the page. The record comes out of its sleeve
+   and turns while it plays; the one cream key is play. */
+
+/* ── The dock (components/player/NowPlayingBar.tsx) ────────── */
+.np-float {
+  padding: 0 10px 8px;
+  pointer-events: none;
+  /* Motion owns its transform, so it stands on the tabs by `translate`. */
+  translate: 0 calc(-1 * var(--tabs-h));
+  transition: translate var(--spring-ms) var(--spring);
+}
+.np-float > * { pointer-events: auto; }
+.np-dock {
+  position: relative;
+  max-width: 1080px;
+  margin: 0 auto;
+  border-radius: 26px;
+  background:
+    radial-gradient(60% 180% at 8% 120%, color-mix(in oklab, var(--sky-low) 30%, transparent), transparent 70%),
+    rgb(var(--deck-700-rgb));
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12),
+    0 18px 50px rgb(4 2 16 / 0.55);
+}
+.np-mini {
+  border-radius: 22px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12);
+}
+@media (min-width: 768px) {
+  .np-float { padding: 0 20px 16px; }
+}
+
+/* The record and its sleeve. Its sheen stays put, as light does; the label is
+   what you see turning. */
+.np-art {
+  position: relative;
+  flex: none;
+  width: 62px;
+  height: 44px;
+}
+.np-cover {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44px;
+  overflow: hidden;
+  border-radius: 7px;
+  box-shadow: 0 2px 8px rgb(4 2 16 / 0.45);
+}
+.np-disc {
+  position: absolute;
+  left: 19px;
+  top: 1px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  transform: translateX(-17px);
+  transition: transform var(--spring-pop-ms) var(--spring-pop);
+  background:
+    conic-gradient(from 24deg, transparent 0 8%, rgb(255 255 255 / 0.32) 14%, transparent 21% 50%, rgb(255 255 255 / 0.2) 59%, transparent 67%),
+    repeating-radial-gradient(closest-side, #171029 0 5%, #2a2145 5% 7%);
+  box-shadow: 0 2px 8px rgb(4 2 16 / 0.5);
+}
+.np-art[data-out] .np-disc { transform: none; }
+.np-disc::after {
+  content: "";
+  position: absolute;
+  inset: 31%;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #171029 0 15%, transparent 17%),
+    conic-gradient(var(--sky-sun) 0 38%, var(--sky-low) 38% 50%, var(--sky-sun) 50% 88%, var(--sky-low) 88%);
+  /* 33⅓ */
+  animation: discTurn 1.8s linear infinite;
+  animation-play-state: paused;
+}
+/* Started, stopped and brought up to speed by usePlatter (lib/physics.ts). */
+@keyframes discTurn { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .np-disc::after { animation: none; }
+}
+
+/* ── The key bank (components/player/TransportKeys.tsx) ─────────────
+   ⏮ ▶ ⏭ never move except the 1 px press (.press-key). Dimmed keys keep their
+   place and their focus: they carry aria-disabled, never `disabled`, so a
+   keyboard user who reaches the end of a list still has the key under them. */
+.tk-key {
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A smaller key keeps a 44 px target: the hit area grows, the key doesn't. */
+.tk-key::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  translate: -50% -50%;
+}
+/* A look-up that has gone on for a second shows it can be called off. */
+.tk-stop {
+  position: absolute;
+  width: 13%;
+  aspect-ratio: 1;
+  border-radius: 1.5px;
+  background: currentColor;
+  animation: tk-stop-in 240ms var(--ease-out) 1s both;
+}
+@keyframes tk-stop-in {
+  from { opacity: 0; scale: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-stop { animation-duration: 1ms; }
+}
+.tk-key-side { color: rgb(var(--ink-100-rgb) / 0.86); }
+.tk-key-main {
+  color: #1c1238;
+  background: rgb(var(--cream-rgb));
+}
+.np-dock[data-playing="true"] .tk-key-main {
+  box-shadow: 0 0 30px -6px color-mix(in srgb, var(--sky-sun) 80%, transparent);
+}
+.tk-key[aria-disabled="true"] { cursor: default; }
+.tk-key[aria-disabled="true"]:active { translate: none; }
+.tk-key-side[aria-disabled="true"] { color: rgb(var(--ink-100-rgb) / 0.26); }
+.tk-key-main[aria-disabled="true"] {
+  color: rgb(var(--ink-100-rgb) / 0.35);
+  background: rgb(var(--ink-100-rgb) / 0.1);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .tk-key-side:not([aria-disabled="true"]):hover { background: rgb(var(--ink-100-rgb) / 0.1); }
+  .tk-key-main:not([aria-disabled="true"]):hover { background: #fff; }
+}
+
+/* Shuffle, crate, full screen. */
+.np-util {
+  color: rgb(var(--ink-100-rgb) / 0.72);
+  transition: color var(--dur-instant) var(--ease-out), background-color var(--dur-instant) var(--ease-out), translate var(--dur-instant) var(--ease-out);
+}
+@media (hover: hover) {
+  .np-util:hover { color: rgb(var(--ink-100-rgb)); background: rgb(var(--ink-100-rgb) / 0.1); }
+}
+.np-util[aria-pressed="true"],
+.np-util[data-on] {
+  color: rgb(var(--peach-rgb));
+  background: rgb(var(--peach-rgb) / 0.14);
+}
+
+/* Lamps on the track-menu rows (Shuffle, Continuous). */
+.np-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: rgb(var(--ink-100-rgb) / 0.16);
+  flex-shrink: 0;
+}
+.np-led[data-on="true"] {
+  background: rgb(var(--peach-rgb));
+  box-shadow: 0 0 10px rgb(var(--peach-rgb) / 0.7);
+}
+
+/* ── The scrubber ───────────────────────────────────────────────────
+   Compositor only: the fill is a scaleX and the thumb a translateX, both
+   written by NowPlayingBar. A tick glides at --dur-base; a jump back (a
+   skip, a restart, the preview looping round) is written with the
+   transition off, so the fill resets with no width travel. */
+.np-scrub-fill {
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  transition: transform var(--dur-base) linear;
+  will-change: transform;
+}
+.np-scrub-thumb-track {
+  transform: translateX(0%);
+  transition: transform var(--dur-base) linear;
+}
+
+/* ── The track menu ─────────────────────────────────────────────────
+   The bar's "where to?" menu. While it is open html[data-bar-menu] is set,
+   so other chrome can step aside. */
+.np-menu {
+  padding-bottom: 8px;
+  border-radius: 24px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 26px 70px rgb(4 2 16 / 0.6);
+}
+@media (hover: hover) {
+  .np-menu-row:hover { background-color: rgb(var(--ink-100-rgb) / 0.07); }
+}
+
+/* ── Playing from a service ────────────────────────────────────── */
+.service-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: rgb(var(--ink-100-rgb) / 0.055);
+}
+.service-row.is-on { background: rgb(var(--aqua-rgb) / 0.12); }
+
+/* YouTube's own player. Its terms: at least 200px each way, in view, nothing
+   on top of it. So it takes the corner above the bar, and other corner things
+   move up while it is there. */
+.video-well {
+  position: fixed;
+  z-index: 50;
+  right: 20px;
+  bottom: calc(var(--player-h, 0px) + 12px);
+  width: 356px;
+  height: 200px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #000;
+  box-shadow: 0 20px 44px rgb(4 2 16 / 0.55), 0 0 0 1px rgb(var(--ink-100-rgb) / 0.14);
+}
+.video-well.is-docked {
+  right: auto;
+  bottom: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+.video-well iframe { display: block; width: 100%; height: 100%; border: 0; }
+@media (max-width: 639px) {
+  .video-well { right: 12px; left: 12px; width: auto; height: 210px; }
+}
+html[data-video-well] { --well-h: 216px; }
+@media (max-width: 639px) { html[data-video-well] { --well-h: 226px; } }
+
+/* A moment in a song, on the sample pages: a time you can press. */
+.time-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  color: rgb(var(--peach-rgb));
+  background: rgb(var(--peach-rgb) / 0.13);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.time-chip::after { content: ""; position: absolute; inset: -7px -6px; }
+@media (hover: hover) {
+  .time-chip:hover { background: rgb(var(--peach-rgb) / 0.24); }
+}
+
+/* Why a station's song is on, over a phone's bar (components/player/StationWhy.tsx). */
+.np-why {
+  position: absolute;
+  left: 8px;
+  bottom: calc(100% + 8px);
+  max-width: calc(100% - 16px);
+  padding: 8px 14px;
+  border-radius: 18px 18px 18px 6px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 12px 30px rgb(4 2 16 / 0.5);
+  font-size: 14px;
+  line-height: 1.35;
+  color: rgb(var(--ink-100-rgb) / 0.92);
+  pointer-events: none !important;
+}

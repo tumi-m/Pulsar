@@ -10,7 +10,9 @@
  * Note: each track search costs 100 quota units (default 10k/day ≈ 100 lookups).
  */
 
+import { WAIT, within } from "../net";
 import type { Release } from "../types";
+import { bestHit, squash, type Snippet } from "../youtubeMatch";
 import {
   base64url,
   cleanUrl,
@@ -20,10 +22,20 @@ import {
   redirectUri,
   saveToken,
   searchTerm,
+  plainTitle,
   sha256,
   type BuildResult,
   type DspProvider,
   type ProgressFn,
+  DEFAULT_EXPORT,
+  forgetPlaylists,
+  madePlaylist,
+  rememberPlaylist,
+  readSession,
+  newOAuthState,
+  checkOAuthState,
+  setAuthError,
+  takeAuthError,
 } from "./shared";
 
 // Build-time inline, overlaid at runtime by /api/dsp-config (see
@@ -71,7 +83,7 @@ function clearVerifier() {
  * because Google's Web-application client type requires the client secret on
  * the exchange and a secret must never reach the browser.
  */
-async function beginAuth() {
+export async function beginAuth() {
   const verifier = randomString(48);
   const challenge = base64url(await sha256(verifier));
   setVerifier(verifier);
@@ -80,45 +92,64 @@ async function beginAuth() {
     redirect_uri: redirectUri(),
     response_type: "code",
     scope: SCOPE,
-    state: "youtube",
+    state: newOAuthState("youtube"),
     include_granted_scopes: "true",
-    prompt: "consent",
     access_type: "online",
     code_challenge_method: "S256",
     code_challenge: challenge,
   });
+  // Ask for consent the first time only. Google's web clients can't renew a
+  // session without a server-held secret, so a later export does go back to
+  // Google, but without `prompt` it returns straight away.
+  if (!readSession("youtube")) params.set("prompt", "consent");
   window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
 
 /** Fatal for the whole export — callers must stop rather than skip a track. */
 class YouTubeFatalError extends Error {}
 
-async function api(path: string, token: string, init?: RequestInit) {
+async function errorReason(res: Response): Promise<string> {
+  try {
+    const body = await res.clone().json();
+    return body?.error?.errors?.[0]?.reason ?? body?.error?.status ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export async function api(path: string, token: string, init?: RequestInit) {
   const res = await fetch(`https://www.googleapis.com/youtube/v3${path}`, {
     ...init,
+    signal: within(WAIT.lookup, init?.signal),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   if (res.status === 401) {
-    clearToken("youtube");
+    const reason = await errorReason(res);
+    if (/youtubeSignupRequired/i.test(reason)) {
+      // Not an expired session: this Google account has no YouTube channel, so
+      // it can't own a playlist. Calling it "expired" sent people round the
+      // consent screen in a loop, spending quota each time.
+      throw new YouTubeFatalError(
+        "This Google account doesn't have a YouTube channel yet, so it can't own a playlist. " +
+          "Create one at youtube.com/create_channel, then export again."
+      );
+    }
     throw new YouTubeFatalError("YouTube session expired — reconnect to continue.");
   }
   if (res.status === 403) {
-    // The YouTube Data API is quota-metered, and a search costs 100 units
-    // against a 10,000/day default — so a big crate exhausts it quickly. That's
-    // by far the most common failure, and it needs saying plainly rather than
-    // being reported as a generic 403.
-    let reason = "";
-    try {
-      const body = await res.json();
-      reason = body?.error?.errors?.[0]?.reason ?? "";
-    } catch {
-      /* no body */
-    }
+    // The YouTube Data API is quota-metered: a search costs 100 units against
+    // a 10,000/day default shared by the whole project.
+    const reason = await errorReason(res);
     if (/quota/i.test(reason)) {
       throw new YouTubeFatalError(
-        "YouTube's daily API quota is used up. Each track costs ~150 quota units " +
-          "against a 10,000/day default, so roughly 65 tracks a day. The quota resets " +
-          "at midnight Pacific — or request more in the Google Cloud console."
+        "YouTube's daily API quota is used up (about 65 records a day across everyone using " +
+          "this Pulsar). It resets at midnight Pacific time; the owner can request more in Google Cloud."
+      );
+    }
+    if (/accessNotConfigured|SERVICE_DISABLED/i.test(reason)) {
+      throw new YouTubeFatalError(
+        "The YouTube Data API v3 isn't enabled in this app's Google Cloud project. The site " +
+          "owner needs to enable it, then you can export again."
       );
     }
     throw new YouTubeFatalError(
@@ -129,18 +160,43 @@ async function api(path: string, token: string, init?: RequestInit) {
   if (!res.ok) throw new Error(`YouTube API ${res.status}`);
   return res.json();
 }
-
-async function videoIdFor(r: Release, token: string): Promise<string | null> {
+/**
+ * Videos already found, by record. A search costs 100 of the day's 10,000 quota
+ * units and everything else costs next to nothing, so exporting a crate again
+ * after adding two records should spend two searches, not forty.
+ */
+const FOUND_KEY = "pulsar_yt_found_v1";
+const foundKey = (r: Release) => `${squash(r.artist)}|${squash(plainTitle(r))}`;
+export function foundBefore(r: Release): string | null {
   try {
-    const q = encodeURIComponent(searchTerm(r));
-    const found = await api(`/search?part=snippet&type=video&maxResults=1&q=${q}`, token);
-    return found?.items?.[0]?.id?.videoId ?? null;
-  } catch (e) {
-    // Quota/auth failures must abort the run — continuing would silently build a
-    // near-empty playlist and burn what quota is left.
-    if (e instanceof YouTubeFatalError) throw e;
+    return JSON.parse(localStorage.getItem(FOUND_KEY) || "{}")[foundKey(r)] ?? null;
+  } catch {
     return null;
   }
+}
+export function rememberFound(r: Release, id: string) {
+  try {
+    const all = Object.entries(JSON.parse(localStorage.getItem(FOUND_KEY) || "{}"));
+    localStorage.setItem(FOUND_KEY, JSON.stringify(Object.fromEntries([...all.slice(-499), [foundKey(r), id]])));
+  } catch {
+    /* ignore */
+  }
+}
+
+async function videoIdFor(r: Release, token: string): Promise<string | null> {
+  const known = foundBefore(r);
+  if (known) return known;
+  const q = encodeURIComponent(searchTerm(r));
+  // videoCategoryId=10 is YouTube's Music category; five results so one can be
+  // checked against the record. A search costs the same 100 units at any size.
+  const found = await api(
+    `/search?part=snippet&type=video&videoCategoryId=10&maxResults=5&q=${q}`,
+    token
+  );
+  const items = (found?.items ?? []) as { id?: { videoId?: string }; snippet?: Snippet }[];
+  const id = bestHit(r.artist, plainTitle(r), items)?.id?.videoId ?? null;
+  if (id) rememberFound(r, id);
+  return id;
 }
 
 export const youtubeProvider: DspProvider = {
@@ -148,66 +204,184 @@ export const youtubeProvider: DspProvider = {
   label: "YouTube Music",
   configured: () => CLIENT_ID.length > 0,
 
-  async createPlaylist(name, releases, onProgress?: ProgressFn): Promise<BuildResult | "redirecting"> {
-    const token = readToken("youtube");
+  // One video per record either way: YouTube has albums as single uploads far
+  // more reliably than as tracklists, and the quota wouldn't cover them.
+  async createPlaylist(name, releases, onProgress?: ProgressFn, options = DEFAULT_EXPORT): Promise<BuildResult | "redirecting"> {
+    const token = readToken("youtube", 5 * 60_000); // enough to outlast a big crate
     if (!token) {
+      // A failed sign-in left a reason: show it rather than bouncing the user
+      // back to Google's consent screen, which is what made this a loop.
+      const authErr = takeAuthError("youtube");
+      if (authErr) throw new Error(authErr);
       beginAuth();
       return "redirecting";
     }
-    const playlist = await api("/playlists?part=snippet,status", token.access_token, {
-      method: "POST",
-      body: JSON.stringify({
-        snippet: { title: name, description: "Made with Pulsar — music discovery." },
-        status: { privacyStatus: "private" },
-      }),
-    });
-    // Without this, an unexpected response leaves playlist.id undefined and
-    // every insert fails with "playlistId required" — a silent empty playlist.
-    if (!playlist?.id) throw new Error("YouTube didn't return a playlist.");
-
-    let addedReleases = 0;
+    // Search and add as we go, creating the playlist at the FIRST match. The
+    // project's whole daily quota is ~65 records (100 units per search, 50 per
+    // add), so searching an entire large crate before creating anything — the
+    // previous order — spent it all on searches and created nothing. Adding as
+    // we go keeps what was built when the quota runs out, and creating only at
+    // the first match still means a crate with no matches creates nothing.
+    let playlistId: string | null = null;
     let trackCount = 0;
+    let matchedReleases = 0;
+    let lookupErrors = 0;
+    let insertFailures = 0;
+    let note: string | undefined;
+    const unmatched: string[] = [];
+    const added = new Set<string>();
+    const counted = new Set<string>();
+    let addedTracks = 0;
+
+    // This crate's playlist from last time, if it is still there. Reading it
+    // costs one unit a page.
+    const made = options.fresh ? null : madePlaylist("youtube_music", name);
+    if (made) {
+      try {
+        let page = "";
+        do {
+          const res = await api(
+            `/playlistItems?part=contentDetails&maxResults=50&playlistId=${encodeURIComponent(made.id)}${page ? `&pageToken=${page}` : ""}`,
+            token.access_token
+          );
+          for (const it of (res?.items ?? []) as { contentDetails?: { videoId?: string } }[]) {
+            if (it.contentDetails?.videoId) added.add(it.contentDetails.videoId);
+          }
+          page = res?.nextPageToken ?? "";
+        } while (page && added.size < 1000);
+        playlistId = made.id;
+      } catch (e) {
+        if (e instanceof YouTubeFatalError) throw e;
+        forgetPlaylists("youtube_music", name); // deleted: make a new one
+        added.clear();
+      }
+    }
+
     for (let i = 0; i < releases.length; i++) {
-      const videoId = await videoIdFor(releases[i], token.access_token);
-      if (videoId) {
-        try {
-          await api("/playlistItems?part=snippet", token.access_token, {
-            method: "POST",
-            body: JSON.stringify({
-              snippet: { playlistId: playlist.id, resourceId: { kind: "youtube#video", videoId } },
-            }),
-          });
-          addedReleases++;
-          trackCount++;
-        } catch (e) {
-          // A quota/auth failure will hit every remaining track too — stop
-          // rather than grinding through the rest for nothing.
-          if (e instanceof YouTubeFatalError) throw e;
-          /* otherwise skip just this one */
+      const r = releases[i];
+      try {
+        const videoId = await videoIdFor(r, token.access_token);
+        if (!videoId) {
+          unmatched.push(`${r.artist} — ${r.title}`);
+        } else if (added.has(videoId)) {
+          // Already in the playlist, from last time or from another record.
+          matchedReleases++;
+          if (!counted.has(videoId)) trackCount++;
+          counted.add(videoId);
+        } else {
+          if (!playlistId) {
+            const playlist = await api("/playlists?part=snippet,status", token.access_token, {
+              method: "POST",
+              body: JSON.stringify({
+                // YouTube caps titles at 150 characters.
+                snippet: { title: name.slice(0, 150), description: "Made with Pulsar — music discovery." },
+                status: { privacyStatus: "private" },
+              }),
+            });
+            if (!playlist?.id) throw new Error("YouTube didn't return a playlist.");
+            playlistId = playlist.id as string;
+          }
+          try {
+            await api("/playlistItems?part=snippet", token.access_token, {
+              method: "POST",
+              body: JSON.stringify({
+                snippet: { playlistId, resourceId: { kind: "youtube#video", videoId } },
+              }),
+            });
+            added.add(videoId);
+            counted.add(videoId);
+            trackCount++;
+            addedTracks++;
+            matchedReleases++;
+          } catch (e) {
+            if (e instanceof YouTubeFatalError) throw e;
+            insertFailures++;
+          }
         }
+      } catch (e) {
+        if (e instanceof YouTubeFatalError) {
+          // Keep what was built: the playlist exists and holds what was added.
+          if (playlistId && trackCount > 0) {
+            note = `Stopped after ${i} of ${releases.length} records: ${e.message}`;
+            break;
+          }
+          throw e;
+        }
+        lookupErrors++;
       }
       onProgress?.(i + 1, releases.length);
     }
+
+    if (!playlistId || trackCount === 0) {
+      if (lookupErrors > 0 && unmatched.length === 0) {
+        throw new Error("Couldn't reach YouTube to look the records up. Check your connection and try again.");
+      }
+      if (insertFailures > 0) {
+        throw new Error("YouTube created the playlist but wouldn't add any videos to it. Try again in a moment.");
+      }
+      throw new Error(
+        `None of the ${releases.length} record${releases.length === 1 ? "" : "s"} could be found on YouTube, so no playlist was created.`
+      );
+    }
+    if (!note && insertFailures > 0) {
+      note = `${insertFailures} video${insertFailures === 1 ? "" : "s"} couldn't be added.`;
+    }
+    const url = `https://music.youtube.com/playlist?list=${playlistId}`;
+    rememberPlaylist("youtube_music", name, playlistId, url);
     return {
       provider: "youtube_music",
-      url: `https://music.youtube.com/playlist?list=${playlist.id}`,
+      url,
+      updated: Boolean(made) && playlistId === made?.id,
+      addedTracks,
       name,
-      addedReleases,
+      addedReleases: matchedReleases,
       totalReleases: releases.length,
       trackCount,
+      note,
+      unmatched,
     };
+  },
+
+  disconnect() {
+    clearToken("youtube");
+    clearVerifier();
+    forgetPlaylists("youtube_music");
   },
 
   async completeRedirect(): Promise<boolean> {
     const url = new URL(window.location.href);
-    if (url.searchParams.get("state") !== "youtube") return false;
+    const stateCheck = checkOAuthState("youtube", url.searchParams.get("state"));
+    if (stateCheck === "other") return false;
+    if (stateCheck === "mismatch") {
+      // Not a sign-in this browser started. Don't spend the code.
+      cleanUrl();
+      clearVerifier();
+      setAuthError("youtube", "YouTube sign-in couldn't be verified. Please try exporting again.");
+      return false;
+    }
 
     const oauthError = url.searchParams.get("error");
     const code = url.searchParams.get("code");
     const verifier = getVerifier();
     cleanUrl(); // tidy the address bar whatever the outcome
 
-    if (oauthError || !code || !verifier) {
+    // Every failure below used to be a bare `return false`: no message, and on
+    // a failed exchange the spent verifier was left behind. The export then
+    // found no token and sent the user straight back to Google's consent
+    // screen — a silent loop with no way to learn what was wrong. Each exit
+    // now leaves a reason the export surfaces instead of redirecting again.
+    if (oauthError) {
+      setAuthError(
+        "youtube",
+        oauthError === "access_denied"
+          ? "YouTube sign-in was cancelled. Export again to retry."
+          : `Google refused the sign-in ("${oauthError}"). Check the OAuth client's authorised redirect URI is exactly ${redirectUri()}.`
+      );
+      clearVerifier();
+      return false;
+    }
+    if (!code || !verifier) {
+      setAuthError("youtube", "YouTube sign-in didn't complete (the browser lost its sign-in state). Please try again.");
       clearVerifier();
       return false;
     }
@@ -215,16 +389,26 @@ export const youtubeProvider: DspProvider = {
     try {
       const res = await fetch("/api/youtube-token", {
         method: "POST",
+        signal: within(WAIT.lookup),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code, verifier, redirectUri: redirectUri() }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.access_token) return false;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.access_token) {
+        setAuthError(
+          "youtube",
+          `YouTube sign-in failed: ${data.error || `the token exchange returned ${res.status}`}.`
+        );
+        return false;
+      }
       saveToken("youtube", data.access_token, data.expires_in ?? 3600);
-      clearVerifier();
       return true;
     } catch {
+      setAuthError("youtube", "YouTube sign-in failed: couldn't reach the server to finish it. Please try again.");
       return false;
+    } finally {
+      // A verifier is single-use. Leaving a spent one behind poisoned the next attempt.
+      clearVerifier();
     }
   },
 };

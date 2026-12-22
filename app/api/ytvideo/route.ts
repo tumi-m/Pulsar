@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pinnedVideoId } from "@/lib/samples-media";
+import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { bestHit, liveHit, type Snippet } from "@/lib/youtubeMatch";
 
 export const runtime = "nodejs";
 
@@ -36,7 +38,8 @@ export const runtime = "nodejs";
  *
  *   1. Curated id first — `lib/samples-media.ts` carries hand-checked ids for
  *      the connections we ship. No network, no failure mode.
- *   2. YouTube Data API v3 `search.list` when YOUTUBE_API_KEY is configured.
+ *   2. YouTube Data API v3 `search.list`, its hits checked against the record
+ *      (lib/youtubeMatch), when YOUTUBE_API_KEY is configured.
  *      This is the only supported way to turn a query into a video id;
  *      `embed?listType=search` has returned 4xx since 15 Nov 2020.
  *   3. Otherwise: no guess. `videoId: null` with a reason the UI can act on.
@@ -67,17 +70,23 @@ const isVideoId = (v: unknown): v is string =>
   typeof v === "string" && /^[A-Za-z0-9_-]{11}$/.test(v);
 
 async function fromDataApi(
-  query: string,
+  artist: string,
+  title: string,
+  kind: "video" | "live",
   key: string
 ): Promise<{ videoId: string | null; reason: YtVideoReason }> {
   const params = new URLSearchParams({
     part: "snippet",
     type: "video",
-    maxResults: "1",
+    // Five, so one can be checked against the record: a search costs the same
+    // 100 quota units at any size.
+    maxResults: "5",
+    // YouTube's Music category.
+    videoCategoryId: "10",
     // Only offer videos that are actually allowed to play in an iframe —
     // otherwise the embed renders "playback on other websites is disabled".
     videoEmbeddable: "true",
-    q: query,
+    q: `${artist} ${title}${kind === "live" ? " live performance" : ""}`,
     key,
   });
   try {
@@ -88,7 +97,8 @@ async function fromDataApi(
     });
     if (!res.ok) return { videoId: null, reason: "api-error" };
     const data = await res.json();
-    const id = data?.items?.[0]?.id?.videoId;
+    const items = (data?.items ?? []) as { id?: { videoId?: string }; snippet?: Snippet }[];
+    const id = (kind === "live" ? liveHit : bestHit)(artist, title, items)?.id?.videoId;
     return isVideoId(id)
       ? { videoId: id, reason: "api" }
       : { videoId: null, reason: "not-found" };
@@ -103,6 +113,11 @@ export async function GET(req: NextRequest) {
   const title = searchParams.get("title")?.slice(0, 200);
   const kind = searchParams.get("kind") === "live" ? "live" : "video";
 
+  // "Can this Pulsar find videos at all?", for the Listen with panel.
+  if (searchParams.has("probe")) {
+    return NextResponse.json({ ready: Boolean(process.env.YOUTUBE_API_KEY?.trim()) }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (!artist || !title) {
     return NextResponse.json<YtVideoResponse>(
       { videoId: null, reason: "bad-request" },
@@ -116,7 +131,7 @@ export async function GET(req: NextRequest) {
     if (pinned) {
       return NextResponse.json<YtVideoResponse>(
         { videoId: pinned, reason: "pinned" },
-        { headers: { "Cache-Control": "public, max-age=86400" } }
+        { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400" } }
       );
     }
   }
@@ -132,8 +147,10 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const suffix = kind === "live" ? " live performance" : "";
-  const { videoId, reason } = await fromDataApi(`${artist} ${title}${suffix}`, key);
+  // A key gets about a hundred searches a day, for everybody: one visitor can't have them all.
+  const { videoId, reason } = rateLimit(`ytvideo:${clientKey(req)}`, { limit: 60, windowMs: 3_600_000 }).ok
+    ? await fromDataApi(artist, title, kind, key)
+    : { videoId: null, reason: "api-error" as const };
 
   return NextResponse.json<YtVideoResponse>(
     { videoId, reason },
@@ -142,6 +159,7 @@ export async function GET(req: NextRequest) {
         // Only cache a real answer. Caching a transient failure for a day is
         // how a five-minute quota blip became a day-long outage.
         "Cache-Control": videoId ? "public, max-age=86400" : "no-store",
+        ...(videoId ? { "CDN-Cache-Control": "public, max-age=86400" } : {}),
       },
     }
   );

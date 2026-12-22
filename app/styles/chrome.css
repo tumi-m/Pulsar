@@ -1,0 +1,446 @@
+/* ─── chrome.css: the navbar, the home sky and panel headers ─── */
+
+/* ── The navbar ──────────────────────────────────────────────
+   Four things floating at the top of the sky. It has no plate: what scrolls
+   under it goes into the night before it gets there (.site-nav::before). */
+.site-nav {
+  transition: transform var(--dur-base) var(--ease-out);
+  pointer-events: none;
+}
+.site-nav a,
+.site-nav button { pointer-events: auto; }
+.site-nav::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -28px;
+  background: linear-gradient(
+    180deg,
+    var(--veil) 30%,
+    color-mix(in oklab, var(--veil) 74%, transparent) 62%,
+    transparent
+  );
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+html:not([data-hero-out]):has(.hero) .site-nav::before,
+html:has(.clips) .site-nav::before { opacity: 0; }
+.wordmark {
+  font-size: 23px;
+  font-weight: 420;
+  font-stretch: 122%;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+@media (min-width: 768px) { .wordmark { font-size: 26px; } }
+
+/* The listening room is all picture: only as much night as the name needs. */
+html:has(.room) .site-nav::before { opacity: 0.55; }
+
+/* ── The tabs (components/TabBar.tsx), below lg ─────────────── */
+.tab-bar { display: none; }
+@media (max-width: 1023.98px) {
+  .tab-bar {
+    position: fixed;
+    z-index: 51; /* the player comes up from behind it */
+    inset: auto 0 0;
+    display: flex;
+    justify-content: center;
+    height: calc(58px + env(safe-area-inset-bottom, 0px));
+    padding: 0 6px env(safe-area-inset-bottom, 0px);
+    transition: transform var(--spring-ms) var(--spring), opacity var(--dur-fast) var(--ease-out);
+  }
+  .tab-bar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -26px 0 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--veil) 82%, transparent) 34%, var(--veil) 62%);
+  }
+  html:has(.room) .tab-bar::before { opacity: 0.72; }
+  html[data-overlay] .tab-bar { transform: translateY(100%); opacity: 0; pointer-events: none; }
+  /* A record is on its way (lib/flyToCrate): the crate comes up to catch it, over whatever is open. */
+  html[data-catching] .tab-bar { z-index: 78; transform: none; opacity: 1; }
+  html[data-catching] .tab:not([data-crate-target]) { opacity: 0; }
+}
+.tab {
+  display: flex;
+  flex: 1;
+  max-width: 128px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  color: rgb(var(--ink-100-rgb) / 0.72);
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.tab svg { width: 22px; height: 22px; stroke-width: 1.8; transition: translate var(--dur-fast) var(--ease-out); }
+.tab:active svg { translate: 0 1px; }
+.tab[aria-current] { color: rgb(var(--cream-rgb)); }
+.tab[aria-current] svg { color: rgb(var(--peach-rgb)); }
+.tab-count {
+  position: absolute;
+  left: 15px;
+  top: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: #1c1238;
+  background: rgb(var(--cream-rgb));
+}
+
+/* ── The home sky (components/HeroSection.tsx) ───────────────
+   A record the size of a planet comes up over the horizon; sleeves and tapes
+   drift round it; today's record is named in the middle of the sky. The
+   dusk and a picture of the record are here from the first paint, and the
+   live one fades in on top of them in the same place. */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+.hero-home {
+  height: min(100svh, 1060px);
+  min-height: 600px;
+}
+/* It thins out into the night under it: no edge where one stops and the other starts. */
+.hero-home .hero-dusk {
+  -webkit-mask-image: linear-gradient(180deg, #000 76%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 76%, transparent 100%);
+}
+.hero-dusk {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  /* The light is a long way off, so it is brightest in the middle and bends
+     away at the sides, the way a horizon does from very high up. */
+  background:
+    radial-gradient(70% 21% at 50% 75%, var(--sky-low) 0%, color-mix(in oklab, var(--sky-low) 55%, transparent) 46%, transparent 100%),
+    radial-gradient(120% 44% at 50% 75%, color-mix(in oklab, var(--sky-low) 62%, var(--sky-mid)) 0%, color-mix(in oklab, var(--sky-mid) 86%, transparent) 48%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, color-mix(in oklab, var(--sky-mid) 46%, transparent) 46%, color-mix(in oklab, var(--sky-mid) 70%, transparent) 76%, transparent 100%);
+}
+.hero-stage {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  container-type: size;
+  /* The near edge of the record goes down into the dark with the page. */
+  -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent 99%);
+  mask-image: linear-gradient(180deg, #000 82%, transparent 99%);
+}
+.hero-poster,
+.hero-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero-canvas {
+  opacity: 0;
+  transition: opacity 900ms var(--ease-out);
+  touch-action: pan-y;
+}
+.hero-stage[data-ready] .hero-canvas { opacity: 1; }
+.hero-poster {
+  /* The photograph, and under it a plain one in its exact shape. On a slow line
+     the label used to come first and hang in the sky with no record round it. */
+  --disc: 72.8cqh 22.2cqh at 50% 94.5cqh;
+  background:
+    var(--planet) center / auto 100% no-repeat,
+    radial-gradient(var(--disc), #17101f 0 58%, #21162a 96%, color-mix(in oklab, var(--sky-sun) 42%, #21162a) 98.6%, transparent 100%);
+  transition: opacity 700ms var(--ease-out) 350ms;
+}
+.hero-stage[data-ready] :is(.hero-poster, .hero-label) { opacity: 0; }
+/* Where the picture's label is, by the picture's own height (the numbers are
+   the camera's: lib/orbit, place()). A circle, seen from low down. */
+.hero-label {
+  position: absolute;
+  left: 50%;
+  top: 86.56cqh;
+  width: 44.8cqh;
+  aspect-ratio: 1;
+  margin: -22.4cqh 0 0 -22.4cqh;
+  transform: scaleY(0.29);
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 700ms var(--ease-out) 350ms;
+}
+.hero-label-face { position: absolute; inset: 0; }
+.hero-label::after {
+  /* The same evening falls on it, and stays put while it turns. */
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--sky-sun) 34%, transparent), transparent 46%, rgb(var(--deck-900-rgb) / 0.3));
+}
+.hero-label[data-turning] .hero-label-face { animation: labelTurn 4.4s linear infinite; }
+@keyframes labelTurn { to { transform: rotate(360deg); } }
+.hero-label-hole {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 4.4%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #120b22;
+}
+@media (max-aspect-ratio: 85/100) {
+  .hero-poster { --disc: 30.3cqh 14cqh at 50% 79.5cqh; }
+  .hero-label { top: 76.73cqh; width: 19.8cqh; margin: -9.9cqh 0 0 -9.9cqh; transform: scaleY(0.46); }
+}
+html:is([data-hidden], [data-scrolling], [data-overlay], [data-hero-out]) .hero-label-face { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .hero-label[data-turning] .hero-label-face { animation: none; } }
+
+.hero-words {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: clamp(92px, 15.5svh, 168px) 24px 0;
+  text-align: center;
+  color: rgb(var(--cream-rgb));
+  /* The sky behind the words is still sky: let it be reached. */
+  pointer-events: none;
+}
+.hero-words :is(a, button) { pointer-events: auto; }
+.hero-title {
+  max-width: 100%;
+  font-weight: 290;
+  font-stretch: 117%;
+  font-size: clamp(33px, 9.4vw, 46px);
+  line-height: 1.02;
+  letter-spacing: -0.042em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.hero-title[data-long] { font-size: clamp(27px, 7.4vw, 36px); }
+@media (min-width: 768px) {
+  .hero-title { font-size: clamp(52px, min(6.4vw, 10.5svh), 92px); }
+  .hero-title[data-long] { font-size: clamp(38px, min(4.4vw, 7.4svh), 62px); }
+}
+@keyframes heroRise {
+  from { opacity: 0; transform: translateY(18px); }
+}
+.hero-home .hero-words > * { animation: heroRise 1100ms var(--ease-out) backwards; }
+.hero-home .hero-words > :nth-child(2) { animation-delay: 70ms; }
+.hero-home .hero-words > :nth-child(3) { animation-delay: 140ms; }
+.hero-home .hero-words > :nth-child(4) { animation-delay: 240ms; }
+
+/* The name of whatever the pointer is over, out there. */
+.hero-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 260px;
+  padding: 7px 13px;
+  overflow: hidden;
+  border-radius: 999px;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #1c1238;
+  background: rgb(var(--cream-rgb));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.hero-tag[data-on] { opacity: 1; }
+
+/* The other pages open on a lower sky: the same dusk, no record. */
+.hero-page {
+  /* The dusk behind it runs on down the page and fades there, with no edge;
+     the glow round the sleeve is wider than a phone, and stops at its sides. */
+  overflow: clip visible;
+  padding: 104px 20px 44px;
+}
+/* …under whatever comes next, not over it. */
+:where(.hero-page ~ *) { position: relative; }
+.hero-page .hero-dusk {
+  z-index: -1;
+  bottom: -220px;
+  opacity: 0.7;
+  background: radial-gradient(90% 74% at 50% 72%, color-mix(in oklab, var(--sky-low) 58%, transparent), color-mix(in oklab, var(--sky-mid) 60%, transparent) 46%, transparent 84%);
+  -webkit-mask-image: linear-gradient(180deg, #000 52%, transparent);
+  mask-image: linear-gradient(180deg, #000 52%, transparent);
+  pointer-events: none;
+}
+@media (min-width: 768px) { .hero-page { padding: 132px 36px 64px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-home .hero-words > * { animation: none; }
+}
+
+/* ── Panel headers ───────────────────────────────────────────
+   Every panel opens with the same strip: a title (or tabs) and its keys. */
+.panel-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 66px;
+  padding: 10px 12px 8px 22px;
+}
+.panel-head > .panel-key:first-child {
+  margin-left: -12px;
+}
+.panel-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 21px;
+  font-weight: 380;
+  font-stretch: 114%;
+  letter-spacing: -0.02em;
+}
+.panel-key {
+  display: flex;
+  flex: none;
+  height: 44px;
+  width: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: rgb(var(--ink-100-rgb) / 0.8);
+  transition: color var(--dur-instant) var(--ease-out), background-color var(--dur-instant) var(--ease-out);
+}
+.panel-key:active {
+  background: rgb(var(--ink-100-rgb) / 0.12);
+}
+@media (hover: hover) {
+  .panel-key:hover {
+    color: rgb(var(--ink-100-rgb));
+    background: rgb(var(--ink-100-rgb) / 0.08);
+  }
+}
+
+/* The navbar's quest counter: a finished step rolls the new number in. */
+.quest-count {
+  display: inline-block;
+  animation: quest-count var(--dur-slow) var(--ease-out);
+}
+@keyframes quest-count {
+  from { opacity: 0; transform: translateY(70%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quest-count { animation: none; }
+}
+
+/* ── A record adrift (components/ReleasePlate.tsx) ───────────
+   Its sleeve, and the record half out of it: further out while it plays. */
+.float-sleeve {
+  position: relative;
+  flex: none;
+  width: min(56vw, 250px);
+  aspect-ratio: 1;
+  margin-right: min(15vw, 66px);
+  animation: sleeveFloat 11s var(--ease-inout) infinite alternate;
+}
+@media (min-width: 768px) {
+  .float-sleeve { width: clamp(240px, 27vw, 380px); margin-right: clamp(60px, 7vw, 100px); }
+}
+@keyframes sleeveFloat {
+  from { transform: translateY(-7px) rotate(-2.4deg); }
+  to { transform: translateY(9px) rotate(0.6deg); }
+}
+.float-cover {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: 0 34px 80px rgb(4 2 16 / 0.55);
+}
+/* Its light, round and behind both: a shadow this soft still shows its corners. */
+.float-sleeve::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -42% -58% -42% -36%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--sky-low) 46%, transparent), color-mix(in srgb, var(--sky-low) 20%, transparent) 52%, transparent);
+  pointer-events: none;
+}
+/* What is under the record keeps to the record's own two columns (RecordMore). */
+.record-cols { display: grid; gap: 48px 56px; }
+@media (min-width: 768px) {
+  .record-cols { grid-template-columns: calc(clamp(240px, 27vw, 380px) + clamp(60px, 7vw, 100px)) minmax(0, 1fr); }
+}
+@media (min-width: 1024px) { .record-cols { column-gap: 80px; } }
+.float-disc {
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  transform: translateX(26%);
+  transition: transform 900ms var(--ease-out);
+  /* Real grooves and the light across them (render-card-skies.mjs), warmed at
+     the rim by the sky. */
+  background:
+    radial-gradient(closest-side, transparent 97.4%, color-mix(in srgb, var(--sky-sun) 62%, transparent) 99%, transparent),
+    url("/cards/vinyl.webp") center / cover;
+  box-shadow: 0 20px 60px rgb(4 2 16 / 0.5);
+}
+.float-sleeve[data-out] .float-disc { transform: translateX(36%); }
+.float-label {
+  position: absolute;
+  inset: 33.5%;
+  overflow: hidden;
+  border-radius: 50%;
+  animation: discTurn 1.8s linear infinite;
+  animation-play-state: paused;
+}
+.float-label::after {
+  content: "";
+  position: absolute;
+  inset: 46%;
+  border-radius: 50%;
+  background: #140d26;
+}
+.float-sleeve[data-out] .float-label { animation-play-state: running; }
+html:is([data-hidden], [data-scrolling], [data-overlay]) .float-sleeve { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .float-sleeve, .float-label { animation: none; }
+}
+
+/* ── Waiting for a page (components/Adrift.tsx) ────────────── */
+.adrift {
+  display: grid;
+  place-items: center;
+  min-height: 78svh;
+  animation: adriftIn var(--dur-slow) var(--ease-out) 320ms backwards;
+}
+.adrift-disc {
+  width: 132px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: url("/cards/vinyl.webp") center / cover;
+  box-shadow: 0 24px 60px rgb(4 2 16 / 0.5);
+  animation: discTurn 1.8s linear infinite;
+}
+.adrift-disc::after {
+  content: "";
+  display: block;
+  position: relative;
+  inset: 33%;
+  width: 34%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #140d26 0 9%, transparent 10%), linear-gradient(120deg, var(--sky-sun), var(--sky-low));
+}
+html[data-hidden] .adrift-disc { animation-play-state: paused; }
+@keyframes adriftIn { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .adrift-disc { animation: none; }
+}

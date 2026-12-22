@@ -1,10 +1,9 @@
 /**
- * Pulsar — Physical Media Format
+ * Pulsar — what the visitor collects
  *
- * The user chooses how music is displayed: each release renders as a
- * physical object — vinyl in a sleeve, cassette, CD case, floppy disk,
- * or USB flash drive — with the album art as its label. Persisted to
- * localStorage; selectable from the top of the home page / settings.
+ * Rest on a cover and what is behind it slides out: a record, a tape, a CD, a
+ * floppy or a USB stick (components/PhysicalMedia.tsx). Chosen in the filters
+ * and the menu, kept in localStorage.
  */
 
 export type MediaFormat = "vinyl" | "cassette" | "cd" | "floppy" | "usb";
@@ -17,11 +16,11 @@ export interface FormatMeta {
 }
 
 export const FORMATS: FormatMeta[] = [
-  { id: "vinyl", label: "Vinyl", glyph: "⬤", blurb: "Record in a sleeve" },
-  { id: "cassette", label: "Cassette", glyph: "▭", blurb: "Tape with J-card" },
-  { id: "cd", label: "CD", glyph: "◎", blurb: "Jewel case, Yeezy-bright" },
-  { id: "floppy", label: "Floppy", glyph: "▢", blurb: "3.5\" disk, art sticker" },
-  { id: "usb", label: "USB", glyph: "⬒", blurb: "Flash drive + art tag" },
+  { id: "vinyl", label: "Vinyl", glyph: "⬤", blurb: "Slides out of its sleeve" },
+  { id: "cassette", label: "Cassette", glyph: "▭", blurb: "A tinted tape" },
+  { id: "cd", label: "CD", glyph: "◎", blurb: "Catches the light" },
+  { id: "floppy", label: "Floppy", glyph: "▢", blurb: "Shutter first" },
+  { id: "usb", label: "USB", glyph: "⬒", blurb: "A stick with a light" },
 ];
 
 const KEY = "pulsar_format_v1";

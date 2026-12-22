@@ -1,0 +1,132 @@
+/* ─── search.css: looking for something ───
+   Below lg: a pill that comes up over the player (--player-h) when it is asked
+   for and, while its field has focus, over the keyboard (--kb-h, written by
+   components/SearchBar.tsx). From lg: a row under the navbar that
+   stays with you down the wall. */
+
+.search-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 40; /* --z-chrome */
+  transform: translateY(calc(-1 * max(var(--player-h, 0px), var(--kb-h, 0px))));
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out),
+    visibility 0s;
+}
+@media (max-width: 1023.98px) {
+  .search-bar:not([data-up]) {
+    transform: translateY(calc(16px - var(--player-h, 0px)));
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0s, var(--dur-fast);
+  }
+}
+.search-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 8px;
+  padding: 8px;
+  border-radius: 30px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 14px 40px rgb(4 2 16 / 0.5);
+}
+.search-well {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 16px;
+  border-radius: 999px;
+  background: rgb(var(--ink-100-rgb) / 0.085);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.1);
+  cursor: text;
+  transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.search-well:focus-within {
+  background: rgb(var(--ink-100-rgb) / 0.12);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--peach-rgb));
+}
+/* Over the open sky the stars came up through it. */
+.hero .search-well { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+/* The browser's own clear key is a blue cross. Ours sits beside the words. */
+.search-well input::-webkit-search-cancel-button { display: none; }
+.search-well input:focus-visible {
+  outline: none;
+}
+
+/* The filter panel opens away from the band's edge. */
+.filter-panel {
+  position: absolute;
+  inset: auto 10px calc(100% + 4px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-height: min(62dvh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 20px 24px;
+  border-radius: 28px;
+  background: rgb(var(--deck-700-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.12), 0 26px 70px rgb(4 2 16 / 0.6);
+  animation: filterIn var(--dur-fast) var(--ease-out);
+}
+@keyframes filterIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Behind a sheet or under the track menu the dock steps out of the way. */
+@media (max-width: 1023.98px) {
+  html[data-overlay] .search-bar,
+  html[data-bar-menu] .search-bar {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .search-bar {
+    position: sticky;
+    inset: 56px auto auto;
+    transform: none;
+  }
+  /* What scrolls under it goes into the night first: soft at its top too, since it is up before it is quite there. */
+  .search-bar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -56px 0 -14px;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, var(--veil) 52px, var(--veil) 84%, transparent);
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  html[data-wall] .search-bar::before { opacity: 1; }
+  .search-strip {
+    gap: 14px;
+    height: 60px;
+    margin: 0;
+    padding: 0 28px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .search-well {
+    flex: 0 1 300px;
+    height: 42px;
+  }
+  /* Tabs run out under a fade, so the row reads as one that scrolls. */
+  .genre-row {
+    padding-right: 28px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  }
+  .filter-panel {
+    inset: calc(100% + 4px) 28px auto auto;
+    width: 420px;
+  }
+}

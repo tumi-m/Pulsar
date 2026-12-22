@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { SampleRef, RelationRole } from "../route";
+import type { SampleRef, RelationRole } from "@/lib/sample-ref";
+import { creditName, musicbrainz, quoted } from "@/lib/musicbrainz";
+import { lookupKey, sameArtist, sameSong } from "@/lib/samples-match";
 import { traceChains } from "@/lib/samples-graph";
+import { guard } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 /**
  * GET /api/samples/chain?artist=...&title=...
@@ -18,7 +22,8 @@ export const runtime = "nodejs";
  *      edge still recorded so the graph stays connected.
  */
 
-const UA = "Pulsar/1.0 ( https://pulsar-ten-sigma.vercel.app )";
+/** How long the walk may take. What it has by then is what is shown. */
+const WALK = 12_000;
 
 interface ChainNode {
   id: string;          // stable graph id
@@ -30,67 +35,52 @@ interface ChainNode {
   role: RelationRole;  // how the parent relates to this node
 }
 
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function creditToName(credit: any[]): string | null {
-  if (!Array.isArray(credit)) return null;
-  const name = credit.map((c) => `${c.name ?? c.artist?.name ?? ""}${c.joinphrase ?? ""}`).join("");
-  return name.trim() || null;
-}
 
-/** Fetch the "samples" relationships for one recording (one hop up the tree). */
-async function samplesOf(artist: string, title: string): Promise<SampleRef[]> {
-  const headers = { "User-Agent": UA, Accept: "application/json" };
+/** What one recording samples (one hop up the tree), and whether that is all of it. */
+async function samplesOf(artist: string, title: string, until: number): Promise<{ found: SampleRef[]; whole: boolean }> {
+  const found: SampleRef[] = [];
   try {
-    const query = encodeURIComponent(`artist:"${artist}" AND recording:"${title}"`);
-    const searchRes = await fetch(
-      `https://musicbrainz.org/ws/2/recording/?query=${query}&fmt=json&limit=5`,
-      { headers, signal: AbortSignal.timeout(7000), next: { revalidate: 604800 } }
-    );
-    if (!searchRes.ok) return [];
-    const searchData = await searchRes.json();
-    const recs: any[] = (searchData.recordings ?? []).filter((r: any) => (r.score ?? 0) >= 80);
-    const targets = (recs.length ? recs : (searchData.recordings ?? []).slice(0, 1)).slice(0, 3);
-    const out: SampleRef[] = [];
+    const query = encodeURIComponent(`artist:${quoted(artist)} AND recording:${quoted(title)}`);
+    const searchData = await musicbrainz<any>(`recording/?query=${query}&fmt=json&limit=5`, until);
+    const targets: any[] = (searchData.recordings ?? [])
+      .filter(
+        (r: any) =>
+          (r.score ?? 0) >= 80 &&
+          sameSong(r.title ?? "", title) &&
+          sameArtist(creditName(r["artist-credit"]) ?? "", artist)
+      )
+      .slice(0, 3);
     for (const rec of targets) {
-      try {
-        const relRes = await fetch(
-          `https://musicbrainz.org/ws/2/recording/${rec.id}?inc=recording-rels&fmt=json`,
-          { headers, signal: AbortSignal.timeout(7000), next: { revalidate: 604800 } }
-        );
-        if (!relRes.ok) continue;
-        const d = await relRes.json();
-        for (const rel of d.relations ?? []) {
-          if (!rel.type || !/sampl/i.test(rel.type)) continue;
-          if (rel.direction === "backward") continue; // "sampled by" — wrong direction
-          const target = rel.recording ?? rel.work;
-          if (!target?.title) continue;
-          const tArtist = creditToName(rel.recording?.["artist-credit"]);
-          const year = (rel.recording?.["first-release-date"] || "")?.slice(0, 4) || null;
-          out.push({
-            role: "samples",
-            title: target.title,
-            artist: tArtist,
-            year,
-            partial: false,
-            timestamp: null,
-            description: "",
-            mbid: target.id ?? null,
-          });
-        }
-      } catch {
-        /* skip this recording */
+      const d = await musicbrainz<any>(`recording/${rec.id}?inc=recording-rels+artist-credits&fmt=json`, until);
+      for (const rel of d.relations ?? []) {
+        if (!rel.type || !/sampl/i.test(rel.type)) continue;
+        if (rel.direction === "backward") continue; // "sampled by" — wrong direction
+        const target = rel.recording ?? rel.work;
+        if (!target?.title) continue;
+        found.push({
+          role: "samples",
+          title: target.title,
+          artist: creditName(rel.recording?.["artist-credit"]),
+          year: (rel.recording?.["first-release-date"] || "")?.slice(0, 4) || null,
+          partial: false,
+          timing: null,
+          description: "",
+          mbid: rel.recording?.id ?? null,
+        });
       }
     }
-    return out;
+    return { found, whole: true };
   } catch {
-    return [];
+    return { found, whole: false };
   }
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-
 export async function GET(req: NextRequest) {
+  // Depth-4 MusicBrainz BFS fans out to dozens of upstream calls per hit.
+  const limited = guard(req, "chain", { limit: 30, windowMs: 3_600_000 });
+  if (limited) return limited;
+
   const { searchParams } = new URL(req.url);
   const artist = searchParams.get("artist")?.slice(0, 200) ?? "";
   const title = searchParams.get("title")?.slice(0, 200) ?? "";
@@ -102,7 +92,7 @@ export async function GET(req: NextRequest) {
   const nodes: ChainNode[] = [];
   const edges: { from: string; to: string; role: RelationRole }[] = [];
   const idByKey = new Map<string, string>();
-  const keyOf = (a: string, t: string) => `${norm(a)}::${norm(t)}`;
+  const keyOf = lookupKey;
 
   // ── 1. Seed with the curated catalog graph — instant, offline, hand-checked.
   const cat = traceChains(artist, title, 3);
@@ -127,6 +117,8 @@ export async function GET(req: NextRequest) {
   }
 
   // ── 2. Extend with a MusicBrainz BFS walk from the root. ────────────────
+  const until = Date.now() + WALK;
+  let whole = true;
   let frontier: ChainNode[] = [nodes[0]];
   let counter = nodes.length;
   const rootLevel = nodes[0].level;
@@ -139,9 +131,10 @@ export async function GET(req: NextRequest) {
     const worker = async () => {
       while (idx < frontier.length) {
         const node = frontier[idx++];
-        const parents = await samplesOf(node.artist, node.title);
+        const { found: parents, whole: all } = await samplesOf(node.artist, node.title, until);
+        if (!all) whole = false;
         for (const p of parents.slice(0, 5)) {
-          const key = `${norm(p.artist ?? "")}::${norm(p.title)}`;
+          const key = keyOf(p.artist ?? "", p.title);
           const existingId = idByKey.get(key);
           if (existingId) {
             // Already in the graph (usually via the catalog) - still connect.
@@ -171,8 +164,10 @@ export async function GET(req: NextRequest) {
     frontier = next;
   }
 
+  // Kept for a week when it is all there is, and a minute when it was cut short.
+  const seconds = whole ? 604_800 : 60;
   return NextResponse.json(
-    { nodes, edges, depth: Math.max(...nodes.map((n) => n.level)) },
-    { headers: { "Cache-Control": "public, max-age=604800", "Netlify-Vary": "query" } }
+    { nodes, edges, depth: Math.max(...nodes.map((n) => n.level)), whole },
+    { headers: { "Cache-Control": `public, max-age=${seconds}`, "CDN-Cache-Control": `public, max-age=${seconds}`, "Netlify-Vary": "query" } }
   );
 }

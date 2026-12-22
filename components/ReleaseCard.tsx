@@ -1,137 +1,304 @@
 "use client";
 
-import { useState, useEffect, useRef, memo } from "react";
-import { motion } from "framer-motion";
-import { Heart, Play, Pause, Share2, Sparkles } from "lucide-react";
+import { useState, useEffect, useRef, useCallback, memo, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { motion } from "motion/react";
+import { Heart, Play, Pause, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
 import type { Release } from "@/lib/types";
 import { isToday, isYesterday } from "@/lib/utils";
 import type { MediaFormat } from "@/lib/format";
-import { PhysicalMedia } from "./PhysicalMedia";
+import { PhysicalMedia, type Slip } from "./PhysicalMedia";
 import { Artwork } from "./Artwork";
-import { PLATFORMS } from "./platforms";
 import { toggleFavorite } from "@/lib/collection";
-import { useCollectionState } from "@/lib/useCollectionState";
-import { usePlayer } from "./player/PlayerProvider";
-import { useIsTouch } from "@/lib/useIsTouch";
+import { request } from "@/lib/events";
+import { useCollectionMember } from "@/lib/useCollectionState";
+import { usePlayerActions } from "./player/PlayerProvider";
+import { useTrackState } from "@/lib/playerStore";
+import { DUR, ms, pop, useReducedMotion } from "@/lib/motion";
+import { playSfx } from "@/lib/sfx";
 
 interface ReleaseCardProps {
   release: Release;
   index: number;
   size?: 0 | 1 | 2;
   forYou?: boolean;
+  /** It follows a section header, so CSS may draw it at double size (grid.css). */
+  lead?: boolean;
   format: MediaFormat;
-  scrolling?: boolean;
-  /** Tiles are too small for overlay controls (dense pinch-zoom). */
-  compact?: boolean;
   onOpen: (release: Release) => void;
+  /**
+   * Appended after hydration (infinite scroll): fade in with `.tile-enter`.
+   * A number is the tile's place in its page; the first 12 stagger 20 ms
+   * apart. Server-rendered tiles never pass it — they are simply there.
+   */
+  enter?: boolean | number;
 }
 
-function ReleaseCardBase({ release, index, size = 0, forYou = false, format, scrolling = false, compact = false, onOpen }: ReleaseCardProps) {
-  const player = usePlayer();
-  const isCurrent = player.current?.id === release.id;
-  const isPlayingThis = isCurrent && player.playing;
-  const [hovered, setHovered] = useState(false);
-  // Touch devices never fire hover, so the quick actions (share / favourite /
-  // crate) and the play triangle would be permanently invisible — show them.
-  const isTouch = useIsTouch();
-  // Showing the action bar on every tile buried the artwork under a wall of
-  // controls on mobile. On touch it now reveals for ONE tile at a time, via a
-  // long press — and not at all once tiles get too small to aim at.
+/** A touch held this long is a long-press: the tile shows its held state. */
+const HOLD_MS = 450;
+/** A finger that travels further than this is scrolling, not holding. */
+const SLOP_PX = 8;
+/** How long the release's click guard waits for the click it swallows. */
+const GUARD_MS = 400;
+/**
+ * Hover intent: a mouse must rest this long (DUR.instant) before a tile shows
+ * its keys. A pointer sweeping across the grid no longer flashes the keys of
+ * every tile it crosses, and a click that lands as the pointer arrives opens
+ * the album rather than hitting a play key that appeared under it.
+ */
+const HOVER_INTENT_MS = ms(DUR.instant);
+
+/** One touch on the tile, from pointerdown until it lifts or is cancelled. */
+interface Press {
+  id: number;
+  x: number;
+  y: number;
+  held: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** Removes the scroll listener that cancels the press. */
+  unwatch: () => void;
+}
+
+/**
+ * One record in the grid.
+ *
+ * It renders when ITS state changes and at no other time: whether it is the
+ * one playing comes from the per-id player store (lib/playerStore), whether
+ * it is a favourite or crated from the per-id collection store, and the
+ * player's actions are identity-stable. A play, pause or skip re-renders the
+ * tile it leaves and the tile it lands on; a heart tap re-renders that tile.
+ * Hover, scroll, press, compact, keyboard focus and the held state are CSS on
+ * classes and attributes (app/styles/tiles.css), so none of them render at
+ * all: the only render a pointer causes here is a long-press's reveal. The
+ * record that slides out after a rest renders itself (PhysicalMedia).
+ */
+function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, format, onOpen, enter }: ReleaseCardProps) {
+  const { play, toggle } = usePlayerActions();
+  // Base-id match: an album's tile lights up while one of its tracks plays.
+  const track = useTrackState(release.id);
+  const isCurrent = track !== null;
+  const isPlayingThis = track === "playing";
+  const reduce = useReducedMotion();
+  const { fav, inList } = useCollectionMember(release.id);
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // On touch the controls reveal for ONE tile at a time, after a long-press —
+  // showing them on every tile buried the artwork under a wall of buttons.
   const [pressRevealed, setPressRevealed] = useState(false);
-  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const press = useRef<Press | null>(null);
+  /** Disarms the click guard a long-press arms on release. */
+  const disarmGuard = useRef<(() => void) | null>(null);
+  // Belt and braces for the cover: the root guard swallows the release's
+  // click before it gets here, but the cover never opens on a long-press.
   const suppressClick = useRef(false);
 
   useEffect(() => {
     if (!pressRevealed) return;
-    // Any tap elsewhere dismisses it, so only one tile is ever armed.
-    const dismiss = () => setPressRevealed(false);
+    // A touch anywhere but this tile's own controls dismisses them, so only
+    // one tile is ever armed. Its own controls must NOT dismiss: hiding the
+    // play triangle between press and release sent the tap's click to the
+    // tile's wrapper (the common ancestor) and the tap did nothing.
+    const dismiss = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t && rootRef.current?.contains(t) && t.closest(".tile-ctrl")) return;
+      setPressRevealed(false);
+    };
     window.addEventListener("pointerdown", dismiss, { capture: true });
     return () => window.removeEventListener("pointerdown", dismiss, { capture: true });
   }, [pressRevealed]);
 
-  useEffect(() => () => {
-    if (pressTimer.current) clearTimeout(pressTimer.current);
-  }, []);
-
-  const startPress = () => {
-    if (!isTouch || compact) return;
-    if (pressTimer.current) clearTimeout(pressTimer.current);
-    pressTimer.current = setTimeout(() => {
-      setPressRevealed(true);
-      suppressClick.current = true; // a long press must not also open the album
-    }, 450);
-  };
-  const endPress = () => {
-    if (pressTimer.current) clearTimeout(pressTimer.current);
+  /** End a press without revealing anything (lifted early, moved, cancelled, scrolled). */
+  const cancelPress = () => {
+    const p = press.current;
+    if (!p) return;
+    press.current = null;
+    if (p.timer) clearTimeout(p.timer);
+    p.unwatch();
+    rootRef.current?.removeAttribute("data-held");
   };
 
-  // `compact` tiles (a dense pinch-zoom) are too small for overlay controls.
-  const revealed = compact ? false : hovered || pressRevealed;
-  // `armed` gates the physical-media animation: it only turns on after the
-  // cursor has rested on the tile for 3 seconds, so the grid stays calm.
-  const [armed, setArmed] = useState(false);
-  // DSP links reveal faster (1.5s) than the physical-media animation (3s).
-  const [showDsp, setShowDsp] = useState(false);
-  const [artHidden, setArtHidden] = useState(false); // hide if no art resolves
-  // One shared listener for the whole grid instead of one per tile.
-  const { fav, inList } = useCollectionState(release.id);
+  /**
+   * Swallow the click this release produces, whatever it lands on.
+   *
+   * By the time the finger lifts, the controls are on their way in — and the
+   * click a held touch produces is delivered to whatever is under it then.
+   * Before this guard, a 700 ms hold played the record or opened its album
+   * at three of four places on a tile. Capture phase on the tile root runs
+   * before any control's handler; it disarms on the next pointerdown or after
+   * GUARD_MS, so the next real tap goes through.
+   */
+  const armGuard = () => {
+    const root = rootRef.current;
+    if (!root) return;
+    disarmGuard.current?.();
+    suppressClick.current = true;
+    const swallow = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      disarm();
+    };
+    const timer = setTimeout(() => disarm(), GUARD_MS);
+    function disarm() {
+      root!.removeEventListener("click", swallow, true);
+      window.removeEventListener("pointerdown", disarm, true);
+      clearTimeout(timer);
+      suppressClick.current = false;
+      if (disarmGuard.current === disarm) disarmGuard.current = null;
+    }
+    root.addEventListener("click", swallow, true);
+    window.addEventListener("pointerdown", disarm, true);
+    disarmGuard.current = disarm;
+  };
+
+  // Unmounting mid-press or mid-guard leaves nothing behind. (cancelPress
+  // only touches refs, so the first render's copy is as good as any.)
+  useEffect(
+    () => () => {
+      cancelPress();
+      disarmGuard.current?.();
+    },
+    []
+  );
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    cancelPress();
+    // Touch only. A mouse has hover, and a pen's long-press is its own thing.
+    if (e.pointerType !== "touch" || !e.isPrimary) return;
+    // Mid-scroll (lib/busy), a finger landing is a scroll catch, not a press.
+    if (document.documentElement.hasAttribute("data-scrolling")) return;
+    // The page, or any container of this tile, scrolling under the finger
+    // ends the press. Capture, because scroll doesn't bubble; filtered,
+    // because something unrelated scrolling elsewhere must not.
+    const onScroll = (ev: Event) => {
+      const t = ev.target;
+      if (t === document || t === window || (t instanceof Node && t.contains(rootRef.current))) cancelPress();
+    };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    const p: Press = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      held: false,
+      timer: null,
+      unwatch: () => window.removeEventListener("scroll", onScroll, { capture: true }),
+    };
+    p.timer = setTimeout(() => {
+      p.timer = null;
+      p.held = true;
+      // Held, nothing revealed: the controls arrive on release, never under
+      // a finger that is still down.
+      rootRef.current?.setAttribute("data-held", "");
+      playSfx("key");
+    }, HOLD_MS);
+    press.current = p;
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    if (!p || e.pointerId !== p.id) return;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLOP_PX) cancelPress();
+  };
+
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    if (!p || e.pointerId !== p.id) return;
+    const held = p.held;
+    cancelPress();
+    if (!held) return; // a tap: its click goes through untouched
+    armGuard();
+    setPressRevealed(true);
+  };
+
+  // Rest on a tile and its record slides a little way out from behind the
+  // cover (.slip, tiles.css), so the wall stays calm until someone lingers. It
+  // goes to whichever side has room.
+  const slip = useRef<Slip>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dspTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (armTimer.current) clearTimeout(armTimer.current);
-    if (dspTimer.current) clearTimeout(dspTimer.current);
-  }, []);
-
-  const enter = () => {
-    setHovered(true);
-    if (armTimer.current) clearTimeout(armTimer.current);
-    if (dspTimer.current) clearTimeout(dspTimer.current);
-    dspTimer.current = setTimeout(() => setShowDsp(true), 1500); // DSP links: 1.5s
-    armTimer.current = setTimeout(() => setArmed(true), 3000); // physical media: 3s
+  const clearHoverTimers = () => {
+    for (const t of [hoverTimer, armTimer]) {
+      if (t.current) clearTimeout(t.current);
+      t.current = null;
+    }
   };
-  const leave = () => {
-    setHovered(false);
-    setArmed(false);
-    setShowDsp(false);
-    if (armTimer.current) clearTimeout(armTimer.current);
-    if (dspTimer.current) clearTimeout(dspTimer.current);
+
+  // clearHoverTimers only touches refs.
+  useEffect(() => () => clearHoverTimers(), []);
+
+  // Hover is attributes, not state: a mouse crossing the grid (or leaving a
+  // tile for the player bar) used to render every tile it touched, twice.
+  // `data-hover` (after HOVER_INTENT_MS) shows the play key and quick keys.
+  const hoverStart = () => {
+    clearHoverTimers();
+    hoverTimer.current = setTimeout(() => rootRef.current?.setAttribute("data-hover", ""), HOVER_INTENT_MS);
+    armTimer.current = setTimeout(() => {
+      const box = rootRef.current?.getBoundingClientRect();
+      if (box) slip.current?.out(box.right + box.width * 0.25 > window.innerWidth ? "left" : "right");
+    }, 900);
+  };
+  const hoverEnd = () => {
+    clearHoverTimers();
+    rootRef.current?.removeAttribute("data-hover");
+    slip.current?.in();
   };
 
   const isFresh = isToday(release.release_date) || isYesterday(release.release_date);
   const big = size === 2;
-  // DSP deep links available for this release (shown full-colour on 3s dwell).
-  const dsps = PLATFORMS.filter((p) => Boolean(release[p.key]));
 
-  // No artwork could be resolved → don't show this release at all.
-  if (artHidden) return null;
+  const rootStyle: CSSProperties = {
+    contentVisibility: "auto",
+    // Reserve the tile's box so skipping paint never collapses the grid or
+    // makes the scrollbar jump.
+    containIntrinsicSize: "auto 320px",
+    // content-visibility implies paint containment, which clipped the hover
+    // scale, ring and glow exactly at the tile's edge. Let them spill, and let
+    // half a record out.
+    overflowClipMargin: "160px",
+  };
+  if (typeof enter === "number") (rootStyle as Record<string, string | number>)["--enter-i"] = Math.min(enter, 11);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        duration: 0.45,
-        // Only the first screenful staggers. Beyond that a tile has scrolled
-        // into view and should simply be there.
-        delay: index < 12 ? index * 0.035 : 0,
-        ease: [0.22, 1, 0.36, 1],
+    <div
+      ref={rootRef}
+      data-release-id={release.id}
+      data-current={isCurrent || undefined}
+      // Reels on a coverless tile turn while it plays (see .jcard in globals).
+      data-playing={isPlayingThis ? "true" : undefined}
+      // A long-press's reveal: the play key and quick keys, until a touch
+      // lands anywhere else.
+      data-revealed={pressRevealed || undefined}
+      className={`tile group relative ${size === 2 ? "col-span-2 row-span-2" : ""}${
+        enter ? " tile-enter" : ""
+      }`}
+      style={rootStyle}
+      // Hover is a mouse's (or a pen's). A touch fires pointerenter too, and
+      // revealing on it put the controls under the finger before it lifted.
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "touch") hoverStart();
       }}
-      onHoverStart={enter}
-      onHoverEnd={leave}
-      onPointerDown={startPress}
-      onPointerUp={endPress}
-      onPointerCancel={endPress}
-      onPointerLeave={endPress}
-      whileTap={scrolling ? undefined : { scale: 0.95 }}
-      className={`group relative ${size === 2 ? "col-span-2 row-span-2" : size === 1 ? "col-span-2" : ""}`}
-      style={{
-        contentVisibility: "auto",
-        // Reserve the tile's box so skipping paint never collapses the grid or
-        // makes the scrollbar jump.
-        containIntrinsicSize: size === 1 ? "auto 180px" : "auto 320px",
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "touch") hoverEnd();
       }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={cancelPress}
+      // A held touch is the tile's own gesture: no image menu, no selection.
+      onContextMenu={(e) => {
+        if (press.current || pressRevealed) e.preventDefault();
+      }}
+      // No whileTap anywhere on the tile. Motion's press gesture captures the
+      // pointer on touch, and a captured press delivers its `click` to the
+      // wrapper instead of the cover button inside it — on phones, tapping a
+      // tile did nothing at all. The press feedback is CSS (.tile-btn:active).
+      //
+      // Keyboard focus shows the controls in CSS, not here:
+      // `.tile:has(:focus-visible) .tile-ctrl` (tiles.css). :focus-visible,
+      // because a tap focuses the cover too, and revealing on that put the
+      // play triangle under the finger between press and release — the click
+      // then went to the wrapper and the tap did nothing. CSS, because focus
+      // coming back to a tile (closing its album with Escape) and leaving it
+      // again must not render the tile, let alone every tile it passes.
     >
       <button
         type="button"
@@ -142,218 +309,155 @@ function ReleaseCardBase({ release, index, size = 0, forYou = false, format, scr
           }
           // Tapping anywhere OUTSIDE the play triangle opens album mode and
           // plays — the visualiser only comes up via its own Visualise button.
-          player.play(release);
+          play(release);
           onOpen(release);
         }}
-        onFocus={enter}
-        onBlur={leave}
         aria-label={`${release.artist} — ${release.title}. Open album`}
-        className="block w-full outline-none focus-visible:ring-2 focus-visible:ring-star-white/40"
+        className="tile-btn block w-full rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
       >
+        <PhysicalMedia
+          ref={slip}
+          id={release.id}
+          src={release.artwork_url}
+          artist={release.artist}
+          title={release.title}
+          genre={release.genre}
+          format={format}
+        />
+        {/* .tile-cover floats up while the controls show (hover or a
+            long-press's reveal): tiles.css. */}
         <div
-          className={`relative w-full overflow-hidden rounded-2xl ring-1 ring-star-white/[0.06] transition-[transform,box-shadow,ring-color] duration-300 ${
-            size === 1 ? "aspect-[2/1]" : "aspect-square"
-          } ${size > 0 ? "tile-float" : ""} ${
-            revealed ? "scale-[1.03] ring-2 ring-neon-violet/50" : ""
-          }`}
-          style={{
-            ...(size > 0 ? { animationDelay: `${(index % 5) * 0.8}s` } : {}),
-            boxShadow: revealed
-              ? "0 18px 50px -12px rgba(155,93,229,0.45), 0 0 0 1px rgba(155,93,229,0.25)"
-              : undefined,
-          }}
+          // Always square: a sleeve is square, and a 2:1 tile cut every cover
+          // in half. Size 1 is a taste signal (the sparkle), not a shape.
+          className="tile-cover relative aspect-square w-full overflow-hidden rounded-[3px] ring-1 ring-ink/[0.06]"
         >
-          {/* default: plain album cover */}
           <Artwork
             src={release.artwork_url}
             artist={release.artist}
             title={release.title}
-            className={`object-cover transition-opacity duration-300 ${armed ? "opacity-0" : "opacity-100"}`}
-            onUnavailable={() => setArtHidden(true)}
+            genre={release.genre}
+            sizes={big || lead ? "(max-width: 1023px) 100vw, 50vw" : undefined}
           />
-          {/* physical object appears only after a 3-second dwell */}
-          {armed && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.3 }}
-              className="absolute inset-0"
-            >
-              <PhysicalMedia
-                src={release.artwork_url}
-                artist={release.artist}
-                title={release.title}
-                format={format}
-                hovered={armed}
-                big={big}
-              />
-            </motion.div>
-          )}
 
           {/* fresh-drop pill — more visible than a dot */}
-          {isFresh && !armed && (
+          {isFresh && (
+            // Butter is the palette's "new", with dark type so it reads on any
+            // artwork.
             <span
-              className="absolute right-1.5 top-1.5 z-10 rounded-full border border-white/40 bg-void/55 px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-[0.18em] text-white backdrop-blur-sm"
-              style={{ boxShadow: "0 0 12px rgba(232,232,244,0.35)" }}
+              className="absolute right-2 top-2 z-10 rounded-full bg-butter px-2 py-0.5 text-[13px] font-semibold text-deck"
             >
-              Fresh
+              New
             </span>
           )}
 
           {/* Taste badge — a small sparkle rather than a "FOR YOU" text block,
               which covered too much artwork and read as clutter at any tile
               size. The label survives as the accessible name. */}
-          {forYou && size > 0 && !armed && (
+          {forYou && size > 0 && (
             <span
               title="Picked for you"
               aria-label="Picked for you"
-              className="absolute left-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full"
-              style={{
-                background: "rgba(10,10,18,0.55)",
-                boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.28), 0 2px 8px rgba(0,0,0,0.5)",
-              }}
+              className="on-art absolute left-2 top-2 z-10 flex h-6 w-6 items-center justify-center rounded-full"
             >
-              <Sparkles size={11} className="text-neon-violet" />
+              <Sparkles size={11} className="text-peach" />
             </span>
           )}
-
-          {/* caption — appears with the animation, after the 3s dwell */}
-          <div
-            className={`pointer-events-none absolute inset-x-0 bottom-0 flex flex-col p-2.5 text-left transition-opacity duration-300 ${
-              armed ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <p className={`font-bold uppercase leading-tight text-star-white ${big ? "text-base" : "text-[11px]"} line-clamp-1`}>
-              {release.title}
-            </p>
-            <p className="truncate text-[10px] text-star-white/60">{release.artist}</p>
-            {release.label && (
-              <p className="mt-0.5 truncate text-[8px] font-bold uppercase tracking-[0.2em] text-neon-green/70">
-                {release.label}
-              </p>
-            )}
-          </div>
         </div>
       </button>
+      {/* Whose it is, on the sky under the lifted cover. The button says it to a
+          screen reader already. */}
+      <p aria-hidden className="tile-cap">
+        {release.title} <span>{release.artist}</span>
+      </p>
 
-      {/* liquid-glass play triangle — center. Plays + opens the visualiser. */}
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          // The triangle ONLY plays/pauses the preview — it does not enter
-          // album/visualiser mode (that's for taps outside the triangle).
-          if (isCurrent) player.toggle();
-          else player.play(release);
-        }}
-        aria-label={isPlayingThis ? "Pause" : "Play preview"}
-        className={`absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full ring-1 ring-white/40 transition-all duration-200 ${
-          big ? "h-20 w-20" : "h-14 w-14"
-        } ${isCurrent || revealed ? "scale-100 opacity-100" : "scale-90 opacity-0"}`}
-        style={{
-          background: "rgba(12,12,20,0.72)",
-          boxShadow:
-            "0 8px 32px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.4), inset 0 -2px 6px rgba(0,0,0,0.35)",
-        }}
-      >
-        {isPlayingThis ? (
-          <Pause size={big ? 26 : 18} className="text-white drop-shadow" fill="currentColor" />
-        ) : (
-          <Play size={big ? 26 : 18} className="ml-0.5 text-white drop-shadow" fill="currentColor" />
-        )}
-      </button>
-
-      {/* quick actions — a full-width liquid-glass bar (matches the play
-          triangle): Share · Favorite · Crate, spanning the tile's width */}
-      <div
-        className={`absolute inset-x-2 top-2 z-20 flex items-stretch overflow-hidden rounded-full ring-1 ring-white/45 transition-all duration-200 ${
-          revealed ? "translate-y-0 opacity-100" : "-translate-y-1.5 opacity-0"
-        }`}
-        style={{
-          background: "rgba(12,12,20,0.72)",
-          boxShadow:
-            "0 8px 32px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.4), inset 0 -2px 6px rgba(0,0,0,0.35)",
-        }}
-      >
+      {/* The play key — centre. Plays (or pauses) the preview; it never opens
+          the album. Centred by a flex wrapper, not translate utilities: the
+          key's own transform belongs to its scale-in, and press-key moves it
+          with the separate `translate` property. */}
+      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
         <button
-          onClick={async (e) => {
+          type="button"
+          onClick={(e) => {
             e.stopPropagation();
-            const url = typeof window !== "undefined" ? window.location.href : "";
-            const data = { title: `${release.title} — ${release.artist}`, text: "Found on PULSAR", url };
-            try {
-              if (navigator.share) await navigator.share(data);
-              else await navigator.clipboard.writeText(url);
-            } catch {
-              /* cancelled */
-            }
+            // A record that is current (or whose track is) toggles; any other
+            // plays, and the provider adopts the grid as its queue.
+            if (isCurrent) toggle();
+            else play(release);
           }}
-          aria-label="Share"
-          className={`flex flex-1 items-center justify-center transition-colors hover:bg-neon-blue/15 ${big ? "h-12" : "h-10"}`}
+          aria-label={isPlayingThis ? "Pause" : "Play preview"}
+          aria-busy={track === "loading" || undefined}
+          // Shown on the current tile, on hover, after a long-press and under
+          // keyboard focus; hidden, it takes no pointer at all — an opacity-0
+          // button still takes taps, so tapping a tile's centre played it
+          // instead of opening the album (tiles.css).
+          className={`tile-ctrl tile-ctrl-play press-key flex items-center justify-center rounded-full on-art ${
+            big ? "h-20 w-20" : "h-14 w-14"
+          }`}
         >
-          <Share2 size={big ? 20 : 17} className="text-neon-blue drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]" />
+          {isPlayingThis ? (
+            <Pause size={big ? 26 : 18} className="text-peach" fill="currentColor" aria-hidden />
+          ) : (
+            <Play size={big ? 26 : 18} className="ml-0.5 text-ink" fill="currentColor" aria-hidden />
+          )}
         </button>
-        <span className="my-2 w-px bg-white/25" />
+      </div>
+
+      {/* quick actions — one pill across the top of the tile:
+          Favourite · Crate. Opaque deck, no blur. */}
+      {/* Hidden means untouchable (tiles.css). Invisible, these took taps: on
+          a phone, tapping near the top of any tile silently favourited it. */}
+      <div
+        className={`tile-ctrl tile-quick absolute inset-x-2 top-2 z-20 flex items-stretch overflow-hidden rounded-full on-art`}
+      >
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             toggleFavorite(release);
           }}
           aria-label={fav ? "Remove from favorites" : "Add to favorites"}
-          className={`flex flex-1 items-center justify-center transition-colors hover:bg-neon-pink/15 ${big ? "h-12" : "h-10"}`}
+          className={`press-key flex flex-1 items-center justify-center hover:bg-rose/15 ${big ? "h-12" : "h-10"}`}
         >
-          <Heart size={big ? 22 : 19} className={`drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)] ${fav ? "fill-neon-pink text-neon-pink" : "text-neon-pink"}`} />
+          {/* Pops when it fills, so a tap visibly "took". */}
+          <motion.span
+            key={fav ? "fav" : "not"}
+            className="flex"
+            variants={pop(reduce)}
+            initial={fav ? "hidden" : false}
+            animate="show"
+          >
+            <Heart size={big ? 22 : 19} className={fav ? "fill-rose text-rose" : "text-rose"} aria-hidden />
+          </motion.span>
         </button>
-        <span className="my-2 w-px bg-white/25" />
+        <span className="my-2 w-px bg-ink/20" aria-hidden />
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
-            window.dispatchEvent(new CustomEvent("pulsar-crate-picker", { detail: release }));
+            request("pulsar-crate-picker", release);
           }}
           aria-label="Add to a crate"
-          className={`flex flex-1 items-center justify-center transition-colors hover:bg-[#c08a4e]/20 ${big ? "h-12" : "h-10"}`}
+          className={`press-key flex flex-1 items-center justify-center hover:bg-peach/20 ${big ? "h-12" : "h-10"}`}
         >
-          <CrateIcon size={big ? 22 : 19} filled={inList} className="text-[#e0a45c] drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]" />
+          <motion.span
+            key={inList ? "in" : "out"}
+            className="flex"
+            variants={pop(reduce)}
+            initial={inList ? "hidden" : false}
+            animate="show"
+          >
+            <CrateIcon size={big ? 22 : 19} filled={inList} className="text-peach" />
+          </motion.span>
         </button>
       </div>
-
-      {/* after a 1.5-second dwell: full-colour DSP logos across the bottom,
-          each linking straight to this release on that service */}
-      {dsps.length > 0 && (
-        <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-center justify-around gap-1 rounded-b-2xl px-2 py-2 transition-all duration-300 ${
-            showDsp ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"
-          }`}
-          style={{
-            background: "linear-gradient(0deg, rgba(4,4,10,0.95), rgba(4,4,10,0.62) 70%, transparent)",
-          }}
-        >
-          {dsps.map((p) => (
-            <a
-              key={p.key}
-              href={release[p.key]!}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              aria-label={p.hint}
-              title={p.label}
-              className={`flex items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 ${
-                showDsp ? "pointer-events-auto" : ""
-              } ${big ? "h-9 w-9" : "h-7 w-7"}`}
-              style={{ backgroundColor: `${p.color}2e`, color: p.color }}
-            >
-              <span className={big ? "[&>svg]:h-5 [&>svg]:w-5" : "[&>svg]:h-4 [&>svg]:w-4"}>
-                <p.Icon />
-              </span>
-            </a>
-          ))}
-        </div>
-      )}
-    </motion.div>
+    </div>
   );
 }
 
 /**
- * Memoised: ReleaseGrid re-renders on every scroll tick (it tracks `scrolling`
- * and `atTop`), which previously re-rendered every mounted tile with it.
- * Tiles only actually change when their own props do.
+ * Memoised on its props, which the grid keeps stable (the release object, its
+ * size, `onOpen`). Everything that changes while the page is used — what is
+ * playing, favourites and crates, scroll, compact, held — reaches the tile by
+ * id or through CSS, so the grid re-rendering never re-renders its tiles.
  */
 export const ReleaseCard = memo(ReleaseCardBase);

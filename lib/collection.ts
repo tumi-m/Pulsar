@@ -12,6 +12,7 @@
  */
 
 import type { Release } from "./types";
+import { emit } from "./events";
 
 const FAV_KEY = "pulsar_favorites_v1";
 const PLAY_KEY = "pulsar_playlist_v1"; // legacy single playlist (migrated once)
@@ -34,12 +35,14 @@ function read(key: string): Release[] {
   }
 }
 
-function write(key: string, list: Release[]): void {
+/** True when the write landed — the quest signals below only report real saves. */
+function write(key: string, list: Release[]): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(list));
     window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    return true;
   } catch {
-    /* noop */
+    return false;
   }
 }
 
@@ -59,8 +62,26 @@ export function toggleFavorite(release: Release): boolean {
     return false;
   }
   list.unshift(release);
-  write(FAV_KEY, list);
+  // The listener's own act, so the quest engine hears it. Every favourite
+  // added anywhere comes through here; the sync writes storage directly and,
+  // rightly, doesn't.
+  if (write(FAV_KEY, list)) emit("pulsar-favorited", release);
   return true;
+}
+
+/** Take a record out of the favorites. The answer puts it back in its place. */
+export function removeFavorite(releaseId: string): Undo {
+  const list = read(FAV_KEY);
+  const at = list.findIndex((r) => r.id === releaseId);
+  if (at < 0) return () => {};
+  const [gone] = list.splice(at, 1);
+  write(FAV_KEY, list);
+  return () => {
+    const now = read(FAV_KEY);
+    if (now.some((r) => r.id === releaseId)) return;
+    now.splice(at, 0, gone);
+    write(FAV_KEY, now);
+  };
 }
 
 // ── Crates (many named lists) ────────────────────────────────────
@@ -75,22 +96,37 @@ function readCrates(): Crate[] {
     const raw = localStorage.getItem(CRATES_KEY);
     if (raw) {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr) && arr.length) return arr as Crate[];
+      if (Array.isArray(arr)) return arr as Crate[];
+      // An explicitly-invalid value (not an array) falls through to migration;
+      // an EMPTY array is returned as-is — it means the user deleted their
+      // crates, and re-running the legacy migration would resurrect them.
+    } else {
+      // No v2 key at all: first run — migrate the legacy single playlist into
+      // a default crate and PERSIST it so this runs exactly once.
+      const legacy = read(PLAY_KEY);
+      const migrated: Crate[] = [{ id: "default", name: "My Crate", releases: legacy }];
+      try {
+        localStorage.setItem(CRATES_KEY, JSON.stringify(migrated));
+      } catch {
+        /* storage full/blocked — migration stays in-memory, harmless */
+      }
+      return migrated;
     }
   } catch {
-    /* fall through to migration */
+    /* fall through to default */
   }
-  // First run: migrate the legacy single playlist into a default crate.
-  const legacy = read(PLAY_KEY);
-  return [{ id: "default", name: "My Crate", releases: legacy }];
+  // Unparsable v2 value: don't resurrect legacy data over a corrupted real
+  // crate list — return the default crate and let the next write repair it.
+  return [{ id: "default", name: "My Crate", releases: [] }];
 }
 
-function writeCrates(crates: Crate[]): void {
+function writeCrates(crates: Crate[]): boolean {
   try {
     localStorage.setItem(CRATES_KEY, JSON.stringify(crates));
     window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    return true;
   } catch {
-    /* noop */
+    return false;
   }
 }
 
@@ -98,9 +134,25 @@ export function getCrates(): Crate[] {
   return readCrates();
 }
 
-export function createCrate(name: string): Crate {
+/**
+ * No two crates share a name. A crate's name is how an export finds the
+ * playlist it made last time: with two "Crate 3"s, exporting the second one
+ * replaced the first one's songs on the listener's account.
+ */
+function freeName(want: string, crates: readonly Crate[]): string {
+  const taken = new Set(crates.map((c) => c.name.toLowerCase()));
+  let free = want;
+  for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${want} ${n}`;
+  return free;
+}
+
+/** An empty crate. Without a name it takes the next number going. */
+export function createCrate(name = ""): Crate {
   const crates = readCrates();
-  const crate: Crate = { id: newId(), name: (name || "").trim() || "New Crate", releases: [] };
+  const taken = new Set(crates.map((c) => c.name.toLowerCase()));
+  let n = crates.length + 1;
+  while (taken.has(`crate ${n}`)) n++;
+  const crate: Crate = { id: newId(), name: freeName(name.trim() || `Crate ${n}`, crates), releases: [] };
   crates.push(crate);
   writeCrates(crates);
   return crate;
@@ -109,15 +161,30 @@ export function createCrate(name: string): Crate {
 export function renameCrate(id: string, name: string): void {
   const crates = readCrates();
   const c = crates.find((x) => x.id === id);
-  if (c) {
-    c.name = (name || "").trim() || c.name;
+  const want = (name || "").trim();
+  if (c && want && want !== c.name) {
+    c.name = freeName(want, crates.filter((x) => x !== c));
     writeCrates(crates);
   }
 }
 
-export function deleteCrate(id: string): void {
-  const crates = readCrates().filter((c) => c.id !== id);
+/** Puts back what was taken away. */
+export type Undo = () => void;
+
+/** Delete a crate. The answer puts it back where it was. */
+export function deleteCrate(id: string): Undo {
+  const before = readCrates();
+  const at = before.findIndex((c) => c.id === id);
+  const crates = before.filter((c) => c.id !== id);
   writeCrates(crates.length ? crates : [{ id: "default", name: "My Crate", releases: [] }]);
+  return () => {
+    const now = readCrates();
+    if (at < 0 || now.some((c) => c.id === id)) return;
+    // The empty stand-in made when the last crate went steps aside again.
+    const rest = crates.length ? now : now.filter((c) => c.id !== "default" || c.releases.length);
+    rest.splice(at, 0, { ...before[at], name: freeName(before[at].name, rest) });
+    writeCrates(rest);
+  };
 }
 
 export function inCrate(crateId: string, releaseId: string): boolean {
@@ -145,17 +212,57 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
     return false;
   }
   crate.releases.unshift(release);
-  writeCrates(crates);
+  // Every user-initiated crate add funnels through here — the picker, a new
+  // crate's first record, the one-tap add and the Selector's "crate all" (via
+  // togglePlaylist) — so this is the one place it's announced, once per add.
+  // The sync (lib/sync-merge → SyncBridge) bypasses it on purpose:
+  // records arriving from another device aren't the listener acting now.
+  if (writeCrates(crates)) emit("pulsar-crate-added", release);
   return true;
 }
 
-export function removeFromCrate(crateId: string, releaseId: string): void {
+/**
+ * Bring a playlist in as a crate, in its own order. A crate that already has
+ * the name takes what it lacks, so doing it twice doesn't make two. No
+ * "added to crate" is announced: nobody picked these records one by one.
+ */
+export function importCrate(name: string, releases: readonly Release[]): { crate: Crate; added: number } {
+  const crates = readCrates();
+  const label = (name || "").trim() || "New Crate";
+  let crate = crates.find((c) => c.name.toLowerCase() === label.toLowerCase());
+  if (!crate) crates.push((crate = { id: newId(), name: label, releases: [] }));
+  const have = new Set(crate.releases.map((r) => r.id));
+  const fresh = releases.filter((r) => !have.has(r.id) && have.add(r.id));
+  crate.releases.push(...fresh);
+  writeCrates(crates);
+  return { crate, added: fresh.length };
+}
+
+/** A new crate with these in it, in this order. A name that is taken gets a number after it. */
+export function newCrate(name: string, releases: readonly Release[]): Crate {
+  const crates = readCrates();
+  const free = freeName((name || "").trim().slice(0, 60) || "New Crate", crates);
+  const seen = new Set<string>();
+  const crate: Crate = { id: newId(), name: free, releases: releases.filter((r) => !seen.has(r.id) && seen.add(r.id)) };
+  writeCrates([...crates, crate]);
+  return crate;
+}
+
+/** Take a record out of a crate. The answer puts it back in its place. */
+export function removeFromCrate(crateId: string, releaseId: string): Undo {
   const crates = readCrates();
   const crate = crates.find((c) => c.id === crateId);
-  if (crate) {
-    crate.releases = crate.releases.filter((r) => r.id !== releaseId);
-    writeCrates(crates);
-  }
+  const at = crate?.releases.findIndex((r) => r.id === releaseId) ?? -1;
+  if (!crate || at < 0) return () => {};
+  const [gone] = crate.releases.splice(at, 1);
+  writeCrates(crates);
+  return () => {
+    const now = readCrates();
+    const back = now.find((c) => c.id === crateId);
+    if (!back || back.releases.some((r) => r.id === releaseId)) return;
+    back.releases.splice(at, 0, gone);
+    writeCrates(now);
+  };
 }
 
 // ── Backward-compatible playlist shims ───────────────────────────
@@ -179,7 +286,10 @@ export const inPlaylist = (id: string) => inAnyCrate(id);
 /** Toggle in the first ("active") crate — the quick one-tap crate action. */
 export function togglePlaylist(release: Release): boolean {
   const crates = readCrates();
-  const target = crates[0];
+  // Zero crates is a legitimate state (the user deleted them all, or a sync
+  // pull emptied the list). `crates[0].id` then threw, so the one-tap add —
+  // and the Selector's "add all to crate" — died silently. Make one instead.
+  const target = crates[0] ?? createCrate("My Crate");
   return toggleInCrate(target.id, release);
 }
 
@@ -188,4 +298,29 @@ export function removeFromPlaylist(id: string): void {
   const crates = readCrates();
   for (const c of crates) c.releases = c.releases.filter((r) => r.id !== id);
   writeCrates(crates);
+}
+
+/** Put a whole synced collection in place, saying so once. Never announces a favourite or an add. */
+export function replaceCollection(favorites: Release[], crates: Crate[]): boolean {
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify(favorites));
+    localStorage.setItem(CRATES_KEY, JSON.stringify(crates));
+    window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are both lists really there? A missing or unreadable one reads as empty
+ * everywhere else, which is right for showing it and wrong for syncing it: an
+ * empty list says "the listener removed everything".
+ */
+export function collectionIntact(): boolean {
+  try {
+    return [FAV_KEY, CRATES_KEY].every((k) => Array.isArray(JSON.parse(localStorage.getItem(k) ?? "null")));
+  } catch {
+    return false;
+  }
 }

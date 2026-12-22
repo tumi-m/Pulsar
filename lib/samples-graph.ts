@@ -15,9 +15,7 @@
  */
 
 import { SAMPLE_CATALOG } from "./samples-catalog";
-
-const norm = (s: string) =>
-  s.toLowerCase().replace(/\(.*?\)/g, "").replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+import { artistKey, lookupKey, sameArtist, sameSong } from "./samples-match";
 
 export interface SongKey {
   artist: string;
@@ -51,6 +49,7 @@ interface Edge {
 
 const songCache = new Map<string, SongKey>();
 const edgesCache: Edge[] = [];
+const years = new Map<string, string>();
 let adjacency: Map<string, { up: { key: string; partial: boolean }[]; down: { key: string; partial: boolean }[] }> | null = null;
 
 /** Build (once) the normalized adjacency for both directions. */
@@ -64,11 +63,12 @@ function getGraph() {
   edgesCache.length = 0;
   songCache.clear();
   for (const e of SAMPLE_CATALOG) {
-    const fromKey = `${norm(e.artist)}::${norm(e.title)}`;
-    const toKey = `${norm(e.sourceArtist)}::${norm(e.sourceTitle)}`;
-    if (!fromKey || fromKey === "::" || !toKey || toKey === "::") continue;
-    songCache.set(fromKey, { artist: e.artist, title: e.title });
-    songCache.set(toKey, { artist: e.sourceArtist, title: e.sourceTitle });
+    const fromKey = lookupKey(e.artist, e.title);
+    const toKey = lookupKey(e.sourceArtist, e.sourceTitle);
+    if (!songCache.has(fromKey)) songCache.set(fromKey, { artist: e.artist, title: e.title });
+    if (!songCache.has(toKey)) songCache.set(toKey, { artist: e.sourceArtist, title: e.sourceTitle });
+    years.set(fromKey, years.get(fromKey) ?? e.year);
+    years.set(toKey, years.get(toKey) ?? e.sourceYear);
     const edge: Edge = { from: fromKey, to: toKey, partial: Boolean(e.partial), note: e.note };
     edgesCache.push(edge);
     ensure(fromKey).up.push({ key: toKey, partial: edge.partial });
@@ -78,26 +78,16 @@ function getGraph() {
   return map;
 }
 
-function songYear(key: string): string | null {
-  const e = SAMPLE_CATALOG.find(
-    (c) => `${norm(c.sourceArtist)}::${norm(c.sourceTitle)}` === key && c.sourceYear
-  );
-  return e?.sourceYear ?? null;
-}
+const songYear = (key: string): string | null => years.get(key) ?? null;
 
-/** Resolve a user query to the best-matching catalog song key, or null. */
+/** Resolve a user query to the catalog song it names, or null. */
 function resolveKey(artist: string, title: string): string | null {
   const g = getGraph();
-  const wantArtist = norm(artist);
-  const wantTitle = norm(title);
-  const exact = `${wantArtist}::${wantTitle}`;
+  const exact = lookupKey(artist, title);
   if (g.has(exact)) return exact;
-  // loose: same title, artist contains or vice-versa
   for (const key of g.keys()) {
-    const [a, t] = key.split("::");
-    if (!a || !t) continue;
-    if (t === wantTitle && (a.includes(wantArtist) || wantArtist.includes(a))) return key;
-    if (a === wantArtist && (t.includes(wantTitle) || wantTitle.includes(t))) return key;
+    const song = songCache.get(key)!;
+    if (sameArtist(song.artist, artist) && sameSong(song.title, title)) return key;
   }
   return null;
 }
@@ -122,7 +112,7 @@ export function traceChains(artist: string, title: string, maxDepth = 4): GraphR
     const song = songCache.get(key)!;
     const id = `n${nodes.length}`;
     idOf.set(key, id);
-    nodes.push({ ...song, id, level, parentId, year: level === 0 ? null : songYear(key), partial, note });
+    nodes.push({ ...song, id, level, parentId, year: songYear(key), partial, note });
     if (parentId !== null) edges.push({ from: parentId, to: id, partial });
     return id;
   };
@@ -252,14 +242,20 @@ export interface ArtistRow {
 /** Most-sampled source artists — the crate-digger canon. */
 export function mostSampledArtists(limit = 10): ArtistRow[] {
   getGraph();
+  // Keyed on the normalised name, the same identity the rest of the graph
+  // uses. Keyed on the raw spelling, "Sly and the Family Stone" and "Sly & the
+  // Family Stone" were two artists, each with half the count. The first-seen
+  // spelling is kept for display.
   const rows = new Map<string, ArtistRow>();
   for (const c of SAMPLE_CATALOG) {
-    const r = rows.get(c.sourceArtist) ?? { artist: c.sourceArtist, sampledCount: 0, samplingCount: 0 };
+    const rk = artistKey(c.sourceArtist);
+    const r = rows.get(rk) ?? { artist: c.sourceArtist, sampledCount: 0, samplingCount: 0 };
     r.sampledCount += 1;
-    rows.set(c.sourceArtist, r);
-    const s = rows.get(c.artist) ?? { artist: c.artist, sampledCount: 0, samplingCount: 0 };
+    rows.set(rk, r);
+    const sk = artistKey(c.artist);
+    const s = rows.get(sk) ?? { artist: c.artist, sampledCount: 0, samplingCount: 0 };
     s.samplingCount += 1;
-    rows.set(c.artist, s);
+    rows.set(sk, s);
   }
   return Array.from(rows.values())
     .filter((r) => r.sampledCount > 0)
@@ -289,13 +285,160 @@ export function sourceDecades(): DecadeRow[] {
 /** Every distinct song in the catalog, for search suggestions. */
 export function catalogSongs(): SongKey[] {
   getGraph();
-  const out: SongKey[] = [];
-  const seen = new Set<string>();
-  for (const s of songCache.values()) {
-    const k = `${norm(s.artist)}::${norm(s.title)}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(s);
+  return Array.from(songCache.values());
+}
+
+/** ── 4. artist profile — WhoSampled's artist page, offline ──── */
+
+export interface ArtistEdge {
+  /** The other song in the relationship. */
+  artist: string;
+  title: string;
+  /** "samples" = this artist's song lifts from it; "sampledBy" = it lifts from this artist. */
+  role: "samples" | "sampledBy";
+  year: string | null;
+  partial: boolean;
+  note?: string;
+}
+
+export interface ArtistProfile {
+  artist: string;
+  /** Songs by this artist that contain samples, with each source they lift. */
+  samples: ArtistEdge[];
+  /** Songs by this artist that were themselves sampled, with each taker. */
+  sampledBy: ArtistEdge[];
+  /** Distinct songs by this artist that appear in the graph at all. */
+  songs: SongKey[];
+  /** How many times this artist's records were lifted from (as source). */
+  sampledCount: number;
+  /** How many times this artist lifted from others. */
+  samplingCount: number;
+}
+
+/**
+ * Everything the graph knows about one artist, in both directions — the
+ * WhoSampled artist page distilled to a pure function. `samples` lists every
+ * source the artist's songs lift from; `sampledBy` lists every song that lifts
+ * from the artist. Empty arrays when the artist isn't in the curated graph.
+ */
+export function artistProfile(artist: string): ArtistProfile {
+  getGraph();
+  const samples: ArtistEdge[] = [];
+  const sampledBy: ArtistEdge[] = [];
+  const songSet = new Map<string, SongKey>();
+
+  for (const e of SAMPLE_CATALOG) {
+    const isSampler = sameArtist(e.artist, artist);
+    const isSource = sameArtist(e.sourceArtist, artist);
+    if (!isSampler && !isSource) continue;
+
+    if (isSampler) {
+      songSet.set(lookupKey(e.artist, e.title), { artist: e.artist, title: e.title });
+      samples.push({
+        artist: e.sourceArtist,
+        title: e.sourceTitle,
+        role: "samples",
+        year: e.sourceYear,
+        partial: Boolean(e.partial),
+        note: e.note,
+      });
+    }
+    if (isSource) {
+      songSet.set(lookupKey(e.sourceArtist, e.sourceTitle), { artist: e.sourceArtist, title: e.sourceTitle });
+      sampledBy.push({
+        artist: e.artist,
+        title: e.title,
+        role: "sampledBy",
+        year: e.year,
+        partial: Boolean(e.partial),
+        note: e.note,
+      });
+    }
   }
-  return out;
+
+  return {
+    artist,
+    samples,
+    sampledBy,
+    songs: Array.from(songSet.values()),
+    sampledCount: sampledBy.length,
+    samplingCount: samples.length,
+  };
+}
+
+/** ── 5. related tracks — songs that share sample DNA ─────────── */
+
+export interface RelatedSong extends SongKey {
+  /** The records both songs lift from (shared DNA). */
+  sharedSources: SongKey[];
+  /** true when the two songs sample each other's lineage directly. */
+  direct: boolean;
+}
+
+/**
+ * Songs related to a given track through shared sample DNA — the WhoSampled
+ * "related tracks" strip. A song is related when it samples at least one of the
+ * same records (shared sources), or when it sits one hop away in the graph
+ * (samples the subject, or is sampled by the subject). Ranked by how much DNA
+ * they share, most first.
+ */
+export function relatedSongs(artist: string, title: string, limit = 6): RelatedSong[] {
+  const g = getGraph();
+  const key = resolveKey(artist, title);
+  if (!key) return [];
+  const node = g.get(key);
+  if (!node) return [];
+
+  const myUps = new Set(node.up.map((u) => u.key));
+  const myDowns = new Set(node.down.map((d) => d.key));
+
+  const scored = new Map<string, RelatedSong>();
+  const bump = (otherKey: string, shared: SongKey, direct: boolean) => {
+    if (otherKey === key) return;
+    const song = songCache.get(otherKey);
+    if (!song) return;
+    const existing = scored.get(otherKey);
+    if (existing) {
+      if (shared && !existing.sharedSources.some((s) => s.title === shared.title && s.artist === shared.artist)) {
+        existing.sharedSources.push(shared);
+      }
+      if (direct) existing.direct = true;
+      return;
+    }
+    scored.set(otherKey, {
+      ...song,
+      sharedSources: shared ? [shared] : [],
+      direct,
+    });
+  };
+
+  // Direct neighbours: what it samples and what samples it.
+  for (const u of node.up) bump(u.key, songCache.get(u.key)!, true);
+  for (const d of node.down) bump(d.key, songCache.get(d.key)!, true);
+
+  // Shared DNA: any other song that samples one of the same records.
+  for (const upKey of myUps) {
+    const src = g.get(upKey);
+    if (!src) continue;
+    for (const { key: takerKey } of src.down) {
+      if (takerKey === key) continue;
+      bump(takerKey, songCache.get(upKey)!, false);
+    }
+  }
+  // And any song that is itself sampled by one of the songs that sampled us.
+  for (const downKey of myDowns) {
+    const taker = g.get(downKey);
+    if (!taker) continue;
+    for (const { key: srcKey } of taker.up) {
+      if (srcKey === key) continue;
+      bump(srcKey, songCache.get(srcKey)!, false);
+    }
+  }
+
+  return Array.from(scored.values())
+    .sort((a, b) => {
+      const score = (r: RelatedSong) => r.sharedSources.length * 2 + (r.direct ? 1 : 0);
+      return score(b) - score(a);
+    })
+    .slice(0, limit);
 }

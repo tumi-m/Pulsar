@@ -1,43 +1,221 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  /* Off-White / industrial: Helvetica Neue, bold, caps, quoted labels */
-  --font-display: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
-  --font-body: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
-  --font-mono: 'Space Mono', monospace;
+  /* The typeface is provided by next/font in app/layout.tsx
+     (--font-body). Fallbacks live in tailwind.config.ts. */
+
+  /* ── Palette: dusk ─────────────────────────────────────────
+     Night, and the light at the edge of it. The night is violet rather than
+     black, so a cover always has something to glow against; everything warm
+     comes from the horizon. Each accent has one job:
+
+       peach    sound: what is playing, on, or loved enough to press
+       lilac    information, and links
+       butter   new
+       rose     hearts, and losing something
+       aqua     running, connected, done
+       cream    paper, and the one key to press
+
+     The sky itself (five colours, seven ways) is in app/styles/sky.css.
+     Tailwind tokens in tailwind.config.ts read these, so changing a value
+     here changes it everywhere. */
+
+  /* Every colour is declared twice: as hex, for inline styles, gradients and
+     canvas; and as bare RGB channels (the -rgb twin), which is the only form
+     Tailwind 3 can apply an opacity modifier to. A token defined as a plain
+     `var(--x)` makes `text-ink/60` emit NO CSS at all — it was 517 class
+     usages, silently dead: dimmed text at full strength, tints gone, borders
+     falling back to preflight's light grey. tailwind.config.ts reads the -rgb
+     form; test/palette-tokens.test.ts keeps it that way. */
+
+  /* Night: the page, then what is raised off it. */
+  --deck-900: #0c0a1d;
+  --deck-900-rgb: 12 10 29;
+  --deck-800: #15112e;
+  --deck-800-rgb: 21 17 46;
+  --deck-700: #1d1846;
+  --deck-700-rgb: 29 24 70;
+  --deck-600: #2f2762;
+  --deck-600-rgb: 47 39 98;
+
+  /* Haze. Structure: hairlines, rules, quiet text. */
+  --chrome-100: #f3eefb;
+  --chrome-100-rgb: 243 238 251;
+  --chrome-300: #cbc3e2;
+  --chrome-300-rgb: 203 195 226;
+  --chrome-500: #978eb6;
+  --chrome-500-rgb: 151 142 182;
+  --chrome-700: #625a85;
+  --chrome-700-rgb: 98 90 133;
+
+  --peach: #ffab8f;
+  --peach-rgb: 255 171 143;
+  --lilac: #a99bff;
+  --lilac-rgb: 169 155 255;
+
+  --butter: #ffdf9e;
+  --butter-rgb: 255 223 158;
+
+  --rose: #ff6f91;
+  --rose-rgb: 255 111 145;
+
+  --aqua: #8fe6e0;
+  --aqua-rgb: 143 230 224;
+
+  /* Paper, and the tape seen through a cassette's window. */
+  --cream: #fbeede;
+  --cream-rgb: 251 238 222;
+  --tape-brown: #3a2a20;
+  --tape-brown-rgb: 58 42 32;
+
+  /* ── Signature gradients ───────────────────────────────────
+     The whole horizon, for lettering; and the sun on its own, for a level, a
+     progress bar or the one thing on a panel to press. */
+  --grad-faceplate: linear-gradient(112deg, #fff3e4 0%, #ffc3ab 38%, #ff9dbb 62%, #a99bff 100%);
+  --grad-transport: linear-gradient(100deg, #ffe2c4 0%, #ffbb9c 48%, #ff9fba 100%);
+
+  /* Type on the night. */
+  --ink-100: #f6f1ff;
+  --ink-100-rgb: 246 241 255;
+  --ink-400: #aca4cb;
+  --ink-400-rgb: 172 164 203;
+  --ink-600: #736b98;
+  --ink-600-rgb: 115 107 152;
 
   /* ── Design tokens: one radius / hairline / layering scale ──
      Components previously hard-coded rounded-lg/xl/2xl and z-[57]-style
      magic numbers. These are the canonical values; match new UI to them. */
-  --radius-sm: 8px;   /* chips, small buttons */
-  --radius-md: 12px;  /* cards, inputs */
-  --radius-lg: 16px;  /* panels, sheets */
-  --radius-xl: 24px;  /* full-screen overlays */
+  --radius-sm: 10px;  /* small things */
+  --radius-md: 16px;  /* cards, inputs */
+  --radius-lg: 24px;  /* panels, sheets */
+  --radius-xl: 32px;  /* full-screen overlays */
 
   --border-hairline: 1px solid rgba(255, 255, 255, 0.1);
   --border-hairline-strong: 1px solid rgba(255, 255, 255, 0.16);
 
-  /* Layering scale — higher wins. Keep new surfaces inside this ladder. */
-  --z-bg: 0;          /* themed background, particles */
+  /* Layering scale — higher wins. Keep new surfaces inside this ladder. The
+     same values are Tailwind's z-content … z-flight (tailwind.config.ts);
+     test/motion.test.ts keeps the two in step. */
+  --z-bg: 0;          /* the sky (<Ambient/>) */
   --z-content: 10;    /* main grid / page content */
-  --z-nav: 40;        /* navbar, sidebar */
-  --z-player: 50;     /* now-playing bar, floating dock */
-  --z-sheet: 57;      /* explorer panels, sample page */
-  --z-modal: 70;      /* modals, export sheet */
+  --z-chrome: 40;     /* navbar, search band, sticky headers */
+  --z-player: 50;     /* the player */
+  --z-panel: 60;      /* side panels and bottom sheets */
+  --z-modal: 70;      /* modals, cover-bar sheets, export */
   --z-toast: 80;      /* toasts */
+  --z-flight: 90;     /* the flyToCrate ghost — above everything it flies over */
   --z-noise: 1000;    /* film grain (non-interactive) */
+
+  /* ── Motion: one scale, shared by CSS and lib/motion.ts ─────
+     DUR and EASE as custom properties, so CSS-driven motion (transitions,
+     WAAPI, keyframes) runs on the same scale as Motion's. Tailwind maps
+     duration-instant/fast/base/slow and ease-out/in/inout/spring to these.
+     test/motion.test.ts asserts every value here equals its lib/motion twin. */
+  --dur-instant: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 280ms;
+  --dur-slow: 440ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);   /* entering */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);        /* leaving */
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1); /* between two states */
+  /* SPRING (stiffness 480, damping 42) simulated to rest and sampled as
+     linear(): lib/motion.ts SPRING_CSS. Regenerate with springLinear(SPRING)
+     if SPRING ever changes — the test fails until you do. */
+  --spring: linear(0, 0.0211, 0.0735, 0.1443, 0.2245, 0.3076, 0.3893, 0.467, 0.5389, 0.6042, 0.6626, 0.7142, 0.7593, 0.7983, 0.8319, 0.8605, 0.8848, 0.9052, 0.9223, 0.9366, 0.9485, 0.9583, 0.9664, 0.973, 0.9784, 0.9828, 0.9864, 0.9892, 0.9915, 0.9934, 0.9949, 0.996, 0.9969, 0.9977, 0.9982, 0.9987, 0.999, 0.9993, 0.9995, 0.9996, 1);
+  --spring-ms: 402ms;
+  /* …and for a light thing let go of (SPRING_POP_CSS). */
+  --spring-pop: linear(0, 0.0616, 0.2151, 0.4165, 0.6286, 0.8236, 0.9837, 1.1001, 1.1717, 1.2028, 1.2014, 1.177, 1.1388, 1.0953, 1.0531, 1.0167, 0.9887, 0.97, 0.9602, 0.9577, 0.9609, 0.9678, 0.9764, 0.9854, 0.9935, 1, 1.0047, 1.0075, 1.0086, 1.0084, 1.0073, 1.0056, 1.0038, 1.002, 1.0005, 0.9994, 0.9987, 0.9983, 0.9982, 0.9984, 0.9987, 0.9991, 0.9994, 0.9998, 1);
+  --spring-pop-ms: 1017ms;
+
+  /* What stands at the foot of the page: the phone's tabs (components/TabBar.tsx)
+     and the now-playing bar on top of them (--bar-h, set by NowPlayingBar from a
+     ResizeObserver; 0 when nothing is loaded). Under a panel the tabs step out
+     and the bar comes down (--tabs-h); the page keeps its room for them
+     (--page-foot), so nothing behind the panel moves. Anything that floats above the
+     bar offsets from this instead of hard-coding a guess — there were four
+     guesses (72, 76, 96, 200px), and when the status line showed they were
+     all wrong: the search strip sat 27px underneath the bar, half buried. */
+  --tabs: 0px;
+  --tabs-h: 0px;
+  --bar-h: 0px;
+  --player-h: calc(var(--tabs-h) + var(--bar-h));
+  --page-foot: calc(var(--tabs) + var(--bar-h));
+}
+@media (max-width: 1023.98px) {
+  :root { --tabs: env(safe-area-inset-bottom, 0px); --tabs-h: env(safe-area-inset-bottom, 0px); }
+  :root:has(.tab-bar) { --tabs: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  :root:has(.tab-bar):not([data-overlay]) { --tabs-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* Reduced motion keeps the destination and drops the path: everything that
+   travels on fast/base/slow or the spring arrives at once. `instant` is kept —
+   it is the opacity step the reduced forms use, and a state change (a key
+   going down) is not travel. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --spring-ms: 0ms;
+    --spring-pop-ms: 0ms;
+  }
+}
+
+/* ─── Press and ride: the shared behaviours ─────────
+   Touch-safe press feedback is CSS :active, never Motion's whileTap (it
+   misroutes touch clicks here; see test/e2e/touch.spec.ts) and never a hover
+   scale. Two looks only:
+
+   .press-key      anything key-shaped: it goes 1 px down.
+   .press-surface  rows and list items: a 6% white wash while held.
+
+   .press-key moves with the individual `translate` property rather than
+   Tailwind's translate-y-px (which writes `transform`), so it composes with
+   whatever owns `transform` on the same element — .ride-bar below, or a
+   Motion animation — instead of wiping it. A key that rides the bar would
+   otherwise drop by the bar's height the moment it is pressed.
+
+   .ride-bar       anything stacked above the now-playing bar (the crate key,
+                   toasts, the phone search dock) glides up with it as
+                   --player-h changes. Put it on a wrapper Motion does not
+                   animate: Motion's inline transform replaces this one. */
+@layer components {
+  .press-key {
+    transition-property: translate, box-shadow, background-color;
+    transition-duration: var(--dur-instant);
+    transition-timing-function: var(--ease-out);
+  }
+  .press-key:active {
+    translate: 0 1px;
+  }
+
+  .press-surface {
+    transition: background-color var(--dur-instant) var(--ease-out);
+  }
+  .press-surface:active {
+    background-color: rgb(255 255 255 / 0.06);
+  }
+
+  .ride-bar {
+    transform: translateY(calc(-1 * var(--player-h, 0px)));
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  /* Both on one element: keep both transitions (a later class's
+     `transition` would otherwise replace the other's). */
+  .ride-bar.press-key {
+    transition-property: transform, translate, box-shadow;
+    transition-duration: var(--dur-base), var(--dur-instant), var(--dur-instant);
+    transition-timing-function: var(--ease-out);
+  }
 }
 
 /* ─── Focus visibility ─────────────────────────── */
 /* Keyboard users get a clear ring; pointer users don't (focus-visible). */
 :focus-visible {
-  outline: 2px solid rgba(155, 93, 229, 0.85);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+  outline: 2px solid rgba(255, 171, 143, 0.9);
+  outline-offset: 3px;
 }
 
 /* ─── Skeleton loading ─────────────────────────── */
@@ -81,8 +259,8 @@ html {
 }
 
 body {
-  background-color: #04040a;
-  color: #e8e8f4;
+  background-color: #0c0a1d;
+  color: #f6f1ff;
   font-family: var(--font-body);
   min-height: 100vh;
   overflow-x: hidden;
@@ -100,17 +278,17 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(90, 90, 140, 0.55);
+  background: rgba(151, 142, 182, 0.4);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(140, 140, 190, 0.8);
+  background: rgba(203, 195, 226, 0.8);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(90, 90, 140, 0.55) transparent;
+  scrollbar-color: rgba(151, 142, 182, 0.45) transparent;
 }
 
 /* Hide scrollbar for mood filter */
@@ -125,8 +303,8 @@ body {
 
 /* ─── Selection ─────────────────────────────── */
 ::selection {
-  background: rgba(155, 93, 229, 0.3);
-  color: #e8e8f4;
+  background: rgba(255, 171, 143, 0.3);
+  color: #f6f1ff;
 }
 
 /* ─── Text clamping ──────────────────────────── */
@@ -137,79 +315,44 @@ body {
   -webkit-box-orient: vertical;
 }
 
-/* ─── Antigravity noise texture overlay ───────── */
+/* ─── Eyebrow: the one small-label style. Sentence case, no tracking. ── */
+.eyebrow {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* ─── Balanced headlines ───────────────────────── */
+.text-balance {
+  text-wrap: balance;
+}
+
+/* ─── Film grain ─────────────────────────────────
+   Over everything, very lightly. It is what stops a long soft gradient from
+   banding, and it is most of why the page feels like a photograph of a sky. */
 .noise-overlay::after {
   content: '';
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 1000;
-  opacity: 0.025;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
-  background-size: 200px 200px;
-}
-
-/* ─── Vignette ───────────────────────────────── */
-.vignette::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  background: radial-gradient(ellipse at center, transparent 40%, rgba(4,4,10,0.8) 100%);
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.96 0 0 0 0 0.92 0.6 0.6 0.6 0 -0.4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 256px 256px;
 }
 
 /* ─── Text gradient utility ─────────────────── */
 .text-gradient-cosmic {
-  background: linear-gradient(135deg, #e8e8f4 0%, #9b5de5 50%, #00d4ff 100%);
+  background: linear-gradient(135deg, #f6f1ff 0%, #ffab8f 50%, #a99bff 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 /* ─── Glow utilities ─────────────────────────── */
-.glow-blue  { text-shadow: 0 0 20px rgba(0, 212, 255, 0.8); }
-.glow-pink  { text-shadow: 0 0 20px rgba(255, 0, 128, 0.8); }
-.glow-violet { text-shadow: 0 0 20px rgba(155, 93, 229, 0.8); }
-
-/* ─── Floating tiles (featured) ─────────────── */
-@keyframes tileFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-/* Only float when the device isn't touch/reduced-motion — avoids permanent
-   compositor layers on phones. `will-change` is intentionally omitted. */
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .tile-float {
-    animation: tileFloat 7s ease-in-out infinite;
-  }
-}
-
-/* ─── Rainbow search outline (animated) ─────── */
-@keyframes rainbowPan {
-  0%   { background-position: 0% 50%; }
-  100% { background-position: 300% 50%; }
-}
-.search-rainbow {
-  background-image: linear-gradient(
-    90deg,
-    #ff5fa2, #ffb347, #9b5de5, #00d4ff, #45f0a0, #ff5fa2
-  );
-  background-size: 300% 100%;
-  animation: rainbowPan 8s linear infinite;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4);
-}
-
-/* ─── Woven brown crate (the Crate page theme) ── */
-.crate-weave {
-  background-color: #2a1c10;
-  background-image:
-    repeating-linear-gradient( 45deg, rgba(120, 78, 40, 0.55) 0 10px, rgba(70, 44, 22, 0.55) 10px 20px),
-    repeating-linear-gradient(-45deg, rgba(120, 78, 40, 0.30) 0 10px, rgba(45, 28, 14, 0.30) 10px 20px),
-    linear-gradient(180deg, rgba(20, 12, 6, 0.35), rgba(10, 6, 3, 0.6));
-  background-blend-mode: overlay, overlay, normal;
-  box-shadow: inset 0 1px 0 rgba(255, 210, 150, 0.12), -20px 0 60px rgba(0, 0, 0, 0.5);
-}
+.glow-blue  { text-shadow: 0 0 20px rgba(169, 155, 255, 0.8); }
+.glow-pink  { text-shadow: 0 0 20px rgba(255, 111, 145, 0.8); }
+.glow-violet { text-shadow: 0 0 20px rgba(255, 171, 143, 0.8); }
 
 /* ─── Respect reduced-motion: calm everything down ── */
 @media (prefers-reduced-motion: reduce) {
@@ -223,65 +366,95 @@ body {
   }
 }
 
-/* ─── Ambient background bubbles (subtle) ────── */
-@keyframes bubbleRise {
-  0%   { transform: translate3d(0, 0, 0) scale(0.85); opacity: 0; }
-  12%  { opacity: 1; }
-  85%  { opacity: 1; }
-  100% { transform: translate3d(var(--drift, 0px), -118vh, 0) scale(1.08); opacity: 0; }
-}
-.pulsar-bubble {
-  animation-name: bubbleRise;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-  filter: blur(0.4px);
-  opacity: 0;
-  will-change: transform;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pulsar-bubble { display: none; }
-}
-
-/* ─── Glassmorphism — one canonical recipe, reused everywhere ─── */
-/* The app used to inline `backdropFilter: blur() saturate()` in a dozen
-   places with slightly different values. These utilities are the single
-   source of truth; use the class instead of an inline style. */
-.glass {
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
-  backdrop-filter: blur(12px) saturate(150%);
-}
-.glass-sm {
-  -webkit-backdrop-filter: blur(8px) saturate(140%);
-  backdrop-filter: blur(8px) saturate(140%);
-}
+/* ─── Surfaces: night, not glass ─────────────────
+   A backdrop blur re-rasterises everything behind it on every frame that
+   anything behind it moves, so nothing here has one. A surface is the night
+   itself, a step lighter, at 95%. */
+.glass,
+.glass-sm,
 .glass-lg {
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
+  background-color: rgb(var(--deck-900-rgb) / 0.95);
 }
 
-/* ─── Artwork loading sheen ──────────────────── */
-@keyframes artSheen {
-  0%   { transform: translateX(-120%); }
-  100% { transform: translateX(220%); }
+/* ─── A tape's window ──────────────────────────────────────
+   Two reels behind smoked plastic: on the tape in the home plate, and
+   wherever else a cassette is drawn. */
+.jcard-window {
+  position: relative;
+  flex: 0 0 22cqh;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #07090b, #111519);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-.art-sheen {
-  background: linear-gradient(
-    100deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.06) 45%,
-    rgba(155, 93, 229, 0.10) 55%,
-    transparent 80%
-  );
-  animation: artSheen 1.8s ease-in-out infinite;
-  will-change: transform;
+/* Two reels: a spindle hole, a cream hub with six teeth, then wound oxide.
+   The teeth are what make rotation visible — the first version was radially
+   symmetric, so spinning it would have looked like nothing at all. The left
+   reel carries more tape than the right, as a tape part-way through does. */
+.jcard-window::before,
+.jcard-window::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  height: 76%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  --tape-edge: 70%;
+  background:
+    radial-gradient(circle, #0c0a1d 0 8%, transparent 9%),
+    radial-gradient(
+      circle,
+      transparent 0 25%,
+      #0c0a1d 26% 31%,
+      #3a2a20 32% var(--tape-edge),
+      transparent calc(var(--tape-edge) + 1%)
+    ),
+    repeating-conic-gradient(#fbeede 0deg 44deg, #7a6a55 44deg 60deg);
+  /* Clip the teeth to the hub: without this the conic layer shows through
+     beyond the tape as a ring of spikes. */
+  -webkit-mask-image: radial-gradient(circle, #000 0 25.5%, transparent 26%),
+    radial-gradient(circle, #000 0 calc(var(--tape-edge) + 0.5%), transparent calc(var(--tape-edge) + 1%));
+  mask-image: radial-gradient(circle, #000 0 25.5%, transparent 26%),
+    radial-gradient(circle, #000 0 calc(var(--tape-edge) + 0.5%), transparent calc(var(--tape-edge) + 1%));
+}
+.jcard-window::before { left: 28%; --tape-edge: 74%; }
+.jcard-window::after { left: 72%; --tape-edge: 46%; }
+
+/* The reels turn while that record is playing. Set by whoever knows playback
+   (a tile, the transport) with data-playing on any ancestor. Under reduced
+   motion the global rule below stops it, and a still reel says the same. */
+@keyframes reelTurn {
+  to { rotate: 360deg; }
+}
+[data-playing="true"] .jcard-window::before,
+[data-playing="true"] .jcard-window::after {
+  animation: reelTurn 2.6s linear infinite;
+}
+/* The take-up reel spins faster: less tape on it, same tape speed. */
+[data-playing="true"] .jcard-window::after {
+  animation-duration: 1.6s;
 }
 
-/* ─── Selector room aurora (AI chat backdrop) ── */
-@keyframes auroraDrift {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.55; }
-  50%      { transform: translate3d(-6%, 4%, 0) scale(1.12); opacity: 0.8; }
+/* ─── Ready lamp ─────────────────────────────
+   A service that can build the playlist glows like a powered LED — a slow
+   breath, not a blink. */
+@keyframes lampBreath {
+  0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(143, 230, 224, 0.85); }
+  50% { opacity: 0.7; box-shadow: 0 0 3px rgba(143, 230, 224, 0.4); }
 }
-.aurora-blob {
-  animation: auroraDrift 9s ease-in-out infinite;
-  will-change: transform, opacity;
+.lamp-live { animation: lampBreath 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .lamp-live { animation: none; }
+}
+
+/* ─── No zoom-on-focus ───────────────────────
+   iOS Safari zooms the whole page into any text field under 16px when it
+   takes focus, and doesn't zoom back out. Every search and name field here
+   was 14px. Raise them on touch screens only; desktop keeps its type scale. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }

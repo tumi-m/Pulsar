@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { musicbrainz } from "@/lib/musicbrainz";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,10 @@ export const runtime = "nodejs";
  * handed to the client. 404 when nothing is available — the caller falls back
  * to the iTunes proxy.
  */
-const UA = "Pulsar/1.0 ( https://pulsar-ten-sigma.vercel.app )";
+interface Group {
+  id?: string;
+  "secondary-types"?: string[];
+}
 
 export async function GET(req: NextRequest) {
   const mbid = req.nextUrl.searchParams.get("mbid")?.trim();
@@ -22,14 +26,9 @@ export async function GET(req: NextRequest) {
 
   try {
     // recording → release-groups
-    const recRes = await fetch(
-      `https://musicbrainz.org/ws/2/recording/${mbid}?inc=release-groups&fmt=json`,
-      { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(6000), next: { revalidate: 2592000 } }
-    );
-    if (!recRes.ok) throw new Error("mb lookup failed");
-    const rec = await recRes.json();
+    const rec = await musicbrainz<{ "release-groups"?: Group[] }>(`recording/${mbid}?inc=release-groups&fmt=json`, Date.now() + 6000, 2_592_000);
     const rg = (rec["release-groups"] ?? []).find(
-      (g: { id?: string; "secondary-types"?: string[] }) =>
+      (g) =>
         g.id && !(g["secondary-types"] ?? []).some((t) => /compilation|live/i.test(t))
     ) ?? (rec["release-groups"] ?? [])[0];
     if (!rg?.id) throw new Error("no release group");
@@ -41,7 +40,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       { url },
-      { headers: { "Cache-Control": "public, max-age=2592000, immutable" } }
+      { headers: { "Cache-Control": "public, max-age=2592000, immutable", "CDN-Cache-Control": "public, max-age=2592000" } }
     );
   } catch {
     return NextResponse.json({ url: null }, { status: 404 });

@@ -1,10 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * E2E config. A Node preload (test/e2e/fetch-mock.cjs) patches globalThis.fetch
- * before the dev server boots, intercepting every external DSP host with
- * canned data and passing localhost through — so the suite runs fully offline
- * against the dev server, driven by the built-in CATALOG.
+ * E2E config. The suite runs against the production build, which is what a
+ * visitor gets: the development server compiles each page as it is first asked
+ * for and runs every effect twice, and what failed there was mostly that. A Node
+ * preload (test/e2e/fetch-mock.cjs) patches globalThis.fetch for the build and
+ * the server alike, answering for every music service with canned data and
+ * letting localhost through, so it all runs offline on the built-in CATALOG.
  */
 export default defineConfig({
   testDir: "./test/e2e",
@@ -34,21 +36,15 @@ export default defineConfig({
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
   ],
   webServer: {
-    // Boot the dev server with a CLEAN data cache: the CI job runs an
-    // unmocked `npm run build` first, and that build persists real
-    // Deezer/Apple feed responses into .next/cache/fetch with long
-    // revalidate windows (up to 30 days for some routes). The mocked dev
-    // server would serve those cached REAL responses without ever calling
-    // fetch, so a lucky CI runner (network-wise) could ship a ~2000-release
-    // feed payload that truncates the CATALOG payload and breaks the
-    // "Beatles" search assertion. Wiping .next/cache/fetch makes the e2e
-    // run deterministic: only fetch-mock data is ever served.
-    command: "node -e \"require('fs').rmSync('.next/cache',{recursive:true,force:true})\" && npm run dev",
+    // Built here, with the mock in place, and with a CLEAN data cache: an
+    // unmocked build keeps the real feeds in .next/cache for up to 30 days, and
+    // writes them into the pages it prerenders. On a runner with a good
+    // connection that is ~2000 releases, and the tests know the CATALOG.
+    command: "node -e \"require('fs').rmSync('.next/cache',{recursive:true,force:true})\" && npm run build && npm start",
     url: "http://localhost:3000",
     reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-    // Inject the server-side fetch mock before the dev server boots so the
-    // RSC page + /api routes never touch the real network.
+    timeout: 480_000,
+    // For the build and the server both: neither touches the real network.
     env: {
       ...process.env,
       NODE_OPTIONS: [

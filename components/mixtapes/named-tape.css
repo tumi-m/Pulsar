@@ -1,0 +1,9 @@
+/* The tapes' handwriting (OFL, public/licenses), asked for only where a named tape is drawn. */
+@font-face {
+  font-family: "Pulsar Hand";
+  src: url("/fonts/covered-by-your-grace.woff2") format("woff2");
+  font-display: swap;
+}
+.named-tape { position: relative; display: block; aspect-ratio: 760 / 540; }
+.named-tape > img, .named-tape > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.named-tape text { font-family: "Pulsar Hand", cursive; fill: #23264f; fill-opacity: 0.94; }

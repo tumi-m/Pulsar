@@ -1,154 +1,148 @@
 "use client";
 
-import { motion, useScroll, useMotionValueEvent } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
-import { Shuffle, Sparkles, AudioLines } from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { CassetteTape, AudioLines, GalleryVerticalEnd, Menu, Orbit, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
-import { usePlayer } from "./player/PlayerProvider";
+import { answered } from "@/lib/early";
+import { request } from "@/lib/events";
+import { useAtHome } from "@/lib/useAtHome";
+import { useCrateCount } from "@/lib/useCrateCount";
+import { QuestTracker } from "./quests/QuestTracker";
 
+/** Scroll-down travel that hides the bar below lg, and scroll-up that shows it. */
+const HIDE_AFTER = 48;
+const SHOW_AFTER = 24;
+const MIN_Y = 90;
+
+/**
+ * The top of the sky: the name, and the few places to go (app/styles/
+ * chrome.css). It has no plate of its own; once the hero has gone, what scrolls
+ * under it goes into the night first.
+ *
+ * From lg up it never moves. Below lg it is the one thing that answers a
+ * scroll: it slides away going down and comes back going up, with enough
+ * hysteresis that a thumb settling doesn't flick it.
+ */
 export function Navbar() {
-  const { scrollY } = useScroll();
-  const player = usePlayer();
-  const [scrolled, setScrolled] = useState(false);
+  const pathname = usePathname();
+  const count = useCrateCount();
   const [hidden, setHidden] = useState(false);
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [crateOpen, setCrateOpen] = useState(false);
-  const [samplesOpen, setSamplesOpen] = useState(false);
-  const prevY = useRef(0);
-  // Only three buttons sit in the corner; the secondary control (Shuffle)
-  // appears after a 2s dwell, the same "rest to reveal more" idiom the release
-  // tiles use. On touch there's no hover, so it lives in the floating dock.
-  const [dwelled, setDwelled] = useState(false);
-  const dwellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (dwellTimer.current) clearTimeout(dwellTimer.current);
-  }, []);
 
-  // Album mode (detail sheet) opens on the right half; confine the header to
-  // the left half so the controls sit symmetrically over the grid below.
   useEffect(() => {
-    const onDetail = (e: Event) => setDetailOpen((e as CustomEvent<boolean>).detail);
-    const onCrate = (e: Event) => setCrateOpen((e as CustomEvent<boolean>).detail);
-    const onSamples = (e: Event) => setSamplesOpen((e as CustomEvent<boolean>).detail);
-    window.addEventListener("pulsar-detail-open", onDetail);
-    window.addEventListener("pulsar-crate-open", onCrate);
-    window.addEventListener("pulsar-samples-open", onSamples);
-    return () => {
-      window.removeEventListener("pulsar-detail-open", onDetail);
-      window.removeEventListener("pulsar-crate-open", onCrate);
-      window.removeEventListener("pulsar-samples-open", onSamples);
+    const wide = window.matchMedia?.("(min-width: 1024px)");
+    let last = window.scrollY;
+    /** Where the current run in one direction started. */
+    let from = last;
+    let down = false;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (wide?.matches || document.documentElement.hasAttribute("data-scroll-locked")) {
+        last = from = y;
+        if (wide?.matches) setHidden(false);
+        return;
+      }
+      if (y !== last && y > last !== down) {
+        down = y > last;
+        from = last;
+      }
+      last = y;
+      if (y <= MIN_Y) setHidden(false);
+      else if (down && y - from > HIDE_AFTER) setHidden(true);
+      else if (!down && from - y > SHOW_AFTER) setHidden(false);
     };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const setHiddenBroadcast = (h: boolean) => {
-    setHidden((prev) => {
-      // Broadcast only on a real change so the dock transition runs once.
-      if (prev !== h) window.dispatchEvent(new CustomEvent("pulsar-nav-hidden", { detail: h }));
-      return h;
-    });
-  };
-
-  useMotionValueEvent(scrollY, "change", (y) => {
-    setScrolled(y > 24);
-    // Hide the header when swiping/scrolling down; reveal on the way up.
-    if (y > prevY.current && y > 90) setHiddenBroadcast(true);
-    else if (y < prevY.current - 4) setHiddenBroadcast(false);
-    prevY.current = y;
-  });
+  /* The panels these keys open live on the home page. request() keeps a press
+     until its panel is listening (lib/events), so from any other route the key
+     goes home and the panel opens when it gets there. */
+  const open = useAtHome();
 
   return (
-    <>
-    <motion.nav
-      initial={{ opacity: 0, y: 0 }}
-      animate={{ opacity: 1, y: hidden ? -64 : 0 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className={`
-        fixed inset-x-0 top-0 z-40 h-14 transform-gpu px-5 md:px-10
-        transition-colors duration-500
-        ${scrolled ? "border-b border-star-white/[0.06] bg-void/70 backdrop-blur-xl" : "bg-transparent"}
-      `}
+    <nav
+      aria-label="Main"
+      // Off-screen keys must not be reachable by Tab.
+      inert={hidden}
+      onClickCapture={answered}
+      className={`site-nav fixed inset-x-0 top-0 z-chrome h-14 ${hidden ? "-translate-y-[88px]" : ""}`}
     >
-      <div
-        className={`mx-auto flex h-full max-w-screen-2xl items-center justify-between transition-[padding,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          detailOpen || crateOpen || samplesOpen ? "lg:pr-[50vw]" : ""
-        } ${
-          // The crate sheet covers this area on phones — get out of its way so
-          // nothing sits on top of the panel's Export button.
-          crateOpen ? "pointer-events-none opacity-0 lg:pointer-events-auto lg:opacity-100" : ""
-        }`}
-      >
-        {/* left spacer — the menu button now lives in the search block */}
-        <div className="h-11 w-11" aria-hidden />
+      <div className="mx-auto flex h-full max-w-[1720px] items-center gap-2 px-3 md:px-5 lg:px-7">
+        <button
+          type="button"
+          onClick={() => request("pulsar-toggle-sidebar")}
+          aria-label="Open menu"
+          className="alu-key press-key flex h-10 w-10 flex-shrink-0 items-center justify-center"
+        >
+          <Menu size={18} strokeWidth={1.9} aria-hidden />
+        </button>
+        <Link href="/" className="wordmark px-2">
+          Pulsar
+        </Link>
 
-        <div
-          className="flex items-center gap-2"
-          onMouseEnter={() => {
-            if (dwellTimer.current) clearTimeout(dwellTimer.current);
-            dwellTimer.current = setTimeout(() => setDwelled(true), 2000);
-          }}
-          onMouseLeave={() => {
-            if (dwellTimer.current) clearTimeout(dwellTimer.current);
-            setDwelled(false);
-          }}
-        >
-        {/* Shuffle — secondary, so it stays out of the way until you rest here.
-            `aria-hidden` while collapsed keeps it out of the tab order too. */}
-        <button
-          onClick={() => player.toggleShuffle()}
-          aria-label="Shuffle to your top picks"
-          aria-pressed={player.shuffle}
-          aria-hidden={!dwelled && !player.shuffle}
-          tabIndex={dwelled || player.shuffle ? 0 : -1}
-          title={player.shuffle ? "Shuffle on — plays your top-ranked picks" : "Shuffle off"}
-          className={`flex h-9 items-center justify-center overflow-hidden rounded-full border transition-all duration-300 active:scale-95 ${
-            // Stays visible whenever shuffle is ON, so an active mode is never
-            // hidden behind a hover.
-            dwelled || player.shuffle
-              ? "w-9 scale-100 opacity-100"
-              : "pointer-events-none -ml-2 w-0 border-0 opacity-0"
-          } ${
-            player.shuffle
-              ? "border-[#e8c66a] bg-[#d4af37]/25 text-[#f4d780] shadow-[0_0_16px_rgba(212,175,55,0.6)]"
-              : "border-[#d4af37]/40 text-[#e8c66a]/70 hover:border-[#d4af37]/80 hover:text-[#f4d780]"
-          }`}
-        >
-          <Shuffle size={15} className="flex-shrink-0" />
-        </button>
-        <button
-          onClick={() => window.dispatchEvent(new CustomEvent("pulsar-ai-activate"))}
-          aria-label="Selector — pick music by chat or visual survey"
-          className="flex items-center gap-2 rounded-full px-4 py-2 transition-transform hover:scale-105 active:scale-95"
-          style={{
-            background: "linear-gradient(120deg, #9b5de5, #ff5fa2 60%, #ffb347)",
-            boxShadow: "0 4px 16px rgba(155,93,229,0.45)",
-          }}
-        >
-          <Sparkles size={14} className="text-white" />
-          <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-white">Selector</span>
-        </button>
-        <button
-          onClick={() => window.dispatchEvent(new CustomEvent("pulsar-open-samples"))}
-          aria-label="Samples — songs built from other records"
-          title="Samples"
-          className="flex items-center gap-2 rounded-full border border-neon-violet/40 bg-neon-violet/15 px-4 py-2 transition-all hover:scale-105 hover:border-neon-violet/70 hover:bg-neon-violet/25 active:scale-95"
-          style={{ boxShadow: "0 0 16px rgba(155,93,229,0.28)" }}
-        >
-          <AudioLines size={15} className="text-neon-violet" />
-          <span className="hidden text-[11px] font-bold uppercase tracking-[0.2em] text-neon-violet sm:inline">
-            Samples
-          </span>
-        </button>
-        <button
-          onClick={() => window.dispatchEvent(new CustomEvent("pulsar-open-crate", { detail: "playlist" }))}
-          aria-label="Open your crate"
-          className="flex items-center gap-2 rounded-full border border-[#c08a4e]/40 bg-[#c08a4e]/10 px-4 py-2 transition-all hover:scale-105 hover:border-[#c08a4e]/70 hover:bg-[#c08a4e]/20 active:scale-95"
-        >
-          <CrateIcon size={16} filled className="text-[#d69a5c]" />
-          <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#e0b070]">Crate</span>
-        </button>
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <QuestTracker />
+          <Link
+            href="/clips"
+            aria-label="Clips: records, a few seconds at a time"
+            aria-current={pathname === "/clips" ? "page" : undefined}
+            className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 lg:flex"
+          >
+            <GalleryVerticalEnd size={16} strokeWidth={1.9} aria-hidden />
+            <span className="key-legend">Clips</span>
+          </Link>
+          <Link
+            href="/listen"
+            aria-current={pathname === "/listen" ? "page" : undefined}
+            className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 xl:flex"
+          >
+            <Orbit size={16} strokeWidth={1.9} aria-hidden />
+            <span className="key-legend">Listen</span>
+          </Link>
+          <Link
+            href="/mixtapes"
+            aria-current={pathname.startsWith("/mixtapes") ? "page" : undefined}
+            className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 lg:flex"
+          >
+            <CassetteTape size={16} strokeWidth={1.9} aria-hidden />
+            <span className="key-legend">Mixtapes</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => (pathname === "/samples" ? window.scrollTo({ top: 0 }) : open(() => request("pulsar-open-samples")))}
+            aria-label="Samples: songs built from other records"
+            className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 sm:flex"
+          >
+            <AudioLines size={16} strokeWidth={1.9} aria-hidden />
+            <span className="key-legend">Samples</span>
+          </button>
+          {/* data-crate-target is where flyToCrate() lands a saved record. A
+              data attribute, so the animation never imports this component.
+              Below lg the crate, Clips and Home are tabs (TabBar), under the thumb. */}
+          <button
+            type="button"
+            onClick={() => open(() => request("pulsar-open-crate", "playlist"))}
+            aria-label={`Your crate, ${count} ${count === 1 ? "record" : "records"}`}
+            data-crate-target=""
+            className="alu-key press-key hidden h-10 items-center gap-2 px-4 lg:flex"
+          >
+            <CrateIcon size={16} filled={count > 0} className={count > 0 ? "text-peach" : ""} />
+            <span className="key-legend">Crate</span>
+            {count > 0 && <span className="font-mono text-[13px] tabular-nums text-peach">{count}</span>}
+          </button>
+          <button
+            type="button"
+            onClick={() => request("pulsar-ai-activate")}
+            aria-label="Selector: pick music by talking, a picture or the survey"
+            className="play-key press-key flex h-10 items-center gap-2 px-4"
+          >
+            <Sparkles size={15} strokeWidth={2} aria-hidden />
+            <span className="key-legend">Selector</span>
+          </button>
         </div>
       </div>
-    </motion.nav>
-    </>
+    </nav>
   );
 }

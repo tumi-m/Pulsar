@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
 import { X, Mic2 } from "lucide-react";
-import { useScrollLock } from "@/lib/useScrollLock";
-import { Portal } from "./Portal";
+import { WAIT, within } from "@/lib/net";
 
 export interface LyricsSubject {
   artist: string;
@@ -12,109 +10,140 @@ export interface LyricsSubject {
 }
 
 /**
- * Full-height lyrics overlay. Fetches keyless lyrics for the given song and
- * renders them with calm, readable typography.
+ * A song's lyrics, as a view inside the album sheet (docs/redesign.md §4.6).
+ *
+ * It used to be its own full-height overlay in its own portal, with its own
+ * scroll lock, Back entry and focus trap, sliding up over the sheet on a
+ * spring of its own. It is now pushed onto the sheet's PanelViews: the sheet
+ * owns the overlay wiring, Back and Escape pop this view before they close
+ * the sheet, and the push is the panels' one motion (x ±24 and opacity,
+ * opacity alone under reduced motion). So there is nothing here that moves.
+ *
+ * Fetches keyless lyrics for the song and sets them in calm, readable type.
  */
-export function LyricsPanel({ subject, onClose }: { subject: LyricsSubject | null; onClose: () => void }) {
-  const [lyrics, setLyrics] = useState<string | null>(null);
-  const [state, setState] = useState<"loading" | "done" | "none">("loading");
-  useScrollLock(Boolean(subject));
+export function LyricsPanel({
+  subject,
+  onBack,
+  onClose,
+}: {
+  subject: LyricsSubject;
+  /** Back to the album. */
+  onBack: () => void;
+  /** Close the whole sheet. */
+  onClose: () => void;
+}) {
+  // Bumped by "Try again" to re-run the lookup after a failure.
+  const [attempt, setAttempt] = useState(0);
+  // The answer, tagged with the request it answers: until the current
+  // request's answer arrives, the view is loading. (So nothing is set
+  // synchronously when the subject changes or a retry starts.)
+  const request = `${subject.artist}\u0000${subject.title}\u0000${attempt}`;
+  const [answer, setAnswer] = useState<{ request: string; state: "done" | "none" | "error"; lyrics: string | null } | null>(
+    null
+  );
+  const state = answer?.request === request ? answer.state : "loading";
+  const lyrics = answer?.request === request ? answer.lyrics : null;
 
   useEffect(() => {
-    if (!subject) return;
     let cancelled = false;
-    setState("loading");
-    setLyrics(null);
+    const settle = (state: "done" | "none" | "error", lyrics: string | null = null) => {
+      if (!cancelled) setAnswer({ request, state, lyrics });
+    };
     (async () => {
       try {
-        const res = await fetch(
-          `/api/lyrics?artist=${encodeURIComponent(subject.artist)}&title=${encodeURIComponent(subject.title)}`
-        );
+        const res = await fetch(`/api/lyrics?artist=${encodeURIComponent(subject.artist)}&title=${encodeURIComponent(subject.title)}`, {
+          signal: within(WAIT.lookup),
+        });
         const data = await res.json();
-        if (cancelled) return;
-        if (typeof data.lyrics === "string" && data.lyrics.trim()) {
-          setLyrics(data.lyrics.trim());
-          setState("done");
-        } else {
-          setState("none");
-        }
+        // A failed lookup is not "this song has no lyrics" — say which it is.
+        if (!res.ok || data.error) settle("error");
+        else if (typeof data.lyrics === "string" && data.lyrics.trim()) settle("done", data.lyrics.trim());
+        else settle("none");
       } catch {
-        if (!cancelled) setState("none");
+        settle("error");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [subject]);
-
-  if (!subject) return null;
+  }, [request, subject.artist, subject.title]);
 
   return (
-    <Portal>
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 20 }}
-      transition={{ type: "spring", stiffness: 480, damping: 40 }}
-      className="fixed inset-0 z-[56] flex flex-col bg-[#07070d]/[0.98] backdrop-blur-2xl lg:inset-x-auto lg:right-0 lg:top-14 lg:w-1/2"
+    <section
+      aria-label={`Lyrics — ${subject.artist}, ${subject.title}`}
+      className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="relative flex items-center gap-3 border-b border-white/10 px-4 py-3">
+      {/* The view's title bar. On a phone it is also the sheet's drag handle. */}
+      <div
+        data-sheet-drag=""
+        className="relative flex flex-shrink-0 touch-none items-center gap-3 border-b border-white/10 px-4 py-3 lg:touch-auto"
+      >
         <span
           className="pointer-events-none absolute inset-0 opacity-60"
-          style={{ background: "radial-gradient(80% 100% at 0% 0%, rgba(0,212,255,0.22), transparent 60%)" }}
+          style={{ background: "radial-gradient(80% 100% at 0% 0%, rgba(169,155,255,0.22), transparent 60%)" }}
         />
         <button
-          onClick={onClose}
+          onClick={onBack}
           aria-label="Back"
-          className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-white/20 text-star-white/75 hover:border-white/50 hover:text-star-white"
+          className="press-key relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border border-white/20 text-ink/75 transition-colors duration-fast hover:border-white/50 hover:text-ink"
         >
           <span className="text-lg leading-none">‹</span>
         </button>
         <div className="relative min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.3em] text-neon-blue/80">
+          <p className="flex items-center gap-1.5 text-[13px] font-medium text-lilac/80">
             <Mic2 size={11} /> Lyrics
           </p>
-          <h3 className="truncate text-base font-bold uppercase tracking-tight text-star-white">
-            {subject.title}
-          </h3>
+          <h3 className="truncate text-base font-semibold text-ink">{subject.title}</h3>
         </div>
         <button
           onClick={onClose}
           aria-label="Close"
-          className="relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-star-white/50 hover:bg-white/10 hover:text-star-white"
+          className="press-key relative flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-ink/70 transition-colors duration-fast hover:bg-white/10 hover:text-ink"
         >
           <X size={16} />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-6">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-6">
         {state === "loading" && (
           <div className="flex h-full flex-col items-center justify-center gap-2">
-            <span className="h-1.5 w-1.5 animate-ping rounded-full bg-neon-blue" />
-            <p className="text-[11px] uppercase tracking-widest text-star-white/40">Finding lyrics…</p>
+            <span className="h-1.5 w-1.5 rounded-full bg-lilac motion-safe:animate-ping" />
+            <p className="text-[13px] text-ink/65">Finding lyrics…</p>
           </div>
         )}
         {state === "none" && (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
-            <Mic2 size={26} className="text-star-white/20" />
-            <p className="text-[12px] uppercase tracking-widest text-star-white/40">No lyrics found</p>
-            <p className="max-w-[240px] text-[11px] text-star-white/30">
-              Lyrics aren't documented for this track yet.
+            <Mic2 size={26} className="text-ink/55" />
+            <p className="text-[13px] text-ink/65">No lyrics found</p>
+            <p className="max-w-[240px] text-[13px] text-ink/55">Lyrics aren&rsquo;t documented for this track yet.</p>
+          </div>
+        )}
+        {state === "error" && (
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+            <Mic2 size={26} className="text-ink/55" />
+            <p className="text-[13px] text-ink/70">Lyrics unavailable right now</p>
+            <p className="max-w-[240px] text-[13px] text-ink/65">
+              The lyrics service didn&rsquo;t answer. That says nothing about this track.
             </p>
+            <button
+              onClick={() => setAttempt((n) => n + 1)}
+              className="deck-key press-key min-h-11 px-5 text-[14px] font-medium"
+            >
+              Try again
+            </button>
           </div>
         )}
         {state === "done" && lyrics && (
-          <pre className="mx-auto max-w-prose whitespace-pre-wrap text-center font-sans text-[15px] leading-[1.9] text-star-white/85">
+          <pre className="album-fade-in mx-auto max-w-prose whitespace-pre-wrap text-center font-sans text-[15px] leading-[1.9] text-ink/85">
             {lyrics}
           </pre>
         )}
       </div>
       {state === "done" && (
-        <p className="border-t border-white/10 py-2 text-center text-[9px] uppercase tracking-[0.2em] text-star-white/25">
+        <p className="flex-shrink-0 border-t border-white/10 py-2 text-center text-[13px] text-ink/55">
           Lyrics via lyrics.ovh
         </p>
       )}
-    </motion.div>
-    </Portal>
+    </section>
   );
 }

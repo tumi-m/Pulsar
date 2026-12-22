@@ -2,6 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
+import { either } from "@/lib/lookup/either";
+import { guard } from "@/lib/rate-limit";
+import { isCompilation, pickPreview, previewCaching, previewGoodFor } from "@/lib/preview-match";
+
+interface Preview {
+  previewUrl: string; // proxied
+  track: string;
+  artist: string;
+  artworkUrl: string | null;
+  source: "itunes" | "deezer";
+  /** Seconds the address will still work for. */
+  goodFor: number;
+}
+
+function proxied(src: string): string {
+  return `/api/preview/stream?src=${encodeURIComponent(src)}`;
+}
+
 /**
  * GET /api/preview?artist=...&title=...
  *
@@ -10,39 +28,6 @@ export const runtime = "nodejs";
  * same-origin proxied stream URL so the Web Audio analyser can read the
  * waveform cross-origin-safely. Powers the live visualizer.
  */
-
-const norm = (s: string) =>
-  s.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
-
-interface Preview {
-  previewUrl: string; // proxied
-  track: string;
-  artist: string;
-  artworkUrl: string | null;
-  source: "itunes" | "deezer";
-}
-
-function proxied(src: string): string {
-  return `/api/preview/stream?src=${encodeURIComponent(src)}`;
-}
-
-// The artist MUST reasonably match, or we don't return a preview at all —
-// better silent than the wrong song.
-const artistMatches = (candidate: string, wanted: string): boolean => {
-  const c = norm(candidate);
-  const w = norm(wanted);
-  if (!c || !w) return false;
-  const cw = c.slice(0, 12);
-  const ww = w.slice(0, 12);
-  return c.includes(ww) || w.includes(cw);
-};
-const titleCloseness = (candidate: string, wanted: string): number => {
-  const c = norm(candidate);
-  const w = norm(wanted);
-  if (!c || !w) return 0;
-  if (c === w) return 2;
-  return c.includes(w) || w.includes(c) ? 1 : 0;
-};
 
 async function fromITunes(artist: string, title: string): Promise<Preview | null> {
   try {
@@ -58,22 +43,19 @@ async function fromITunes(artist: string, title: string): Promise<Preview | null
       const results: Array<{
         artistName?: string;
         trackName?: string;
+        collectionName?: string;
         previewUrl?: string;
         artworkUrl100?: string;
       }> = data.results ?? [];
-      // Require the artist to match; pick the closest title among those.
-      let best: (typeof results)[number] | null = null;
-      let bestScore = -1;
-      for (const r of results) {
-        if (!r.previewUrl || !artistMatches(r.artistName ?? "", artist)) continue;
-        const score = titleCloseness(r.trackName ?? "", title);
-        if (score > bestScore) {
-          bestScore = score;
-          best = r;
-        }
-      }
+      const best = pickPreview(results, { artist, title }, (r) => ({
+        artist: r.artistName ?? "",
+        album: r.collectionName ?? "",
+        track: r.trackName ?? "",
+        url: r.previewUrl,
+      }));
       if (best?.previewUrl) {
         return {
+          goodFor: previewGoodFor([best.previewUrl]),
           previewUrl: proxied(best.previewUrl),
           track: best.trackName ?? title,
           artist: best.artistName ?? artist,
@@ -89,10 +71,14 @@ async function fromITunes(artist: string, title: string): Promise<Preview | null
 }
 
 async function fromDeezer(artist: string, title: string): Promise<Preview | null> {
+  const compilation = isCompilation(artist);
   try {
     const res = await fetch(
-      `https://api.deezer.com/search?q=${encodeURIComponent(`${artist} ${title}`)}&limit=10`,
-      { signal: AbortSignal.timeout(8000), next: { revalidate: 86400 } }
+      // "Various Artists <album>" matches nothing on Deezer; search the album
+      // title alone and verify it via the album name on each result.
+      `https://api.deezer.com/search?q=${encodeURIComponent(compilation ? title : `${artist} ${title}`)}&limit=25`,
+      // Not for long: the addresses in it are signed, and run out (previewGoodFor).
+      { signal: AbortSignal.timeout(8000), next: { revalidate: 300 } }
     );
     if (!res.ok) return null;
     const data = await res.json();
@@ -100,21 +86,17 @@ async function fromDeezer(artist: string, title: string): Promise<Preview | null
       preview?: string;
       title?: string;
       artist?: { name?: string };
-      album?: { cover_big?: string };
+      album?: { title?: string; cover_big?: string };
     }> = data.data ?? [];
-    // Require the artist to match; pick the closest title among those.
-    let best: (typeof results)[number] | null = null;
-    let bestScore = -1;
-    for (const r of results) {
-      if (!r.preview || !artistMatches(r.artist?.name ?? "", artist)) continue;
-      const score = titleCloseness(r.title ?? "", title);
-      if (score > bestScore) {
-        bestScore = score;
-        best = r;
-      }
-    }
+    const best = pickPreview(results, { artist, title }, (r) => ({
+      artist: r.artist?.name ?? "",
+      album: r.album?.title ?? "",
+      track: r.title ?? "",
+      url: r.preview,
+    }));
     if (best?.preview) {
       return {
+        goodFor: previewGoodFor([best.preview]),
         previewUrl: proxied(best.preview),
         track: best.title ?? title,
         artist: best.artist?.name ?? artist,
@@ -135,8 +117,12 @@ export async function GET(req: NextRequest) {
   if (!artist || !title) {
     return NextResponse.json({ error: "artist and title required" }, { status: 400 });
   }
+  // iTunes and Deezer count the whole site's look-ups as one caller's. Far more
+  // than anybody can listen to, and an end to a script.
+  const over = guard(req, "preview", { limit: 400, windowMs: 600_000 });
+  if (over) return over;
 
-  const preview = (await fromITunes(artist, title)) ?? (await fromDeezer(artist, title));
+  const preview = await either(() => fromITunes(artist, title), () => fromDeezer(artist, title));
   if (!preview) {
     return NextResponse.json(
       { error: "no preview available" },
@@ -144,10 +130,5 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  return NextResponse.json(preview, {
-    headers: {
-      "Cache-Control": "public, max-age=86400",
-      "Netlify-Vary": "query",
-    },
-  });
+  return NextResponse.json(preview, { headers: previewCaching(preview.goodFor) });
 }

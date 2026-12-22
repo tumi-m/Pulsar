@@ -1,0 +1,143 @@
+import { nameKey } from "../match";
+import { sameArtist } from "../samples-match";
+import type { Release, ReleaseType } from "../types";
+import { boomplaySearchUrl } from "../utils";
+
+/**
+ * An artist's records, and who is near them, from Deezer's keyless API.
+ * /api/artist and the Selector both ask here.
+ */
+
+const sp = (q: string) => `https://open.spotify.com/search/${encodeURIComponent(q)}`;
+const am = (q: string) => `https://music.apple.com/search?term=${encodeURIComponent(q)}`;
+const td = (q: string) => `https://tidal.com/search?q=${encodeURIComponent(q)}`;
+const sc = (q: string) => `https://soundcloud.com/search?q=${encodeURIComponent(q)}`;
+const yt = (q: string) => `https://music.youtube.com/search?q=${encodeURIComponent(q)}`;
+const bp = (q: string) => boomplaySearchUrl(q);
+
+export interface DeezerArtist {
+  id?: number;
+  name?: string;
+  nb_fan?: number;
+}
+
+/**
+ * The artist asked for, or null. The search answers something for any words:
+ * "Queen" can begin with Queen Naija, and the first hit used to be taken as it
+ * was. Two acts with one name are told apart by who has the listeners. A credit
+ * of two people ("Kabza De Small & DJ Maphorisa") is answered by the one named
+ * first that it has.
+ */
+export function pickArtist(found: DeezerArtist[], name: string): DeezerArtist | null {
+  const known = found.filter((a) => a.id && a.name);
+  const same = known.filter((a) => nameKey(a.name!) === nameKey(name)).sort((a, b) => (b.nb_fan ?? 0) - (a.nb_fan ?? 0));
+  if (same[0]) return same[0];
+  // Their whole name has to be in the credit, not the credit in their name.
+  const at = (a: DeezerArtist) => nameKey(name).indexOf(nameKey(a.name!));
+  return known.filter((a) => at(a) >= 0 && sameArtist(a.name!, name)).sort((a, b) => at(a) - at(b))[0] ?? null;
+}
+
+interface DeezerAlbum {
+  id?: number;
+  title?: string;
+  cover_xl?: string;
+  cover_big?: string;
+  release_date?: string;
+  record_type?: string;
+}
+
+/**
+ * One question to Deezer; null when it wouldn't answer. Over its quota it says
+ * so with a 200, which a cache keeps like any other answer: that one is asked
+ * again past the cache.
+ */
+export async function deezer(url: string): Promise<unknown | null> {
+  const ask = async (init: RequestInit): Promise<unknown | null> => {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000), ...init });
+    return res.ok ? await res.json() : null;
+  };
+  const refused = (body: unknown) => typeof body === "object" && body !== null && "error" in body;
+  try {
+    let body = await ask({ next: { revalidate: 86400 } });
+    if (refused(body)) body = await ask({ cache: "no-store" });
+    return refused(body) ? null : body;
+  } catch {
+    return null;
+  }
+}
+
+function stableId(artist: string, title: string): string {
+  let h = 0;
+  const s = `${artist}::${title}`.toLowerCase();
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  return `discog-${(h >>> 0).toString(36)}`;
+}
+
+
+/** A record Deezer has, as Pulsar holds one, with a search link for each service. */
+export function asRelease(r: { artist: string; title: string; type: ReleaseType; cover: string; date?: string | null; genre?: string | null; label?: string | null }): Release {
+  const q = `${r.artist} ${r.title}`;
+  const date = r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && !r.date.startsWith("0000") ? r.date : "1900-01-01";
+  return {
+    id: stableId(r.artist, r.title),
+    artist: r.artist,
+    title: r.title,
+    type: r.type,
+    artwork_url: r.cover,
+    release_date: date,
+    genre: r.genre ?? null,
+    tags: [],
+    mood: null,
+    spotify: sp(q),
+    apple_music: am(q),
+    tidal: td(q),
+    soundcloud: sc(q),
+    youtube_music: yt(q),
+    boomplay: bp(q),
+    created_at: `${date}T00:00:00Z`,
+    curator_note: null,
+    ...(r.label ? { label: r.label } : {}),
+  };
+}
+
+export interface Discography {
+  /** As Deezer spells it; null when it has nobody by the name. */
+  artist: string | null;
+  /** Newest first. */
+  releases: Release[];
+  /** Who their listeners also play. Only when asked for. */
+  near?: string[];
+}
+
+/** Null when Deezer wouldn't answer, which is not the same as having nothing. */
+export async function discography(name: string, withNear = false): Promise<Discography | null> {
+  const search = (await deezer(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=10`)) as { data?: DeezerArtist[] } | null;
+  if (!search?.data) return null;
+  const artist = pickArtist(search.data, name);
+  if (!artist) return { artist: null, releases: [] };
+  const by = artist.name!;
+  const [albums, related] = (await Promise.all([
+    deezer(`https://api.deezer.com/artist/${artist.id}/albums?limit=100`),
+    withNear ? deezer(`https://api.deezer.com/artist/${artist.id}/related?limit=12`) : null,
+  ])) as [{ data?: DeezerAlbum[] } | null, { data?: DeezerArtist[] } | null];
+  if (!albums?.data) return null;
+
+  const seen = new Set<string>();
+  const releases: Release[] = [];
+  for (const a of albums.data) {
+    const title = a.title?.trim();
+    const art = a.cover_xl ?? a.cover_big;
+    if (!title || !art) continue;
+    const key = nameKey(title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const type: ReleaseType =
+      a.record_type === "single" ? "single" : a.record_type === "ep" ? "ep" : "album";
+    const date =
+      a.release_date && /^\d{4}-\d{2}-\d{2}$/.test(a.release_date) ? a.release_date : "";
+    releases.push(asRelease({ artist: by, title, type, cover: art, date }));
+  }
+  // newest first
+  releases.sort((a, b) => (a.release_date < b.release_date ? 1 : -1));
+  return { artist: by, releases, ...(withNear ? { near: (related?.data ?? []).flatMap((a) => (a.name ? [a.name] : [])) } : {}) };
+}

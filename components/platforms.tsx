@@ -3,7 +3,7 @@ import type { Release } from "@/lib/types";
 export interface PlatformDef {
   key: keyof Pick<
     Release,
-    "spotify" | "apple_music" | "tidal" | "soundcloud" | "youtube_music"
+    "spotify" | "apple_music" | "tidal" | "soundcloud" | "youtube_music" | "boomplay"
   >;
   label: string;
   hint: string;
@@ -29,8 +29,13 @@ export const PLATFORMS: PlatformDef[] = [
     hint: "Open in Apple Music",
     color: "#FC3C44",
     Icon: () => (
-      <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
-        <path d="M23.994 6.124a9.23 9.23 0 00-.24-2.19c-.317-1.31-1.064-2.31-2.18-3.043a5.022 5.022 0 00-1.877-.726 10.496 10.496 0 00-1.564-.15c-.04-.003-.083-.01-.124-.013H5.986c-.152.01-.303.017-.455.026C4.786.07 4.043.15 3.34.428 2.004.958 1.04 1.88.475 3.208a4.98 4.98 0 00-.35 1.458c-.055.47-.06.945-.068 1.415-.003.126 0 .252 0 .378v13.08c0 .302.01.605.04.905a5.06 5.06 0 001.808 3.388 5.13 5.13 0 002.384.988 11.028 11.028 0 001.807.116h11.438c.37 0 .742-.016 1.11-.05a5.296 5.296 0 002.374-.98 5.094 5.094 0 001.85-3.345c.048-.36.07-.72.07-1.082V6.12zM17.5 16.116c0 .397-.06.79-.24 1.147-.28.556-.735.925-1.325 1.108-.328.102-.67.152-1.013.16-.897.02-1.66-.567-1.788-1.455-.11-.74.222-1.55 1.06-1.916.331-.145.68-.226 1.035-.294.387-.075.775-.14 1.16-.23.28-.064.466-.235.522-.525V9.34c0-.336-.155-.512-.484-.44l-3.63.74c-.29.07-.44.244-.44.552v6.32c0 .398-.045.792-.222 1.155-.278.565-.735.938-1.33 1.123-.34.093-.68.146-1.02.16-.9.02-1.664-.57-1.79-1.462-.108-.756.244-1.573 1.104-1.933.325-.135.664-.212 1.008-.278.264-.05.53-.098.79-.157.35-.08.53-.29.542-.65V6.906c0-.116.01-.232.033-.345.06-.278.245-.446.52-.51l4.83-.98c.16-.032.323-.062.485-.062.34.003.55.22.577.563v10.544z" />
+      <svg viewBox="0 0 24 24" className="h-5 w-5">
+        <rect x="1" y="1" width="22" height="22" rx="5.6" fill="currentColor" />
+        <g fill="#fff">
+          <path d="M9.1 7.6v8.2h1.5V9.9l5.4-1.15v5.4h1.5V5.9z" />
+          <ellipse cx="8.5" cy="16" rx="2.15" ry="1.75" transform="rotate(-14 8.5 16)" />
+          <ellipse cx="15.4" cy="14.4" rx="2.15" ry="1.75" transform="rotate(-14 15.4 14.4)" />
+        </g>
       </svg>
     ),
   },
@@ -64,6 +69,28 @@ export const PLATFORMS: PlatformDef[] = [
     Icon: () => (
       <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
         <path d="M12 0C5.376 0 0 5.376 0 12s5.376 12 12 12 12-5.376 12-12S18.624 0 12 0zm0 19.104c-3.924 0-7.104-3.18-7.104-7.104S8.076 4.896 12 4.896s7.104 3.18 7.104 7.104-3.18 7.104-7.104 7.104zm0-13.332c-3.432 0-6.228 2.796-6.228 6.228S8.568 18.228 12 18.228s6.228-2.796 6.228-6.228S15.432 5.772 12 5.772zM9.684 15.54V8.46L15.816 12l-6.132 3.54z" />
+      </svg>
+    ),
+  },
+  {
+    key: "boomplay",
+    label: "Boomplay",
+    hint: "Find on Boomplay",
+    // Africa's largest streaming service — roughly 95M monthly active users,
+    // an order of magnitude more reach than Tidal, and where much of Pulsar's
+    // amapiano, gqom, kwaito and SA gospel catalogue actually lives.
+    color: "#2F6BFF",
+    // A plain lettermark, NOT a reproduction of Boomplay's logo. This session
+    // could not reach boomplay.com to obtain the official asset, and drawing an
+    // approximation from memory would ship a subtly wrong version of someone
+    // else's trademark. Swap in the real SVG when you can fetch it.
+    Icon: () => (
+      <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
+        <circle cx="12" cy="12" r="10.25" stroke="currentColor" strokeWidth="1.6" />
+        <path
+          d="M9.1 7.3h3.5a2.35 2.35 0 0 1 0 4.7H9.1V7.3Zm0 4.7h3.9a2.35 2.35 0 0 1 0 4.7H9.1V12Z"
+          fill="currentColor"
+        />
       </svg>
     ),
   },

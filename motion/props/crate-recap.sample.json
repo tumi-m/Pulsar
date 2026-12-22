@@ -1,0 +1,10 @@
+{
+  "crateName": "Late night tapes",
+  "withAudio": true,
+  "records": [
+    { "title": "Untrue", "artist": "Burial", "artworkUrl": null, "year": "2007", "genre": "Electronic" },
+    { "title": "Moon Safari", "artist": "Air", "artworkUrl": null, "year": "1998", "genre": "Electronic" },
+    { "title": "Blonde", "artist": "Frank Ocean", "artworkUrl": null, "year": "2016", "genre": "R&B" },
+    { "title": "Since I Left You", "artist": "The Avalanches", "artworkUrl": null, "year": "2000", "genre": "Electronic" }
+  ]
+}

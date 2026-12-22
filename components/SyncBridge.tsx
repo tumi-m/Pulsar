@@ -1,79 +1,96 @@
 "use client";
 
 /**
- * SyncBridge — invisible client component that keeps a signed-in user's
- * collection mirrored to Supabase.
+ * SyncBridge — invisible client component that keeps a signed-in listener's
+ * collection the same on every device.
  *
- *   • On sign-in        → pull the remote collection down over localStorage
- *   • On collection change → push the local copy up (debounced)
+ *   • On sign-in, and on coming back → pull, merge, send (lib/sync)
+ *   • On collection change           → send what changed (debounced)
+ *
+ * Quest progress (lib/quests/sync) rides along the same way.
  *
  * Renders nothing; mounted once in the root layout. Entirely inert when
- * Supabase isn't configured or the user is signed out.
+ * Supabase isn't configured or the listener is signed out.
  */
 
 import { useEffect } from "react";
-import {
-  currentUserId,
-  onAuthChange,
-  pullCollection,
-  pushCollection,
-  syncConfigured,
-} from "@/lib/sync";
-import { getCrates, getFavorites } from "@/lib/collection";
+import { onAuthChange, pushCollection, syncCollection, syncConfigured } from "@/lib/sync";
+import { subscribeQuests } from "@/lib/quests/store";
 
-// Persist a pulled-down collection back into the same localStorage the UI
-// already reads, then broadcast so every surface refreshes.
-function writeLocal(favorites: unknown[], crates: unknown[]) {
-  try {
-    localStorage.setItem("pulsar_favorites_v1", JSON.stringify(favorites));
-    localStorage.setItem("pulsar_crates_v2", JSON.stringify(crates));
-    window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
-  } catch {
-    /* storage full / unavailable */
-  }
-}
+// Quest sync is only ever needed by a signed-in listener, so it's fetched on
+// sign-in instead of riding in every visitor's first load.
+const questSync = () => import("@/lib/quests/sync");
+
+const DEBOUNCE_MS = 1200;
+/** Coming back to the tab asks the server again, but not on every glance away. */
+const STALE_MS = 120_000;
 
 export function SyncBridge() {
   useEffect(() => {
     if (!syncConfigured()) return;
     let userId: string | null = null;
-    let pushTimer: ReturnType<typeof setTimeout> | null = null;
+    let syncedAt = 0;
+    let pushTimer: ReturnType<typeof setTimeout> | undefined;
+    let questTimer: ReturnType<typeof setTimeout> | undefined;
 
     const onChange = () => {
-      if (!userId) return; // signed out — nothing to push
-      if (pushTimer) clearTimeout(pushTimer);
-      pushTimer = setTimeout(() => pushCollection(userId!), 1200); // debounce bursts
+      const uid = userId;
+      if (!uid) return; // signed out: nothing to push
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => void pushCollection(uid), DEBOUNCE_MS);
     };
 
-    const syncOnSignIn = async (uid: string | null) => {
-      userId = uid;
+    const onQuestChange = () => {
+      const uid = userId;
       if (!uid) return;
-      // Pull the remote copy; if they have one, it becomes local truth.
-      const remote = await pullCollection(uid);
-      if (remote) writeLocal(remote.favorites, remote.crates);
-      else await pushCollection(uid); // first sign-in: upload the local library
+      clearTimeout(questTimer);
+      questTimer = setTimeout(() => {
+        void questSync()
+          .then((q) => q.pushQuests(uid))
+          .catch(() => {});
+      }, DEBOUNCE_MS);
     };
 
-    // Subscribe to local collection writes (same event the UI dispatches).
+    const sync = async () => {
+      const uid = userId;
+      if (!uid) return;
+      syncedAt = Date.now();
+      if (!(await syncCollection(uid))) syncedAt = 0; // the next chance tries again
+      await questSync()
+        .then((q) => q.syncQuestsOnSignIn(uid))
+        .catch(() => {});
+    };
+
+    const onReturn = () => {
+      if (document.visibilityState === "visible" && Date.now() - syncedAt > STALE_MS) void sync();
+    };
+
     window.addEventListener("pulsar-collection-change", onChange);
+    window.addEventListener("online", onReturn);
+    document.addEventListener("visibilitychange", onReturn);
+    const offQuests = subscribeQuests(onQuestChange);
 
-    // React to sign-in / sign-out.
-    const unsub = onAuthChange((uid) => void syncOnSignIn(uid));
-
-    // Already signed in on a returning session?
-    void currentUserId().then((uid) => void syncOnSignIn(uid));
+    // Says who is signed in at once, then on every change, and again on each
+    // refocus and token refresh: only a different listener is news.
+    const unsub = onAuthChange((uid) => {
+      if (uid === userId) return;
+      userId = uid;
+      clearTimeout(pushTimer);
+      clearTimeout(questTimer);
+      // The auth client holds its lock while it tells us; ask it for nothing until it's done.
+      if (uid) setTimeout(() => void sync(), 0);
+    });
 
     return () => {
       window.removeEventListener("pulsar-collection-change", onChange);
+      window.removeEventListener("online", onReturn);
+      document.removeEventListener("visibilitychange", onReturn);
+      offQuests();
       unsub();
-      if (pushTimer) clearTimeout(pushTimer);
+      clearTimeout(pushTimer);
+      clearTimeout(questTimer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return null;
 }
-
-// Re-exported so the auth UI (Sidebar) can read the current collection shape
-// when showing a signed-in state without importing collection.ts twice.
-export { getCrates, getFavorites };

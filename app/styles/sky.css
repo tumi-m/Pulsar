@@ -1,0 +1,275 @@
+/* ─── sky.css: where everything hangs ─────────────────────────────────────
+   Pulsar is a record shop with no floor. Every page floats in one sky: dusk at
+   the top, deep night below, a nebula drifting across it so slowly you only
+   notice it has moved. html[data-sky] picks which one (lib/theme.ts), and is
+   set before the first paint, so changing it renders nothing.
+
+     --sky-top    overhead, the darkest           --sky-mid   above the horizon
+     --sky-low    on the horizon                  --sky-sun   the light itself
+     --sky-cool   the light from the other side
+     --deck-*     night: the page, then the panels raised off it
+     --planet     the home page's record, photographed in that light
+
+   The attribute works on any element: it is how the menu paints its swatches. */
+
+:root,
+[data-sky="nebula"] {
+  --planet: url("/sky/planet-nebula-wide.avif");
+  /* What passes under the navbar and the search row goes into this first. */
+  --veil: color-mix(in oklab, var(--sky-top), var(--deck-900) 40%);
+  --sky-top: #150f36;
+  --sky-mid: #4a2f7a;
+  --sky-low: #d9708f;
+  --sky-sun: #ffb98a;
+  --sky-cool: #8f9dff;
+}
+[data-sky="solaris"] {
+  --planet: url("/sky/planet-solaris-wide.avif");
+  --sky-top: #25102b;
+  --sky-mid: #7a2d4a;
+  --sky-low: #f0754f;
+  --sky-sun: #ffcf7a;
+  --sky-cool: #ff8fb0;
+}
+[data-sky="sagan"] {
+  --planet: url("/sky/planet-sagan-wide.avif");
+  --sky-top: #071430;
+  --sky-mid: #1e4470;
+  --sky-low: #6f9fb8;
+  --sky-sun: #ffd08a;
+  --sky-cool: #7cc7e8;
+}
+[data-sky="dream"] {
+  --planet: url("/sky/planet-dream-wide.avif");
+  --sky-top: #2a1e58;
+  --sky-mid: #7d62b8;
+  --sky-low: #ee9cc0;
+  --sky-sun: #ffd9c2;
+  --sky-cool: #8fdcf2;
+}
+[data-sky="aurora"] {
+  --planet: url("/sky/planet-aurora-wide.avif");
+  --sky-top: #06151c;
+  --sky-mid: #124a50;
+  --sky-low: #3fae98;
+  --sky-sun: #d8f7b8;
+  --sky-cool: #8f8bff;
+}
+[data-sky="daybreak"] {
+  --planet: url("/sky/planet-daybreak-wide.avif");
+  --sky-top: #2f2756;
+  --sky-mid: #8c5c90;
+  --sky-low: #ffab8a;
+  --sky-sun: #ffe6b0;
+  --sky-cool: #9fd0ff;
+}
+[data-sky="escher"] {
+  --planet: url("/sky/planet-escher-wide.avif");
+  --sky-top: #101013;
+  --sky-mid: #3c3c43;
+  --sky-low: #a3a2a8;
+  --sky-sun: #f4f1ea;
+  --sky-cool: #c9ccd6;
+}
+
+/* Tall windows see it from higher up (lib/orbit: under 0.85 wide to 1 high). */
+@media (max-aspect-ratio: 85/100) {
+  :root {
+    --planet: url("/sky/planet-nebula-tall.avif");
+  }
+  [data-sky="nebula"] { --planet: url("/sky/planet-nebula-tall.avif"); }
+  [data-sky="solaris"] { --planet: url("/sky/planet-solaris-tall.avif"); }
+  [data-sky="sagan"] { --planet: url("/sky/planet-sagan-tall.avif"); }
+  [data-sky="dream"] { --planet: url("/sky/planet-dream-tall.avif"); }
+  [data-sky="aurora"] { --planet: url("/sky/planet-aurora-tall.avif"); }
+  [data-sky="daybreak"] { --planet: url("/sky/planet-daybreak-tall.avif"); }
+  [data-sky="escher"] { --planet: url("/sky/planet-escher-tall.avif"); }
+}
+
+/* The night under each sky has a little of that sky in it. Nebula's is the
+   default, in app/globals.css. */
+html[data-sky="solaris"] {
+  --deck-900: #160a16;
+  --deck-900-rgb: 22 10 22;
+  --deck-800: #221022;
+  --deck-800-rgb: 34 16 34;
+  --deck-700: #321830;
+  --deck-700-rgb: 50 24 48;
+  --deck-600: #4a2442;
+  --deck-600-rgb: 74 36 66;
+}
+html[data-sky="sagan"] {
+  --deck-900: #060d1d;
+  --deck-900-rgb: 6 13 29;
+  --deck-800: #0c1831;
+  --deck-800-rgb: 12 24 49;
+  --deck-700: #132546;
+  --deck-700-rgb: 19 37 70;
+  --deck-600: #1f3861;
+  --deck-600-rgb: 31 56 97;
+}
+html[data-sky="dream"] {
+  --deck-900: #130d28;
+  --deck-900-rgb: 19 13 40;
+  --deck-800: #1d153c;
+  --deck-800-rgb: 29 21 60;
+  --deck-700: #2a2054;
+  --deck-700-rgb: 42 32 84;
+  --deck-600: #3e3072;
+  --deck-600-rgb: 62 48 114;
+}
+html[data-sky="aurora"] {
+  --deck-900: #061017;
+  --deck-900-rgb: 6 16 23;
+  --deck-800: #0b1c25;
+  --deck-800-rgb: 11 28 37;
+  --deck-700: #112b35;
+  --deck-700-rgb: 17 43 53;
+  --deck-600: #1b414b;
+  --deck-600-rgb: 27 65 75;
+}
+html[data-sky="daybreak"] {
+  --deck-900: #151026;
+  --deck-900-rgb: 21 16 38;
+  --deck-800: #211938;
+  --deck-800-rgb: 33 25 56;
+  --deck-700: #31254c;
+  --deck-700-rgb: 49 37 76;
+  --deck-600: #48376a;
+  --deck-600-rgb: 72 55 106;
+}
+html[data-sky="escher"] {
+  --deck-900: #0c0c0f;
+  --deck-900-rgb: 12 12 15;
+  --deck-800: #16161a;
+  --deck-800-rgb: 22 22 26;
+  --deck-700: #212127;
+  --deck-700-rgb: 33 33 39;
+  --deck-600: #313139;
+  --deck-600-rgb: 49 49 57;
+}
+
+/* ── The sky behind every page (components/Ambient.tsx) ────── */
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: 0; /* --z-bg */
+  pointer-events: none;
+  overflow: hidden;
+  /* Nothing inside affects, or is affected by, the page: one paint. */
+  contain: strict;
+  background: linear-gradient(
+    180deg,
+    var(--sky-top) 0%,
+    color-mix(in oklab, var(--sky-top), var(--deck-900) 60%) 46%,
+    var(--deck-900) 100%
+  );
+}
+.sky-cloud,
+.sky-stars {
+  position: absolute;
+  inset: -14%;
+}
+/* The nebula: the sky's own colours poured through a mask of smoke. */
+.sky-cloud {
+  -webkit-mask: var(--cloud) center / cover no-repeat;
+  mask: var(--cloud) center / cover no-repeat;
+  /* Under two pixels a second, so four small steps a second look the same as
+     sixty and cost a tenth: a full screen of soft picture is a lot to redraw. */
+  animation: skyDrift 140s steps(560) infinite alternate;
+}
+.sky-cloud-a {
+  --cloud: url("/sky/cloud-a.webp");
+  background: linear-gradient(110deg, var(--sky-cool), var(--sky-mid) 45%, var(--sky-low));
+  opacity: 0.42;
+}
+.sky-cloud-b {
+  --cloud: url("/sky/cloud-b.webp");
+  background: linear-gradient(200deg, var(--sky-sun), var(--sky-low) 40%, var(--sky-mid));
+  opacity: 0.26;
+  animation-name: skyDriftBack;
+  animation-duration: 190s;
+  animation-timing-function: steps(760);
+}
+.sky-stars {
+  background:
+    url("/sky/stars-bright.svg") 90px -60px,
+    url("/sky/stars-some.svg") -210px 130px,
+    url("/sky/stars-faint.svg") 0 0;
+  opacity: 0.8;
+  transition: opacity 900ms linear;
+}
+/* Further down there is text over them: they fade back. */
+html[data-hero-out] .sky-stars { opacity: 0.3; }
+@keyframes skyDrift {
+  from { transform: translate3d(-3%, 1.5%, 0) scale(1.02) rotate(-1deg); }
+  to { transform: translate3d(4%, -2.5%, 0) scale(1.14) rotate(2deg); }
+}
+@keyframes skyDriftBack {
+  from { transform: translate3d(4%, -2%, 0) scale(1.12) rotate(1.5deg); }
+  to { transform: translate3d(-4%, 3%, 0) scale(1) rotate(-2deg); }
+}
+
+/* ─── Loops hold still while the page is busy ─────────────────────────
+   Any loop carries `animation-play-state: paused` under html[data-hidden],
+   html[data-scrolling] and html[data-overlay] (lib/busy.ts, useDialog). The
+   loops are listed by name: a blanket `*` would also freeze one-shot
+   entrances, such as a tile appended by infinite scroll mid-gesture, at
+   opacity 0.
+
+   - Hidden tab: everything, one-shots included; nobody can see them.
+   - Scrolling: every ambient loop, wherever it is.
+   - Overlay open: the ambient loops behind it. A loop inside the dialog
+     (the album's EQ) is what the visitor is looking at, so
+     `:not([role="dialog"] *)` leaves it running.
+
+   Loading indicators are not on these lists: `.animate-spin` (the Loader2
+   spinners, the TapeLoader reels) and `.animate-ping` (the "Loading more"
+   dot) are feedback, not decoration. Both are compositor-only, so letting
+   them run costs the main thread nothing.
+
+   Surface owners add their own loops' rules next to the loop (album.css,
+   player.css); this is the base for the shared ones. */
+
+html[data-hidden] *,
+html[data-hidden] *::before,
+html[data-hidden] *::after {
+  animation-play-state: paused !important;
+}
+
+html[data-scrolling] :is(.sky-cloud, .lamp-live, .animate-pulse, .animate-bounce),
+html[data-scrolling] .skeleton::after,
+html[data-scrolling] .jcard-window::before,
+html[data-scrolling] .jcard-window::after {
+  animation-play-state: paused;
+}
+
+html[data-overlay] :is(.sky-cloud, .lamp-live, .animate-pulse, .animate-bounce):not([role="dialog"] *),
+html[data-overlay] .skeleton:not([role="dialog"] *)::after,
+html[data-overlay] .jcard-window:not([role="dialog"] *)::before,
+html[data-overlay] .jcard-window:not([role="dialog"] *)::after {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-cloud { animation: none; }
+}
+
+/* ── Panels ────────────────────────────────────────────────
+   A panel is a piece of the same evening: night, with the horizon just
+   showing at its foot and a little cloud at its head. */
+/* A sheet's ground, carried on behind the player (z-player is 50). */
+.sheet-foot {
+  position: fixed;
+  z-index: 49;
+  inset: auto 0 0;
+  height: var(--player-h, 0px);
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--sky-low) 24%, transparent), transparent 88%),
+    rgb(var(--deck-800-rgb));
+}
+.panel-sky {
+  background:
+    radial-gradient(130% 34% at 50% 108%, color-mix(in oklab, var(--sky-low) 34%, transparent), transparent 100%),
+    radial-gradient(90% 30% at 88% -8%, color-mix(in oklab, var(--sky-mid) 75%, transparent), transparent 100%),
+    rgb(var(--deck-800-rgb));
+}

@@ -1,60 +1,80 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { useRef } from "react";
+import { Pause, Play, Shuffle } from "lucide-react";
+import type { Release } from "@/lib/types";
+import { emit } from "@/lib/events";
+import { usePlate } from "@/lib/usePlate";
+import { useTrackState } from "@/lib/playerStore";
+import { OrbitStage } from "./OrbitStage";
+import { usePlayerActions, usePlayerState } from "./player/PlayerProvider";
+
+/** Its own component so shuffle and playback re-render two keys, not the sky. */
+function HeroKeys({ release }: { release: Release }) {
+  const { play, toggle, toggleShuffle } = usePlayerActions();
+  const { shuffle } = usePlayerState();
+  const track = useTrackState(release.id);
+  const playing = track === "playing";
+  return (
+    <div className="mt-6 flex items-center gap-2.5 md:mt-8">
+      <button
+        type="button"
+        onClick={() => (track ? toggle() : play(release))}
+        aria-label={playing ? `Pause ${release.title}` : `Play ${release.title}`}
+        aria-busy={track === "loading" || undefined}
+        className="play-key press-key flex h-12 items-center gap-2.5 px-6"
+      >
+        {playing ? <Pause size={17} fill="currentColor" aria-hidden /> : <Play size={17} fill="currentColor" aria-hidden />}
+        <span className="key-legend text-[15px]">{playing ? "Pause" : "Play"}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => toggleShuffle()}
+        aria-label="Shuffle to your top picks"
+        aria-pressed={shuffle}
+        className="alu-key press-key flex h-12 items-center gap-2.5 px-5"
+      >
+        <Shuffle size={16} strokeWidth={2} aria-hidden />
+        <span className="key-legend text-[15px]">Shuffle</span>
+      </button>
+    </div>
+  );
+}
 
 /**
- * The Pulsar letterhead. Kept deliberately compact — the search bar (with its
- * rotating feature reel) floats in the reserved space below, so the header and
- * search read as one cohesive unit with no overlap.
+ * The home page's sky: a record the size of a planet coming up over the
+ * horizon, sleeves and tapes adrift round it, and today's record named in the
+ * middle. The big record turns into whatever is playing.
  */
-export function HeroSection() {
-  // When the album/tracklist panel opens (right half), re-center the Pulsar
-  // letterhead over the visible left half.
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [samplesOpen, setSamplesOpen] = useState(false);
-  useEffect(() => {
-    const on = (e: Event) => setDetailOpen((e as CustomEvent<boolean>).detail);
-    const onSamples = (e: Event) => setSamplesOpen((e as CustomEvent<boolean>).detail);
-    window.addEventListener("pulsar-detail-open", on);
-    window.addEventListener("pulsar-samples-open", onSamples);
-    return () => {
-      window.removeEventListener("pulsar-detail-open", on);
-      window.removeEventListener("pulsar-samples-open", onSamples);
-    };
-  }, []);
+export function HeroSection({ featured, around = [] }: { featured?: Release | null; around?: Release[] }) {
+  const ref = useRef<HTMLElement>(null);
+  usePlate(ref);
 
-  // Fibonacci spacing above; the generous bottom padding reserves room for the
-  // floating search bar + feature reel so the grid always starts below them.
   return (
-    <section
-      className={`px-[21px] pb-[132px] pt-[89px] text-center transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:pb-[140px] md:pt-[120px] ${
-        detailOpen || samplesOpen ? "lg:pr-[50vw]" : ""
-      }`}
-    >
-      <motion.h1
-        initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
-        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-        transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto max-w-3xl text-5xl font-bold tracking-tight md:text-7xl"
-        style={{
-          background: "linear-gradient(120deg, #ffe8c9 0%, #ff9d5c 22%, #ff5fa2 48%, #9b5de5 72%, #00d4ff 100%)",
-          WebkitBackgroundClip: "text",
-          backgroundClip: "text",
-          WebkitTextFillColor: "transparent",
-        }}
-      >
-        Pulsar
-      </motion.h1>
-
-      <motion.p
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.35, duration: 0.9 }}
-        className="mt-[13px] text-[11px] font-bold uppercase tracking-[0.4em] text-star-white/45"
-      >
-        Music discovery
-      </motion.p>
+    <section ref={ref} className="hero hero-home" aria-label="Today's record">
+      <h1 className="sr-only">Pulsar, music discovery</h1>
+      <div className="hero-dusk" aria-hidden />
+      {featured && (
+        <>
+          <OrbitStage record={featured} around={around} />
+          <div className="hero-words">
+            <p className="text-[14px] md:text-[16px]">Today&rsquo;s record</p>
+            <h2 className="mt-2 max-w-full md:mt-3">
+              <button
+                type="button"
+                onClick={() => emit("pulsar-open-release", featured)}
+                aria-label={`Open ${featured.title} by ${featured.artist}`}
+                className="hero-title block"
+                data-long={featured.title.length > 24 || undefined}
+              >
+                {featured.title}
+              </button>
+            </h2>
+            <p className="mt-2 max-w-full truncate text-[17px] md:mt-3 md:text-[20px]">{featured.artist}</p>
+            <HeroKeys release={featured} />
+          </div>
+        </>
+      )}
     </section>
   );
 }

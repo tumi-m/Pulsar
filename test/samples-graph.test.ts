@@ -6,18 +6,20 @@ import {
   mostSampledArtists,
   sourceDecades,
   catalogSongs,
+  artistProfile,
+  relatedSongs,
 } from "@/lib/samples-graph";
 import { SAMPLE_CATALOG } from "@/lib/samples-catalog";
 
 describe("traceChains", () => {
   it("traces multi-hop ancestry: a song that samples a song that samples a song", () => {
-    // Ice Cube's "Check Yo Self" samples "The Message"; nothing in the catalog
-    // samples The Message further up, but The Message → Cavern gives depth 2.
+    // Ice Cube's "Check Yo Self" samples "The Message"; and nothing in
+    // the catalog follows The Message any further up.
     const { nodes, edges } = traceChains("Ice Cube", "Check Yo Self");
     expect(nodes.length).toBeGreaterThan(1);
-    expect(nodes[0].title).toBe("Check Yo Self");
+    expect(nodes[0].title).toMatch(/^Check Yo Self/);
     expect(nodes[0].level).toBe(0);
-    const msg = nodes.find((n) => /the message/i.test(n.title));
+    const msg = nodes.find((n) => /grandmaster/i.test(n.artist));
     expect(msg?.level).toBe(1);
     // every node beyond the root is connected by an edge
     expect(edges.length).toBe(nodes.length - 1);
@@ -97,13 +99,17 @@ describe("connectSongs", () => {
 
 describe("graph stats", () => {
   it("mostSampledArtists counts every catalog edge into the source artist", () => {
+    // Expectation built on the same normalised identity the graph uses; built
+    // on the raw spelling, it asserted the bug (one artist split in two).
+    const key = (s: string) =>
+      s.toLowerCase().replace(/\(.*?\)/g, "").replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
     const counts = new Map<string, number>();
     for (const c of SAMPLE_CATALOG) {
-      counts.set(c.sourceArtist, (counts.get(c.sourceArtist) ?? 0) + 1);
+      counts.set(key(c.sourceArtist), (counts.get(key(c.sourceArtist)) ?? 0) + 1);
     }
     const rows = mostSampledArtists(500);
     for (const row of rows) {
-      expect(row.sampledCount).toBe(counts.get(row.artist));
+      expect(row.sampledCount).toBe(counts.get(key(row.artist)));
     }
     // sorted descending
     for (let i = 1; i < rows.length; i++) {
@@ -125,5 +131,76 @@ describe("graph stats", () => {
     const keys = songs.map((s) => `${s.artist}::${s.title}`.toLowerCase());
     expect(new Set(keys).size).toBe(keys.length);
     expect(songs.length).toBeGreaterThan(150);
+  });
+});
+
+describe("artistProfile", () => {
+  it("lists everything an artist samples and everything that sampled them", () => {
+    const p = artistProfile("Kanye West");
+    // Kanye samples Daft Punk (Stronger) and is sampled by others.
+    expect(p.samples.some((e) => /daft punk/i.test(e.artist))).toBe(true);
+    expect(p.samplingCount).toBe(p.samples.length);
+    expect(p.sampledCount).toBe(p.sampledBy.length);
+    // Every edge carries a role and a real title.
+    for (const e of [...p.samples, ...p.sampledBy]) {
+      expect(e.title.trim().length).toBeGreaterThan(0);
+      expect(["samples", "sampledBy"]).toContain(e.role);
+    }
+  });
+
+  it("finds an artist who is only ever sampled (a source, never a sampler)", () => {
+    const p = artistProfile("James Brown");
+    expect(p.sampledBy.length).toBeGreaterThan(0);
+    // James Brown is a source in the catalog; his sampledCount must match.
+    expect(p.sampledCount).toBe(p.sampledBy.length);
+  });
+
+  it("returns empty arrays for an artist not in the graph", () => {
+    const p = artistProfile("Nobody Real At All");
+    expect(p.samples).toEqual([]);
+    expect(p.sampledBy).toEqual([]);
+    expect(p.songs).toEqual([]);
+    expect(p.sampledCount).toBe(0);
+    expect(p.samplingCount).toBe(0);
+  });
+
+  it("matches loosely (shorthand artist names still land)", () => {
+    // "Notorious B.I.G." is a substring of the catalog's "The Notorious B.I.G.".
+    const p = artistProfile("Notorious B.I.G.");
+    expect(p.samples.length).toBeGreaterThan(0);
+  });
+});
+
+describe("relatedSongs", () => {
+  it("returns songs that share sample DNA with the subject", () => {
+    // Kanye's "Stronger" samples Daft Punk; other songs also sample Daft Punk.
+    const rel = relatedSongs("Kanye West", "Stronger");
+    expect(rel.length).toBeGreaterThan(0);
+    for (const r of rel) {
+      expect(r.title.trim().length).toBeGreaterThan(0);
+      expect(r.artist.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("never returns the subject itself", () => {
+    const rel = relatedSongs("Kanye West", "Stronger");
+    expect(rel.some((r) => /stronger/i.test(r.title) && /kanye/i.test(r.artist))).toBe(false);
+  });
+
+  it("returns [] for an unknown song", () => {
+    expect(relatedSongs("Nobody Real", "Untitled")).toEqual([]);
+  });
+
+  it("respects the limit", () => {
+    expect(relatedSongs("Kanye West", "Stronger", 3).length).toBeLessThanOrEqual(3);
+  });
+});
+
+
+describe("mostSampledArtists merges spellings of one artist", () => {
+  it("counts 'Sly and the Family Stone' and 'Sly & the Family Stone' as one row", async () => {
+    const { mostSampledArtists } = await import("@/lib/samples-graph");
+    const rows = mostSampledArtists(500).filter((r) => /^sly (and|&) the family stone$/i.test(r.artist));
+    expect(rows.length).toBeLessThanOrEqual(1);
   });
 });

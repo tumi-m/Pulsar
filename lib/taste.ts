@@ -1,7 +1,7 @@
 /**
  * Pulsar — Taste Profile
  *
- * Built from the 4-question visual onboarding quiz. Each answer adds
+ * Built from the visual survey: four pairs of pictures. Each answer adds
  * weight to genre buckets and moods; the grid then sizes tiles by how
  * strongly a release matches the profile (favorites render larger).
  */
@@ -19,10 +19,13 @@ export interface TasteProfile {
 }
 
 const STORAGE_KEY = "pulsar_taste_v1";
+const SKIP_KEY = "pulsar_quiz_skipped";
+/** Either of these in storage and the home page doesn't ask (lib/prepaint.ts). */
+export const TASTED_KEYS = [STORAGE_KEY, SKIP_KEY] as const;
 
 // ── Quiz definition ──────────────────────────────────────────────
-// 4 questions. Every option is a GRAPHIC (CSS/SVG vibe card), no text
-// descriptions — the label is only an accessibility name.
+// Every option is a picture (public/moods), no words on it: the label is only
+// an accessibility name.
 
 export interface QuizOption {
   id: string;
@@ -43,14 +46,14 @@ export const QUIZ: QuizQuestion[] = [
     options: [
       {
         id: "storm",
-        label: "Electric storm",
+        label: "A thunderstorm at dusk",
         visual: "storm",
         genres: { "Hip-Hop": 2, Metal: 2, Rock: 1, Electronic: 1 },
         moods: { energetic: 2, raw: 2 },
       },
       {
         id: "ocean",
-        label: "Calm ocean",
+        label: "The moon over a calm sea",
         visual: "ocean",
         genres: { "Soul / R&B": 2, Jazz: 2, "Folk / Country": 1 },
         moods: { ambient: 2, tender: 2 },
@@ -62,14 +65,14 @@ export const QUIZ: QuizQuestion[] = [
     options: [
       {
         id: "vinyl",
-        label: "Warm analog vinyl",
+        label: "Low sun on a record",
         visual: "vinyl",
         genres: { "Soul / R&B": 2, Jazz: 1, Rock: 1, "Folk / Country": 1 },
         moods: { melancholic: 1, tender: 1 },
       },
       {
         id: "grid",
-        label: "Neon digital grid",
+        label: "City lights from the air",
         visual: "grid",
         genres: { Electronic: 3, Pop: 1, "Hip-Hop": 1 },
         moods: { hypnotic: 2, euphoric: 1 },
@@ -81,14 +84,14 @@ export const QUIZ: QuizQuestion[] = [
     options: [
       {
         id: "night",
-        label: "3am starfield",
+        label: "The Milky Way over dark hills",
         visual: "night",
         genres: { Electronic: 1, "Hip-Hop": 1, "Soul / R&B": 1 },
         moods: { hypnotic: 2, melancholic: 2, cinematic: 1 },
       },
       {
         id: "sunrise",
-        label: "Golden sunrise",
+        label: "Sunrise above the clouds",
         visual: "sunrise",
         genres: { Pop: 2, "Folk / Country": 1, Rock: 1 },
         moods: { euphoric: 2, tender: 1 },
@@ -100,14 +103,14 @@ export const QUIZ: QuizQuestion[] = [
     options: [
       {
         id: "static",
-        label: "Distorted static",
+        label: "An old television losing its signal",
         visual: "static",
         genres: { Metal: 2, Rock: 2, Electronic: 1 },
         moods: { raw: 2, energetic: 1 },
       },
       {
         id: "silk",
-        label: "Flowing silk",
+        label: "Folds of silk",
         visual: "silk",
         genres: { "Soul / R&B": 2, Pop: 1, Jazz: 1 },
         moods: { tender: 2, cinematic: 1, ambient: 1 },
@@ -144,6 +147,18 @@ export function saveProfile(profile: TasteProfile): void {
   } catch {
     /* private mode */
   }
+  settleTaste("answered");
+}
+
+/** The home page stops asking: at once, and on later visits. */
+export function settleTaste(how: "answered" | "skipped"): void {
+  document.documentElement.setAttribute("data-tasted", "");
+  if (how === "answered") return;
+  try {
+    localStorage.setItem(SKIP_KEY, "1");
+  } catch {
+    /* private mode */
+  }
 }
 
 export function loadProfile(): TasteProfile | null {
@@ -154,15 +169,15 @@ export function loadProfile(): TasteProfile | null {
     if (!p || typeof p !== "object" || !p.genres || !p.moods) return null;
     return p as TasteProfile;
   } catch {
+    // Unparsable value: don't silently discard the user's profile — keep the
+    // raw bytes under a backup key so a future migration can attempt repair.
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) localStorage.setItem(`${STORAGE_KEY}.corrupt`, raw);
+    } catch {
+      /* noop */
+    }
     return null;
-  }
-}
-
-export function clearProfile(): void {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    /* noop */
   }
 }
 

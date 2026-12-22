@@ -1,0 +1,51 @@
+/* ─── Your crate, with the gravity off (/experience). The rest is room.css ── */
+.shop .room-view[data-over="sleeve"], .shop .room-view[data-over="crate"] { cursor: pointer; }
+.shop .room-view:active { cursor: grabbing; }
+.shop .room-says {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.shop .room-title {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.shop-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 48px;
+  padding: 0 20px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.shop-key:disabled { opacity: 0.5; }
+/* Over a cream label as often as over the night, so these bring their own. */
+.shop-key.deck-key { background: rgb(var(--deck-800-rgb) / 0.82); }
+@media (hover: hover) { .shop-key.deck-key:hover { background: rgb(var(--deck-700-rgb) / 0.92); } }
+
+/* The flat crate, where the 3D would be asking too much. */
+.shop[data-flat] { overflow-y: auto; }
+.shop-flat {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 76px 16px calc(var(--foot) + 120px);
+}
+.shop-flat > .flip { width: min(560px, calc(100vw - 32px)); }
+
+@media (max-width: 767px) {
+  .shop .room-keys { flex-direction: row; gap: 8px; }
+  .shop-key { flex: 1 1 0; padding: 0 10px; font-size: 14.5px; }
+  .shop-key.play-key { flex: 0.8 1 0; }
+  .shop .room-keys[data-held] .shop-key { gap: 7px; }
+  .shop .room-words { bottom: calc(var(--foot) + 62px); }
+  .shop[data-flat] .room-words { bottom: calc(var(--foot) + 4px); }
+}

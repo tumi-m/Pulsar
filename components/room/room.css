@@ -1,0 +1,176 @@
+/* ─── The listening room: one scene, and as few words as will do ─────────── */
+.room {
+  --foot: calc(var(--player-h, 0px) + 16px);
+  --side: clamp(20px, 3.4vw, 56px);
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  overflow: hidden;
+  color: rgb(var(--cream-rgb));
+}
+.room-view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  touch-action: none;
+  cursor: grab;
+  transition: opacity 900ms var(--ease-out);
+}
+.room-view:active { cursor: grabbing; }
+.room-view[data-on] { opacity: 1; }
+/* In line with the player's two ends, while there is one (player.css). */
+@media (min-width: 1024px) { .room[data-bar] { --side: max(20px, calc((100vw - 1080px) / 2)); } }
+/* It brings its own sky; two would be one too many to draw. */
+html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 0s 1s; }
+.room-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: roomIn 700ms var(--ease-out) both;
+}
+@keyframes roomIn { from { opacity: 0; } }
+/* On a phone the photograph ends where the words begin, as the live scene does,
+   and melts into the page's own sky. --words is how much of the foot they take. */
+@media (max-width: 767px) {
+  .room-still {
+    height: calc(100% - var(--words, 300px) + 28px);
+    -webkit-mask: linear-gradient(#000 calc(100% - 96px), transparent);
+    mask: linear-gradient(#000 calc(100% - 96px), transparent);
+  }
+  .room-still[src*="groove"] { object-position: 68% 50%; } /* its needle stands right of the middle */
+}
+
+/* The names of the layers, beside the layers. */
+.room-names {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.room-names > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  text-shadow: 0 1px 10px rgb(var(--deck-900-rgb) / 0.8), 0 0 2px rgb(var(--deck-900-rgb) / 0.6);
+  will-change: transform, opacity;
+}
+.room-names > span::before {
+  content: "";
+  width: var(--rule, 16px);
+  height: 1px;
+  background: linear-gradient(90deg, rgb(var(--cream-rgb) / 0.2), rgb(var(--cream-rgb) / 0.8));
+}
+
+.room-words {
+  isolation: isolate; /* or the night behind the words goes behind the picture too */
+  position: absolute;
+  left: var(--side);
+  bottom: var(--foot);
+  max-width: 372px;
+  pointer-events: none;
+  transition: opacity 700ms var(--ease-out), bottom 420ms var(--ease-out);
+}
+/* Enough night behind the words to read them by, and no edge to it. */
+.room-words::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -90px -160px -140px -120px;
+  background: radial-gradient(closest-side, rgb(var(--deck-900-rgb) / 0.66), rgb(var(--deck-900-rgb) / 0.38) 55%, transparent);
+}
+/* A phone's words lie across the brightest of the sky: night comes up behind them. */
+@media (max-width: 767px) {
+  .room-words::before {
+    inset: -90px -20px -260px;
+    background: linear-gradient(180deg, transparent, rgb(var(--deck-900-rgb) / 0.74) 84px, rgb(var(--deck-900-rgb) / 0.88));
+  }
+}
+.room-title {
+  font-size: clamp(25px, 2.5vw, 36px);
+  line-height: 1.1;
+  font-weight: 300;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.room-says {
+  margin-top: 12px;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: rgb(var(--cream-rgb) / 0.94);
+  text-wrap: pretty;
+}
+.room-hint {
+  margin-top: 10px;
+  font-size: 14px;
+  color: rgb(var(--cream-rgb) / 0.78);
+}
+.room-title, .room-says { animation: roomSay 620ms var(--ease-out) both; }
+.room-says { animation-delay: 70ms; }
+@keyframes roomSay { from { opacity: 0; translate: 0 10px; } }
+
+.room-keys {
+  position: absolute;
+  right: var(--side);
+  bottom: var(--foot);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: opacity 700ms var(--ease-out), bottom 420ms var(--ease-out);
+}
+.room-acts {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgb(var(--deck-800-rgb) / 0.66);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.13);
+}
+.room-act { height: 40px; padding: 0 17px; font-size: 14.5px; }
+.room-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* Nobody has touched anything for a while: leave them to it. */
+.room[data-quiet] .room-words, .room[data-quiet] .room-keys { opacity: 0; }
+.room[data-quiet] .room-keys:focus-within { opacity: 1; }
+
+@media (max-width: 767px) {
+  .room-keys { left: 12px; right: 12px; flex-direction: column-reverse; gap: 10px; }
+  .room-acts { width: 100%; background: rgb(var(--deck-800-rgb) / 0.8); justify-content: space-between; }
+  .room-act { flex: 1; justify-content: center; height: 44px; padding: 0 6px; }
+  .room-words { left: 20px; right: 20px; bottom: calc(var(--foot) + 64px); max-width: none; }
+  .room:has(.room-play) .room-words { bottom: calc(var(--foot) + 122px); }
+  .room-title { font-size: 23px; }
+  .room-says { margin-top: 6px; font-size: 14.5px; line-height: 1.42; }
+  .room-hint { display: none; }
+  .room-names > span { font-size: 13px; gap: 6px; }
+}
+/* Not wide enough for the words, the scenes and Play in a row: the words stand on the keys. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .room:has(.room-play) .room-words { bottom: calc(var(--foot) + 68px); }
+}
+@media (max-height: 560px) {
+  .room-says, .room-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-view, .room-words, .room-keys { transition: none; }
+  .room-title, .room-says, .room-still { animation: none; }
+}

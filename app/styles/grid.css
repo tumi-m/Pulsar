@@ -1,0 +1,197 @@
+/* ─── grid.css — the grid: CSS columns, section headers, album push ───
+   Owner: W2-A (grid). docs/redesign.md §4.3, §7.1 W2-A.
+   Plain CSS (@apply allowed, no @layer), imported from app/layout.tsx after
+   globals.css. Created empty by W1-1; only its owner writes here.
+
+   The grid is one tree (components/ReleaseGrid.tsx): tiles keyed by release
+   id, with the date headers interleaved as full-width items. Everything that
+   used to rebuild it — columns, grouping, the album push — is an attribute on
+   <html> that this file reacts to:
+
+     --cols, data-cols   the column count: lib/prepaint.ts before the first
+                         paint, then the grid on resize and pinch
+     data-group          day | month | year | none: which header level shows
+     data-compact        set from 5 columns under 150 px each (tiles.css hides tile controls)
+     data-detail         an album is open: on lg the grid gives the right half
+                         to the panel and drops to 3 columns (FLIP'd by
+                         lib/flipGrid.ts, so it glides rather than jumps) */
+
+/* ── Columns ─────────────────────────────────────────────────
+   Fallbacks for a visit without the pre-paint script: the width's base count
+   (lib/grid.ts colsForWidth). The script and the grid set --cols inline on
+   <html>, which beats these. They sit on html, not on .release-grid, so the
+   inherited inline value is never shadowed by a nearer declaration. */
+html {
+  --cols: 2;
+}
+@media (min-width: 640px) {
+  html {
+    --cols: 3;
+  }
+}
+@media (min-width: 768px) {
+  html {
+    --cols: 4;
+  }
+}
+@media (min-width: 1024px) {
+  html {
+    --cols: 5;
+  }
+}
+@media (min-width: 1280px) {
+  html {
+    --cols: 6;
+  }
+}
+
+.release-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  /* Ungrouped: the taste spans (2×1, 2×2) with dense packing. */
+  grid-auto-flow: row dense;
+  gap: 14px;
+  padding: 14px 16px;
+  /* One-finger scroll stays the browser's; two-finger pinch is the grid's
+     (the page itself never pinch-zooms over the grid). */
+  touch-action: pan-y;
+  /* Where "back to the top of the shelf" stops: under the control band. */
+  scroll-margin-top: 0px;
+}
+@media (min-width: 1024px) {
+  .release-grid {
+    scroll-margin-top: 118px;
+  }
+}
+@media (min-width: 768px) {
+  .release-grid {
+    gap: 28px;
+    padding: 28px;
+  }
+}
+
+/* A section header brings its own room above. */
+html[data-group]:not([data-group="none"]) .release-grid {
+  padding-top: 0;
+}
+
+/* Grouped: uniform 1×1 tiles in row order. Dense packing would pull a tile
+   from a later date above that date's header. */
+html[data-group]:not([data-group="none"]) .release-grid {
+  grid-auto-flow: row;
+}
+html[data-group]:not([data-group="none"]) .release-grid > .tile,
+html[data-group]:not([data-group="none"]) .release-grid > :not(.sec-h) {
+  grid-column: span 1 !important;
+  grid-row: span 1 !important;
+}
+
+/* …but each section opens with its newest record at double size: the lead
+   tape. First in the row, so the sparse flow packs around it with no holes. */
+html[data-group="day"] .sec-h[data-level="day"] + .tile,
+html[data-group="month"] .sec-h[data-level="month"] + .tile,
+html[data-group="month"] .sec-h[data-level="month"] + .sec-h + .tile,
+html[data-group="year"] .sec-h[data-level="year"] + .tile,
+html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .tile,
+html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .sec-h + .tile {
+  grid-column: span 2 !important;
+  grid-row: span 2 !important;
+}
+
+/* ── Date headers ────────────────────────────────────────────
+   All three levels are in the tree; only html[data-group]'s level shows. The
+   header sticks under the control band, and each later one takes its place. */
+.sec-h {
+  display: none;
+  grid-column: 1 / -1;
+  position: sticky;
+  top: 0;
+  /* Above the tiles (and their controls) inside <main>'s stacking context;
+     below the control band (z-chrome). */
+  z-index: 30;
+  /* Bleed to the grid's edges, over its side padding. */
+  margin: 0 -16px;
+  padding: 20px 16px 14px;
+  background: linear-gradient(180deg, var(--veil) 62%, transparent);
+}
+@media (min-width: 768px) {
+  .sec-h {
+    margin: 0 -28px;
+    padding: 22px 28px 16px;
+  }
+}
+@media (min-width: 1024px) {
+  .sec-h {
+    /* navbar 56 + control band 60 */
+    top: 116px;
+    background: none;
+  }
+}
+html[data-group="day"] .sec-h[data-level="day"],
+html[data-group="month"] .sec-h[data-level="month"],
+html[data-group="year"] .sec-h[data-level="year"] {
+  display: block;
+}
+/* The tiles go into the night under a header, not across its lettering: one
+   veil for the whole wall, over the tiles and under the headers. */
+@media (min-width: 1024px) {
+  .grid-wrap::before {
+    content: "";
+    display: block;
+    position: sticky;
+    z-index: 29;
+    top: 0;
+    height: 200px;
+    /* The wrap starts at the control band, which sticks 56px down: from here
+       it is at the top of the screen when that is. */
+    margin: -56px 0 -144px;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, var(--veil) 52px, var(--veil) 78%, color-mix(in oklab, var(--veil) 70%, transparent) 90%, transparent);
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  html[data-wall]:not([data-group="none"]) .grid-wrap::before { opacity: 1; }
+}
+.sec-h-label {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.sec-h-label { transition: opacity var(--dur-fast) var(--ease-out); }
+.sec-h[data-past] .sec-h-label { opacity: 0; }
+.sec-h-title {
+  font-size: 25px;
+  font-weight: 330;
+  font-stretch: 115%;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+/* Too few columns for dates: one heading for the whole wall, and the way to change what is on it. */
+.wall-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 16px 2px;
+}
+@media (min-width: 768px) { .wall-head { padding: 18px 28px 0; } }
+@media (min-width: 1024px) { .wall-head { display: none; } }
+.sec-h-count {
+  font-size: 14px;
+  font-weight: 500;
+  color: rgb(var(--ink-400-rgb));
+}
+
+/* ── The desktop album push ──────────────────────────────────
+   On lg the album opens as the right-half panel. The grid reserves that half
+   at once (no transition on padding: animating padding lays the page out
+   every frame) and drops to 3 columns; lib/flipGrid.ts animates the tiles
+   from their old boxes with transforms in the same frame. */
+@media (min-width: 1024px) {
+  html[data-detail] .grid-wrap {
+    padding-right: 50vw;
+  }
+  html[data-detail] .release-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

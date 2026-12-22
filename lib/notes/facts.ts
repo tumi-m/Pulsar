@@ -1,0 +1,34 @@
+import { discography } from "../lookup/artist";
+import { nameKey } from "../match";
+import type { Release } from "../types";
+import type { NoteFacts } from "./note";
+
+/** What can be found out about a record before anybody writes about it. Server-only. */
+
+const COVER_HOSTS = /(^|\.)(mzstatic\.com|dzcdn\.net|coverartarchive\.org|archive\.org|wikimedia\.org|scdn\.co)$/i;
+const LARGEST_COVER = 1_500_000;
+
+/** The cover as the model takes it, or undefined. */
+export async function coverOf(address: string | null | undefined): Promise<string | undefined> {
+  try {
+    const url = new URL(address ?? "");
+    if (url.protocol !== "https:" || !COVER_HOSTS.test(url.hostname)) return undefined;
+    // Big enough to read the lettering, and no bigger.
+    const res = await fetch(url.href.replace(/\/\d+x\d+(bb)?(-\d+)?\.(jpg|png|webp)$/i, "/600x600bb.jpg"), { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok || !/^image\/(jpeg|png|webp)/.test(res.headers.get("content-type") ?? "")) return undefined;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return bytes.length && bytes.length <= LARGEST_COVER ? bytes.toString("base64") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where the artist sits, when the artist Deezer has by that name is this one: they made this record. */
+export async function placeOf(r: Pick<Release, "artist" | "title" | "release_date">): Promise<Pick<NoteFacts, "near" | "before">> {
+  const all = await discography(r.artist, true).catch(() => null);
+  if (!all?.releases.some((x) => nameKey(x.title) === nameKey(r.title))) return {};
+  const before = all.releases.filter((x) => !x.release_date.startsWith("1900") && x.release_date < r.release_date && nameKey(x.title) !== nameKey(r.title));
+  // Albums say more about somebody than their last eight singles.
+  before.sort((a, b) => Number(a.type === "single") - Number(b.type === "single") || (a.release_date < b.release_date ? 1 : -1));
+  return { near: all.near, before: before.map((x) => ({ title: x.title, year: x.release_date.slice(0, 4) })) };
+}

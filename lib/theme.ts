@@ -1,78 +1,82 @@
 /**
- * Pulsar — Themes
+ * Pulsar: the skies
  *
- * A theme is mostly a background "nebula" gradient + a hero wordmark
- * gradient. Persisted to localStorage and broadcast so the themed
- * background and hero react instantly. The onboarding quiz picks a
- * starting theme from the user's answers.
+ * A theme is a sky: the light everything hangs in. Its colours, and the night
+ * under it, are CSS keyed on html[data-sky] in app/styles/sky.css, so they are
+ * right before the first paint and changing them renders nothing. What stays
+ * here is what JS needs: the name, a swatch, the night's own tone and the
+ * wordmark gradient used by share cards. Kept in localStorage. The onboarding
+ * quiz picks a first sky from the visitor's answers.
  */
 
 export interface Theme {
   id: string;
   name: string;
   swatch: [string, string, string];
-  bg: string; // fixed full-page background
-  hero: string; // hero wordmark gradient
+  bg: string; // the night under the sky
+  hero: string; // wordmark gradient
 }
 
 export const THEMES: Theme[] = [
   {
     id: "nebula",
     name: "Nebula",
-    swatch: ["#9b5de5", "#00d4ff", "#ff0080"],
-    bg:
-      "radial-gradient(ellipse 70% 55% at 50% -5%, rgba(155,93,229,0.22) 0%, transparent 60%)," +
-      "radial-gradient(ellipse 55% 45% at 82% 78%, rgba(0,212,255,0.16) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 50% 40% at 12% 68%, rgba(255,0,128,0.14) 0%, transparent 62%)," +
-      "#06061a",
-    hero: "linear-gradient(120deg, #e8e8f4 0%, #9b5de5 55%, #00d4ff 100%)",
+    swatch: ["#4a2f7a", "#d9708f", "#ffb98a"],
+    bg: "#0c0a1d",
+    hero: "linear-gradient(112deg, #fff3e4 0%, #ffc3ab 38%, #ff9dbb 62%, #a99bff 100%)",
   },
   {
     id: "solaris",
     name: "Solaris",
-    swatch: ["#ffb347", "#ff5fa2", "#ff7b00"],
-    bg:
-      "radial-gradient(ellipse 70% 55% at 50% -5%, rgba(255,123,0,0.22) 0%, transparent 60%)," +
-      "radial-gradient(ellipse 55% 45% at 82% 78%, rgba(255,95,162,0.18) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 50% 45% at 14% 70%, rgba(255,179,71,0.14) 0%, transparent 62%)," +
-      "#140a06",
-    hero: "linear-gradient(120deg, #ffe8c9 0%, #ff9d5c 35%, #ff5fa2 100%)",
-  },
-  {
-    id: "sagan",
-    name: "Sagan",
-    swatch: ["#0a3d62", "#f6b93b", "#60a3bc"],
-    bg:
-      "radial-gradient(ellipse 75% 60% at 50% -8%, rgba(96,163,188,0.20) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 55% 45% at 80% 82%, rgba(246,185,59,0.10) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 60% 50% at 15% 70%, rgba(10,61,98,0.35) 0%, transparent 62%)," +
-      "#03060f",
-    hero: "linear-gradient(120deg, #f6f0e0 0%, #f6b93b 40%, #60a3bc 100%)",
+    swatch: ["#7a2d4a", "#f0754f", "#ffcf7a"],
+    bg: "#160a16",
+    hero: "linear-gradient(112deg, #fff4d6 0%, #ffcf7a 40%, #ff8f6b 72%, #ff8fb0 100%)",
   },
   {
     id: "dream",
     name: "Dream",
-    swatch: ["#f7a8c4", "#b28dff", "#8ce8ff"],
-    bg:
-      "radial-gradient(ellipse 70% 55% at 50% -5%, rgba(178,141,255,0.20) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 55% 45% at 80% 80%, rgba(247,168,196,0.18) 0%, transparent 62%)," +
-      "radial-gradient(ellipse 55% 45% at 15% 70%, rgba(140,232,255,0.14) 0%, transparent 62%)," +
-      "#0d0a16",
-    hero: "linear-gradient(120deg, #fdeaf3 0%, #f7a8c4 40%, #b28dff 100%)",
+    swatch: ["#7d62b8", "#ee9cc0", "#8fdcf2"],
+    bg: "#130d28",
+    hero: "linear-gradient(112deg, #ffffff 0%, #ffd0e0 36%, #c9b3ff 68%, #8fdcf2 100%)",
   },
   {
+    id: "sagan",
+    name: "Sagan",
+    swatch: ["#1e4470", "#6f9fb8", "#ffd08a"],
+    bg: "#060d1d",
+    hero: "linear-gradient(112deg, #fff6e2 0%, #ffd08a 36%, #9fc9da 70%, #7cc7e8 100%)",
+  },
+  {
+    id: "daybreak",
+    name: "Daybreak",
+    swatch: ["#8c5c90", "#ffab8a", "#ffe6b0"],
+    bg: "#151026",
+    hero: "linear-gradient(112deg, #fffaf0 0%, #ffe6b0 34%, #ffab8a 66%, #c79bd0 100%)",
+  },
+  {
+    id: "aurora",
+    name: "Aurora",
+    swatch: ["#124a50", "#3fae98", "#d8f7b8"],
+    bg: "#061017",
+    hero: "linear-gradient(112deg, #f6ffe9 0%, #d8f7b8 34%, #6fd3bd 68%, #8f8bff 100%)",
+  },
+  {
+    // For anyone who would rather have no colour at all.
     id: "escher",
     name: "Escher",
-    swatch: ["#d8d8e0", "#8a8a99", "#3a3a44"],
-    bg:
-      "radial-gradient(ellipse 70% 55% at 50% -5%, rgba(216,216,224,0.10) 0%, transparent 60%)," +
-      "radial-gradient(ellipse 55% 45% at 82% 80%, rgba(138,138,153,0.08) 0%, transparent 62%)," +
-      "#0a0a0c",
-    hero: "linear-gradient(120deg, #ffffff 0%, #b8b8c4 50%, #6a6a78 100%)",
+    swatch: ["#3c3c43", "#a3a2a8", "#f4f1ea"],
+    bg: "#0c0c0f",
+    hero: "linear-gradient(112deg, #ffffff 0%, #f4f1ea 40%, #b6b5bb 100%)",
   },
 ];
 
-const KEY = "pulsar_theme_v1";
+const KEY = "pulsar_sky_v1";
+
+/**
+ * Sets html[data-sky] before the first paint (app/layout.tsx <head>). Without
+ * it, or with storage blocked, sky.css paints the first one, Nebula.
+ */
+export const SKY_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(KEY)});if(t&&/^[a-z0-9-]+$/.test(t))document.documentElement.setAttribute("data-sky",t)}catch(e){}})()`;
 
 export function themeById(id: string | null): Theme {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
@@ -89,6 +93,7 @@ export function loadTheme(): Theme {
 export function saveTheme(id: string): void {
   try {
     localStorage.setItem(KEY, id);
+    document.documentElement.setAttribute("data-sky", id);
     window.dispatchEvent(new CustomEvent("pulsar-theme-change", { detail: id }));
   } catch {
     /* noop */

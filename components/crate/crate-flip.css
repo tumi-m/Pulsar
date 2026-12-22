@@ -1,0 +1,116 @@
+/* ─── The crate you flip through (CrateFlip.tsx) ──────────────────────── */
+.flip-view {
+  --s: 208px;
+  position: relative;
+  height: calc(var(--s) * 1.5);
+  overflow: hidden;
+  perspective: 900px;
+  perspective-origin: 50% 24%;
+  touch-action: pan-y;
+  cursor: grab;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.flip-view:active { cursor: grabbing; }
+/* The floor of the light it stands in. */
+.flip-view::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -30px;
+  width: calc(var(--s) * 2.1);
+  height: 120px;
+  translate: -50% 0;
+  background: radial-gradient(closest-side, rgb(6 3 20 / 0.75), transparent);
+}
+/* Looked down into, the way you stand over one. */
+.flip-crate,
+.flip-pile { transform-style: preserve-3d; }
+.flip-crate {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  width: var(--s);
+  height: var(--s);
+  margin-left: calc(var(--s) / -2);
+  transform: rotateX(-24deg);
+  transform-origin: 50% 100%;
+}
+.flip-pile { position: absolute; inset: 0; }
+/* Slats, with the night between them. */
+.flip-wall {
+  --h: 96px;
+  --deep: 236px;
+  --out: 13px;
+  position: absolute;
+  left: calc(-1 * var(--out));
+  right: calc(-1 * var(--out));
+  bottom: 0;
+  height: var(--h);
+  background:
+    linear-gradient(180deg, rgb(255 236 214 / 0.5) 0 1px, transparent 2px) 0 0 / 100% 34px,
+    repeating-linear-gradient(178.8deg, rgb(74 34 52 / 0.12) 0 1px, transparent 1px 5px, rgb(74 34 52 / 0.08) 5px 6px, transparent 6px 11px),
+    linear-gradient(180deg, #cf917a, #a8657c);
+  -webkit-mask: linear-gradient(#000 0 28px, transparent 28px 34px) 0 0 / 100% 34px;
+  mask: linear-gradient(#000 0 28px, transparent 28px 34px) 0 0 / 100% 34px;
+  pointer-events: none;
+}
+.flip-wall[data-side="front"] {
+  transform: translateZ(34px);
+  background:
+    radial-gradient(circle 2.5px at 12px 14px, #2a1636 60%, transparent 66%) 0 0 / 100% 34px,
+    radial-gradient(circle 2.5px at calc(100% - 12px) 14px, #2a1636 60%, transparent 66%) 0 0 / 100% 34px,
+    linear-gradient(180deg, rgb(255 236 214 / 0.55) 0 1px, transparent 2px) 0 0 / 100% 34px,
+    repeating-linear-gradient(178.8deg, rgb(74 34 52 / 0.12) 0 1px, transparent 1px 5px, rgb(74 34 52 / 0.08) 5px 6px, transparent 6px 11px),
+    linear-gradient(180deg, #d79a80, #a4607c);
+}
+.flip-wall[data-side="back"] { transform: translateZ(calc(34px - var(--deep))); filter: brightness(0.42); }
+.flip-wall:is([data-side="left"], [data-side="right"]) {
+  width: var(--deep);
+  transform-origin: 0 100%;
+  filter: brightness(0.55);
+}
+.flip-wall[data-side="left"] { right: auto; transform: translateZ(34px) rotateY(90deg); }
+.flip-wall[data-side="right"] { left: calc(100% + var(--out)); right: auto; transform: translateZ(34px) rotateY(90deg); }
+.flip-sleeve {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.flip-face,
+.flip-back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  backface-visibility: hidden;
+}
+.flip-face { box-shadow: 0 -1px 0 rgb(255 255 255 / 0.22), 0 0 16px rgb(6 3 20 / 0.55); }
+/* Depth takes the light away. */
+.flip-face::after,
+.flip-back::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #0d0824;
+  opacity: calc(1 - var(--shade, 1));
+}
+/* The back of a sleeve: board, with the notes printed too small to read. */
+.flip-back {
+  transform: rotateY(180deg);
+  background:
+    repeating-linear-gradient(180deg, rgb(70 44 66 / 0.34) 0 2px, transparent 2px 7px) 12% 18% / 34% 52% no-repeat,
+    repeating-linear-gradient(180deg, rgb(70 44 66 / 0.26) 0 2px, transparent 2px 7px) 86% 18% / 34% 40% no-repeat,
+    linear-gradient(#e6d3bd, #cdb4a0);
+}
+.flip-view:focus-visible { border-radius: 20px; box-shadow: inset 0 0 0 2px rgb(var(--peach-rgb)); }
+.flip-words {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px 6px;
+}
+@media (max-width: 480px) { .flip-view { --s: 184px; } }

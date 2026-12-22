@@ -1,0 +1,115 @@
+/* ─── mixtapes.css: Pulsar's own tapes ───
+   On the shelf a tape is a photograph hanging in the sky. On its own page the
+   photograph is taken over by the live one (lib/orbit/cassette.ts). */
+
+.tape {
+  display: block;
+  min-width: 0;
+  border-radius: 24px;
+}
+.tape-photo {
+  display: block;
+  aspect-ratio: 760 / 540;
+  background: center / contain no-repeat;
+  transition: translate var(--dur-slow) var(--ease-out), rotate var(--dur-slow) var(--ease-out), scale var(--dur-slow) var(--ease-out);
+}
+@media (hover: hover) {
+  .tape:hover .tape-photo { translate: 0 -8px; rotate: -2.5deg; scale: 1.05; }
+  .tape:nth-child(even):hover .tape-photo { rotate: 2.5deg; }
+}
+.tape:active .tape-photo { scale: 0.98; transition-duration: var(--dur-instant); }
+.tape-name {
+  display: block;
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.tape-line {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgb(var(--ink-100-rgb) / 0.72);
+  text-wrap: pretty;
+}
+
+/* The home page's shelf: one row, pushed sideways. */
+.tape-shelf {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 16px;
+  scrollbar-width: none;
+  /* Room for a tape to lift without being cut off. */
+  padding: 12px 16px 10px;
+}
+.tape-shelf::-webkit-scrollbar { display: none; }
+.tape-shelf .tape {
+  flex: 0 0 min(52vw, 232px);
+  scroll-snap-align: start;
+}
+.tape-shelf .tape > span:not(.tape-photo) { padding-right: 12px; }
+@media (min-width: 768px) {
+  .tape-shelf { gap: 20px; padding: 16px 28px 12px; scroll-padding-left: 28px; }
+  .tape-shelf .tape { flex-basis: 236px; }
+}
+
+/* ── A tape's page ─────────────────────────────────────────── */
+.tape-stage {
+  position: relative;
+  width: min(86vw, 560px);
+  aspect-ratio: 760 / 540;
+  flex: none;
+}
+.tape-stage > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tape-stage .tape-photo { translate: none; }
+.tape-live { opacity: 0; transition: opacity 240ms linear; }
+.tape-stage[data-ready] .tape-live { opacity: 1; }
+/* Out from under it only once it is there, or the edge shimmers. */
+.tape-stage[data-ready] .tape-photo { opacity: 0; transition: opacity 120ms linear 240ms; }
+
+.song {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 10px 9px 6px;
+  border-radius: 20px;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) { .song:hover { background: rgb(var(--ink-100-rgb) / 0.06); } }
+.song[data-on] { background: rgb(var(--peach-rgb) / 0.1); }
+.song-number {
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--ink-100-rgb) / 0.62);
+}
+.song[data-on] .song-number { color: rgb(var(--peach-rgb)); }
+.song-art {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 12px;
+}
+/* The whole row plays; the keys sit over it. */
+.song-hit::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
+.song-hit:focus-visible { outline: none; }
+.song-hit:focus-visible::after { outline: 2px solid rgb(var(--peach-rgb) / 0.9); outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tape:hover .tape-photo { translate: none; rotate: none; scale: 1; }
+}

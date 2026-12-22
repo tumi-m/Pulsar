@@ -1,0 +1,241 @@
+/* The back of a record's sleeve: components/liner/LinerNotes.tsx */
+
+.liner {
+  container-type: inline-size;
+}
+.liner-turn,
+.liner-wait {
+  transform-style: preserve-3d;
+}
+
+/* ── the front, while the back is written ── */
+.liner-wait {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 18px 2px 26px;
+}
+.liner-hand {
+  flex: none;
+  width: clamp(124px, 34cqi, 200px);
+  animation: liner-rock 5.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+.liner-hand[data-still] {
+  animation: none;
+}
+.liner-front {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 4px;
+  box-shadow: 0 22px 44px rgb(4 2 16 / 0.55);
+}
+/* Somebody tilting it to catch the light: more one way than the other. */
+@keyframes liner-rock {
+  from {
+    transform: perspective(700px) rotateY(-22deg) rotateX(3deg);
+  }
+  to {
+    transform: perspective(700px) rotateY(15deg) rotateX(-2deg);
+  }
+}
+.liner-said {
+  min-width: 0;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: rgb(var(--ink-100-rgb) / 0.86);
+}
+.liner-said p {
+  max-width: 34ch;
+}
+.liner-said ol {
+  margin-top: 14px;
+  display: grid;
+  gap: 5px;
+}
+.liner-said li {
+  font-size: 14px;
+  opacity: 0.55;
+}
+.liner-said li[data-on] {
+  opacity: 1;
+}
+.liner-said li[data-on]::after {
+  content: "…";
+}
+
+/* ── the back: printed in one colour on uncoated card, and kept somewhere dry ── */
+.liner-back {
+  --print: 38 27 56;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 3px;
+  padding: clamp(24px, 5.6cqi, 54px);
+  padding-right: calc(clamp(24px, 5.6cqi, 54px) + 10px);
+  color: rgb(var(--print));
+  background:
+    radial-gradient(90% 60% at 12% 0%, rgb(255 251 242 / 0.75), transparent 70%),
+    radial-gradient(70% 45% at 100% 100%, color-mix(in oklab, var(--sky-low) 26%, transparent), transparent 75%),
+    #eadfcb;
+  box-shadow:
+    0 30px 70px rgb(4 2 16 / 0.55),
+    inset 0 0 0 1px rgb(255 252 244 / 0.4),
+    inset 0 0 60px rgb(120 82 48 / 0.16);
+  outline: none;
+}
+.liner-back ::selection {
+  background: rgb(var(--print) / 0.18);
+}
+/* The card's tooth. */
+.liner-back::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7 0.9' numOctaves='4' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.52 0 0 0 0 0.42 0 0 0 0 0.3 0.5 0.5 0.5 0 -0.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 240px;
+}
+/* The front, folded round. It was on the left before the sleeve was turned over. */
+.liner-spine {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 10px;
+  overflow: hidden;
+}
+.liner-spine > * {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 900%;
+  height: 100%;
+}
+.liner-spine img {
+  object-fit: cover;
+  object-position: left;
+}
+.liner-spine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.28), transparent 40%, rgb(255 255 255 / 0.22) 65%, rgb(0 0 0 / 0.3));
+}
+/* Where the record has rubbed through from the inside, after years on a shelf. */
+.liner-ring {
+  --at: 50% min(50%, 50cqi);
+  position: absolute;
+  z-index: -1;
+  inset: 14px 24px 14px 14px;
+  mix-blend-mode: multiply;
+  background: radial-gradient(circle closest-side at var(--at), rgb(140 98 62 / 0.05) 93%, rgb(140 98 62 / 0.04) 95.4%, rgb(140 98 62 / 0.2) 96.8%, rgb(140 98 62 / 0.11) 97.8%, rgb(140 98 62 / 0.17) 98.7%, transparent 99.7%);
+  -webkit-mask-image: conic-gradient(from 40deg at var(--at), #000, rgb(0 0 0 / 0.25) 22%, #000 38%, rgb(0 0 0 / 0.4) 61%, #000 80%, rgb(0 0 0 / 0.15) 92%, #000);
+  mask-image: conic-gradient(from 40deg at var(--at), #000, rgb(0 0 0 / 0.25) 22%, #000 38%, rgb(0 0 0 / 0.4) 61%, #000 80%, rgb(0 0 0 / 0.15) 92%, #000);
+}
+.liner-back header {
+  padding-bottom: clamp(16px, 3cqi, 24px);
+  border-bottom: 1.5px solid rgb(var(--print));
+}
+.liner-back header h3 {
+  font-stretch: 125%;
+  font-weight: 300;
+  font-size: clamp(27px, 6.2cqi, 50px);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.liner-back header p {
+  margin-top: 9px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.liner-cols {
+  margin-top: clamp(20px, 4cqi, 34px);
+  display: grid;
+  gap: clamp(28px, 5cqi, 60px);
+}
+@container (min-width: 760px) {
+  .liner-cols:has(.liner-side) {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+}
+.liner-text {
+  display: grid;
+  gap: 1em;
+  align-content: start;
+  max-width: 64ch;
+  font-size: 16px;
+  line-height: 1.62;
+  text-wrap: pretty;
+}
+.liner-text p:first-child {
+  font-size: clamp(17.5px, 2.5cqi, 20px);
+  line-height: 1.52;
+}
+.liner-side {
+  display: grid;
+  gap: 30px;
+  align-content: start;
+}
+.liner-side h4 {
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: rgb(var(--print) / 0.74);
+}
+.liner-song,
+.liner-next {
+  display: flex;
+  gap: 12px;
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 14.5px;
+  line-height: 1.42;
+  color: rgb(var(--print) / 0.84);
+  transition: background-color 160ms ease-out;
+}
+.liner-song > svg {
+  flex: none;
+  margin-top: 4px;
+}
+.liner-side b {
+  display: block;
+  font-weight: 600;
+  font-size: 15.5px;
+  color: rgb(var(--print));
+}
+.liner-by {
+  display: block;
+  margin-bottom: 2px;
+}
+.liner-thumb {
+  position: relative;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: 0 5px 12px rgb(60 36 20 / 0.32);
+}
+@media (hover: hover) {
+  .liner-song:hover,
+  .liner-next:hover {
+    background: rgb(var(--print) / 0.08);
+  }
+}
+.liner-back footer {
+  margin-top: clamp(26px, 4.6cqi, 42px);
+  max-width: 78ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgb(var(--print) / 0.74);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liner-hand {
+    animation: none;
+  }
+}

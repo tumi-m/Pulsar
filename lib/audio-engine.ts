@@ -7,14 +7,15 @@
  * detection via spectral flux, and automatic gain so a quiet master still
  * pushes the visuals to full range.
  *
- * The mobile case matters as much as the desktop one. Pulsar's Web Audio graph
- * is deliberately desktop-only — routing playback through it broke audio on
- * phones — so on every touch device `getAnalyser()` returns null. Rather than
- * let phone visuals sit dead, this synthesises a convincing musical motion:
- * a steady pulse with swung accents and independently drifting band energies.
- * It is clearly labelled as synthetic (`isSynthetic`) so nothing presents it as
- * measured data.
+ * Best is the song's own score (lib/beat), worked out from the file: it is the
+ * same on a phone, where the sound can't be tapped as it plays, and knows every
+ * beat before it lands. Until that is ready a desk listens to the analyser. With
+ * neither (a connected service, the first moment on a phone) it drifts, slowly
+ * and on no beat, and says so (`isSynthetic`): a made-up pulse next to a real
+ * song is worse than none.
  */
+
+import { Ear, type Moment, type Sound } from "./beat/ear";
 
 export interface AudioFrame {
   /** Per-band energy, log-spaced low→high, each 0..1. */
@@ -33,7 +34,7 @@ export interface AudioFrame {
   beatPhase: number;
   /** Seconds since the engine started, advanced by real frame delta. */
   time: number;
-  /** True when there is no analyser and the motion is generated, not measured. */
+  /** True when nothing is being measured and the motion is only a drift. */
   isSynthetic: boolean;
 }
 
@@ -49,6 +50,7 @@ const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
 export class AudioEngine {
   private readonly bandCount: number;
   private readonly frame: AudioFrame;
+  private readonly ear = new Ear(0.03);
 
   // Reused every frame — the render loop must never allocate.
   private freq: Uint8Array<ArrayBuffer> | null = null;
@@ -93,19 +95,43 @@ export class AudioEngine {
    * Advance one frame. `dt` is seconds since the previous call — pass the real
    * delta so motion is frame-rate independent (visuals run at 30fps on touch).
    */
-  update(analyser: AnalyserNode | null, dt: number, playing: boolean): AudioFrame {
+  update(sound: Sound | null, dt: number, playing: boolean): AudioFrame {
     const step = Math.min(Math.max(dt, 0.001), 0.1); // guard tab-switch spikes
     this.t += step;
     this.frame.time = this.t;
 
-    if (analyser && playing) {
+    const heard = this.ear.read(sound, step);
+    if (heard.known && heard.running) {
       this.frame.isSynthetic = false;
-      this.analyse(analyser, step);
+      this.recite(heard, step);
+    } else if (sound?.analyser && playing) {
+      this.frame.isSynthetic = false;
+      this.analyse(sound.analyser, step);
     } else {
       this.frame.isSynthetic = true;
-      this.synthesise(step, playing);
+      this.drift(step, playing);
     }
     return this.frame;
+  }
+
+  // ── from the song's score ────────────────────────────────────
+  private recite(m: Moment, dt: number) {
+    const n = this.bandCount;
+    const from = m.bands;
+    if (from)
+      for (let i = 0; i < n; i++) {
+        const p = ((i + 0.5) / n) * from.length - 0.5;
+        const k = Math.max(0, Math.min(from.length - 2, Math.floor(p)));
+        const f = clamp01(p - k);
+        this.frame.bands[i] = (from[k] + (from[k + 1] - from[k]) * f) / 255;
+      }
+    this.frame.bass = this.envBass = m.bass;
+    this.frame.mid = this.envMid = m.mid;
+    this.frame.treble = this.envTreble = m.high;
+    this.frame.level = this.envLevel = m.level;
+    this.kickEnv = Math.max(this.kickEnv * Math.exp(-dt * 5.5), m.kick, m.beat === 0 ? 0.6 : 0);
+    this.frame.kick = this.kickEnv;
+    this.frame.beatPhase = m.phase;
   }
 
   // ── real analysis ────────────────────────────────────────────
@@ -215,46 +241,25 @@ export class AudioEngine {
     this.frame.beatPhase = clamp01((this.t - this.lastOnset) / Math.max(0.15, this.beatPeriod));
   }
 
-  // ── synthesised motion (no analyser: every touch device) ─────
-  private synthesise(dt: number, playing: boolean) {
+  // ── nothing to go on ─────────────────────────────────────────
+  private drift(dt: number, playing: boolean) {
     const n = this.bandCount;
-    const bands = this.frame.bands;
-    // Idle when nothing is playing: a slow, calm drift rather than a fake beat.
-    const drive = playing ? 1 : 0.35;
-    const bpm = 112;
-    const period = 60 / bpm;
-
-    const phase = (this.t % period) / period;
-    if (playing && phase < dt / period) {
-      this.lastOnset = this.t;
-      this.kickEnv = 1;
-    }
-    this.kickEnv = Math.max(0, this.kickEnv - dt * (playing ? 3.0 : 1.2));
-
+    const drive = playing ? 0.7 : 0.35;
+    this.kickEnv *= Math.exp(-dt * 4);
     // Layered sines at incommensurate rates so the bands never visibly loop.
     for (let i = 0; i < n; i++) {
       const p = i / n;
-      const a = Math.sin(this.t * (1.1 + p * 2.3) + i * 0.55);
-      const b = Math.sin(this.t * (0.37 + p * 0.9) + i * 1.7);
-      const tilt = Math.pow(1 - p, 1.5); // real spectra fall off toward treble
-      bands[i] = clamp01((0.30 + 0.26 * a + 0.18 * b) * tilt * drive + this.kickEnv * tilt * 0.34);
+      const a = Math.sin(this.t * (0.5 + p * 0.9) + i * 0.55);
+      const b = Math.sin(this.t * (0.23 + p * 0.5) + i * 1.7);
+      const tilt = Math.pow(1 - p, 1.2); // real spectra fall off toward treble
+      this.frame.bands[i] = clamp01((0.34 + 0.2 * a + 0.14 * b) * tilt * drive);
     }
-
-    const bassT = clamp01((0.34 + 0.3 * Math.sin(this.t * 1.9)) * drive + this.kickEnv * 0.5);
-    const midT = clamp01((0.30 + 0.22 * Math.sin(this.t * 1.3 + 1.1)) * drive);
-    const trebT = clamp01((0.24 + 0.22 * Math.sin(this.t * 2.7 + 2.2)) * drive);
-
-    this.frame.bass = this.envBass = this.follow(this.envBass, bassT, dt, 20, 5);
-    this.frame.mid = this.envMid = this.follow(this.envMid, midT, dt, 22, 6);
-    this.frame.treble = this.envTreble = this.follow(this.envTreble, trebT, dt, 26, 8);
-    this.frame.level = this.envLevel = this.follow(
-      this.envLevel,
-      (bassT + midT + trebT) / 3,
-      dt,
-      18,
-      4
-    );
+    const slow = (hz: number, by: number) => clamp01((0.32 + 0.2 * Math.sin(this.t * hz + by)) * drive);
+    this.frame.bass = this.envBass = this.follow(this.envBass, slow(0.8, 0), dt, 4, 4);
+    this.frame.mid = this.envMid = this.follow(this.envMid, slow(0.6, 1.1), dt, 4, 4);
+    this.frame.treble = this.envTreble = this.follow(this.envTreble, slow(1.1, 2.2), dt, 4, 4);
+    this.frame.level = this.envLevel = this.follow(this.envLevel, slow(0.7, 0.4), dt, 4, 4);
     this.frame.kick = this.kickEnv;
-    this.frame.beatPhase = phase;
+    this.frame.beatPhase = 0;
   }
 }
