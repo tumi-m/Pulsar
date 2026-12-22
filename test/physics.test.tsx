@@ -28,6 +28,11 @@ describe("what is thrown falls", () => {
     const pulls = ys.slice(2).map((y, i) => y - 2 * ys[i + 1] + ys[i]);
     for (const p of pulls) expect(p).toBeCloseTo(pulls[0], 6);
   });
+  it("tossed up to something near the top of the screen, stops climbing as it gets there", () => {
+    const up = throwPath(300, -500, 1).points;
+    expect(Math.min(...up.map((p) => p.y))).toBeGreaterThan(-502);
+    expect(Math.abs(up.at(-1)!.y - up.at(-2)!.y)).toBeLessThan(Math.abs(up[1].y - up[0].y) / 10);
+  });
   it("hurries only a long throw", () => {
     expect(ms).toBeLessThanOrEqual(820);
     expect(throwPath(900, 2400, 200).ms).toBeLessThanOrEqual(821);

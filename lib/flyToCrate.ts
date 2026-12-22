@@ -30,19 +30,37 @@ export function setCrateTargetSelector(selector: string) {
  * player bar's, the phone dock's, the navbar's); data-crate-target ranks them,
  * and one that is hidden or off-screen is no place to land.
  */
-function pickTarget(): Element | null {
-  let best: Element | null = null;
+function pickTarget(): { el: Element; to: DOMRect } | null {
+  let best: { el: Element; to: DOMRect } | null = null;
   let bestRank = -1;
   for (const el of document.querySelectorAll(crateTargetSelector)) {
-    const r = el.getBoundingClientRect();
-    if (r.width === 0 || r.bottom <= 0 || r.top >= window.innerHeight) continue;
+    const to = atHome(el);
+    if (to.width === 0 || to.bottom <= 0 || to.top >= window.innerHeight) continue;
     const rank = Number(el.getAttribute("data-crate-target")) || 0;
     if (rank > bestRank) {
-      best = el;
+      best = { el, to };
       bestRank = rank;
     }
   }
   return best;
+}
+
+/** Where it is; or, for a tab that has stepped out under a panel, where it will be when it comes up to catch. */
+function atHome(el: Element): DOMRect {
+  const r = el.getBoundingClientRect();
+  const bar = el.closest(".tab-bar");
+  if (!bar || !document.documentElement.hasAttribute("data-overlay")) return r;
+  return new DOMRect(r.x, r.y - new DOMMatrix(getComputedStyle(bar).transform).m42, r.width, r.height);
+}
+
+/** How many are in the air: the crate stays up until the last is in. */
+let falling = 0;
+function hold(ms: number) {
+  falling++;
+  document.documentElement.setAttribute("data-catching", "");
+  window.setTimeout(() => {
+    if (--falling === 0) document.documentElement.removeAttribute("data-catching");
+  }, ms);
 }
 
 function prefersReducedMotion(): boolean {
@@ -54,9 +72,22 @@ function prefersReducedMotion(): boolean {
 }
 
 /**
+ * The record's own cover, if it is on screen: the one in the open album first,
+ * then the one on the wall. That is what gets thrown; the row that was pressed
+ * is only where the press was.
+ */
+export function coverOf(id: string): Element | null {
+  const own = id.replace(/["\\]/g, "\\$&");
+  for (const el of document.querySelectorAll(`[data-cover-of="${own}"], [data-release-id="${own}"] .tile-cover`)) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.top > -r.height * 0.4 && r.bottom < window.innerHeight + r.height * 0.4 && r.left >= 0 && r.right <= window.innerWidth) return el;
+  }
+  return null;
+}
+
+/**
  * @param source  the element to fly from — usually the artwork that was tapped
- * @param imageUrl optional explicit artwork; falls back to the source's own
- *                 background or <img>, so a placeholder tile still animates
+ * @param imageUrl artwork for a source that shows none of its own
  */
 export function flyToCrate(source: Element | null, imageUrl?: string): void {
   if (typeof window === "undefined") return;
@@ -72,13 +103,16 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
   if (!target) return land(); // crate not on screen — nothing to fly to
 
   const from = source.getBoundingClientRect();
-  const to = target.getBoundingClientRect();
+  const { el: crate, to } = target;
   if (from.width === 0 || to.width === 0) return land();
 
-  const img = imageUrl ?? source.querySelector("img")?.getAttribute("src") ?? null;
+  // What is on it: the picture that is showing, or the sleeve printed for want of one.
+  const seen = [...source.querySelectorAll("img")].find((i) => i.naturalWidth > 0);
+  const printed = seen ? null : source.querySelector(".sleeve");
+  const img = seen?.currentSrc || (printed ? null : imageUrl ?? source.querySelector("img")?.getAttribute("src") ?? null);
 
   // A sleeve is square whatever it was thrown from: a row's is at its left.
-  const side = Math.min(from.width, from.height, 220);
+  const side = Math.min(from.width, from.height, 460);
   const left = from.width > from.height * 1.5 ? from.left : from.left + (from.width - side) / 2;
   const top = from.top + (from.height - side) / 2;
 
@@ -101,6 +135,10 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
     boxShadow: "0 12px 40px -8px rgba(0,0,0,.7)",
     willChange: "transform, opacity",
   } as CSSStyleDeclaration);
+  if (printed) {
+    ghost.style.overflow = "hidden";
+    ghost.appendChild(printed.cloneNode(true));
+  }
   document.body.appendChild(ghost);
 
   const dx = to.left + to.width / 2 - (left + side / 2);
@@ -109,7 +147,10 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
 
   // Thrown: across at one speed, up until gravity wins, then down into the
   // crate faster and faster, turning at the rate it left the hand with.
-  const path = throwPath(dx, dy, 46 + Math.min(70, Math.abs(dx) * 0.12));
+  // Never off the top of the screen: to a crate up there it is tossed, and
+  // arrives as it stops climbing.
+  const room = top + side / 2 + Math.min(0, dy) - (side * end) / 2 - 6;
+  const path = throwPath(dx, dy, Math.min(46 + Math.min(70, Math.abs(dx) * 0.12), Math.max(1, room)));
   const spin = Math.sign(dx || 1) * (24 + Math.min(40, Math.abs(dx) * 0.05));
   const flight = path.ms;
   const anim = ghost.animate(
@@ -145,5 +186,6 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
   // and an orphaned fixed-position node would sit over the UI forever.
   window.setTimeout(cleanup, flight + 900);
 
-  knock(target, 5, flight * 0.95);
+  hold(flight + 620);
+  knock(crate, 5, flight * 0.95);
 }

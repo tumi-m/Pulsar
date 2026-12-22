@@ -61,6 +61,9 @@ html:has(.room) .site-nav::before { opacity: 0.55; }
   }
   html:has(.room) .tab-bar::before { opacity: 0.72; }
   html[data-overlay] .tab-bar { transform: translateY(100%); opacity: 0; pointer-events: none; }
+  /* A record is on its way (lib/flyToCrate): the crate comes up to catch it, over whatever is open. */
+  html[data-catching] .tab-bar { z-index: 78; transform: none; opacity: 1; }
+  html[data-catching] .tab:not([data-crate-target]) { opacity: 0; }
 }
 .tab {
   display: flex;
@@ -75,6 +78,7 @@ html:has(.room) .site-nav::before { opacity: 0.55; }
   font-weight: 500;
   color: rgb(var(--ink-100-rgb) / 0.72);
   -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .tab svg { width: 22px; height: 22px; stroke-width: 1.8; transition: translate var(--dur-fast) var(--ease-out); }
 .tab:active svg { translate: 0 1px; }

@@ -50,7 +50,7 @@ tone, edges).
 |---|---|---|
 | Current | The player opened out: battery, board, switches, numbers, sound, core, speaker | A drum sets off a surge 1.5 seconds early, so it reaches the speaker on the beat. The horn of light over the grille is the last 2.5 seconds, spreading out. |
 | Groove | A needle in a cut with a wall for each channel | The walls are cut from the song's own spectrum; what comes toward the needle is what comes next. |
-| Sand | Grains on a driven brass plate (Chladni) | The pitch picks the figure, the loudness shakes it. |
+| Sand | Grains on a driven brass plate, lacquered black (Chladni) | The pitch picks the figure, the loudness shakes it. |
 | Fourth | The Hopf fibration: circles in a 4D sphere, cast into 3D | The beat turns it in planes that only exist in four dimensions. |
 
 Songs are read ahead of time by `lib/beat`: a preview is decoded once, its beats

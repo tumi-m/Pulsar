@@ -11,7 +11,7 @@ test("four scenes, by key and by press, and a record to put on", async ({ page }
   await boot(page, "/listen");
   await expect(page.getByRole("heading", { name: "Inside the player" })).toBeVisible();
   await page.getByRole("button", { name: "Sand" }).click();
-  await expect(page.getByRole("heading", { name: "Sand on a brass plate" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sand on a singing plate" })).toBeVisible();
   // Faster than anyone means to: the last one asked for wins.
   for (const k of "1234123412") await page.keyboard.press(k);
   await expect(page.getByRole("button", { name: "Groove" })).toHaveAttribute("aria-pressed", "true");

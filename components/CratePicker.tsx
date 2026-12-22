@@ -6,7 +6,7 @@ import { X, Plus } from "lucide-react";
 import type { Release } from "@/lib/types";
 import { getCrates, createCrate, toggleInCrate, inCrate, type Crate } from "@/lib/collection";
 import { onRequest } from "@/lib/events";
-import { flyToCrate } from "@/lib/flyToCrate";
+import { coverOf, flyToCrate } from "@/lib/flyToCrate";
 import { CrateIcon } from "./CrateIcon";
 import { useScrollLock } from "@/lib/useScrollLock";
 import { useBackClose } from "@/lib/useBackClose";
@@ -95,7 +95,7 @@ export function CratePicker() {
                       const added = toggleInCrate(c.id, release);
                       // Only on ADD. Flying artwork into the crate to say
                       // "removed" would be actively misleading.
-                      if (added) flyToCrate(e.currentTarget, release.artwork_url);
+                      if (added) flyToCrate(coverOf(release.id) ?? e.currentTarget, release.artwork_url);
                       refresh();
                       setTick((t) => t + 1);
                     }}
@@ -131,7 +131,7 @@ export function CratePicker() {
                 if (!newName.trim()) return;
                 const c = createCrate(newName);
                 const added = toggleInCrate(c.id, release);
-                if (added) flyToCrate(e.currentTarget, release.artwork_url);
+                if (added) flyToCrate(coverOf(release.id) ?? e.currentTarget, release.artwork_url);
                 setNewName("");
                 refresh();
                 setTick((t) => t + 1);
