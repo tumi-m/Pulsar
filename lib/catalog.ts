@@ -908,6 +908,7 @@ import { EXPANSION2 } from "./catalog-expansion-2";
 import { EXPANSION3 } from "./catalog-expansion-3";
 import { CHILLWAVE } from "./catalog-chillwave";
 import { labelFor } from "./labels";
+import { recordKey } from "./match";
 
 const CORE: Release[] = RELEASES.map((r, i) => ({
   id: `catalog-${String(i).padStart(3, "0")}`,
@@ -931,16 +932,19 @@ const CORE: Release[] = RELEASES.map((r, i) => ({
 
 // Merge: EXPANSION first (guaranteed-correct proxy artwork wins on
 // duplicates), then the original core entries. Newest first.
-const dedupeKey = (r: Release) =>
-  `${r.artist.toLowerCase().replace(/^the\s+/, "")}::${r.title.toLowerCase()}`;
+const kept = new Map<string, string>();
+const twins = new Map<string, string>();
 
-const seenKeys = new Set<string>();
+/** A record that was in here twice keeps one id; links to the other still work. */
+export const keptId = (id: string): string => twins.get(id) ?? id;
+
 export const CATALOG: Release[] = [...CHILLWAVE, ...EXPANSION, ...EXPANSION2, ...EXPANSION3, ...CORE]
   .filter((r) => {
-    const k = dedupeKey(r);
-    if (seenKeys.has(k)) return false;
-    seenKeys.add(k);
-    return true;
+    const k = recordKey(r.artist, r.title);
+    const first = kept.get(k);
+    if (first) twins.set(r.id, first);
+    else kept.set(k, r.id);
+    return !first;
   })
   // Tag each release with its record label (keep any explicit label first)
   .map((r) => ({ ...r, label: r.label ?? labelFor(r.artist, r.title) }))

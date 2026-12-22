@@ -69,6 +69,8 @@ const events = async (res: Response) => (await res.text()).split("\n").filter(Bo
 describe("GET /api/liner", () => {
   let asked: { tool: string; system: string; user: string }[];
   let strike: number[];
+  /** The careful reading never comes back. */
+  let slow: boolean;
   const get = async (artist: string, title: string, from = "1.1.1.1") => {
     const { GET } = await import("@/app/api/liner/route");
     const { NextRequest } = await import("next/server");
@@ -79,6 +81,7 @@ describe("GET /api/liner", () => {
     _resetMeter();
     asked = [];
     strike = [];
+    slow = false;
     vi.stubEnv("OLLAMA_BASE_URL", "https://ollama.example");
     vi.stubEnv("OLLAMA_API_KEY", "sk-liner-test");
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -90,6 +93,7 @@ describe("GET /api/liner", () => {
         const tool = b.tools[0].function.name as string;
         asked.push({ tool, system: b.messages[0].content, user: b.messages[1].content });
         if (tool === "strike") {
+          if (slow && b.think) return new Response("", { status: 400 });
           const lines = strike.map((number) => ({ number, why: "It wasn't" }));
           return Response.json({ message: { content: "", tool_calls: [{ function: { name: tool, arguments: { lines } } }] } });
         }
@@ -114,6 +118,13 @@ describe("GET /api/liner", () => {
     await get("Miles Davis", "Kind of Blue", "3.3.3.3");
     expect(asked.map((a) => a.tool)).toEqual(["print_sleeve", "strike"]);
     expect(asked[1].user).toContain("3. It was made on the moon in 1959.");
+  });
+
+  it("has it read quickly when a careful reading doesn't come back", async () => {
+    slow = true;
+    strike = [3];
+    const page = (await get("Radiohead", "Kid A")).find((e) => e.t === "notes") as { notes: Notes };
+    expect(page.notes.paragraphs[1]).not.toContain("moon");
   });
 
   it("says nothing when there is nothing left to say", async () => {

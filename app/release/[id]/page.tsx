@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getReleases } from "@/lib/supabase";
 import { getLiveFeed } from "@/lib/feed";
-import { CATALOG } from "@/lib/catalog";
+import { CATALOG, keptId } from "@/lib/catalog";
 import { SOCIAL } from "@/lib/social";
 import type { Release } from "@/lib/types";
 import { ReleasePlate } from "@/components/ReleasePlate";
@@ -24,7 +24,7 @@ export const revalidate = 300;
  */
 const findRelease = cache(async (id: string): Promise<Release | null> => {
   const byId = (list: Release[]) => list.find((r) => r.id === id) ?? null;
-  const known = byId(CATALOG);
+  const known = CATALOG.find((r) => r.id === keptId(id));
   if (known) return known;
   try {
     const hit = byId(await getReleases({ limit: 500 }));

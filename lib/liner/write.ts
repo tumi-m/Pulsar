@@ -179,25 +179,29 @@ async function strike(facts: Facts, draft: Draft, signal?: AbortSignal): Promise
   const lines: string[] = [];
   const page = draft.paragraphs.map((p) => sentences(p).map((s) => lines.push(s) - 1));
   const listen = draft.listen.map((l) => lines.push(`${l.song}: ${l.line}`) - 1);
-  const got = await answerWith<Set<number>>({
-    system: CHECKER,
-    user: `What is known:\n${facts.said}\n\nThe page:\n${lines.map((l, i) => `${i + 1}. ${l}`).join("\n")}`,
-    answer: {
-      name: "strike",
-      description: "Say which lines to strike. An empty list passes the page.",
-      parameters: { type: "object", required: ["lines"], properties: { lines: { type: "array", items: { type: "object", required: ["number", "why"], properties: { number: { type: "integer" }, why: { type: "string" } } } } } },
-    },
-    read: (args) => {
-      if (!isRecord(args) || !Array.isArray(args.lines)) return { ok: false, errors: ["lines must be a list, empty if every line stands."] };
-      return { ok: true, value: new Set(args.lines.map((l) => Number(isRecord(l) ? l.number : l) - 1)) };
-    },
-    think: true,
-    temperature: 0.1,
-    maxRounds: 2,
-    requestTimeoutMs: 60_000,
-    deadlineMs: 75_000,
-    signal,
-  });
+  const read = (think: boolean, ms: number) =>
+    answerWith<Set<number>>({
+      system: CHECKER,
+      user: `What is known:\n${facts.said}\n\nThe page:\n${lines.map((l, i) => `${i + 1}. ${l}`).join("\n")}`,
+      answer: {
+        name: "strike",
+        description: "Say which lines to strike. An empty list passes the page.",
+        parameters: { type: "object", required: ["lines"], properties: { lines: { type: "array", items: { type: "object", required: ["number", "why"], properties: { number: { type: "integer" }, why: { type: "string" } } } } } },
+      },
+      read: (args) => {
+        if (!isRecord(args) || !Array.isArray(args.lines)) return { ok: false, errors: ["lines must be a list, empty if every line stands."] };
+        return { ok: true, value: new Set(args.lines.map((l) => Number(isRecord(l) ? l.number : l) - 1)) };
+      },
+      think,
+      temperature: 0.1,
+      maxRounds: 2,
+      requestTimeoutMs: ms,
+      deadlineMs: ms,
+      signal,
+    });
+  // Slowly if there is time. A quick look is still a look, and a page nobody read isn't printed.
+  let got = await read(true, 62_000);
+  if (!got.ok && !signal?.aborted) got = await read(false, 25_000);
   if (!got.ok) return null;
   const out = got.value;
   return {
