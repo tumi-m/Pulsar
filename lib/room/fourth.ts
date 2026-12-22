@@ -157,7 +157,7 @@ export class Fourth implements Act {
 
   view(aspect: number): View {
     const tall = aspect < 0.85;
-    return { at: [this.mean.x, this.mean.y, this.mean.z], yaw: YAW, pitch: PITCH, high: this.half[1] * 1.2, wide: this.half[0] * (tall ? 1.1 : 1.3), fov: 28, yaws: 3, pitches: [-0.6, 0.8], sky: [-1.25, 0.35, 0.66], place: [41.7, 0.55, 1.5, 1], lens: { on: [this.mean.x + Math.sin(YAW) * 0.8, this.mean.y + 0.5, this.mean.z + Math.cos(YAW) * 0.8], wide: 0.004 } };
+    return { at: [this.mean.x, this.mean.y, this.mean.z], yaw: YAW, pitch: PITCH, high: this.half[1] * 1.2, wide: this.half[0] * (tall ? 1.22 : 1.3), fov: 28, yaws: 3, pitches: [-0.6, 0.8], sky: [-1.25, 0.35, 0.66], place: [41.7, 0.55, 1.5, 1], lens: { on: [this.mean.x + Math.sin(YAW) * 0.8, this.mean.y + 0.5, this.mean.z + Math.cos(YAW) * 0.8], wide: 0.004 } };
   }
 
   /** A hand turns it through the fourth dimension, and it goes on turning when let go. */

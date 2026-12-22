@@ -33,7 +33,8 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
   const up = asked || open || filtering || query !== "";
   useEffect(
     () =>
-      onRequest("pulsar-open-search", () => {
+      onRequest("pulsar-open-search", (what) => {
+        if (what === "filters") return setOpen(true);
         // In the same press, or iOS keeps its keyboard down.
         flushSync(() => setAsked(true));
         field.current?.focus({ preventScroll: true });

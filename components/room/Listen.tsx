@@ -37,6 +37,7 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
   const { current, playing, service } = usePlayerState();
   const { playFrom } = usePlayerActions();
 
+  const longest = useRef(0);
   const inside = useRef(false);
   const [opened, setOpened] = useState(false);
   // The names of the layers ride beside them. Sixty times a second, so not through React.
@@ -51,12 +52,14 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
     if (all > 0.5 !== inside.current) setOpened((inside.current = all > 0.5));
     // With room for it they stand in a line, clear of the player, each at the end of a rule from its layer.
     const line = by.get("edge");
-    const column = line && wide >= 900 ? Math.min(line.x, wide - 120) : 0;
+    // On a phone, down the right-hand edge, where the player has stood aside for them.
+    if (wide < 768 && !longest.current) longest.current = Math.max(...kids.map((c) => c.offsetWidth - 22));
+    const column = wide < 768 ? wide - longest.current - 18 : line && wide >= 900 ? Math.min(line.x, wide - 120) : 0;
     for (const c of kids) {
       const m = by.get(c.dataset.name!);
       c.style.opacity = m ? String(all) : "0";
       if (!m) continue;
-      const x = Math.min(m.x, wide - c.offsetWidth - 10);
+      const x = column ? Math.min(m.x, column - 18) : Math.min(m.x, wide - c.offsetWidth - 10);
       c.style.setProperty("--rule", `${column ? Math.max(18, Math.round(column - x)) : 16}px`);
       c.style.transform = `translate3d(${Math.round(x * 2) / 2}px, ${Math.round((m.y - 12) * 2) / 2}px, 0)`;
     }
@@ -97,9 +100,10 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
     const measure = () => {
       const el = said.current;
       if (!el) return;
+      const keys = window.innerHeight - (acts.current?.getBoundingClientRect().top ?? window.innerHeight);
       const bar = Math.max(0, window.innerHeight - (acts.current?.getBoundingClientRect().bottom ?? window.innerHeight) - 14);
       const narrow = window.innerWidth < 768;
-      foot(narrow ? (still ? bar : window.innerHeight - el.getBoundingClientRect().top - 12) : bar * 0.7, narrow || still ? 0 : Math.max(0, 0.13 * (window.innerWidth - 600)));
+      foot(narrow ? (still ? bar : window.innerHeight - el.getBoundingClientRect().top - 12) : still ? bar * 0.7 : keys, narrow ? (act === "current" && opened ? -0.085 * window.innerWidth : 0) : still ? 0 : Math.max(0, 0.13 * (window.innerWidth - 600)));
     };
     measure();
     const late = window.setTimeout(measure, 480);
@@ -111,7 +115,7 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [foot, still, act, current]);
+  }, [foot, still, act, current, opened]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

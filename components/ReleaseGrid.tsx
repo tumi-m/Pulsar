@@ -15,6 +15,8 @@ import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
 import {
   buildAllSectionHeaders,
+  SECTION_MIN,
+  SECTION_ROW,
   clampCols,
   colsForWidth,
   computeCols,
@@ -27,6 +29,7 @@ import {
 import { createVisibleTracker, measure, play as playFlip } from "@/lib/flipGrid";
 import { DUR, SPRING, useReducedMotion } from "@/lib/motion";
 import { useLean } from "@/lib/physics";
+import { SlidersHorizontal } from "lucide-react";
 import { on, onRequest, request } from "@/lib/events";
 import { lazyPanel } from "@/lib/lazyPanel";
 import { loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
@@ -720,7 +723,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   // searching; CSS shows the level html[data-group] names (iOS Photos-style:
   // the further you zoom out, the coarser — day → month → year).
   const showHeaders = view === "latest" && !searching;
-  const headers = useMemo(() => (showHeaders ? buildAllSectionHeaders(filtered) : []), [filtered, showHeaders]);
+  const headers = useMemo(() => (showHeaders ? buildAllSectionHeaders(filtered, SECTION_MIN, SECTION_ROW) : []), [filtered, showHeaders]);
 
   /* ── Entrances ─────────────────────────────────────────────────
      Server HTML is the final state: the tiles there never fade in. Only tiles
@@ -1012,7 +1015,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                       freezeTaste(profileRef.current);
                       resetPage();
                     }}
-                    className="well h-11 w-full rounded-full px-4 text-[14px] font-medium"
+                    className="well well-list h-11 w-full rounded-full px-4 text-[14px] font-medium"
                   >
                     <option value="">All labels</option>
                     {labels.map((l) => (
@@ -1052,6 +1055,21 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
               : `${filtered.length} release${filtered.length === 1 ? "" : "s"} found.`
             : ""}
         </p>
+
+        {shown.length > 0 && (
+          <div className="wall-head">
+            <h2 className="sec-h-label">
+              <span className="sec-h-title">{query.trim() ? "Found" : activeGenre ?? VIEWS.find((v) => v.id === view)?.label ?? "Latest"}</span>
+              <span className="sec-h-count">
+                {filtered.length} {filtered.length === 1 ? "record" : "records"}
+              </span>
+            </h2>
+            <button type="button" onClick={() => request("pulsar-open-search", "filters")} className="deck-key press-key flex h-11 items-center gap-2 px-4 text-[14px] font-medium">
+              <SlidersHorizontal size={16} strokeWidth={2.2} aria-hidden />
+              Filter
+            </button>
+          </div>
+        )}
 
         {/* The grid: one tree for the whole visit. Columns, grouping, search,
             the album push and pinch never change a tile's parent or key; the

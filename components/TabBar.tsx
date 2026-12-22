@@ -33,7 +33,7 @@ export function TabBar() {
         <GalleryVerticalEnd aria-hidden />
         Clips
       </Link>
-      <button type="button" className="tab" onClick={() => open(() => request("pulsar-open-search"))}>
+      <button type="button" className="tab" onClick={() => open(() => request("pulsar-open-search", "field"))}>
         <Search aria-hidden />
         Search
       </button>

@@ -56,6 +56,8 @@ export function LevelMeter({
     const engine = new AudioEngine({ bands: bars });
 
     // Canvas can't read CSS custom properties, so resolve the palette once.
+    // …nor "currentColor": it paints black.
+    const ink = color === "currentColor" ? getComputedStyle(canvas).color : color;
     const root = getComputedStyle(document.documentElement);
     const tone = (name: string, fallback: string) => root.getPropertyValue(name).trim() || fallback;
     const LED = {
@@ -135,7 +137,7 @@ export function LevelMeter({
 
         const barH = Math.max(dpr, heights[i] * h);
         const y = h - barH;
-        ctx.fillStyle = color;
+        ctx.fillStyle = ink;
         // Rounded caps read as a meter; square ones read as a chart.
         const r = Math.min(barW / 2, dpr * 1.5);
         ctx.beginPath();

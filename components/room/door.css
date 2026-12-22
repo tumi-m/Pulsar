@@ -30,7 +30,6 @@
   align-items: flex-start;
   justify-content: center;
 }
-@media (min-width: 1280px) { .door-words { padding: 0 9vw; } }
 @media (max-width: 767px) {
   .door { height: auto; margin-bottom: 20px; }
   .door-view {
@@ -46,5 +45,5 @@
     -webkit-mask-image: linear-gradient(180deg, transparent, #000 14%, #000 54%, transparent 86%);
     mask-image: linear-gradient(180deg, transparent, #000 14%, #000 54%, transparent 86%);
   }
-  .door-words { height: auto; margin-top: -30vw; padding: 0 20px 24px; }
+  .door-words { height: auto; margin-top: -30vw; padding: 0 16px 24px; }
 }

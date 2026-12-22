@@ -7,7 +7,6 @@ export function RoomDoor() {
     <section aria-labelledby="room" className="door">
       <picture>
         <source media="(max-width: 767px)" srcSet="/room/current-tall.webp" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/room/current-wide.webp" alt="" width={1600} height={1000} loading="lazy" decoding="async" className="door-view" />
       </picture>
       <div className="door-words">

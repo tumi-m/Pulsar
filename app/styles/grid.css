@@ -51,7 +51,7 @@ html {
   /* Ungrouped: the taste spans (2×1, 2×2) with dense packing. */
   grid-auto-flow: row dense;
   gap: 14px;
-  padding: 14px;
+  padding: 14px 16px;
   /* One-finger scroll stays the browser's; two-finger pinch is the grid's
      (the page itself never pinch-zooms over the grid). */
   touch-action: pan-y;
@@ -110,8 +110,8 @@ html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .sec-h + .tile {
      below the control band (z-chrome). */
   z-index: 30;
   /* Bleed to the grid's edges, over its side padding. */
-  margin: 0 -14px;
-  padding: 20px 14px 14px;
+  margin: 0 -16px;
+  padding: 20px 16px 14px;
   background: linear-gradient(180deg, var(--veil) 62%, transparent);
 }
 @media (min-width: 768px) {
@@ -146,7 +146,7 @@ html[data-group="year"] .sec-h[data-level="year"] {
        it is at the top of the screen when that is. */
     margin: -56px 0 -144px;
     pointer-events: none;
-    background: linear-gradient(180deg, var(--veil) 78%, color-mix(in oklab, var(--veil) 70%, transparent) 90%, transparent);
+    background: linear-gradient(180deg, transparent, var(--veil) 52px, var(--veil) 78%, color-mix(in oklab, var(--veil) 70%, transparent) 90%, transparent);
     opacity: 0;
     transition: opacity var(--dur-base) var(--ease-out);
   }
@@ -166,6 +166,16 @@ html[data-group="year"] .sec-h[data-level="year"] {
   letter-spacing: -0.03em;
   line-height: 1.2;
 }
+/* Too few columns for dates: one heading for the whole wall, and the way to change what is on it. */
+.wall-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 16px 2px;
+}
+@media (min-width: 768px) { .wall-head { padding: 18px 28px 0; } }
+@media (min-width: 1024px) { .wall-head { display: none; } }
 .sec-h-count {
   font-size: 14px;
   font-weight: 500;

@@ -83,7 +83,7 @@ html:has(.room-view[data-on]) .sky { visibility: hidden; transition: visibility 
 @media (max-width: 767px) {
   .room-words::before {
     inset: -90px -20px -260px;
-    background: linear-gradient(180deg, transparent, rgb(var(--deck-900-rgb) / 0.62) 84px, rgb(var(--deck-900-rgb) / 0.78));
+    background: linear-gradient(180deg, transparent, rgb(var(--deck-900-rgb) / 0.74) 84px, rgb(var(--deck-900-rgb) / 0.88));
   }
 }
 .room-title {

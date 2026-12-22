@@ -91,18 +91,18 @@
     inset: 56px auto auto;
     transform: none;
   }
-  /* What scrolls under it goes into the night first. */
+  /* What scrolls under it goes into the night first: soft at its top too, since it is up before it is quite there. */
   .search-bar::before {
     content: "";
     position: absolute;
     z-index: -1;
     inset: -56px 0 -14px;
     pointer-events: none;
-    background: linear-gradient(180deg, var(--veil) 84%, transparent);
+    background: linear-gradient(180deg, transparent, var(--veil) 52px, var(--veil) 84%, transparent);
     opacity: 0;
     transition: opacity var(--dur-base) var(--ease-out);
   }
-  html[data-hero-out] .search-bar::before { opacity: 1; }
+  html[data-wall] .search-bar::before { opacity: 1; }
   .search-strip {
     gap: 14px;
     height: 60px;

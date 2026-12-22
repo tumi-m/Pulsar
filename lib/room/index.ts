@@ -162,10 +162,10 @@ export class Room {
     this.arm = 0;
   }
 
-  /** How much of the foot of the page is spoken for, in pixels, and how far to stand aside for words on the left. */
+  /** How much of the foot of the page is spoken for, in pixels, and how far to stand aside for words on the left (or, less than nothing, on the right). */
   setFoot(px: number, left = 0) {
     this.toFoot = clamp(px, 0, this.h * 0.55);
-    this.toLeft = clamp(left, 0, this.w * 0.2);
+    this.toLeft = clamp(left, -this.w * 0.2, this.w * 0.2);
     if (this.o.still || !this.arm) [this.foot, this.left] = [this.toFoot, this.toLeft];
   }
   /** The name of the site and its keys, over the top of it. */
@@ -245,7 +245,8 @@ export class Room {
     const first = this.arm === 0;
     this.camera.fov = v.fov;
     const half = Math.tan((v.fov * Math.PI) / 360);
-    const arm = Math.max((v.high / half) * (this.h / clear), v.wide / half / aspect);
+    // Standing aside for the words leaves less room on the other side.
+    const arm = Math.max((v.high / half) * (this.h / clear), ((v.wide / half / aspect) * this.w) / (this.w - Math.abs(this.left) * 2));
     this.arm = first ? arm : damp(this.arm, arm, 3, dt);
     if (first) this.view = v;
     else {

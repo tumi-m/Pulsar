@@ -58,7 +58,8 @@ async function open(w, h, act, song) {
       // pixel over from the last, laid on one plate. Quick things blur, edges don't step.
       const plate = new OffscreenCanvas(w, h);
       const ink = plate.getContext("2d");
-      window.shoot = async ({ t, shutter, moments }) => {
+      window.shoot = async ({ t, shutter, moments: least }) => {
+        const moments = window.films[act]?.opened(t % 24, h, least) ?? least;
         for (let k = 0; k < moments; k++) {
           window.go(t + (k / moments) * shutter, 1 / 60);
           const v = window.room.camera.view;
@@ -108,7 +109,7 @@ if (mode === "frames") {
     fpsText.split(",").map(async (t) => {
       const page = await open(w, h, scene, true);
       await page.evaluate(roll, 24 + Number(t));
-      writeFileSync(resolve(root, out.replace("%s", t)), Buffer.from(await page.evaluate((t) => window.shoot(t), { t: 24 + Number(t), shutter: 1 / 60, moments: 1 }), "base64"));
+      writeFileSync(resolve(root, out.replace("%s", t)), Buffer.from(await page.evaluate((t) => window.shoot(t), { t: 24 + Number(t), shutter: 0.4 / 30, moments: Number(process.env.MOMENTS ?? 1) }), "base64"));
       await page.done();
     })
   );
@@ -142,7 +143,7 @@ if (mode === "frames") {
       // Once round first, so springs and sand are where the last frame leaves them.
       await page.evaluate(roll, 24 + from / fps);
       for (let i = from; i < to; i++) {
-        const shot = await page.evaluate((t) => window.shoot(t), { t: 24 + i / fps, shutter: 0.5 / fps, moments: Number(moments) });
+        const shot = await page.evaluate((t) => window.shoot(t), { t: 24 + i / fps, shutter: 0.4 / fps, moments: Number(moments) });
         writeFileSync(resolve(dir, `${String(i).padStart(5, "0")}.jpg`), Buffer.from(shot, "base64"));
         if (lane === 0 && i % 30 === 0) console.log(`${i - from}/${to - from}`);
       }

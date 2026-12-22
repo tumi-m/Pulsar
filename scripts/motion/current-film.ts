@@ -12,11 +12,11 @@ const STOPS: Stop[] = [
   { t: 0, ...SHUT },
   { t: 0.9, ...SHUT },
   { t: 2.9, ...OPEN },
-  { t: 5.1, at: [-0.05, -3.3, 0.6], yaw: 0.66, pitch: 0.24, high: 1.62, wide: 1.3, sharp: [0, -3.1, 1.3], soft: 0.006 },
-  { t: 7.7, at: [0.05, -2.02, 0], yaw: 0.4, pitch: 0.42, high: 1.5, wide: 1.2, sharp: [0, -1.7, 0.6], soft: 0.007 },
-  { t: 9.9, at: [0, -1.0, 0], yaw: 0.2, pitch: 0.42, high: 1.4, wide: 1.12, sharp: [0, -0.74, 0.5], soft: 0.006 },
-  { t: 11.9, at: [0, -0.26, 0], yaw: 0.02, pitch: 0.36, high: 1.2, wide: 0.96, sharp: [0, 0.2, 0.3], soft: 0.006 },
-  { t: 14, at: [0, 0.94, 0], yaw: -0.16, pitch: 0.2, high: 1.36, wide: 1.08, sharp: [0, 1.1, 0.4], soft: 0.006 },
+  { t: 5.3, at: [1.28, -3.62, 0.7], yaw: 0.36, pitch: 0.27, high: 1.02, wide: 0.84, sharp: [1.6, -3.4, 0.8], soft: 0.004 },
+  { t: 7.8, at: [0.05, -2.02, 0], yaw: 0.4, pitch: 0.42, high: 1.5, wide: 1.2, sharp: [0, -1.7, 0.6], soft: 0.0045 },
+  { t: 9.9, at: [0, -1.0, 0], yaw: 0.2, pitch: 0.42, high: 1.4, wide: 1.12, sharp: [0, -0.74, 0.5], soft: 0.004 },
+  { t: 11.9, at: [0, -0.26, 0], yaw: 0.02, pitch: 0.36, high: 1.2, wide: 0.96, sharp: [0, 0.2, 0.3], soft: 0.004 },
+  { t: 14, at: [0, 0.94, 0], yaw: -0.16, pitch: 0.2, high: 1.36, wide: 1.08, sharp: [0, 1.1, 0.4], soft: 0.004 },
   { t: 16.7, at: [0.12, 3.1, 0], yaw: 0.04, pitch: 0.3, high: 2.9, wide: 2.56, sharp: [0, 3.2, 0.8], soft: 0.0036 },
   { t: 18.7, at: [0.05, 2.6, 0], yaw: 0.26, pitch: 0.22, high: 3.5, wide: 2.95, sharp: [0, 3, 1], soft: 0.0032 },
   { t: 21, ...OPEN },
@@ -46,10 +46,20 @@ export function shot(t: number, base: View): View {
   return { ...base, at: [out[0], out[1], out[2]], yaw: out[3], pitch: out[4], high: Math.exp(out[5]), wide: Math.exp(out[6]), lens: { on: [out[7], out[8], out[9]], wide: out[10] } };
 }
 
+/** How many times to open the shutter for the frame at `t`, `h` pixels high: enough that what moves is a blur and not a row of copies. */
+export function opened(t: number, h: number, least: number): number {
+  const base = { at: [0, 0, 0], yaw: 0, pitch: 0, high: 1, wide: 1 } as unknown as View;
+  const [a, b] = [shot(t, base), shot(Math.min(24, t + 1 / 30), base)];
+  const slid = Math.hypot(...a.at.map((n, i) => n - b.at[i])) / a.high + Math.hypot(a.yaw - b.yaw, a.pitch - b.pitch) * 0.9 + Math.abs(Math.log(a.high / b.high)) * 0.8;
+  // The player opening and shutting, which the camera knows nothing of.
+  const lid = (t > 0.9 && t < 2.7) || (t > 21.6 && t < 23.1) ? 22 : 0;
+  return Math.min(10, Math.max(least, Math.ceil(((slid * h) / 2 + lid) / 3)));
+}
+
 /** What is being looked at, for as long as it is. */
 const SAID: [from: number, to: number, name: string, says: string][] = [
-  [3.9, 6.2, "Electrons", "leave the battery"],
-  [6.7, 8.8, "Switches", "open and shut as they pass"],
+  [4.2, 6.4, "Electrons", "leave the battery"],
+  [6.9, 8.8, "Switches", "open and shut as they pass"],
   [9.1, 10.9, "Numbers", "are what the switches spell"],
   [11.2, 12.8, "Sound", "is what the numbers draw"],
   [13.2, 15.1, "Core", "where it all adds up"],

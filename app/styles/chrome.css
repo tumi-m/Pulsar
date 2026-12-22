@@ -24,8 +24,6 @@
 }
 html:not([data-hero-out]):has(.hero) .site-nav::before,
 html:has(.clips) .site-nav::before { opacity: 0; }
-/* On the wall the controls under it bring the night (search.css): two would dim the first of them. */
-@media (min-width: 1024px) { html[data-wall]:has(.search-bar) .site-nav::before { opacity: 0; } }
 .wordmark {
   font-size: 23px;
   font-weight: 420;
@@ -357,8 +355,23 @@ html:is([data-hidden], [data-scrolling], [data-overlay], [data-hero-out]) .hero-
   inset: 0;
   overflow: hidden;
   border-radius: 6px;
-  box-shadow: 0 34px 80px rgb(4 2 16 / 0.55), 0 0 110px -18px color-mix(in srgb, var(--sky-low) 70%, transparent);
+  box-shadow: 0 34px 80px rgb(4 2 16 / 0.55);
 }
+/* Its light, round and behind both: a shadow this soft still shows its corners. */
+.float-sleeve::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -42% -58% -42% -36%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--sky-low) 46%, transparent), color-mix(in srgb, var(--sky-low) 20%, transparent) 52%, transparent);
+  pointer-events: none;
+}
+/* What is under the record keeps to the record's own two columns (RecordMore). */
+.record-cols { display: grid; gap: 48px 56px; }
+@media (min-width: 768px) {
+  .record-cols { grid-template-columns: calc(clamp(240px, 27vw, 380px) + clamp(60px, 7vw, 100px)) minmax(0, 1fr); }
+}
+@media (min-width: 1024px) { .record-cols { column-gap: 80px; } }
 .float-disc {
   position: absolute;
   inset: 2%;

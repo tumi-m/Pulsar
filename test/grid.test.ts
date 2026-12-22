@@ -11,6 +11,8 @@ import {
   relativeDayLabel,
   buildDateSections,
   buildAllSectionHeaders,
+  SECTION_MIN,
+  SECTION_ROW,
   rangeLabel,
   GRID_MIN,
   GRID_MAX,
@@ -274,6 +276,25 @@ describe("buildAllSectionHeaders — every level, for one flat grid", () => {
     const items = [..."abcd"].map((t) => rel("A", t, "2026-07-28")).concat(rel("B", "e", "2026-07-27"));
     const days = buildAllSectionHeaders(items, { ...EACH, day: 3 }).filter((h) => h.level === "day");
     expect(days.map((h) => [h.beforeIndex, h.count])).toEqual([[0, 4], [4, 1]]);
+  });
+
+  it("given the columns, a section runs on to the end of its last row, so none leaves a hole", () => {
+    const items = Array.from({ length: 80 }, (_, i) => rel("A", `r${i}`, `20${String(24 - Math.floor(i / 9)).padStart(2, "0")}-${String(12 - Math.floor((i % 9) / 2)).padStart(2, "0")}-01`));
+    const hs = buildAllSectionHeaders(items, SECTION_MIN, SECTION_ROW);
+    for (const level of ["day", "month", "year"] as const) {
+      const own = hs.filter((h) => h.level === level);
+      expect(own.length).toBeGreaterThan(2);
+      // The first of each is two by two: three places more than its count.
+      for (const h of own.slice(0, -1)) expect((h.count + 3) % SECTION_ROW[level]).toBe(0);
+      expect(own.reduce((n, h) => n + h.count, 0)).toBe(80);
+      expect(new Set(own.map((h) => h.key)).size).toBe(own.length);
+    }
+  });
+
+  it("one date alone is never cut in two, however many rows it fills", () => {
+    const items = Array.from({ length: 40 }, (_, i) => rel("A", `r${i}`, "2026-07-28"));
+    const days = buildAllSectionHeaders(items, SECTION_MIN, SECTION_ROW).filter((h) => h.level === "day");
+    expect(days.map((h) => h.count)).toEqual([40]);
   });
 
   it("undated records never join a dated section", () => {

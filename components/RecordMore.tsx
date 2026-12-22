@@ -7,15 +7,24 @@ import { genreBucket } from "@/lib/utils";
 import { Artwork } from "./Artwork";
 import { PLATFORMS } from "./platforms";
 
+const YEAR = (d: string) => Number(d.slice(0, 4)) || 0;
+/** What kind each record is, worked out once: it takes a page of rules to say. */
+let kinds: Map<Release, ReturnType<typeof genreBucket>> | null = null;
+
 /** The artist's own first, then the same kind of music, nearest in time. Never the record you're on. */
 export function shelfFor(r: Release, limit = 6): Release[] {
-  const others = CATALOG.filter((c) => c.id !== r.id && !(sameArtist(c.artist, r.artist) && c.title === r.title));
-  const own = others.filter((c) => sameArtist(c.artist, r.artist));
-  const year = (d: string) => Number(d.slice(0, 4)) || 0;
+  kinds ??= new Map(CATALOG.map((c) => [c, genreBucket(c.genre)]));
   const kind = genreBucket(r.genre);
-  const near = others
-    .filter((c) => kind && genreBucket(c.genre) === kind && !own.includes(c))
-    .sort((a, b) => Math.abs(year(a.release_date) - year(r.release_date)) - Math.abs(year(b.release_date) - year(r.release_date)));
+  const own: Release[] = [];
+  const near: Release[] = [];
+  for (const c of CATALOG) {
+    if (c.id === r.id) continue;
+    if (sameArtist(c.artist, r.artist)) {
+      if (c.title !== r.title) own.push(c);
+    } else if (kind && kinds.get(c) === kind) near.push(c);
+  }
+  const from = YEAR(r.release_date);
+  near.sort((x, y) => Math.abs(YEAR(x.release_date) - from) - Math.abs(YEAR(y.release_date) - from));
   // One each: a shelf by one artist is what "own" was for.
   const seen = new Set<string>();
   const rest = near.filter((c) => !seen.has(c.artist) && seen.add(c.artist));
@@ -50,12 +59,12 @@ export function RecordMore({ release }: { release: Release }) {
   const made = artistProfile(release.artist);
   const shelf = shelfFor(release);
   return (
-    <div className="mx-auto max-w-[1220px] px-5 pb-[calc(var(--page-foot)_+_56px)] pt-6 md:pt-10">
-      <div className="grid gap-x-14 gap-y-12 md:grid-cols-2">
+    <div className="mx-auto max-w-[1252px] px-5 pb-[calc(var(--page-foot)_+_56px)] pt-6 md:px-9 md:pt-10">
+      <div className="record-cols">
         {services.length > 0 && (
           <section>
             <h2 className="album-h !mb-3">Hear all of it</h2>
-            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
               {services.map((p) => (
                 <a
                   key={p.key}

@@ -23,7 +23,7 @@ export function TasteInvite() {
   };
 
   return (
-    <section ref={ref} aria-labelledby="taste" className="taste-invite mx-auto max-w-[1720px] px-4 pb-12 md:px-7 md:pb-16">
+    <section ref={ref} aria-labelledby="taste" className="taste-invite mx-auto max-w-[1720px] px-4 pb-14 md:px-7 md:pb-20">
       <h2 id="taste" className="font-wide text-[24px] font-light tracking-[-0.035em] md:text-[25px] md:tracking-[-0.03em]">
         Which one feels like you?
       </h2>

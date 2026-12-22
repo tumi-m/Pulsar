@@ -221,6 +221,14 @@ const LEVELS: readonly SectionLevel[] = ["year", "month", "day"];
  * page four-fifths empty. Sparse neighbours share a header with a range.
  */
 export const SECTION_MIN: Readonly<Record<SectionLevel, number>> = { day: 9, month: 11, year: 13 };
+/**
+ * How many columns each level is shown at (GROUP_THRESHOLDS; by year there is
+ * a wider one too, only ever by pinching). A section ends where its last row
+ * is full, so a new date never leaves half a row of night behind it.
+ */
+export const SECTION_ROW: Readonly<Record<SectionLevel, number>> = { day: 5, month: 6, year: 7 };
+/** Each section's newest record is two by two: three places more than its count. */
+const LEAD = 3;
 
 /** "August – November 2024", "Dec 12 – Dec 20, 2024", "2019 – 2023": oldest to newest. */
 export function rangeLabel(newest: string, oldest: string, level: SectionLevel): string {
@@ -243,6 +251,8 @@ export function rangeLabel(newest: string, oldest: string, level: SectionLevel):
  * A header goes before the first item of a date, once the section before it
  * holds at least `min` records; until then the date joins that section and
  * its label becomes a range. Undated records never join a dated section.
+ * Given the columns (`row`), it also runs on to the end of its last row, and
+ * a date may be shared between two sections; one date alone is never cut up.
  *
  * Ordered by position, and at the same position year → month → day, the
  * order the grid interleaves them in.
@@ -254,6 +264,7 @@ export function rangeLabel(newest: string, oldest: string, level: SectionLevel):
 export function buildAllSectionHeaders(
   releases: readonly Release[],
   min: Readonly<Record<SectionLevel, number>> = SECTION_MIN,
+  row?: Readonly<Record<SectionLevel, number>>,
 ): SectionHeaderPos[] {
   const out: SectionHeaderPos[] = [];
   const open: Partial<Record<SectionLevel, { h: SectionHeaderPos; newest: string; last: string }>> = {};
@@ -264,8 +275,10 @@ export function buildAllSectionHeaders(
       const cur = open[level];
       if (cur) {
         const same = cur.last === key;
-        const joins = cur.h.count < min[level] && key !== UNDATED && cur.last !== UNDATED;
-        if (same || joins) {
+        const flush = !row || (cur.h.count + LEAD) % row[level] === 0;
+        const full = cur.h.count >= min[level] && flush;
+        const joins = !full && key !== UNDATED && cur.last !== UNDATED;
+        if ((same && !(row && full && cur.h.range)) || joins) {
           cur.h.count++;
           if (!same) {
             cur.last = key;

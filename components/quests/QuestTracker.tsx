@@ -22,10 +22,13 @@ export function QuestTracker() {
       aria-label={`Quest: ${quest.title}, ${done} of ${total} steps done`}
       className="lcd press-key hidden h-10 flex-shrink-0 items-center gap-2 overflow-hidden px-3 font-mono text-[14px] font-semibold tabular-nums min-[360px]:flex"
     >
-      <span className="hidden md:inline">Quest</span>
-      <span key={done} className="quest-count">
-        {done}/{total}
-      </span>
+      {/* Nought out of four says nothing to anyone who hasn't begun. */}
+      <span className={done ? "hidden md:inline" : undefined}>Quest</span>
+      {done > 0 && (
+        <span key={done} className="quest-count">
+          {done}/{total}
+        </span>
+      )}
     </button>
   );
 }

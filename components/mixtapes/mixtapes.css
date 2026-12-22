@@ -54,7 +54,7 @@
   flex: 0 0 min(52vw, 232px);
   scroll-snap-align: start;
 }
-.tape-shelf .tape > span:not(.tape-photo) { padding: 0 10px; }
+.tape-shelf .tape > span:not(.tape-photo) { padding-right: 12px; }
 @media (min-width: 768px) {
   .tape-shelf { gap: 20px; padding: 16px 28px 12px; scroll-padding-left: 28px; }
   .tape-shelf .tape { flex-basis: 236px; }

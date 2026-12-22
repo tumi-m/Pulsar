@@ -496,7 +496,7 @@ export function NowPlayingBar() {
                       {/* The one thing on the bar that moves with the music,
                           at the foot of the sleeve. */}
                       {playing && (
-                        <span className="pointer-events-none absolute inset-x-1 bottom-1 h-3">
+                        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[26px] bg-gradient-to-t from-deck/75 to-transparent px-[9px] pb-[6px] pt-[8px]">
                           <LevelMeter
                             playing={playing && scrub === null}
                             getSound={getSound}

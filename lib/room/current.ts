@@ -2,8 +2,8 @@
  * Current: a pocket player lifted apart in the air, with what goes on inside it
  * running from the bottom to the top.
  *
- * Electrons leave the four corners of the board along its copper, climb
- * through the switches, the numbers those switches hold and the sound those
+ * Electrons leave the batteries by the contacts at their flat ends, rise to
+ * the four corners of the board, run in along its copper, climb through the switches, the numbers those switches hold and the sound those
  * numbers stand for, meet in the core, drive the speaker, and go back down the
  * leads to where they began. They never leave: what comes out is only the push
  * they gave the air.
@@ -19,14 +19,15 @@ import { canvas, colourTexture, grainTexture } from "@/lib/orbit/textures";
 import { clamp, damp, mix, ROUND, scrap, sequence, smooth, TAU, type Act, type Feed, type Look, type View } from "./kit";
 
 /** Where each part of the way round begins, 0 to 1. */
-const VIA = 0.26;
+const COPPER = 0.12;
+const VIA = 0.28;
 const CORE = 0.55;
 const COIL = 0.64;
 /** Seconds from the board to the speaker. */
 const CLIMB = 1.5;
 const SURGES = 8;
 const PATHS = 14;
-const POINTS = 128;
+const POINTS = 160;
 
 /** Heights when it is open, and when it is shut. */
 const OPEN = { shell: -3.62, board: -2.7, switches: -1.76, numbers: -0.78, sound: 0.1, core: 1.08, driver: 2.12, top: 2.95 };
@@ -34,7 +35,9 @@ const SHUT = { shell: -0.42, board: -0.2, switches: -0.12, numbers: -0.09, sound
 type Layer = keyof typeof OPEN;
 const LAYERS = Object.keys(OPEN) as Layer[];
 
-const BODY = { w: 5, d: 3.5 };
+const BODY = { w: 5, d: 3.5, deep: 0.2 };
+/** A battery: how thick, and how high its middle lies in the case. The board has to close over it. */
+const CELL = { r: 0.3, y: -0.13, z: 0.62, end: 1.36 };
 /** How big the core is. */
 const HEART = 0.43;
 const BOARD = { w: 4.4, d: 3, px: 340 };
@@ -78,13 +81,16 @@ void main(){
   float ang = aRnd * 6.283 + s * 34.0;
   a += vec3(cos(ang), 0.0, sin(ang)) * free * (0.025 + 0.03 * g) * (0.4 + aRnd) + aOff * step(${COIL.toFixed(2)}, s);
   vec4 mv = modelViewMatrix * vec4(a, 1.0); gl_Position = projectionMatrix * mv;
-  float r = (0.024 + 0.022 * aRnd) * (1.0 + g * 1.1);
+  float r = (0.024 + 0.022 * aRnd) * (1.0 + g * (s < ${VIA.toFixed(2)} ? 0.25 : 1.1));
   gl_PointSize = clamp(r * uScale / -mv.z, 1.5, 60.0);
-  vHot = g; vA = (uIdle + g * 1.3) * (0.55 + 0.45 * aRnd); }`;
+  vHot = g; vA = (uIdle + g * 1.3) * (0.55 + 0.45 * aRnd) * smoothstep(0.0, 0.012, s) * smoothstep(1.0, 0.985, s); }`;
 const GRAIN_FRAG = /* glsl */ `
 uniform vec3 uHot, uCoolHot; varying float vA; varying float vHot;
 void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; float a = exp(-r * r * 5.0) - 0.0068; if (a <= 0.0) discard;
   vec3 c = mix(uCoolHot, uHot, clamp(vHot * 1.6, 0.0, 1.0)); gl_FragColor = vec4((c * 2.2 + vec3(1.0, 0.9, 0.8) * exp(-r * r * 26.0) * 3.0) * a * vA, 1.0); }`;
+
+/** How far off each electron is, for the lens (finish.ts): light alone leaves no depth, and they went as soft as the sky behind them. */
+const GRAIN_FAR = `void main(){ if (length(gl_PointCoord - 0.5) > 0.3) discard; gl_FragColor = vec4(0.0); }`;
 
 /** Ones and noughts, drawn from their shapes so they are sharp at any size. */
 const DIGITS = /* glsl */ `
@@ -225,7 +231,7 @@ export class Current implements Act {
       this.layer[on].add(p);
       this.marks.set(name, p);
     };
-    mark("Electrons", "board", 2.05, 0.05, -0.35);
+    mark("Electrons", "shell", 1.78, 0.1, CELL.z);
     mark("Switches", "switches", 1.25, 0, -0.5);
     mark("Numbers", "numbers", 1.06, 0, -0.4);
     mark("Sound", "sound", 0.9, 0, -0.35);
@@ -287,9 +293,24 @@ export class Current implements Act {
         false,
         "centripetal"
       );
+      // Off the flat end, up the contact, and across the gap to its own pad.
+      const lip = p.shell + 0.36;
+      const off = new THREE.CatmullRomCurve3(
+        [
+          new THREE.Vector3(side * (CELL.end - 0.02), p.shell + CELL.y, side * CELL.z),
+          new THREE.Vector3(side * 1.6, p.shell + CELL.y + 0.02, side * CELL.z + (k - 3) * 0.03),
+          new THREE.Vector3(side * 1.67, p.shell + CELL.y + 0.14, side * CELL.z + (k - 3) * 0.05),
+          new THREE.Vector3(side * 1.67, lip, side * CELL.z + (k - 3) * 0.055),
+          new THREE.Vector3(side * 1.86, mix(lip, p.board, 0.5), mix(side * CELL.z, z0, 0.6)),
+          new THREE.Vector3(side * 2.02, p.board + 0.045, z0),
+        ],
+        false,
+        "centripetal"
+      );
       for (let j = 0; j < POINTS; j++) {
         const s = j / (POINTS - 1);
-        if (s < VIA) v.copy(run.getPointAt(s / VIA)).setY(p.board + 0.045);
+        if (s < COPPER) off.getPointAt(s / COPPER, v);
+        else if (s < VIA) v.copy(run.getPointAt((s - COPPER) / (VIA - COPPER))).setY(p.board + 0.045);
         else if (s < CORE) climb.getPointAt((s - VIA) / (CORE - VIA), v);
         else if (s < COIL) coil.getPointAt((s - CORE) / (COIL - CORE), v);
         else home.getPointAt(Math.min(1, (s - COIL) / (1 - COIL)), v);
@@ -302,10 +323,10 @@ export class Current implements Act {
   /** Puts every layer, and the way through them, where the lid says. */
   private lay() {
     const at = {} as Record<Layer, number>;
-    // From the top down, each a little after the one above, and past its place and back.
+    // From both ends in: what has furthest to go leaves first, so nothing is ever pushed through what is over it.
     LAYERS.forEach((name, i) => {
-      const late = (LAYERS.length - 1 - i) * 0.045;
-      const t = smooth(clamp((this.open - late) / (1 - 0.32)));
+      const late = Math.min(i, LAYERS.length - 1 - i) * 0.09;
+      const t = smooth(clamp((this.open - late) / (1 - 0.3)));
       at[name] = mix(SHUT[name], OPEN[name], t);
     });
     const bob = this.hop.x;
@@ -349,8 +370,8 @@ export class Current implements Act {
   private shell() {
     const cream = this.plastic(() => new THREE.Color("#d9c0a4"));
     const wall = rounded(BODY.w - 0.22, BODY.d - 0.22, 0.44, 0, 0, new THREE.Path());
-    this.put("shell", flat(plate(BODY.w, BODY.d, 0.55, 0.62, { bevel: 0.06, holes: [wall] })), cream, 0, -0.32, 0);
-    this.put("shell", flat(plate(BODY.w - 0.12, BODY.d - 0.12, 0.5, 0.12, { bevel: 0.04 })), cream, 0, -0.34, 0);
+    this.put("shell", flat(plate(BODY.w, BODY.d, 0.55, 0.62 + BODY.deep, { bevel: 0.06, holes: [wall] })), cream, 0, -0.32 - BODY.deep, 0);
+    this.put("shell", flat(plate(BODY.w - 0.12, BODY.d - 0.12, 0.5, 0.12, { bevel: 0.04 })), cream, 0, -0.34 - BODY.deep, 0);
     // The tongue the lid snaps over, and what is let into the end: a socket for headphones, one for power.
     const tongue = rounded(BODY.w - 0.24, BODY.d - 0.24, 0.43, 0, 0, new THREE.Path());
     this.put("shell", flat(plate(BODY.w - 0.12, BODY.d - 0.12, 0.49, 0.12, { bevel: 0.015, holes: [tongue] })), this.plastic(() => new THREE.Color("#bfa58b"), 0.5), 0, 0.24, 0);
@@ -369,6 +390,8 @@ export class Current implements Act {
     const tip = std("#e9c98d", 0.3, 1);
     [["#ff9d83", -0.62], ["#8b7ff0", 0.62]].forEach(([colour, z], i) => {
       const cell = new THREE.Group();
+      const thin = CELL.r / 0.394;
+      cell.scale.set(thin, thin, 1);
       const can = new THREE.Mesh(turned([[0.02, -1.36], [0.36, -1.36], [0.385, -1.33], [0.385, 1.27], [0.36, 1.31], [0.2, 1.32], [0.16, 1.34], [0.15, 1.42], [0.02, 1.43]], 48), steel);
       const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.392, 0.392, 2.42, 48, 1, true).rotateX(Math.PI / 2), std(colour as string, 0.36, 0.15, { map: this.sleeveOf(i) }));
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.394, 0.394, 0.4, 48, 1, true).rotateX(Math.PI / 2), tip);
@@ -378,13 +401,24 @@ export class Current implements Act {
       band.position.z = 0.98;
       cell.add(can, wrap, band);
       cell.rotation.y = i ? -Math.PI / 2 : Math.PI / 2;
-      cell.position.set(0, 0.1, z as number);
+      cell.position.set(0, CELL.y, z as number);
       this.layer.shell.add(cell);
     });
     // Standing in the corners: what the screws go into.
-    for (const x of [-1, 1]) for (const z of [-1, 1]) this.put("shell", new THREE.CylinderGeometry(0.14, 0.17, 0.5, 20), cream, x * 2.05, 0, z * 1.32);
-    // Contact springs.
-    for (const x of [-1, 1]) this.put("shell", new THREE.BoxGeometry(0.03, 0.44, 0.5), tip, x * 1.62, 0.08, x * 0.62);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) this.put("shell", new THREE.CylinderGeometry(0.14, 0.17, 0.5 + BODY.deep, 20), cream, x * 2.05, -BODY.deep / 2, z * 1.32);
+    // Contacts: a coil against each flat end, on a tab the current climbs.
+    const turns = Array.from({ length: 90 }, (_, i) => {
+      const t = i / 89;
+      const [a, r] = [t * TAU * 3.6, mix(0.1, 0.19, t)];
+      return new THREE.Vector3(mix(0, 1.6 - CELL.end, t), Math.sin(a) * r, Math.cos(a) * r);
+    });
+    const coil = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(turns), 180, 0.0135, 8);
+    for (const x of [-1, 1]) {
+      const spring = this.put("shell", coil, tip, x * CELL.end, CELL.y, x * CELL.z);
+      if (x < 0) spring.rotation.y = Math.PI;
+      const tab = this.put("shell", plate(0.46, 0.76, 0.07, 0.022, { bevel: 0.008 }), tip, x * 1.62, -0.03, x * CELL.z);
+      tab.rotation.y = Math.PI / 2;
+    }
   }
   private sleeveOf(i: number): THREE.CanvasTexture {
     const [c, g] = canvas(1024, 512);
@@ -396,6 +430,7 @@ export class Current implements Act {
     g.save();
     g.translate(512, 256);
     g.rotate(Math.PI / 2);
+    g.scale(0.76, 1);
     g.textAlign = "center";
     g.fillText("1.5 V", 0, 0);
     g.font = `600 44px Archivo, sans-serif`;
@@ -493,7 +528,7 @@ export class Current implements Act {
     // The copper the current takes: exactly where the electrons are.
     for (let i = 0; i < PATHS; i++) {
       const pts: [number, number][] = [];
-      for (let j = 0; j < Math.floor(VIA * (POINTS - 1)); j++) {
+      for (let j = Math.ceil(COPPER * (POINTS - 1)); j < Math.floor(VIA * (POINTS - 1)); j++) {
         const k = (i * POINTS + j) * 4;
         pts.push([this.shape[k], this.shape[k + 2]]);
       }
@@ -846,8 +881,9 @@ export class Current implements Act {
 
   private leads() {
     const all = Array.from({ length: PATHS }, (_, i) => i);
-    // Copper, then glass fibre up through the layers, then the insulated leads home.
-    this.wire(0.0, VIA, 0.013, all, "#8a4a2e", 0.02, -0.018);
+    // From the battery to the board, copper, then glass fibre up through the layers, then the insulated leads home.
+    this.wire(COPPER * 0.45, COPPER, 0.0055, all, "#8f86c8", 0.05);
+    this.wire(COPPER, VIA, 0.013, all, "#8a4a2e", 0.02, -0.018);
     this.wire(VIA, CORE - 0.02, 0.0055, all, "#8f86c8", 0.05);
     this.wire(COIL, 1, 0.042, [0, 7], "#ff9378", 0);
     this.wire(COIL, 1, 0.042, [4, 11], "#8d80f5", 0);
@@ -887,6 +923,12 @@ export class Current implements Act {
       p.material.uniforms.uScale.value = ((t ? t.height : r.domElement.height) * 2) / (2 * Math.tan((((cam as THREE.PerspectiveCamera).fov ?? 26) * Math.PI) / 360));
     };
     this.tilt.add(p);
+    if (!this.o.light) {
+      const far = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: GRAIN_VERT, fragmentShader: GRAIN_FAR, uniforms: p.material.uniforms, transparent: true, colorWrite: false }));
+      far.frustumCulled = false;
+      far.renderOrder = 60;
+      this.tilt.add(far);
+    }
     return p;
   }
 
@@ -920,10 +962,10 @@ export class Current implements Act {
     const o = smooth(this.open);
     const tall = aspect < 0.85;
     return {
-      at: [tall ? 0.1 : 0.1, mix(0.25, 0.32, o), 0],
+      at: [0.1, mix(0.14, 0.2, o), 0],
       yaw: 0.5,
       pitch: mix(0.5, 0.2, o),
-      high: mix(2.7, 5.4, o),
+      high: mix(3, 5.6, o),
       wide: mix(3.3, tall ? 3.45 : 4.2, o),
       fov: 24,
       yaws: 1.5,
@@ -962,7 +1004,7 @@ export class Current implements Act {
       // From the board to the coil at one speed, and home at another.
       const left = h.t;
       const s = left >= 0 ? COIL * (1 - left / CLIMB) : COIL + ((1 - COIL) * -left) / 1.4;
-      this.surges[i].set(s, h.strength * (left >= 0 ? 1 : Math.exp(left * 1.3)) * smooth(s * 12) * smooth((1 - s) * 12));
+      this.surges[i].set(s, h.strength * (left >= 0 ? 1 : Math.exp(left * 1.3)) * smooth(s * 26) * smooth((1 - s) * 12));
     }
     this.grains.material.uniforms.uFlow.value = (f.round * 9) % 1;
     this.grains.material.uniforms.uIdle.value = 0.16 + 0.24 * m.level;
