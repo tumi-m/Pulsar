@@ -6,6 +6,7 @@ import { Loader2, Play } from "lucide-react";
 import type { Timeline } from "animejs";
 import { ifReadyWithin, loadAnime, type AnimeKit } from "@/lib/animeLoader";
 import { EASE, useReducedMotion } from "@/lib/motion";
+import { WAIT, within } from "@/lib/net";
 
 /**
  * Force-directed sample-DNA graph.
@@ -575,7 +576,8 @@ export function SampleGraph({
     (async () => {
       try {
         const res = await fetch(
-          `/api/samples/chain?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
+          `/api/samples/chain?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`,
+          { signal: within(WAIT.long) }
         );
         if (!res.ok) throw new Error("chain fetch failed");
         const data: ChainResponse = await res.json();
@@ -656,7 +658,8 @@ export function SampleGraph({
     const animeP = motionUnwelcome() ? Promise.resolve(null) : loadAnime().catch(() => null);
     try {
       const res = await fetch(
-        `/api/samples/chain?artist=${encodeURIComponent(node.artist)}&title=${encodeURIComponent(node.title)}`
+        `/api/samples/chain?artist=${encodeURIComponent(node.artist)}&title=${encodeURIComponent(node.title)}`,
+        { signal: within(WAIT.long) }
       );
       if (!res.ok) return;
       const data: ChainResponse = await res.json();

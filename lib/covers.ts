@@ -100,9 +100,19 @@ async function deezer(artist: string, title: string, kind: "album" | "track"): P
   });
 }
 
+/**
+ * How long a cover may wait on MusicBrainz, its turn included. That takes one
+ * question a second from the whole of Pulsar, so a wall of covers nobody else
+ * had made a queue: each held one of the browser's few connections for up to
+ * six seconds, with the sound and the panels' code waiting behind them, and the
+ * samples, which only MusicBrainz knows, waited at the end of it. Past this the
+ * record gets its printed sleeve, and the cover is looked for again another time.
+ */
+const LAST_RESORT_MS = 2_500;
+
 async function releaseGroups(artist: string, title: string): Promise<CoverHit[]> {
   const query = isCompilation(artist) ? `releasegroup:${quoted(title)}` : `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`;
-  const data = await musicbrainz<Row>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=5`, Date.now() + 6000);
+  const data = await musicbrainz<Row>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=5`, Date.now() + LAST_RESORT_MS);
   return rows(data["release-groups"]).map((r) => ({
     artist: rows(r["artist-credit"]).map((c) => str(c.name)).join(" "),
     names: [str(r.title)],

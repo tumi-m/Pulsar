@@ -99,6 +99,21 @@
   height: max(100%, 44px);
   translate: -50% -50%;
 }
+/* A look-up that has gone on for a second shows it can be called off. */
+.tk-stop {
+  position: absolute;
+  width: 13%;
+  aspect-ratio: 1;
+  border-radius: 1.5px;
+  background: currentColor;
+  animation: tk-stop-in 240ms var(--ease-out) 1s both;
+}
+@keyframes tk-stop-in {
+  from { opacity: 0; scale: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-stop { animation-duration: 1ms; }
+}
 .tk-key-side { color: rgb(var(--ink-100-rgb) / 0.86); }
 .tk-key-main {
   color: #1c1238;

@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 /** Now-Playing bar transport. */
 test("opening a release surfaces the now-playing bar", async ({ page }) => {
   await page.goto("/");
-  await page.waitForSelector(".release-grid img", { timeout: 15000 });
+  await page.waitForSelector(".release-grid [data-release-id]", { timeout: 15000 });
 
   // Click the first tile to open detail / play. Use a stable click with
   // force:true to avoid flakiness from floating overlays animating.
@@ -19,7 +19,7 @@ test("opening a release surfaces the now-playing bar", async ({ page }) => {
 
 test("the now-playing bar appears when a track is played", async ({ page }) => {
   await page.goto("/");
-  await page.waitForSelector(".release-grid img", { timeout: 15000 });
+  await page.waitForSelector(".release-grid [data-release-id]", { timeout: 15000 });
 
   const playBtn = page.locator('[aria-label*="Play" i]').first();
   if (await playBtn.isVisible().catch(() => false)) {

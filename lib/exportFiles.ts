@@ -7,6 +7,7 @@
  * or as nothing. Albums are looked up and written as their songs now.
  */
 
+import { WAIT, within } from "./net";
 import type { Release } from "./types";
 import { emit } from "./events";
 import { DEFAULT_EXPORT, plainTitle, type ExportDepth, type ExportOptions } from "./dsp/shared";
@@ -40,7 +41,7 @@ export async function songRows(list: readonly Release[], depth: ExportDepth, sig
         continue;
       }
       try {
-        const res = await fetch(`/api/album?artist=${encodeURIComponent(r.artist)}&title=${encodeURIComponent(title)}`, { signal });
+        const res = await fetch(`/api/album?artist=${encodeURIComponent(r.artist)}&title=${encodeURIComponent(title)}`, { signal: within(WAIT.lookup, signal) });
         const tracks: { title?: string }[] = res.ok ? ((await res.json())?.tracks ?? []) : [];
         const songs = tracks.filter((t) => t.title).map((t) => ({ title: t.title!, artist: r.artist, album: title }));
         out[i] = songs.length ? (depth === "songs" ? songs.slice(0, 1) : songs) : [{ ...own, unresolved: true }];

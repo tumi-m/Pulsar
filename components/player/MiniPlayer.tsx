@@ -1,6 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { lazyPanel } from "@/lib/lazyPanel";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Maximize2 } from "lucide-react";
 import { usePlayerActions, usePlayerState } from "./PlayerProvider";
@@ -12,8 +12,7 @@ import { fadeUp, useReducedMotion } from "@/lib/motion";
 // only drawn once something plays, by when the bar has asked for it. Not in
 // any page's first load. Until it lands, the row holds slots of the final
 // sizes, so nothing moves.
-const MiniDeck = dynamic(() => import(/* webpackChunkName: "transport" */ "./NowPlayingTitle").then((m) => m.MiniDeck), {
-  ssr: false,
+const MiniDeck = lazyPanel(() => import(/* webpackChunkName: "transport" */ "./NowPlayingTitle").then((m) => m.MiniDeck), {
   loading: () => (
     <>
       <span className="block h-11 min-w-0 flex-1" aria-hidden />

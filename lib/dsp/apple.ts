@@ -8,6 +8,7 @@
  * Developer membership).
  */
 
+import { WAIT, within } from "../net";
 import type { Release } from "../types";
 import { normaliseArtist } from "../match";
 import {
@@ -47,7 +48,7 @@ export async function loadMusicKit(): Promise<any> {
   if (musicKitReady) return musicKitReady;
   musicKitReady = (async () => {
     // Fetch the signed developer token from our server route.
-    const res = await fetch("/api/apple-token");
+    const res = await fetch("/api/apple-token", { signal: within(WAIT.quick) });
     if (!res.ok) throw new Error("Apple Music is not configured on the server.");
     const { token } = await res.json();
     if (!token) throw new Error("Apple Music developer token unavailable.");
@@ -115,6 +116,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function amApi(music: any, path: string, init?: RequestInit, attempt = 0): Promise<any> {
   const res = await fetch(`https://api.music.apple.com${path}`, {
     ...init,
+    signal: within(WAIT.lookup, init?.signal),
     headers: {
       Authorization: `Bearer ${music.developerToken}`,
       // Catalogue reads work signed out; only library calls need the user.

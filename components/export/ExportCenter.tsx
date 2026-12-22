@@ -14,6 +14,7 @@ import {
   type BuildResult,
 } from "@/lib/dsp";
 import { readPending, saveTrip, takeTrip } from "@/lib/dsp/shared";
+import { isLost, isOffline } from "@/lib/net";
 import { emit, onRequest, request, type ExportJob, type PulsarEventMap } from "@/lib/events";
 import { DUR, EASE, useReducedMotion } from "@/lib/motion";
 import { playSfx } from "@/lib/sfx";
@@ -38,6 +39,9 @@ const DEV_CONSOLE: Record<string, { url: string; label: string } | undefined> = 
   tidal: { url: "https://developer.tidal.com/dashboard", label: "TIDAL developer portal" },
   apple_music: { url: "https://developer.apple.com/account/resources/authkeys/list", label: "Apple Developer keys" },
 };
+
+/** How long the connection has to have been gone, or back, before it is worth a word. */
+const OFFLINE_AFTER_MS = 1_800;
 
 /**
  * Every playlist export, on every page.
@@ -110,7 +114,8 @@ export function ExportCenter() {
         if (!live() || err instanceof Cancelled) return;
         setBuild(null);
         playSfx("error");
-        setFailure({ job, message: err instanceof Error ? err.message : "Something went wrong." });
+        const message = isLost(err) ? "The connection dropped before this was done. Try it again when it’s steadier." : err instanceof Error ? err.message : "Something went wrong.";
+        setFailure({ job, message });
       } finally {
         if (live()) busy.current = false;
       }
@@ -126,6 +131,30 @@ export function ExportCenter() {
       offToast();
     };
   }, [run, say]);
+
+  // The connection went, and came back. Said once it has been gone a moment: a
+  // train passes in and out of signal, and each blip is not news.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let told = false;
+    const change = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const off = isOffline();
+        if (off === told) return;
+        told = off;
+        say(off ? "You’re offline. Your crates and anything already loaded still work." : "Back online.");
+      }, OFFLINE_AFTER_MS);
+    };
+    if (isOffline()) change();
+    window.addEventListener("online", change);
+    window.addEventListener("offline", change);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("online", change);
+      window.removeEventListener("offline", change);
+    };
+  }, [say]);
 
   // Back from a service's consent screen: finish the sign-in, then carry on
   // with the crate that was waiting.

@@ -46,7 +46,7 @@ describe("prefetch", () => {
   it("looks the preview up through the same endpoint play() uses and caches the hit", async () => {
     const fetcher = vi.fn(async () => ok("https://audio.example/x.m4a"));
     await prefetchPreview(rel("x"), fetcher as unknown as typeof fetch);
-    expect(fetcher).toHaveBeenCalledWith(previewLookupUrl(rel("x")));
+    expect(fetcher).toHaveBeenCalledWith(previewLookupUrl(rel("x")), { signal: expect.any(AbortSignal) });
     expect(previewLookupUrl(rel("x"))).toBe("/api/preview?artist=A%20x&title=T%20x");
     expect(getCachedPreview("x")).toBe("https://audio.example/x.m4a");
   });

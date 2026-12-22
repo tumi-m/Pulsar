@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { onRequest } from "@/lib/events";
+import { useEarlyWords } from "@/lib/useEarlyWords";
 
 interface SearchBarProps {
   query: string;
@@ -28,6 +29,7 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
   const filterKey = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  useEarlyWords(field, onQuery);
   // Below lg: asked for. From lg up it is always there (search.css).
   const [asked, setAsked] = useState(false);
   const up = asked || open || filtering || query !== "";
@@ -104,7 +106,7 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
             placeholder="Search artists, albums…"
             aria-label="Search artists, albums and labels"
             enterKeyHint="search"
-            className="h-full min-w-0 flex-1 bg-transparent text-[16px] font-medium text-ink outline-none lg:text-[15px] placeholder:text-ink/60 [&::-webkit-search-cancel-button]:hidden"
+            className="h-full min-w-0 flex-1 bg-transparent text-[16px] font-medium text-ink outline-none lg:text-[15px] placeholder:text-ink/60"
           />
           {(query || asked) && (
             <button

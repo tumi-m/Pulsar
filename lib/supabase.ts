@@ -242,6 +242,7 @@ export async function searchReleases(q: string, limit = 60): Promise<Release[]> 
   const { data, error } = await found
     .order("release_date", { ascending: false })
     .limit(safeLimit);
-  if (error) return [];
+  // Not the same as finding nothing: whoever asked has to be able to say so.
+  if (error) throw new Error(`archive search: ${error.message}`);
   return (data as Release[]) ?? [];
 }

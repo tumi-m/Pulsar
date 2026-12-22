@@ -50,6 +50,10 @@
   background: rgb(var(--ink-100-rgb) / 0.12);
   box-shadow: inset 0 0 0 1.5px rgb(var(--peach-rgb));
 }
+/* Over the open sky the stars came up through it. */
+.hero .search-well { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+/* The browser's own clear key is a blue cross. Ours sits beside the words. */
+.search-well input::-webkit-search-cancel-button { display: none; }
 .search-well input:focus-visible {
   outline: none;
 }

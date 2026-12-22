@@ -58,6 +58,27 @@ describe("coversFor", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ results: [], data: [], "release-groups": [] })));
     expect(await drain("Nobody", "Nothing")).toEqual({ urls: [], sure: true });
   });
+  it("doesn't hold a wall of covers up behind the slowest catalogue", async () => {
+    // Everything answers at once and has nothing; MusicBrainz takes one a second.
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ results: [], data: [], "release-groups": [] })));
+    const { _resetMusicbrainz } = await import("@/lib/musicbrainz");
+    _resetMusicbrainz();
+    const t0 = Date.now();
+    const sure = await Promise.all(
+      Array.from({ length: 14 }, async (_, i) => {
+        const covers = coversFor("Nobody Real", `Made Up ${i}`);
+        for (;;) {
+          const next = await covers.next();
+          if (next.done) return next.value.sure;
+        }
+      })
+    );
+    expect(Date.now() - t0).toBeLessThan(3_500);
+    // The ones that didn't get a turn don't say there is no cover.
+    expect(sure.filter(Boolean).length).toBeGreaterThanOrEqual(4);
+    expect(sure.filter((x) => !x).length).toBeGreaterThanOrEqual(5);
+    _resetMusicbrainz();
+  });
   it("stops at the first catalogue that has it", async () => {
     const f = vi.fn(async (_url: string) => Response.json({ results: [{ artistName: "Sade", collectionName: "Diamond Life", artworkUrl100: "https://x/100x100bb.jpg" }] }));
     vi.stubGlobal("fetch", f);

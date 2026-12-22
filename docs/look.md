@@ -98,6 +98,27 @@ the player stands on them, and Search comes up over both when asked for. Under
 a panel the tabs step out and the player comes down: `--tabs-h`, `--bar-h` and
 their sum `--player-h`, in `app/globals.css`.
 
+## A bad connection
+
+Pulsar is used on trains. Three rules, for anything that asks for something:
+
+- **Nothing spins for ever.** Every request has a limit (`within` and `WAIT` in
+  `lib/net.ts`), and what it was for says so when the limit passes. While a
+  record is being looked up the play key is a stop: it can be called off.
+- **Say which it was.** "No preview available" is only for a record that has
+  none. No connection is "You’re offline. Tap play when you’re back", and a
+  service that failed or never answered is "Didn’t load. Tap play to try
+  again". The same goes for track lists, samples and searches: none, and
+  nobody answered, are different sentences, and the second has a way to ask
+  again.
+- **A part that doesn't arrive is only that part.** Code that follows the page
+  comes through `lazyPanel`, which keeps the page standing, tries again when the
+  connection is back, and never throws. Don't use `next/dynamic` for it.
+
+What was pressed during a gap of up to a minute and a half plays when the
+connection returns. After that it waits to be pressed again, because music that
+starts by itself is worse than none.
+
 ## The wall
 
 Covers and nothing else, until a pointer rests on one: it lifts, its keys show,

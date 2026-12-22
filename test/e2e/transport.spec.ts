@@ -124,6 +124,10 @@ async function boot(page: Page) {
       },
     });
   });
+  // No covers. Looked up with every catalogue mocked away they come one a
+  // second, six at a time is all a plain http page may ask for, and the sound
+  // queued behind them: every press was then counted with a "still loading".
+  await page.route("**/api/artwork?*", (route) => route.fulfill({ status: 404, json: { error: "no cover found" } }));
   // Search answers from the loaded catalogue only: deterministic, offline.
   await page.route("**/api/search?*", (route) => route.fulfill({ json: { releases: [] } }));
   await page.goto("/");

@@ -9,8 +9,8 @@ export const runtime = "nodejs";
  *
  * Server-side search across the full Supabase archive (which grows daily and
  * can be far larger than the homepage's 2000-release client payload). Returns
- * matching releases newest-first. Falls back to an empty list on any error so
- * the grid simply shows its local results instead of breaking.
+ * matching releases newest-first, or a 502 when the archive didn't answer: the
+ * grid still has its own results, and says the rest may be missing.
  */
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -34,7 +34,8 @@ export async function GET(req: NextRequest) {
         },
       }
     );
-  } catch {
-    return NextResponse.json({ releases: [], count: 0 });
+  } catch (err) {
+    console.error("[search]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "the archive did not answer" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

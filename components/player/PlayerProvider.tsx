@@ -45,6 +45,7 @@ import { publishTrack } from "@/lib/playerStore";
 import type { SessionActions } from "@/lib/mediaSession";
 import { listeningWith, serviceLabel, setConnect, useConnect, type ServiceId } from "@/lib/connect/store";
 import type { ListenEngine } from "@/lib/connect/types";
+import { WAIT, isOffline } from "@/lib/net";
 import { cachePreview, forgetPreview, getCachedPreview, pendingPreview, prefetchPreview, previewLookupUrl } from "@/lib/previewCache";
 
 /** lib/mediaSession, loaded the first time something plays — the home page doesn't pay for it. */
@@ -203,6 +204,19 @@ function describePlayFailure(audio: HTMLAudioElement, err: unknown): string {
   if (!audio.currentSrc && !audio.getAttribute("src")) return "Preview didn't load — tap play to retry";
   return name ? `Playback failed (${name})` : "Playback failed — tap play to retry";
 }
+
+/** Why a record didn't play: nobody has a preview of it, or nobody could be asked. */
+type Miss = "none" | "lost";
+/**
+ * "No preview available" used to stand for both, so a dropped connection was
+ * reported as every record in the crate having nothing to play.
+ */
+const sayMiss = (why: Miss): string =>
+  why === "none" ? "No preview available" : isOffline() ? "You’re offline. Tap play when you’re back" : "Didn’t load. Tap play to try again";
+/** A press made offline is carried out if the connection returns this soon. Music long after it is a fright. */
+const PARKED_MS = 90_000;
+/** Silence this long after a play is worth a spinner. */
+const BUFFER_GRACE_MS = 600;
 
 /** Actions: one identity for the whole visit. */
 const Ctx = createContext<PlayerActions | null>(null);
@@ -469,6 +483,16 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
   /** Bumped whenever a real source is assigned, invalidating an in-flight prime. */
   const primeTokenRef = useRef(0);
+  /** The request still being looked up: there is nothing to pause yet, only this to call off. */
+  const lookingRef = useRef(0);
+  /** A press that found no connection, to be carried out if there is one soon. */
+  const parkedRef = useRef<{ reqId: number; at: number } | null>(null);
+  /** A sound that was started and has not arrived, or has run dry. */
+  const dryRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const flowing = useCallback(() => {
+    dryRef.current.forEach(clearTimeout);
+    dryRef.current = [];
+  }, []);
 
   /**
    * Prime the <audio> element inside a real user gesture.
@@ -599,9 +623,41 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       mediaSessionModule?.setMediaPosition(audio);
     };
+    // `play` is the press; `playing` is the sound. In between, and whenever it
+    // runs dry, the browser waits for as long as the connection does: the
+    // record turned in silence with nothing to say why.
+    const onWaiting = () => {
+      if (priming() || engineRef.current || audio.paused) return;
+      flowing();
+      const reqId = reqIdRef.current;
+      const still = () => reqId === reqIdRef.current && !audio.paused;
+      dryRef.current = [
+        setTimeout(() => still() && setLoading(true), BUFFER_GRACE_MS),
+        setTimeout(() => {
+          if (!still()) return;
+          // Whatever is still waiting on this play() must not press it again.
+          reqIdRef.current++;
+          audio.pause();
+          audio.removeAttribute("src");
+          audio.load();
+          urlRef.current = null;
+          failed(sayMiss("lost"));
+        }, WAIT.lookup),
+      ];
+    };
+    const onPlaying = () => {
+      if (priming() || engineRef.current) return;
+      flowing();
+      setLoading(false);
+    };
     const onPause = () => {
       // The preview giving way to a service's song is not a pause.
       if (priming() || engineRef.current) return;
+      if (dryRef.current.length) {
+        flowing();
+        // The lookup's own spinner is not this one's to take down.
+        if (hasAudioRef.current) setLoading(false);
+      }
       setPlaying(false);
       // A pause of the loaded track ends a start; the lookup's own pause of
       // the outgoing one (nothing loaded yet) doesn't.
@@ -615,10 +671,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // Surface load/decode failures instead of failing silently. The audio
     // element's `error` event fires when the (proxied) MP3 502s or is
     // truncated — a top cause of "sometimes music doesn't play".
-    const onError = () => {
+    const onError = () => failed(isOffline() ? sayMiss("lost") : "Couldn’t load this preview");
+    const failed = (message: string) => {
       if (reqIdRef.current === 0 || engineRef.current) return;
+      flowing();
       if (recoverRef.current()) return;
-      setError("Couldn’t load this preview");
+      setError(message);
       setHasAudio(false);
       setPlaying(false);
       setStarting(null);
@@ -629,6 +687,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audio.addEventListener("ended", onEnd);
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
+    audio.addEventListener("waiting", onWaiting);
+    audio.addEventListener("playing", onPlaying);
     audio.addEventListener("error", onError);
     audio.addEventListener("loadedmetadata", onPosition);
     audio.addEventListener("seeked", onPosition);
@@ -639,12 +699,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.removeEventListener("ended", onEnd);
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
+      audio.removeEventListener("waiting", onWaiting);
+      audio.removeEventListener("playing", onPlaying);
+      flowing();
       audio.removeEventListener("error", onError);
       audio.removeEventListener("loadedmetadata", onPosition);
       audio.removeEventListener("seeked", onPosition);
       audio.removeEventListener("ratechange", onPosition);
     };
-  }, [setHasAudio]);
+  }, [flowing, setHasAudio]);
 
   /** Hand the speakers back to the <audio> element. */
   const leaveService = useCallback(() => {
@@ -669,8 +732,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // lookup itself is aborted.
       const reqId = ++reqIdRef.current;
       heldRef.current = false;
+      parkedRef.current = null;
       abortRef.current?.abort();
       abortRef.current = null;
+      flowing();
       leaveService();
       setCurrent(display);
       setStarting(display.id);
@@ -704,19 +769,22 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         });
       });
     },
-    [leaveService, setCurrent, setHasAudio, unlockAudio]
+    [flowing, leaveService, setCurrent, setHasAudio, unlockAudio]
   );
 
   /**
    * A next/previous landed on a record with no preview: keep going the same
    * way after a beat, at most MAX_AUTO_SKIPS times in a row. Returns false
-   * when it won't (a tap, or the cap reached) so the caller shows the error.
+   * when it won't (a tap, the cap reached, or no connection to skip with) so
+   * the caller shows the error.
    */
-  const autoSkip = useCallback((reqId: number): boolean => {
+  const autoSkip = useCallback((reqId: number, why: Miss): boolean => {
     const move = moveRef.current;
+    // With no connection the next one will be no better, nor the one after.
+    if (why === "lost" && isOffline()) return false;
     if (!shouldAutoSkip(move, skipsRef.current)) return false;
     skipsRef.current += 1;
-    setSkipNote(`No preview — skipped ${skipsRef.current}`);
+    setSkipNote(`${why === "none" ? "No preview" : "Didn’t load"} — skipped ${skipsRef.current}`);
     if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
     noteTimerRef.current = null;
     const dir = move === "prev" ? -1 : 1;
@@ -724,7 +792,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       skipTimerRef.current = null;
       if (reqId !== reqIdRef.current) return; // something else was pressed
       const moved = stepRef.current(dir, dir === 1 ? "next" : "prev");
-      if (!moved) setError("No preview available");
+      if (!moved) setError(sayMiss(why));
       noteTimerRef.current = setTimeout(() => setSkipNote(null), SKIP_NOTE_MS);
     }, AUTO_SKIP_DELAY_MS);
     return true;
@@ -736,7 +804,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const audio = audioRef.current;
       if (!audio) return;
       const reqId = ++reqIdRef.current;
+      lookingRef.current = reqId;
       heldRef.current = false;
+      parkedRef.current = null;
+      flowing();
       leaveService();
       setCurrent(release);
       setStarting(release.id);
@@ -753,21 +824,32 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       abortRef.current?.abort();
       const ctl = new AbortController();
       abortRef.current = ctl;
+      // Long enough for the slowest honest answer, and then it says so.
+      const given = new Promise<null>((r) => ctl.signal.addEventListener("abort", () => r(null), { once: true }));
+      const patience = setTimeout(() => ctl.abort(), WAIT.lookup);
+      let why: Miss = "lost";
 
       try {
         // The up-next prefetch for this very record may still be in flight (⏭
         // pressed before it landed): join it rather than ask a second time.
         const joined = pendingPreview(release.id);
         let previewUrl: string | null | undefined;
-        if (joined) previewUrl = await joined;
-        else {
+        if (joined) previewUrl = await Promise.race([joined, given]);
+        if (reqId !== reqIdRef.current) return; // superseded
+        // Joined to nothing is not an answer: it may only have been lost.
+        if (!previewUrl) {
           const res = await fetch(previewLookupUrl(release), { signal: ctl.signal, ...(afresh ? { cache: "reload" as const } : {}) });
-          if (reqId !== reqIdRef.current) return; // superseded
+          if (reqId !== reqIdRef.current) return;
+          // 404 is an answer. Anything else is not having got one.
+          if (res.status === 404) why = "none";
           if (!res.ok) throw new Error("no preview");
           previewUrl = (await res.json()).previewUrl;
+          if (!previewUrl) why = "none";
         }
+        clearTimeout(patience);
         if (reqId !== reqIdRef.current) return;
         if (!previewUrl) throw new Error("no preview");
+        lookingRef.current = 0;
         cachePreview(release.id, previewUrl);
         // The album's own copy of the address was dead, or this would not have
         // been asked for: it gets the new one.
@@ -810,14 +892,53 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           setHasAudio(false);
           setPlaying(false);
           setStarting(null);
-          if (!autoSkip(reqId)) setError("No preview available");
+          if (!autoSkip(reqId, why)) {
+            setError(sayMiss(why));
+            if (why === "lost" && isOffline()) parkedRef.current = { reqId, at: Date.now() };
+          }
         }
       } finally {
+        clearTimeout(patience);
+        if (lookingRef.current === reqId) lookingRef.current = 0;
         if (reqId === reqIdRef.current) setLoading(false);
       }
     },
-    [autoSkip, leaveService, setCurrent, setHasAudio]
+    [autoSkip, flowing, leaveService, setCurrent, setHasAudio]
   );
+
+  /** Call off a lookup that is taking too long. The record stays, ready to be asked for again. */
+  const callOff = useCallback(() => {
+    if (!lookingRef.current || lookingRef.current !== reqIdRef.current) return;
+    lookingRef.current = 0;
+    reqIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    resetSkips();
+    leaveService();
+    setLoading(false);
+    setPlaying(false);
+    setStarting(null);
+  }, [leaveService, resetSkips]);
+
+  // Out of the tunnel: what was pressed in it plays.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const back = () => {
+      const parked = parkedRef.current;
+      if (!parked || Date.now() - parked.at > PARKED_MS) return;
+      // The browser says so a moment before anything can be reached.
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (parkedRef.current !== parked || parked.reqId !== reqIdRef.current || !currentRef.current) return;
+        void lookup(currentRef.current, recordRef.current, null);
+      }, 700);
+    };
+    window.addEventListener("online", back);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("online", back);
+    };
+  }, [lookup]);
 
   // A preview that won't load. One kept from earlier has most likely run out
   // (Deezer signs its addresses for a few minutes), and used to fail the same
@@ -834,7 +955,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         void lookup(release, recordRef.current, null, true);
         return true;
       }
-      if (!autoSkip(reqIdRef.current)) return false;
+      if (!autoSkip(reqIdRef.current, "lost")) return false;
       setHasAudio(false);
       setPlaying(false);
       setStarting(null);
@@ -867,6 +988,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // a sound once it has been found.
       const unlocking = unlockAudio();
       const reqId = ++reqIdRef.current;
+      lookingRef.current = reqId;
+      parkedRef.current = null;
       abortRef.current?.abort();
       const ctl = new AbortController();
       abortRef.current = ctl;
@@ -918,7 +1041,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           if (!live()) return;
           audioRef.current?.pause();
           engineRef.current = engine;
-          const found = await engine.start(release, at, ctl.signal);
+          let late: ReturnType<typeof setTimeout> | undefined;
+          const found = await Promise.race([
+            engine.start(release, at, ctl.signal),
+            new Promise<never>((_, no) => (late = setTimeout(() => no(new Error("The service didn't answer.")), WAIT.lookup))),
+          ]).finally(() => clearTimeout(late));
           if (!live()) return;
           if (!found) {
             preview();
@@ -931,6 +1058,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           // going round again is only right when it was asked for.
           if (!modePickedRef.current) setMode("cont");
           setService(id);
+          lookingRef.current = 0;
           setHasAudio(true);
           setLoading(false);
           setPlaying(engine.isPlaying());
@@ -1255,7 +1383,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const toggle = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio || !hasAudioRef.current) return;
+    if (!audio) return;
+    // Nothing to pause yet, and somebody has had enough of waiting for it.
+    if (!hasAudioRef.current) return callOff();
     const engine = engineRef.current;
     if (engine) {
       if (engine.isPlaying()) engine.pause();
@@ -1285,7 +1415,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       );
     });
-  }, [hasAudioRef, hold, unlockAudio]);
+  }, [callOff, hasAudioRef, hold, unlockAudio]);
 
   // Shuffle: when ON, previews stop looping so "ended" can advance; a bounded
   // list gets a fixed permutation (current first). Turning it OFF resumes the
@@ -1326,6 +1456,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     reqIdRef.current++;
     primeTokenRef.current++;
     pendingListenRef.current = null;
+    parkedRef.current = null;
+    flowing();
     abortRef.current?.abort();
     abortRef.current = null;
     resetSkips();
@@ -1354,7 +1486,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setLastMove(null);
     syncInfo();
     mediaSessionModule?.clearMediaSession();
-  }, [leaveService, resetSkips, setCurrent, setHasAudio, syncInfo]);
+  }, [flowing, leaveService, resetSkips, setCurrent, setHasAudio, syncInfo]);
 
   const seek = useCallback((fraction: number) => {
     const engine = engineRef.current;

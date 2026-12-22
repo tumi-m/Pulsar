@@ -1,4 +1,5 @@
 import { getCrates, getFavorites } from "../collection";
+import { WAIT, within } from "../net";
 import { learnedProfile, loadProfile } from "../taste";
 import type { Release } from "../types";
 import { getQuestState, isQuest } from "./store";
@@ -60,7 +61,7 @@ export async function requestQuest(signal: AbortSignal): Promise<QuestAnswer> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ taste: buildTaste() }),
-      signal,
+      signal: within(WAIT.long, signal),
     });
     if (res.status === 429) {
       return { ok: false, message: `That's enough digging for now. Try again ${retryIn(Number(res.headers.get("Retry-After")))}.` };

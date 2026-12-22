@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SampleRef } from "./sample-ref";
+import { WAIT, within } from "./net";
 import { knownSamples } from "./samples-known";
 
 export interface SampleBreakdown {
@@ -42,7 +43,7 @@ export function useSampleLookup(onOpen?: () => void) {
     setLooking({ artist, title });
     if (known.length) open(known);
     try {
-      const res = await fetch(`/api/samples?${query}`);
+      const res = await fetch(`/api/samples?${query}`, { signal: within(WAIT.samples) });
       if (!res.ok) throw new Error(`samples answered ${res.status}`);
       const data = (await res.json()) as { samples?: SampleRef[]; whole?: boolean };
       if (mine !== turn.current) return; // another song, or gone

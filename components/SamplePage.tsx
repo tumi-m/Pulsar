@@ -45,6 +45,7 @@ import { SampleGraph } from "./SampleGraph";
 import { relatedSongs } from "@/lib/samples-graph";
 import { parseCredits, type Credit } from "@/lib/credits";
 import { emit, request } from "@/lib/events";
+import { WAIT, within } from "@/lib/net";
 import type { Release } from "@/lib/types";
 
 export type { RelationRole, SampleRef };
@@ -398,7 +399,8 @@ function SampleCard({
     (async () => {
       try {
         const res = await fetch(
-          `/api/ytvideo?artist=${encodeURIComponent(sample.artist ?? baseArtist)}&title=${encodeURIComponent(sample.title)}`
+          `/api/ytvideo?artist=${encodeURIComponent(sample.artist ?? baseArtist)}&title=${encodeURIComponent(sample.title)}`,
+          { signal: within(WAIT.quick) }
         );
         const data = await res.json();
         if (cancelled) return;

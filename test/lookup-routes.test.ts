@@ -10,7 +10,7 @@ const get = (path: string) => new NextRequest(`https://pulsar.example${path}`);
 const answers = (reply: (url: URL) => unknown | Response) => {
   const asked: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const url = new URL(String(input));
+    const url = new URL(String(input), "https://pulsar.example");
     asked.push(decodeURIComponent(url.href));
     const r = reply(url);
     return r instanceof Response ? r : Response.json(r);
@@ -167,5 +167,94 @@ describe("/api/samples", () => {
     const res = await ask("Kanye West", "Stronger");
     expect(seconds(res)).toBe(60);
     expect((await res.json()).samples.length).toBeGreaterThan(0);
+  });
+});
+
+describe("/api/samples/album", () => {
+  const ask = async (artist: string, title: string) =>
+    (await import("@/app/api/samples/album/route")).GET(get(`/api/samples/album?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`));
+  const credit = [{ name: "Nobody Real" }];
+  const release = (id: string, date: string, n: number, title = "Made Up LP", who = credit) => ({ id, score: 100, title, date, "track-count": n, "artist-credit": who });
+  const samples = (title: string) => ({ type: "samples material", direction: "forward", recording: { id: `r-${title}`, title, "artist-credit": [{ name: "Someone" }] } });
+  const song = (title: string, ...relations: unknown[]) => ({ recording: { id: title, title, relations } });
+  const lp = (...tracks: unknown[]) => ({ media: [{ tracks }] });
+
+  it("asks about the album, not about every song on it", async () => {
+    const asked = answers((u) =>
+      u.searchParams.get("query")
+        ? { releases: [release("later", "2004-01-01", 3), release("first", "1998-05-05", 3), release("deluxe", "2018", 5)] }
+        : u.pathname.endsWith("/first")
+          ? lp(song("One", samples("Old Song")), song("Two"), song("Three", samples("Another")))
+          : lp(song("One", samples("Old Song"), samples("Older Still")), song("Four (Demo)", samples("B Side")))
+    );
+    const body = await (await ask("Nobody Real", "Made Up LP")).json();
+    expect(asked).toHaveLength(3);
+    expect(asked[1]).toContain("/release/first?inc=recordings+artist-credits+recording-level-rels+recording-rels");
+    expect(asked[2]).toContain("/release/deluxe");
+    expect(body.whole).toBe(true);
+    // Both editions' answers, each connection once, and nothing for a song that has none.
+    expect(body.tracks.map((t: { title: string; samples: { title: string }[] }) => [t.title, t.samples.map((s) => s.title)])).toEqual([
+      ["One", ["Old Song", "Older Still"]],
+      ["Three", ["Another"]],
+      ["Four (Demo)", ["B Side"]],
+    ]);
+  });
+
+  it("only takes the album asked for", async () => {
+    const asked = answers(() => ({ releases: [release("x", "1998", 9, "Made Up LP 2"), release("y", "1998", 9, "Made Up LP", [{ name: "Someone Else" }])] }));
+    expect(await (await ask("Nobody Real", "Made Up LP")).json()).toEqual({ tracks: [], whole: true });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("keeps half an answer for a minute, and what was checked by hand in any", async () => {
+    answers((u) =>
+      u.searchParams.get("query")
+        ? { releases: [release("first", "2007", 2, "Graduation", [{ name: "Kanye West" }]), release("deluxe", "2008", 4, "Graduation", [{ name: "Kanye West" }])] }
+        : u.pathname.endsWith("/first")
+          ? lp(song("Stronger"))
+          : new Response("", { status: 500 })
+    );
+    const res = await ask("Kanye West", "Graduation");
+    expect(seconds(res)).toBe(60);
+    const { tracks, whole } = await res.json();
+    expect(whole).toBe(false);
+    expect(tracks[0]).toMatchObject({ title: "Stronger", samples: [{ title: expect.stringMatching(/Harder, Better/) }] });
+  });
+
+  it("doesn't look up songs under \"Various Artists\"", async () => {
+    const asked = answers(() => ({}));
+    expect((await (await ask("Various Artists", "Hits")).json()).whole).toBe(true);
+    expect(asked).toEqual([]);
+  });
+});
+
+describe("an album's songs, on the page", () => {
+  const found = { title: "Older Song", role: "samples", artist: "Someone", year: null, partial: false, timing: null, description: "" };
+  const load = async () => (await import("@/lib/albumSamples")).albumSamples;
+  const titles = ["Stronger", "Made Up (feat. Somebody)", "Quiet One"];
+
+  it("has what was checked by hand at once, then the rest, by the page's own titles", async () => {
+    answers(() => ({ tracks: [{ title: "Made Up", samples: [found] }], whole: true }));
+    const heard: string[][] = [];
+    await (await load())("Kanye West", "Graduation", titles, (s) => heard.push([...s.keys()]));
+    expect(heard).toEqual([["Stronger"], ["Stronger", "Made Up (feat. Somebody)"]]);
+  });
+
+  it("keeps a whole answer for the visit, and asks again after half of one or none", async () => {
+    let reply: unknown = new Response("", { status: 500 });
+    const asked = answers(() => reply);
+    const run = await load();
+    const go = async () => {
+      let last = 0;
+      await run("Nobody Real", "Made Up LP", ["Made Up"], (s) => (last = s.size));
+      return last;
+    };
+    expect(await go()).toBe(0);
+    reply = { tracks: [{ title: "Made Up", samples: [found] }], whole: false };
+    expect(await go()).toBe(1);
+    reply = { tracks: [{ title: "Made Up", samples: [found] }], whole: true };
+    expect(await go()).toBe(1);
+    expect(await go()).toBe(1);
+    expect(asked).toHaveLength(3);
   });
 });

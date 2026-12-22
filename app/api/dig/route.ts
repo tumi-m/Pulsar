@@ -22,6 +22,9 @@ const PER_HOUR = 60;
 /** The picture, and room for the rest. */
 const LARGEST = LIMITS.picture + 400_000;
 
+/** How often a quiet line is sent while the model thinks, so the page can tell thinking from a dead connection. */
+const PULSE_MS = 8_000;
+
 const lines = (body: BodyInit, status = 200) =>
   new Response(body, { status, headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" } });
 const only = (e: DigEvent, status?: number) => lines(`${JSON.stringify(e)}\n`, status);
@@ -57,12 +60,18 @@ export async function POST(req: NextRequest) {
         const tell = (e: DigEvent) => {
           if (!left.signal.aborted) out.enqueue(text.encode(`${JSON.stringify(e)}\n`));
         };
+        const pulse = () => {
+          if (!left.signal.aborted) out.enqueue(text.encode("\n"));
+        };
+        pulse();
+        const beat = setInterval(pulse, PULSE_MS);
         try {
           await dig(ask, tell, left.signal);
         } catch (err) {
           console.error("[dig]", err instanceof Error ? err.message : err);
           tell({ t: "end", how: "failed" });
         }
+        clearInterval(beat);
         req.signal.removeEventListener("abort", gone);
         try {
           out.close();

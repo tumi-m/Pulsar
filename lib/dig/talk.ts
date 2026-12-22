@@ -73,8 +73,11 @@ export function hear(x: Exchange, e: DigEvent, find: (r: DigRecord) => Release |
   }
 }
 
-/** The lines of a streamed answer, each as an event. */
-export async function* eventsOf(body: ReadableStream<Uint8Array>): AsyncGenerator<DigEvent> {
+/** The server says something at least every eight seconds, if only a blank line. This long without is nobody there. */
+export const SILENCE_MS = 25_000;
+
+/** The lines of a streamed answer, each as an event. `heard` is told of every sound, blank lines too. */
+export async function* eventsOf(body: ReadableStream<Uint8Array>, heard: () => void = () => {}): AsyncGenerator<DigEvent> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let rest = "";
@@ -88,6 +91,7 @@ export async function* eventsOf(body: ReadableStream<Uint8Array>): AsyncGenerato
   };
   for (;;) {
     const { value, done } = await reader.read();
+    heard();
     const parts = (rest + (done ? decoder.decode() : decoder.decode(value, { stream: true }))).split("\n");
     rest = done ? "" : parts.pop()!;
     for (const line of parts) {
@@ -201,10 +205,20 @@ export class Talk {
       ...(o.deep ? { deep: true } : {}),
     };
     let how: DigEnd = "failed";
+    let silent = false;
+    let bell: ReturnType<typeof setTimeout> | undefined;
+    const heard = () => {
+      clearTimeout(bell);
+      bell = setTimeout(() => {
+        silent = true;
+        mine.abort();
+      }, SILENCE_MS);
+    };
+    heard();
     try {
       const res = await (this.options.fetch ?? fetch)("/api/dig", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: mine.signal });
       if (!res.body) throw new Error("no answer");
-      for await (const e of eventsOf(res.body)) {
+      for await (const e of eventsOf(res.body, heard)) {
         if (mine.signal.aborted) break;
         if (e.t === "end") how = e.how;
         const had = this.deeds(id).length;
@@ -215,10 +229,11 @@ export class Talk {
     } catch {
       /* the end below says so */
     }
+    clearTimeout(bell);
 
     const now = this.all.find((x) => x.id === id);
     const got = Boolean(now && (now.reply.trim() || now.sets.length || now.deeds.length));
-    if (mine.signal.aborted) this.set(id, (x) => ({ ...x, thinking: false, how: "stopped", steps: x.steps.filter((s) => s.state !== "on") }));
+    if (mine.signal.aborted && !silent) this.set(id, (x) => ({ ...x, thinking: false, how: "stopped", steps: x.steps.filter((s) => s.state !== "on") }));
     else if (!got) {
       const own = await this.options.fallback(said, before, { how, picture: Boolean(o.picture) }).catch(() => null);
       this.set(id, (x) => ({ ...x, ...(own ?? { reply: "Nothing came back. Try again in a moment." }), next: own?.next ?? [], thinking: false, how: own ? "shelf" : "failed" }));

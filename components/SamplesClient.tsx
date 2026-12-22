@@ -5,10 +5,13 @@ import { AnimatePresence } from "motion/react";
 import { Search, Loader2, Link2, BarChart3, Users, Mic2 } from "lucide-react";
 import { SamplePage } from "./SamplePage";
 import { ConnectPanel, CanonPanel, ArtistPanel, PeoplePanel } from "./SamplesPanels";
+import { ClearKey, SongResults } from "./SongResults";
 import { SourceRow } from "./SourceRow";
 import { usePlate } from "@/lib/usePlate";
 import { useSampleLookup } from "@/lib/useSampleLookup";
-import { mostSampledSources, catalogSamplers, lookupCatalog } from "@/lib/samples-catalog";
+import { useEarlyWords } from "@/lib/useEarlyWords";
+import { useSongSearch } from "@/lib/useSongSearch";
+import { mostSampledSources, catalogSamplers } from "@/lib/samples-catalog";
 import { catalogSongs, mostSampledArtists, sourceDecades, type SongKey } from "@/lib/samples-graph";
 import type { Release } from "@/lib/types";
 
@@ -42,6 +45,8 @@ export function SamplesClient({
   usePlate(plate);
   const [tab, setTab] = useState<Tab>("lookup");
   const [query, setQuery] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEarlyWords(field, setQuery);
   const { viewing, looking: lookingUp, miss, lookup, close, isLooking: looking } = useSampleLookup();
 
   const leaders = useMemo(() => mostSampledSources(10), []);
@@ -82,6 +87,7 @@ export function SamplesClient({
   }, []);
 
   const matches = suggest(query);
+  const found = useSongSearch(query);
 
   return (
     <div className="relative z-10">
@@ -97,6 +103,7 @@ export function SamplesClient({
           <label className="search-well mt-8 !h-14 w-full !flex-none max-w-xl !px-5 text-left">
             <Search size={19} strokeWidth={2.4} className="flex-shrink-0 text-ink/75" aria-hidden />
             <input
+              ref={field}
               type="search"
               value={query}
               onChange={(e) => {
@@ -108,6 +115,7 @@ export function SamplesClient({
               className="h-full min-w-0 flex-1 bg-transparent text-[17px] font-medium text-ink placeholder:text-ink/60 focus:outline-none"
             />
             {lookingUp && <Loader2 size={18} className="animate-spin text-ink/80 motion-reduce:animate-none" aria-hidden />}
+            {query && <ClearKey onClear={() => setQuery("")} />}
           </label>
         </div>
       </section>
@@ -134,7 +142,12 @@ export function SamplesClient({
             People all call lookup() too, and a miss from any of them has to
             say which track it was. */}
         <div aria-live="polite">
-          {lookingUp && !viewing && <p className="mb-5 text-[15px] text-ink/80">Looking up {lookingUp.title}…</p>}
+          {/* A row that was pressed has a spinner of its own. A line here as well
+              pushed the list down under the finger, so only a link that came with
+              a song in it, which has no row, says so in the open. */}
+          {lookingUp && !viewing && (
+            <p className={lookingUp.title === initial?.title && !query ? "mb-5 text-[15px] text-ink/80" : "sr-only"}>Looking up {lookingUp.title}…</p>
+          )}
           {miss?.why === "lost" && (
             <div className="mb-7 flex max-w-2xl flex-wrap items-center gap-x-5 gap-y-3">
               <p className="text-[18px] font-semibold leading-snug">Couldn&rsquo;t look up &ldquo;{miss.title}&rdquo; just now</p>
@@ -165,24 +178,8 @@ export function SamplesClient({
         </div>
 
         {tab === "lookup" &&
-          (matches.length > 0 ? (
-            <section>
-              <h2 className="album-h">Matches</h2>
-              <ul className="-mx-2 grid grid-cols-1 gap-x-8 md:grid-cols-2">
-                {matches.map((r) => (
-                  <SourceRow
-                    key={`${r.artist}-${r.title}`}
-                    artist={r.artist}
-                    title={r.title}
-                    unit="sample"
-                    count={lookupCatalog(r.artist, r.title).length}
-                    artwork={"artwork_url" in r ? r.artwork_url : undefined}
-                    busy={looking(r.artist, r.title)}
-                    onOpen={() => lookup(r.artist, r.title, "artwork_url" in r ? r.artwork_url : undefined)}
-                  />
-                ))}
-              </ul>
-            </section>
+          (found.state !== "off" ? (
+            <SongResults query={query} matches={matches} found={found} busy={looking} onOpen={(a, t, art) => void lookup(a, t, art)} wide />
           ) : (
             <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-12">
               <section>

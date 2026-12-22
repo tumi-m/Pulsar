@@ -4,6 +4,7 @@
  * Redirect URI is this site's origin + "/".
  */
 
+import { WAIT, within } from "../net";
 import type { Release } from "../types";
 import { normaliseArtist } from "../match";
 import {
@@ -232,6 +233,7 @@ export async function spotifyApi(
 ): Promise<Record<string, unknown>> {
   const res = await fetch(`https://api.spotify.com/v1${path}`, {
     ...init,
+    signal: within(WAIT.lookup, init?.signal),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
 
@@ -614,6 +616,7 @@ export const spotifyProvider: DspProvider = {
     try {
       const res = await fetch(TOKEN_URL, {
         method: "POST",
+        signal: within(WAIT.lookup),
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           client_id: authClient("spotify", CLIENT_ID),

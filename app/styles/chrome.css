@@ -152,7 +152,12 @@ html:has(.room) .site-nav::before { opacity: 0.55; }
 }
 .hero-stage[data-ready] .hero-canvas { opacity: 1; }
 .hero-poster {
-  background: var(--planet) center / auto 100% no-repeat;
+  /* The photograph, and under it a plain one in its exact shape. On a slow line
+     the label used to come first and hang in the sky with no record round it. */
+  --disc: 72.8cqh 22.2cqh at 50% 94.5cqh;
+  background:
+    var(--planet) center / auto 100% no-repeat,
+    radial-gradient(var(--disc), #17101f 0 58%, #21162a 96%, color-mix(in oklab, var(--sky-sun) 42%, #21162a) 98.6%, transparent 100%);
   transition: opacity 700ms var(--ease-out) 350ms;
 }
 .hero-stage[data-ready] :is(.hero-poster, .hero-label) { opacity: 0; }
@@ -191,6 +196,7 @@ html:has(.room) .site-nav::before { opacity: 0.55; }
   background: #120b22;
 }
 @media (max-aspect-ratio: 85/100) {
+  .hero-poster { --disc: 30.3cqh 14cqh at 50% 79.5cqh; }
   .hero-label { top: 76.73cqh; width: 19.8cqh; margin: -9.9cqh 0 0 -9.9cqh; transform: scaleY(0.46); }
 }
 html:is([data-hidden], [data-scrolling], [data-overlay], [data-hero-out]) .hero-label-face { animation-play-state: paused; }

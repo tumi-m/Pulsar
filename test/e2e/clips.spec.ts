@@ -66,7 +66,8 @@ for (const { name, viewport } of SIZES) {
 
     test("naming a record by ear says whether you were right, and which it was", async ({ page }) => {
       await open(page);
-      await page.getByRole("button", { name: "By ear" }).click();
+      // Exactly: "That's the Way of the World by Earth, Wind & Fire" has it too.
+      await page.getByRole("button", { name: "By ear", exact: true }).click();
       const options = now(page).getByRole("group", { name: "Your answer" }).getByRole("button");
       await expect(options).toHaveCount(4);
       await options.nth(1).click();

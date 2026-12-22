@@ -1,5 +1,6 @@
 import { pickBestMatch } from "../match";
 import { previewGoodFor } from "../preview-match";
+import { either } from "./either";
 
 /**
  * An album's songs, from keyless APIs: iTunes first, then Deezer. /api/album
@@ -113,4 +114,4 @@ async function fromDeezer(artist: string, title: string): Promise<AlbumResult | 
 }
 
 /** Null when neither has the album. */
-export const tracklist = async (artist: string, title: string): Promise<AlbumResult | null> => (await fromITunes(artist, title)) ?? (await fromDeezer(artist, title));
+export const tracklist = (artist: string, title: string): Promise<AlbumResult | null> => either(() => fromITunes(artist, title), () => fromDeezer(artist, title));

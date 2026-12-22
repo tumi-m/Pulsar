@@ -3,7 +3,7 @@ import { CATALOG } from "@/lib/catalog";
 import { createCrate, getCrates, newCrate } from "@/lib/collection";
 import { byKeyword, carry, finder, whoIsAsking } from "@/lib/dig/context";
 import { setShelf } from "@/lib/dig/shelf";
-import { Talk, eventsOf, hear, history, type Exchange, type TalkOptions } from "@/lib/dig/talk";
+import { SILENCE_MS, Talk, eventsOf, hear, history, type Exchange, type TalkOptions } from "@/lib/dig/talk";
 import type { DigAsk, DigEvent } from "@/lib/dig/types";
 
 /** The page's side of a conversation with the Selector. */
@@ -127,6 +127,63 @@ describe("Talk", () => {
     expect(last()).toMatchObject({ how: "shelf", reply: "It came out in 1987." });
     expect(f).not.toHaveBeenCalled();
     expect(history(talk.exchanges)).toEqual([{ role: "user", content: "What’s the story?" }, { role: "assistant", content: "It came out in 1987." }]);
+  });
+});
+
+describe("nobody there", () => {
+  /** A connection that stays open: `say` puts a line on it, and it breaks when it is told to stop. */
+  const open = () => {
+    let out!: ReadableStreamDefaultController<Uint8Array>;
+    const fetcher = vi.fn<typeof fetch>(async (_, init) => {
+      const lines = new ReadableStream<Uint8Array>({
+        start(c) {
+          out = c;
+          init?.signal?.addEventListener("abort", () => c.error(new DOMException("stopped", "AbortError")));
+        },
+      });
+      return new Response(lines);
+    });
+    return { fetcher, say: (line: string) => out.enqueue(new TextEncoder().encode(`${line}\n`)), end: () => out.close() };
+  };
+
+  it("answers from the shelf when the line goes quiet, and doesn't call that being stopped", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetcher } = open();
+      const { talk } = talkTo(fetcher);
+      const asked = talk.ask("something slow");
+      await vi.advanceTimersByTimeAsync(SILENCE_MS - 1000);
+      expect(talk.busy).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+      await asked;
+      expect(talk.busy).toBe(false);
+      expect(talk.exchanges.at(-1)!.how).toBe("shelf");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits as long as it takes for one that is only thinking", async () => {
+    vi.useFakeTimers();
+    try {
+      const { fetcher, say, end } = open();
+      const { talk } = talkTo(fetcher);
+      const asked = talk.ask("something slow");
+      for (let i = 0; i < 10; i++) {
+        await vi.advanceTimersByTimeAsync(8000);
+        say("");
+      }
+      expect(talk.busy).toBe(true);
+      say(JSON.stringify({ t: "text", d: "Here." }));
+      say(JSON.stringify({ t: "end", how: "answered" }));
+      end();
+      await vi.advanceTimersByTimeAsync(100);
+      await asked;
+      expect(talk.exchanges.at(-1)!.reply).toBe("Here.");
+      expect(talk.exchanges.at(-1)!.how).toBe("answered");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

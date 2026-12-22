@@ -71,7 +71,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
   className = "",
 }: NowPlayingTitleProps) {
   const state = usePlayerState();
-  const { current, playing, lastMove, error, skipNote, loading, hasAudio, shuffle } = state;
+  const { current, playing, lastMove, error, skipNote, loading, shuffle } = state;
   const reduced = useReducedMotion();
   const dir = swapDirFor(lastMove);
   // Read at the render a skip causes, which is when it matters.
@@ -84,9 +84,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
       ? { text: error, tone: "warn" }
       : skipNote
         ? { text: skipNote, tone: "note" }
-        : current && !hasAudio && !loading
-          ? { text: "No preview available", tone: "note" }
-          : null;
+        : null;
 
   const mini = size === "mini";
 

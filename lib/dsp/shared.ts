@@ -7,6 +7,7 @@
  * resume after the round-trip via `handleDspRedirect()`.
  */
 
+import { WAIT, within } from "../net";
 import type { Release } from "../types";
 import { titleMatches } from "../match";
 
@@ -104,7 +105,7 @@ let configPromise: Promise<DspRuntimeConfig> | null = null;
 export function loadDspConfig(force = false): Promise<DspRuntimeConfig> {
   if (typeof window === "undefined") return Promise.resolve(BUILD_TIME_CONFIG);
   if (!force && configPromise) return configPromise;
-  configPromise = fetch("/api/dsp-config", { cache: "no-store" })
+  configPromise = fetch("/api/dsp-config", { cache: "no-store", signal: within(WAIT.quick) })
     .then((r) => (r.ok ? r.json() : BUILD_TIME_CONFIG))
     .then((c: Partial<DspRuntimeConfig>) => ({
       spotifyClientId: c.spotifyClientId || BUILD_TIME_CONFIG.spotifyClientId,
@@ -308,6 +309,7 @@ export function renewToken(provider: string, tokenUrl: string, clientId: string)
     try {
       const res = await fetch(tokenUrl, {
         method: "POST",
+        signal: within(WAIT.lookup),
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           grant_type: "refresh_token",

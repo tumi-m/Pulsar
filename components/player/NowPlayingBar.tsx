@@ -1,7 +1,6 @@
 "use client";
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -27,6 +26,7 @@ import { inAnyCrate } from "@/lib/collection";
 import { LG_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { DUR, SPRING, fadeUp, useReducedMotion } from "@/lib/motion";
 import { emit, request } from "@/lib/events";
+import { lazyPanel } from "@/lib/lazyPanel";
 import { useAtHome } from "@/lib/useAtHome";
 import { baseId } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
@@ -59,12 +59,12 @@ import type { Release } from "@/lib/types";
    - The level meter (and lib/audio-engine behind it), the Rive glass's
      wrapper and the visualiser panel only decorate, and simply arrive, each in
      a slot of its own final size. */
-const NowPlayingTitle = dynamic(
+const NowPlayingTitle = lazyPanel(
   () => import(/* webpackChunkName: "transport" */ "./NowPlayingTitle").then((m) => m.NowPlayingTitle),
-  { ssr: false, loading: () => <TitleStandIn /> },
+  { loading: () => <TitleStandIn />, lost: () => <TitleStandIn /> },
 );
-const LevelMeter = dynamic(() => import(/* webpackChunkName: "bar-deck" */ "./LevelMeter").then((m) => m.LevelMeter), { ssr: false });
-const Visualizer = dynamic(() => import("../Visualizer").then((m) => m.Visualizer), { ssr: false });
+const LevelMeter = lazyPanel(() => import(/* webpackChunkName: "bar-deck" */ "./LevelMeter").then((m) => m.LevelMeter));
+const Visualizer = lazyPanel(() => import("../Visualizer").then((m) => m.Visualizer));
 
 /** Fetch the title block while nothing is happening, so the first play finds it. */
 export function preloadTransport(): () => void {
@@ -85,11 +85,12 @@ export function preloadTransport(): () => void {
 /**
  * The title block as the bar's first frame draws it while NowPlayingTitle is
  * on its way: NowPlayingTitle's own slot and row, with an artwork well, the
- * title and the artist. Still — no swap, no status, no live region — and the
- * real block takes its place without moving a thing.
+ * title and the artist. Still — no swap, no live region — and the real block
+ * takes its place without moving a thing. It does say what went wrong: a
+ * connection that lost the real block has most likely lost the song too.
  */
 export function TitleStandIn() {
-  const { current, playing } = usePlayerState();
+  const { current, playing, error, loading } = usePlayerState();
   return (
     <span className="relative flex min-w-0 flex-1">
       <span className="relative block h-11 min-w-0 flex-1 overflow-hidden">
@@ -105,9 +106,13 @@ export function TitleStandIn() {
               <span className="block truncate text-[15px] font-semibold leading-tight text-ink lg:text-[16px]">
                 {current.title}
               </span>
-              <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                <span className="truncate text-[13px] leading-tight text-ink/75">{current.artist}</span>
-              </span>
+              {error && !loading ? (
+                <span className="mt-0.5 block truncate text-[13px] font-medium text-butter">{error}</span>
+              ) : (
+                <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-[13px] leading-tight text-ink/75">{current.artist}</span>
+                </span>
+              )}
             </span>
           </span>
         )}

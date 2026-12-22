@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { motion, AnimatePresence, useIsPresent } from "motion/react";
-import dynamic from "next/dynamic";
 import {
   X,
   Check,
@@ -22,11 +21,14 @@ import type { Release } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
 import { useTrackState } from "@/lib/playerStore";
+import type { TrackSamples } from "@/lib/albumSamples";
 import { useSheetModule, type SheetModule } from "@/lib/useSheetModule";
 import { useCollectionState } from "@/lib/useCollectionState";
 import { toggleFavorite } from "@/lib/collection";
 import { emit, onRequest, request } from "@/lib/events";
 import { namedRecord } from "@/lib/clips/feed";
+import { lazyPanel, lostWords } from "@/lib/lazyPanel";
+import { WAIT, within } from "@/lib/net";
 import { sampleSaid } from "@/lib/sample-ref";
 import { Artwork } from "./Artwork";
 import { CrateIcon } from "./CrateIcon";
@@ -46,19 +48,47 @@ function ViewPending({ label }: { label: string }) {
   );
 }
 
+/** The same view when its code isn't coming: what happened, and both ways on. */
+function ViewLost({ onBack, retry }: { onBack: () => void; retry: () => void }) {
+  return (
+    <div role="status" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+      <p className="max-w-[36ch] text-[15px] text-ink/80">{lostWords()}</p>
+      <div className="flex gap-2">
+        <button type="button" onClick={onBack} className="deck-key press-key min-h-11 px-5 text-[14px] font-medium">
+          Back
+        </button>
+        <button type="button" onClick={retry} className="deck-key press-key min-h-11 px-5 text-[14px] font-medium">
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The breakdown opens over the album, so it has nowhere of its own to say this. */
+function SamplesLost({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    request("pulsar-toast", lostWords());
+    onClose();
+  }, [onClose]);
+  return null;
+}
+
 // The lyrics view only mounts on demand — keep it out of the main bundle. The
 // Lyrics keys start the download on pointerdown, ahead of their click.
 const loadLyrics = () => import("./LyricsPanel");
-const LyricsPanel = dynamic(() => loadLyrics().then((m) => m.LyricsPanel), {
-  ssr: false,
+const LyricsPanel = lazyPanel(() => loadLyrics().then((m) => m.LyricsPanel), {
+  waits: [1_500, 4_000],
   loading: () => <ViewPending label="Finding lyrics…" />,
+  lost: ({ onBack, retry }) => <ViewLost onBack={onBack} retry={retry} />,
 });
 const warmLyrics = () => void loadLyrics().catch(() => {});
 // The sample-breakdown sheet (YouTube player + graph) also mounts on demand.
-const SamplePage = dynamic(
-  () => import("./SamplePage").then((m) => m.SamplePage),
-  { ssr: false }
-);
+const loadSamplePage = () => import("./SamplePage");
+const SamplePage = lazyPanel(() => loadSamplePage().then((m) => m.SamplePage), {
+  waits: [1_500],
+  lost: SamplesLost,
+});
 
 interface Track {
   number: number;
@@ -95,52 +125,27 @@ const trackDisplay = (release: Release, track: Track): Release => ({
 });
 
 // ── Sample lookups (WhoSampled-style) ──────────────────────────
-// Cached + throttled so a whole tracklist scrolling into view doesn't stampede
-// MusicBrainz. Results are keyed by artist|title and reused across renders.
+// One song's connections. An album's come together (lib/albumSamples).
 const sampleCache = new Map<string, SampleRef[]>();
-let sampleActive = 0;
-const sampleQueue: (() => void)[] = [];
-function pumpSamples() {
-  while (sampleActive < 3 && sampleQueue.length) sampleQueue.shift()!();
-}
 /** `early` gets what Pulsar has checked itself, at once: MusicBrainz takes one question a second. */
-function fetchSamples(artist: string, title: string, early: (s: SampleRef[]) => void): Promise<SampleRef[]> {
+async function fetchSamples(artist: string, title: string, early: (s: SampleRef[]) => void): Promise<SampleRef[]> {
   const key = `${artist}|${title}`.toLowerCase();
   const cached = sampleCache.get(key);
-  if (cached) return Promise.resolve(cached);
-  let answered = false;
-  void import("@/lib/samples-known")
-    .then(({ knownSamples }) => {
-      const known = knownSamples(artist, title);
-      if (known.length && !answered) early(known);
-    })
-    .catch(() => {});
-  return new Promise((settle) => {
-    const resolve = (s: SampleRef[]) => {
-      answered = true;
-      settle(s);
-    };
-    sampleQueue.push(async () => {
-      sampleActive++;
-      try {
-        const res = await fetch(
-          `/api/samples?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`
-        );
-        const data = await res.json();
-        const s: SampleRef[] = Array.isArray(data.samples) ? data.samples : [];
-        // Only an answer is remembered: a lost connection is asked again.
-        if (res.ok) sampleCache.set(key, s);
-        resolve(s);
-      } catch {
-        // Unanswered, what is already known still stands.
-        resolve(await import("@/lib/samples-known").then((m) => m.knownSamples(artist, title)).catch(() => []));
-      } finally {
-        sampleActive--;
-        pumpSamples();
-      }
+  if (cached) return cached;
+  const known = await import("@/lib/samples-known").then((m) => m.knownSamples(artist, title)).catch(() => []);
+  if (known.length) early(known);
+  try {
+    const res = await fetch(`/api/samples?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`, {
+      signal: within(WAIT.samples),
     });
-    pumpSamples();
-  });
+    const data = (await res.json()) as { samples?: SampleRef[]; whole?: boolean };
+    if (!res.ok || !Array.isArray(data.samples)) return known;
+    // Only a whole answer is remembered: half of one, or none, is asked for again.
+    if (data.whole !== false) sampleCache.set(key, data.samples);
+    return data.samples;
+  } catch {
+    return known; // unanswered, what is already known still stands
+  }
 }
 
 /* ── In-sheet navigation ───────────────────────────────────────────
@@ -171,13 +176,14 @@ function usePanelNav() {
 }
 
 /** One album track row: play/pause, a Lyrics action, and a Sample indicator
- *  that appears only once documented samples are found (lazily, on scroll). */
+ *  that appears only once documented samples are found. */
 function TrackRow({
   release,
   track,
   display,
   queue,
   index,
+  samples,
   onOpenSample,
   onOpenLyrics,
 }: {
@@ -188,6 +194,8 @@ function TrackRow({
   /** The album's queue: every track, in order, with its preview URL (null = none). */
   queue: QueueInit;
   index: number;
+  /** What it samples and what samples it, once that is known. */
+  samples: SampleRef[] | undefined;
   onOpenSample: (subject: SampleSubject, samples: SampleRef[]) => void;
   onOpenLyrics: (subject: LyricsSubject) => void;
 }) {
@@ -197,41 +205,8 @@ function TrackRow({
   const state = useTrackState(display.id, { exact: true });
   const isThis = state !== null;
   const playingThis = state === "playing";
-  const rowRef = useRef<HTMLDivElement | null>(null);
-  const [samples, setSamples] = useState<SampleRef[] | null>(null);
-  const hasSample = Boolean(samples && samples.length > 0);
-
-  // Detect samples once the row nears the viewport.
-  useEffect(() => {
-    const el = rowRef.current;
-    if (!el) return;
-    let done = false;
-    let cancelled = false;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting && !done) {
-          done = true;
-          io.disconnect();
-          // Guard the async resolve: the row can scroll away / unmount before
-          // the sample lookup returns, which would setState on a gone node.
-          const show = (s: SampleRef[]) => {
-            if (!cancelled) setSamples(s);
-          };
-          fetchSamples(release.artist, track.title, show).then(show);
-        }
-      },
-      { rootMargin: "150px" }
-    );
-    io.observe(el);
-    return () => {
-      cancelled = true;
-      io.disconnect();
-    };
-  }, [release.artist, track.title]);
-
   return (
     <div
-      ref={rowRef}
       className={`group flex min-h-11 items-center gap-3 rounded-2xl px-2.5 transition-colors duration-fast ${
         isThis ? "bg-white/[0.08]" : "hover:bg-white/[0.05]"
       }`}
@@ -262,10 +237,10 @@ function TrackRow({
       <span className={`flex-1 truncate text-[15px] font-medium ${isThis ? "text-peach" : track.previewUrl ? "text-ink" : "text-ink/65"}`}>{track.title}</span>
 
       {/* Sample indicator — only when a song actually has a documented sample */}
-      {hasSample && (
+      {samples && samples.length > 0 && (
         <button
           onClick={() =>
-            onOpenSample({ artist: release.artist, title: track.title, artwork_url: release.artwork_url }, samples!)
+            onOpenSample({ artist: release.artist, title: track.title, artwork_url: release.artwork_url }, samples)
           }
           aria-label="View sample breakdown"
           title="Contains a sample — see the breakdown"
@@ -467,6 +442,10 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
 
   const [copied, setCopied] = useState<string | null>(null);
   const [tracks, setTracks] = useState<Track[] | null>(null);
+  /** The list was asked for and no answer came, which is not the same as there being none. */
+  const [tracksLost, setTracksLost] = useState(false);
+  const [tracksAsk, setTracksAsk] = useState(0);
+  const [trackSamples, setTrackSamples] = useState<TrackSamples | null>(null);
   const [origDate, setOrigDate] = useState<string | null>(null);
   const [visualMode, setVisualMode] = useState<VisualMode>("video");
   // The visualiser stays OFF until the user taps the Visualise button.
@@ -477,6 +456,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   // WhoSampled-style sample breakdown overlay.
   const [sampleSubject, setSampleSubject] = useState<SampleSubject | null>(null);
   const [sampleList, setSampleList] = useState<SampleRef[]>([]);
+  const openSubject = useRef<SampleSubject | null>(null);
   // For a single (no tracklist), detect its own samples so the header can show
   // the indicator only when there's something to show.
   const [singleSamples, setSingleSamples] = useState<SampleRef[] | null>(null);
@@ -491,6 +471,8 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
     setDiscog(null);
     setSampleSubject(null);
     setTracks(null);
+    setTracksLost(false);
+    setTrackSamples(null);
     setOrigDate(null);
     setSingleSamples(null);
     navReset();
@@ -520,27 +502,39 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   // Fetch the whole album's tracklist + original release date when selected.
   // Loading is "an album with no tracklist yet" (reset with the release, above).
   const isAlbum = release.type === "album" || release.type === "ep";
-  const tracksLoading = isAlbum && tracks === null;
+  const tracksLoading = isAlbum && tracks === null && !tracksLost;
   useEffect(() => {
     if (release.type !== "album" && release.type !== "ep") return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch(
-          `/api/album?artist=${encodeURIComponent(release.artist)}&title=${encodeURIComponent(release.title)}`
-        );
+        const res = await fetch(`/api/album?artist=${encodeURIComponent(release.artist)}&title=${encodeURIComponent(release.title)}`, {
+          signal: within(WAIT.lookup),
+        });
+        // 404 is the answer "nobody has it". Anything else is no answer.
+        if (!res.ok && res.status !== 404) throw new Error(String(res.status));
         const data = await res.json();
         if (cancelled) return;
         setTracks(Array.isArray(data.tracks) ? data.tracks : []);
         if (typeof data.releaseDate === "string") setOrigDate(data.releaseDate);
       } catch {
-        if (!cancelled) setTracks([]);
+        if (!cancelled) setTracksLost(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [release]);
+  }, [release, tracksAsk]);
+
+  // Which of its songs have samples: asked once for the album, not once a song.
+  useEffect(() => {
+    if (!tracks?.length) return;
+    const ctl = new AbortController();
+    void import("@/lib/albumSamples")
+      .then((m) => m.albumSamples(release.artist, release.title, tracks.map((t) => t.title), (s) => !ctl.signal.aborted && setTrackSamples(s), ctl.signal))
+      .catch(() => {});
+    return () => ctl.abort();
+  }, [release, tracks]);
 
   // The album as a queue: every track in order, each with its preview URL
   // (null where there is none, which next/previous step over). Snapshotted
@@ -559,6 +553,12 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   const openSample = useCallback((subject: SampleSubject, samples: SampleRef[]) => {
     setSampleSubject(subject);
     setSampleList(samples);
+    // The album's answer is one recording of the song. Asked about by itself it
+    // is all of them, so whatever that adds joins the breakdown while it is open.
+    void fetchSamples(subject.artist, subject.title, () => {}).then((all) => {
+      if (openSubject.current === subject && all.length > samples.length) setSampleList(all);
+    });
+    openSubject.current = subject;
   }, []);
   const openLyrics = useCallback((subject: LyricsSubject) => navPush({ kind: "lyrics", subject }), [navPush]);
 
@@ -572,7 +572,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
     setDiscogLost(false);
     setDiscog([]);
     try {
-      const res = await fetch(`/api/artist?name=${encodeURIComponent(release.artist)}`);
+      const res = await fetch(`/api/artist?name=${encodeURIComponent(release.artist)}`, { signal: within(WAIT.lookup) });
       const data = await res.json();
       if (releaseIdRef.current !== forId) return; // stale — a different release is open
       if (!res.ok) throw new Error(String(res.status));
@@ -605,7 +605,8 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
     setParentLoading(true);
     try {
       const res = await fetch(
-        `/api/parent?artist=${encodeURIComponent(release.artist)}&title=${encodeURIComponent(release.title)}`
+        `/api/parent?artist=${encodeURIComponent(release.artist)}&title=${encodeURIComponent(release.title)}`,
+        { signal: within(WAIT.lookup) }
       );
       const data = await res.json();
       if (releaseIdRef.current !== forId) return; // stale
@@ -825,7 +826,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
         )}
 
         {/* the whole album (albums and EPs); a record with no tracklist says nothing */}
-        {isAlbum && (tracksLoading || (tracks && tracks.length > 0)) && (
+        {isAlbum && (tracksLoading || tracksLost || (tracks && tracks.length > 0)) && (
           <section className="mt-7" aria-label="Tracklist">
             <h3 className="album-h">
               Tracks
@@ -840,6 +841,21 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
                 ))}
               </div>
             )}
+            {tracksLost && (
+              <div role="status" className="album-fade-in flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-white/[0.06] px-4 py-3 ring-1 ring-inset ring-white/[0.08]">
+                <p className="text-[15px] text-ink/80">The track list didn&rsquo;t load.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTracksLost(false);
+                    setTracksAsk((n) => n + 1);
+                  }}
+                  className="deck-key press-key min-h-11 px-5 text-[14px] font-medium"
+                >
+                  Try again
+                </button>
+              </div>
+            )}
             {tracks && albumQueue && (
               <div className="album-fade-in -mx-2.5">
                 {tracks.map((t, i) => (
@@ -850,6 +866,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
                     display={albumQueue.items[i]}
                     queue={albumQueue}
                     index={i}
+                    samples={trackSamples?.get(t.title)}
                     onOpenSample={openSample}
                     onOpenLyrics={openLyrics}
                   />

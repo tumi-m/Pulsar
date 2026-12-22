@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback, type ReactNode } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { WAIT, within } from "@/lib/net";
 import type { Release } from "@/lib/types";
 import { ReleaseCard } from "./ReleaseCard";
 import { SectionHeader } from "./SectionHeader";
@@ -207,6 +208,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   // payload into the full Supabase archive (which grows daily). Only fetched
   // when the local query is too thin to be useful.
   const [serverResults, setServerResults] = useState<Release[]>([]);
+  /** An empty wall is not the answer while the archive is being asked, nor when it never said. */
+  const [archive, setArchive] = useState<"quiet" | "asking" | "lost">("quiet");
+  const [archiveAsk, setArchiveAsk] = useState(0);
   const searching = query.trim().length > 0;
 
   /* Live values for the handlers below, which are registered once. */
@@ -235,27 +239,56 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     const q = query.trim();
     if (q.length < 2) {
       setServerResults([]);
+      setArchive("quiet");
       return;
     }
+    setArchive("asking");
     // The request is aborted when the query changes. Before, only the debounce
     // timer was cleared: a slow response for "radio" could land after the one
     // for "radiohead" and merge its results into the newer search.
     const ctrl = new AbortController();
     setServerResults([]); // never show the previous query's archive hits under this one
     const handle = setTimeout(() => {
-      fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
-        .then((r) => (r.ok ? r.json() : { releases: [] }))
+      fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: within(WAIT.quick, ctrl.signal) })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`search said ${r.status}`))))
         .then((d) => {
-          if (!ctrl.signal.aborted) setServerResults((d.releases ?? []) as Release[]);
+          if (ctrl.signal.aborted) return;
+          setServerResults((d.releases ?? []) as Release[]);
+          setArchive("quiet");
         })
         .catch(() => {
-          if (!ctrl.signal.aborted) setServerResults([]);
+          if (!ctrl.signal.aborted) setArchive("lost");
         });
     }, 350);
     return () => {
       clearTimeout(handle);
       ctrl.abort();
     };
+  }, [query, archiveAsk]);
+
+  // Typed at the top of the page, a search looked as if it had found nothing at
+  // all: what it found was below the fold. It comes up at the first pause, not
+  // the first letter, because the next letter stops a scroll that is under way.
+  // So does the wall changing height under it, so it is seen to have landed,
+  // unless a hand has taken the page somewhere else meanwhile.
+  useEffect(() => {
+    if (!query.trim()) return;
+    const bringUp = (behavior: ScrollBehavior) => {
+      const grid = gridRef.current;
+      if (!grid) return;
+      const top = grid.getBoundingClientRect().top;
+      if (top < (window.visualViewport?.height ?? window.innerHeight) * 0.45) return;
+      window.scrollBy({ top: top - (parseFloat(getComputedStyle(grid).scrollMarginTop) || 0), behavior });
+    };
+    const timers = [setTimeout(() => bringUp(reducedRef.current ? "instant" : "smooth"), 240), setTimeout(() => bringUp("instant"), 1_400)];
+    const stop = () => {
+      timers.forEach(clearTimeout);
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchmove", stop);
+    };
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchmove", stop, { passive: true });
+    return stop;
   }, [query]);
 
   /* ── Columns: CSS, written on <html> ───────────────────────────
@@ -1075,12 +1108,20 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
              and offer the undo. */
           <div className="flex min-h-[46vh] flex-col items-center justify-center gap-4 px-6 text-center">
             <p className="font-wide text-[24px] font-light leading-tight">
-              {query.trim() ? "No matches" : "Nothing here yet"}
+              {!query.trim() ? "Nothing here yet" : archive === "asking" ? "Looking further back" : archive === "lost" ? "Not on the wall" : "No matches"}
             </p>
             {(query.trim() || activeGenre || refineActive) && (
               <>
                 <p className="max-w-sm text-[15px] leading-relaxed text-ink/75">
-                  {query.trim() ? (
+                  {query.trim() && archive === "asking" ? (
+                    <>
+                      <span className="font-medium text-ink">“{query.trim()}”</span> isn&rsquo;t on the wall. Checking the archive.
+                    </>
+                  ) : query.trim() && archive === "lost" ? (
+                    <>
+                      The archive didn&rsquo;t answer, so <span className="font-medium text-ink">“{query.trim()}”</span> may still be in it.
+                    </>
+                  ) : query.trim() ? (
                     <>
                       Nothing matched <span className="font-medium text-ink">“{query.trim()}”</span>
                       {activeGenre || refineActive ? " with your filters on." : "."}
@@ -1089,16 +1130,23 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                     "No records match these filters."
                   )}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    clearFilters();
-                  }}
-                  className="deck-key press-key h-11 px-5 text-[14px] font-medium"
-                >
-                  Clear search and filters
-                </button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {query.trim() && archive === "lost" && (
+                    <button type="button" onClick={() => setArchiveAsk((n) => n + 1)} className="deck-key press-key h-11 px-5 text-[14px] font-medium">
+                      Try again
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      clearFilters();
+                    }}
+                    className="deck-key press-key h-11 px-5 text-[14px] font-medium"
+                  >
+                    Clear search and filters
+                  </button>
+                </div>
               </>
             )}
           </div>

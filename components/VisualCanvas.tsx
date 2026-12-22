@@ -1,19 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { lazyPanel } from "@/lib/lazyPanel";
+import { WAIT, within } from "@/lib/net";
 import type { Release } from "@/lib/types";
 import { usePlayer } from "./player/PlayerProvider";
 import type { WmpMode } from "./WmpVisual";
 
 // The visual engines are heavy (WebGL2 shaders / Canvas2D rAF loops) and never
 // render on the server — code-split them out of the main bundle.
-const GpuVisual = dynamic(() => import("./GpuVisual").then((m) => m.GpuVisual), {
-  ssr: false,
-});
-const WmpVisual = dynamic(() => import("./WmpVisual").then((m) => m.WmpVisual), {
-  ssr: false,
-});
+const GpuVisual = lazyPanel(() => import("./GpuVisual").then((m) => m.GpuVisual));
+const WmpVisual = lazyPanel(() => import("./WmpVisual").then((m) => m.WmpVisual));
 
 export type VisualMode =
   | "bars"
@@ -114,7 +111,7 @@ export function VisualCanvas({
     const ctrl = new AbortController();
     fetch(
       `/api/ytvideo?artist=${encodeURIComponent(release.artist)}&title=${encodeURIComponent(release.title)}&kind=${videoKind}`,
-      { signal: ctrl.signal }
+      { signal: within(WAIT.quick, ctrl.signal) }
     )
       .then((r) => r.json())
       .then((data: { videoId: string | null; reason?: string }) => {

@@ -1,3 +1,4 @@
+import { WAIT, within } from "../net";
 import { CARD_LIMITS, cardFilename, clip } from "./text";
 
 /**
@@ -57,7 +58,7 @@ async function fetchCardSvg(body: ReturnType<typeof crateCardRequest>, signal?: 
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal,
+      signal: within(WAIT.lookup, signal),
     });
   } catch {
     bailIfAborted(signal);

@@ -13,6 +13,7 @@
  * in flight is shared (`pendingPreview`), so a press never asks twice.
  */
 
+import { WAIT, within } from "./net";
 import type { Release } from "./types";
 
 export const PREVIEW_CACHE_MAX = 30;
@@ -80,7 +81,7 @@ export function prefetchPreview(
   if (cache.has(r.id)) return null;
   const pending = inflight.get(r.id);
   if (pending) return pending;
-  const p = fetcher(previewLookupUrl(r))
+  const p = fetcher(previewLookupUrl(r), { signal: within(WAIT.lookup) })
     .then((res) => (res.ok ? res.json() : null))
     .then((data: { previewUrl?: string | null } | null) => {
       const url = data?.previewUrl ?? null;

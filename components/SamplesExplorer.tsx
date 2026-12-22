@@ -1,27 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import dynamic from "next/dynamic";
+import { lazyPanel } from "@/lib/lazyPanel";
 import Link from "next/link";
 import { AnimatePresence } from "motion/react";
 import { X, Search, Loader2, ArrowRight } from "lucide-react";
+import { ClearKey, SongResults } from "./SongResults";
 import { SourceRow } from "./SourceRow";
 import { useSheetModule } from "@/lib/useSheetModule";
 import { onRequest } from "@/lib/events";
 import { SamplePage, readMarks } from "./SamplePage";
 import { useSampleLookup } from "@/lib/useSampleLookup";
+import { useSongSearch } from "@/lib/useSongSearch";
 import { mostSampledSources, catalogSamplers, lookupCatalog } from "@/lib/samples-catalog";
 import { catalogSongs, type SongKey } from "@/lib/samples-graph";
 import type { Release } from "@/lib/types";
 
 // The explainer card is only ever seen inside this panel, and this panel is on
-// "/", so its code arrives when the panel opens rather than with the page. A
-// chunk that fails to load (offline) renders nothing instead of throwing to
-// the route's error boundary.
-const SampleExplainer = dynamic(
-  () => import("./SampleExplainer").then((m) => m.SampleExplainer, () => () => null),
-  { ssr: false, loading: () => <div className="mt-6 h-[54px]" aria-hidden /> },
-);
+// "/", so its code arrives when the panel opens rather than with the page.
+const SampleExplainer = lazyPanel(() => import("./SampleExplainer").then((m) => m.SampleExplainer), {
+  loading: () => <div className="mt-6 h-[54px]" aria-hidden />,
+});
 
 /**
  * Samples mode — a dedicated way into the sample graph.
@@ -41,6 +40,8 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
   // Stand down once a breakdown opens. This panel covers a phone: left up, it
   // hid the breakdown underneath and nothing appeared to happen.
   const { viewing, looking, miss, lookup, close, forgetMiss, isLooking: busyFor } = useSampleLookup(() => setOpen(false));
+
+  const found = useSongSearch(open ? query : "");
 
   const sheet = useSheetModule();
 
@@ -86,7 +87,7 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
   // which records will pay off before you tap one.
   const suggestions = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (q.length < 2) return [] as { item: Release | SongKey; connections: number }[];
+    if (q.length < 2) return [];
     const seen = new Set<string>();
     const out: { item: Release | SongKey; connections: number }[] = [];
     const push = (s: Release | SongKey) => {
@@ -104,19 +105,9 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
     // Records with documented connections first; everything else keeps order.
     return out
       .sort((a, b) => (b.connections > 0 ? 1 : 0) - (a.connections > 0 ? 1 : 0))
-      .slice(0, 8);
+      .slice(0, 8)
+      .map((o) => o.item);
   }, [query, releases, songs]);
-
-  /** True when the query matched only records we have nothing to say about. */
-  const allSuggestionsEmpty =
-    suggestions.length > 0 && suggestions.every((s) => s.connections === 0);
-
-  // Typing something the catalogue has never heard of produced no suggestions
-  // and no message — the panel looked exactly as it had before you typed, so
-  // the search read as broken rather than as empty-handed.
-  const noSuggestions = query.trim().length >= 2 && suggestions.length === 0;
-
-
 
   return (
     <>
@@ -150,45 +141,36 @@ export function SamplesExplorer({ releases }: { releases: Release[] }) {
                 className="h-full min-w-0 flex-1 bg-transparent text-[16px] font-medium text-ink placeholder:text-ink/60 focus:outline-none"
               />
               {looking && <Loader2 size={17} className="animate-spin text-ink/80 motion-reduce:animate-none" aria-hidden />}
+              {query && (
+                <ClearKey
+                  onClear={() => {
+                    setQuery("");
+                    forgetMiss();
+                  }}
+                />
+              )}
             </label>
 
-            {(miss || noSuggestions || allSuggestionsEmpty) && !looking && (
+            {miss && !looking && (
               <p role="status" className="mt-4 text-[15px] leading-relaxed text-ink/80">
-                {miss
-                  ? miss.why === "lost"
-                    ? `Couldn’t look up “${miss.title}” just now. Try it again, or `
-                    : "No documented samples for that track yet. "
-                  : noSuggestions
-                    ? `Nothing in the catalogue matches “${query.trim()}”. Try the artist’s name on its own, or `
-                    : "None of these have documented samples yet. "}
+                {miss.why === "lost"
+                  ? `Couldn’t look up “${miss.title}” just now. Try it again, or `
+                  : `No documented samples for “${miss.title}” yet. `}
                 <a
-                  href={`https://www.whosampled.com/search/?q=${encodeURIComponent(query.trim())}`}
+                  href={`https://www.whosampled.com/search/?q=${encodeURIComponent(`${miss.artist} ${miss.title}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-medium text-ink underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
                 >
-                  {(miss ? miss.why === "lost" : noSuggestions) ? "look it up on WhoSampled" : "Look it up on WhoSampled"}
+                  {miss.why === "lost" ? "look it up on WhoSampled" : "Look it up on WhoSampled"}
                 </a>
               </p>
             )}
 
-            {suggestions.length > 0 ? (
-              // Each row says what it will actually give you: those with
-              // documented connections come first, with their count.
-              <ul className="-mx-2 mt-3">
-                {suggestions.map(({ item: r, connections }) => (
-                  <SourceRow
-                    key={`${r.artist}-${r.title}`}
-                    artist={r.artist}
-                    title={r.title}
-                    count={connections}
-                    unit="sample"
-                    artwork={"artwork_url" in r ? r.artwork_url : undefined}
-                    busy={busyFor(r.artist, r.title)}
-                    onOpen={() => lookup(r.artist, r.title, "artwork_url" in r ? r.artwork_url : undefined)}
-                  />
-                ))}
-              </ul>
+            {found.state !== "off" ? (
+              <div className="mt-6">
+                <SongResults query={query} matches={suggestions} found={found} busy={busyFor} onOpen={(a, t, art) => void lookup(a, t, art)} />
+              </div>
             ) : (
               <>
                 <section className="mt-7">

@@ -68,21 +68,24 @@ export const TransportKeys = memo(function TransportKeys({ variant = "bar", clas
   // A failed preview turns ▶ into Retry, in place: the status line says what
   // went wrong, and the bar's height never changes for it.
   const retry = current !== null && error !== null && !loading;
-  // Lit while a preview loads (it carries the spinner), but a press then has
-  // nothing to toggle yet.
-  const mainLit = current !== null && (retry || hasAudio || loading);
-  const mainActs = current !== null && (retry || hasAudio);
+  // A record called off while it loaded is waiting to be asked for again.
+  const asleep = current !== null && !hasAudio && !loading && error === null;
+  // While a preview is looked up there is nothing to pause, only the wait to
+  // call off: `toggle` does that, and the key says so.
+  const looking = current !== null && loading && !hasAudio;
 
   const desktop = variant === "bar";
   const mainLabel = retry
     ? "Retry"
-    : playing
-      ? variant === "mini" && current
-        ? `Pause ${current.title}`
-        : "Pause"
-      : variant === "mini" && current
-        ? `Play ${current.title}`
-        : "Play";
+    : looking
+      ? "Cancel"
+      : playing
+        ? variant === "mini" && current
+          ? `Pause ${current.title}`
+          : "Pause"
+        : variant === "mini" && current
+          ? `Play ${current.title}`
+          : "Play";
 
   // The keys click when interface sounds are on (lib/sfx), and only when they act.
   const press = (lit: boolean, act: () => void) => () => {
@@ -107,13 +110,16 @@ export const TransportKeys = memo(function TransportKeys({ variant = "bar", clas
 
       <button
         type="button"
-        onClick={press(mainActs, retry && current ? () => play(current) : toggle)}
+        onClick={press(current !== null, (retry || asleep) && current ? () => play(current) : toggle)}
         aria-label={mainLabel}
-        aria-disabled={mainLit ? undefined : "true"}
+        aria-disabled={current !== null ? undefined : "true"}
         className={`${MAIN} ${look.main}`}
       >
         {loading ? (
-          <Loader2 size={look.mainIcon} className="animate-spin" aria-hidden />
+          <>
+            <Loader2 size={look.mainIcon} className="animate-spin" aria-hidden />
+            {looking && <span className="tk-stop" aria-hidden />}
+          </>
         ) : retry ? (
           <RotateCcw size={look.mainIcon - 2} strokeWidth={2.5} aria-hidden />
         ) : playing ? (

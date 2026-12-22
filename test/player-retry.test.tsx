@@ -885,3 +885,210 @@ describe("pause while it is still loading", () => {
     });
   }
 });
+
+/* ── a bad connection ──────────────────────────────────────────────── */
+
+const online = (on: boolean) => Object.defineProperty(navigator, "onLine", { value: on, configurable: true });
+
+describe("when nobody could be asked, it doesn't say there is no preview", () => {
+  afterEach(() => online(true));
+  const answers = (...r: (() => Promise<Response>)[]) => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    r.forEach((f) => spy.mockImplementationOnce(f));
+    return spy;
+  };
+  const status = (n: number) => () => Promise.resolve(new Response("{}", { status: n }));
+  const dropped = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("a 404 is an answer, a 502 and a dropped line are not", async () => {
+    playsSucceed();
+    const player = await mount();
+    answers(status(404));
+    await act(async () => player.current!.play(mk("a")));
+    expect(player.current!.error).toBe("No preview available");
+    answers(status(502));
+    await act(async () => player.current!.play(mk("b")));
+    expect(player.current!.error).toMatch(/^Didn’t load/);
+    answers(dropped);
+    await act(async () => player.current!.play(mk("c")));
+    expect(player.current!.error).toMatch(/^Didn’t load/);
+  });
+
+  it("offline, it says so, and plays when the connection comes back", async () => {
+    playsSucceed();
+    const player = await mount();
+    online(false);
+    answers(dropped);
+    await act(async () => player.current!.play(mk("a")));
+    expect(player.current!.error).toMatch(/offline/);
+    online(true);
+    vi.useFakeTimers();
+    lookups({});
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(player.current!.error).toBeNull();
+    expect(player.current!.playing).toBe(true);
+    expect(audio!.getAttribute("src")).toBe(urlOf("a"));
+  });
+
+  it("doesn't start by itself once something else was pressed, or long after", async () => {
+    playsSucceed();
+    const player = await mount();
+    online(false);
+    answers(dropped);
+    await act(async () => player.current!.play(mk("a")));
+    await act(async () => player.current!.stop());
+    online(true);
+    vi.useFakeTimers();
+    const { asked } = lookups({});
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(asked).toEqual([]);
+
+    online(false);
+    answers(dropped);
+    await act(async () => player.current!.play(mk("a")));
+    asked.length = 0;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10 * 60_000)));
+    online(true);
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(asked).toEqual([]);
+  });
+
+  it("offline, next doesn't run through the crate calling every record empty", async () => {
+    playsSucceed();
+    const items = [mk("a"), mk("b"), mk("c"), mk("d")];
+    const player = await mountWithGrid({ source: "grid", label: "Wall", items });
+    lookups({});
+    await act(async () => player.current!.play(items[0]));
+    await flush();
+    _resetPreviewCache(); // the next one had been looked up ahead of time
+    vi.useFakeTimers();
+    online(false);
+    vi.spyOn(globalThis, "fetch").mockImplementation(dropped);
+    await act(async () => {
+      player.current!.next();
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(player.current!.current!.id).toBe("b");
+    expect(player.current!.skipNote).toBeNull();
+    expect(player.current!.error).toMatch(/offline/);
+  });
+});
+
+describe("a lookup that never answers", () => {
+  const never = () => new Promise<Response>(() => {});
+  /** Like the browser's: hangs until its signal says stop. */
+  const hangs = (_: unknown, init?: RequestInit) =>
+    new Promise<Response>((_ok, no) => init?.signal?.addEventListener("abort", () => no(new DOMException("Aborted", "AbortError"))));
+
+  it("is given up on, and says so", async () => {
+    playsSucceed();
+    const player = await mount();
+    vi.useFakeTimers();
+    vi.spyOn(globalThis, "fetch").mockImplementation(hangs as typeof fetch);
+    await act(async () => void player.current!.play(mk("a")));
+    expect(player.current!.loading).toBe(true);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(23_000)));
+    expect(player.current!.loading).toBe(false);
+    expect(player.current!.error).toMatch(/^Didn’t load/);
+  });
+
+  it("can be called off with the main key, and asked for again", async () => {
+    playsSucceed();
+    const player = await mount();
+    vi.spyOn(globalThis, "fetch").mockImplementation(never as typeof fetch);
+    await act(async () => void player.current!.play(mk("a")));
+    await act(async () => player.current!.toggle());
+    expect(player.current!.loading).toBe(false);
+    expect(player.current!.error).toBeNull();
+    expect(player.current!.current!.id).toBe("a");
+    lookups({});
+    await act(async () => player.current!.play(mk("a")));
+    await flush();
+    expect(player.current!.playing).toBe(true);
+  });
+
+  it("an answer that turns up after it was called off plays nothing", async () => {
+    playsSucceed();
+    const player = await mount();
+    let land: (r: Response) => void = () => {};
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>((r) => (land = r)));
+    await act(async () => void player.current!.play(mk("a")));
+    await act(async () => player.current!.toggle());
+    await act(async () => land(new Response(JSON.stringify({ previewUrl: urlOf("a") }), { status: 200 })));
+    await flush();
+    expect(player.current!.playing).toBe(false);
+    expect(audio!.getAttribute("src")).not.toBe(urlOf("a"));
+  });
+});
+
+describe("a sound that never arrives, or runs dry", () => {
+  const says = (what: string) => act(async () => void audio!.dispatchEvent(new Event(what)));
+  async function started() {
+    playsSucceed();
+    const player = await mount();
+    await act(async () => player.current!.playDirect(release, PREVIEW));
+    vi.useFakeTimers();
+    return player;
+  }
+
+  it("spins once it has kept us waiting, and stops when the sound comes", async () => {
+    const player = await started();
+    await says("waiting");
+    expect(player.current!.loading).toBe(false);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    expect(player.current!.loading).toBe(true);
+    expect(player.current!.hasAudio).toBe(true);
+    await says("playing");
+    expect(player.current!.loading).toBe(false);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(player.current!.error).toBeNull();
+    expect(player.current!.playing).toBe(true);
+  });
+
+  it("pausing it ends the wait", async () => {
+    const player = await started();
+    await says("waiting");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    await act(async () => player.current!.toggle());
+    expect(player.current!.loading).toBe(false);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(player.current!.error).toBeNull();
+  });
+
+  it("is not waited for past its limit", async () => {
+    const player = await started();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response("{}", { status: 502 })));
+    await says("waiting");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(23_000)));
+    expect(player.current!.playing).toBe(false);
+    expect(player.current!.loading).toBe(false);
+    expect(player.current!.error).toMatch(/^Didn’t load/);
+  });
+
+  it("is given up on once, not started again by the play() it cut short", async () => {
+    lookups({});
+    const waits = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+      Object.defineProperty(this, "paused", { value: false, configurable: true });
+      this.dispatchEvent(new Event("play"));
+      this.dispatchEvent(new Event("waiting"));
+      return new Promise((_, no) => this.addEventListener("pause", () => no(new DOMException("cut short", "AbortError")), { once: true }));
+    });
+    const player = await mount();
+    vi.useFakeTimers();
+    await act(async () => void player.current!.play(mk("a")));
+    waits.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(25_000)));
+    expect(player.current!.error).toMatch(/^Didn’t load/);
+    expect(player.current!.loading).toBe(false);
+    expect(waits).not.toHaveBeenCalled();
+  });
+});

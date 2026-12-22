@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { X, Mic2 } from "lucide-react";
+import { WAIT, within } from "@/lib/net";
 
 export interface LyricsSubject {
   artist: string;
@@ -50,9 +51,9 @@ export function LyricsPanel({
     };
     (async () => {
       try {
-        const res = await fetch(
-          `/api/lyrics?artist=${encodeURIComponent(subject.artist)}&title=${encodeURIComponent(subject.title)}`
-        );
+        const res = await fetch(`/api/lyrics?artist=${encodeURIComponent(subject.artist)}&title=${encodeURIComponent(subject.title)}`, {
+          signal: within(WAIT.lookup),
+        });
         const data = await res.json();
         // A failed lookup is not "this song has no lyrics" — say which it is.
         if (!res.ok || data.error) settle("error");

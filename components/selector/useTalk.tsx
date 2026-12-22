@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePlayerState } from "@/components/player/PlayerProvider";
 import { Talk, type Exchange, type TalkOptions } from "@/lib/dig/talk";
 import type { DigCan } from "@/lib/dig/types";
+import { WAIT, within } from "@/lib/net";
 import type { Release } from "@/lib/types";
 
 const NONE: Exchange[] = [];
@@ -38,7 +39,7 @@ export function useCan(open: boolean): DigCan | null {
   useEffect(() => {
     if (!open || can) return;
     let live = true;
-    asked ??= fetch("/api/dig").then((r) => (r.ok ? (r.json() as Promise<DigCan>) : Promise.reject(new Error(String(r.status)))));
+    asked ??= fetch("/api/dig", { signal: within(WAIT.quick) }).then((r) => (r.ok ? (r.json() as Promise<DigCan>) : Promise.reject(new Error(String(r.status)))));
     asked.then(
       (c) => live && setCan(c),
       () => {

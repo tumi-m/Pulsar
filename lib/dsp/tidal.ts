@@ -32,6 +32,7 @@
  *   https://developer.tidal.com/documentation
  */
 
+import { WAIT, within } from "../net";
 import type { Release } from "../types";
 import { normaliseArtist } from "../match";
 import {
@@ -198,6 +199,7 @@ async function api(
 ): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    signal: within(WAIT.lookup, init?.signal),
     headers: {
       Authorization: `Bearer ${token}`,
       // TIDAL's v2 API is JSON:API — the vnd.api+json content type is required
@@ -554,6 +556,7 @@ export const tidalProvider: DspProvider = {
       // Google, whose Web client type demands a secret).
       const res = await fetch(TOKEN_URL, {
         method: "POST",
+        signal: within(WAIT.lookup),
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           grant_type: "authorization_code",

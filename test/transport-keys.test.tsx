@@ -143,7 +143,7 @@ const settleExit = () => act(() => new Promise<void>((r) => setTimeout(r, 400)))
 
 const keys = () => ({
   prev: screen.getByRole("button", { name: "Previous track" }),
-  main: screen.getByRole("button", { name: /^(Play|Pause|Retry)/ }),
+  main: screen.getByRole("button", { name: /^(Play|Pause|Retry|Cancel)/ }),
   next: screen.getByRole("button", { name: "Next track" }),
 });
 
@@ -245,13 +245,29 @@ describe("TransportKeys", () => {
     expect(k.next).not.toHaveAttribute("aria-disabled");
   });
 
-  it("while a preview loads, ▶ stays lit with its spinner but has nothing to toggle", () => {
+  it("while a preview is looked up, the main key says it can be called off, and does", () => {
     state = { ...base, loading: true, hasAudio: false, playing: false };
     render(<TransportKeys />);
     const { main } = keys();
+    expect(main).toHaveAccessibleName("Cancel");
     expect(main).not.toHaveAttribute("aria-disabled");
     fireEvent.click(main);
-    expect(actions.toggle).not.toHaveBeenCalled();
+    expect(actions.toggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("a sound that has only run dry is still paused, not called off", () => {
+    state = { ...base, loading: true, hasAudio: true, playing: true };
+    render(<TransportKeys />);
+    expect(keys().main).toHaveAccessibleName("Pause");
+  });
+
+  it("once called off, ▶ is lit and asks for the same record again", () => {
+    state = { ...base, loading: false, hasAudio: false, playing: false };
+    render(<TransportKeys />);
+    const { main } = keys();
+    expect(main).toHaveAccessibleName("Play");
+    fireEvent.click(main);
+    expect(actions.play).toHaveBeenCalledWith(base.current);
   });
 
   it("marks play as the main key and the two beside it as side keys, in every bank", () => {

@@ -11,6 +11,7 @@ import { saveTrip } from "../dsp/shared";
 import { spotifyCanListen, spotifySignIn, SpotifyAuthError } from "../dsp/spotify";
 import { beginAuth as googleSignIn } from "../dsp/youtube";
 import { applePlaylists, applePlaylistSongs, appleEngine, appleSignIn } from "./apple";
+import { WAIT, within } from "../net";
 import { spotifyEngine, spotifyPlaylists, spotifyPlaylistSongs } from "./spotify";
 import { youtubeEngine, youtubePlaylists, youtubePlaylistSongs } from "./youtube";
 import { setConnect, type ServiceId } from "./store";
@@ -35,7 +36,7 @@ export type Readiness = { ok: true } | { ok: false; missing: string[] };
 /** Which services this Pulsar is set up to play from, and what the others lack. */
 export async function readiness(): Promise<Record<ServiceId, Readiness>> {
   await ensureDspConfig(true).catch(() => {});
-  const yt = await fetch("/api/ytvideo?probe=1").then((r) => r.json()).catch(() => null);
+  const yt = await fetch("/api/ytvideo?probe=1", { signal: within(WAIT.quick) }).then((r) => r.json()).catch(() => null);
   const of = (id: "spotify" | "apple_music"): Readiness =>
     providerConfigured(id) ? { ok: true } : { ok: false, missing: providerMissing(id) };
   return {

@@ -8,15 +8,15 @@ test("homepage loads and shows release tiles", async ({ page }) => {
   await page.goto("/");
   // Hero headline appears.
   await expect(page.getByText(/PULSAR/i).first()).toBeVisible();
-  // A release tile has an <img> with artwork.
-  await page.waitForSelector(".release-grid img", { timeout: 15000 });
-  const tiles = await page.locator(".release-grid img").count();
+  // The wall has records on it.
+  await page.waitForSelector(".release-grid [data-release-id]", { timeout: 15000 });
+  const tiles = await page.locator(".release-grid [data-release-id]").count();
   expect(tiles).toBeGreaterThan(0);
 });
 
 test("search filters the grid", async ({ page }) => {
   await page.goto("/");
-  await page.waitForSelector(".release-grid img", { timeout: 15000 });
+  await page.waitForSelector(".release-grid [data-release-id]", { timeout: 15000 });
 
   // The search input is in a floating bar. Scroll to top so it's in view and
   // interactable, then type — no force, so React's onChange actually fires.
@@ -31,10 +31,28 @@ test("search filters the grid", async ({ page }) => {
   // the filtered grid to actually re-render (the debounced server search +
   // image loading can exceed a fixed sleep on slow CI runners) instead of
   // asserting a raw count after an arbitrary timeout.
-  await expect(page.locator(".release-grid img").first()).toBeVisible({ timeout: 10000 });
-  const visible = await page.locator(".release-grid img").count();
+  await expect(page.locator(".release-grid [data-release-id]").first()).toBeVisible({ timeout: 10000 });
+  const visible = await page.locator(".release-grid [data-release-id]").count();
   expect(visible).toBeGreaterThan(0);
 });
+
+for (const viewport of [{ width: 1280, height: 860 }, { width: 390, height: 844 }]) {
+  test(`typed at the top of the page, a search brings its results up (${viewport.width})`, async ({ browser }) => {
+    const page = await (await browser.newContext({ viewport })).newPage();
+    await page.addInitScript(() => localStorage.setItem("pulsar_quiz_skipped", "1"));
+    await page.goto("/");
+    // The records, not their pictures: one with no cover is a printed sleeve.
+    const tiles = page.locator(".release-grid [data-release-id]");
+    await tiles.first().waitFor({ state: "attached", timeout: 15_000 });
+    if (viewport.width < 1024) await page.getByRole("navigation", { name: "Tabs" }).getByRole("button", { name: "Search" }).click();
+    const field = page.getByPlaceholder("Search artists, albums…");
+    // As a hand does it: focus, then keys. `fill` would scroll to the field first.
+    await field.focus();
+    await page.keyboard.type("Radiohead");
+    await expect.poll(async () => (await tiles.first().boundingBox())?.y ?? 9999).toBeLessThan(viewport.height * 0.5);
+    await page.close();
+  });
+}
 
 test("a first visit is not interrupted, and one picture starts the survey", async ({ page }) => {
   await page.goto("/");

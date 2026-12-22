@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
+import { either } from "@/lib/lookup/either";
 import { guard } from "@/lib/rate-limit";
 import { isCompilation, pickPreview, previewCaching, previewGoodFor } from "@/lib/preview-match";
 
@@ -121,7 +122,7 @@ export async function GET(req: NextRequest) {
   const over = guard(req, "preview", { limit: 400, windowMs: 600_000 });
   if (over) return over;
 
-  const preview = (await fromITunes(artist, title)) ?? (await fromDeezer(artist, title));
+  const preview = await either(() => fromITunes(artist, title), () => fromDeezer(artist, title));
   if (!preview) {
     return NextResponse.json(
       { error: "no preview available" },

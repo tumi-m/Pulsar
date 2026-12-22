@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { loadWithRetry } from "./lazyPanel";
 
 /**
  * The panel primitives (components/ui/Sheet), fetched just after the page
@@ -13,8 +14,21 @@ export type SheetModule = typeof import("@/components/ui/Sheet");
 let sheetModule: SheetModule | null = null;
 let sheetLoading: Promise<SheetModule> | null = null;
 
+/** Between one round of tries and the next, when the connection doesn't say it is back. */
+const REST_MS = 20_000;
+
+/**
+ * Every panel in Pulsar is made of this: without it the menu, the crate and
+ * the album all stay shut. One failed load used to settle that for the visit,
+ * so it keeps asking, at once when the connection comes back.
+ */
 function loadSheet(): Promise<SheetModule> {
-  sheetLoading ??= import("@/components/ui/Sheet").then((m) => (sheetModule = m));
+  sheetLoading ??= (async () => {
+    for (;;) {
+      const m = await loadWithRetry<SheetModule | null>(() => import("@/components/ui/Sheet"), null, [1_500, 5_000, REST_MS]);
+      if (m) return (sheetModule = m);
+    }
+  })();
   return sheetLoading;
 }
 
@@ -23,12 +37,7 @@ export function useSheetModule(): SheetModule | null {
   useEffect(() => {
     if (mod) return;
     let live = true;
-    loadSheet().then(
-      (m) => live && setMod(m),
-      () => {
-        sheetLoading = null; // a failed chunk load can be retried by the next mount
-      }
-    );
+    void loadSheet().then((m) => live && setMod(m));
     return () => {
       live = false;
     };

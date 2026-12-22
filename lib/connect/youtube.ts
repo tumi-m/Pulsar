@@ -14,6 +14,7 @@ import type { Release } from "../types";
 import { loadYouTubeApi, type WindowWithYT, type YTPlayer } from "../useYouTubePlayer";
 import { api, foundBefore, rememberFound } from "../dsp/youtube";
 import { plainTitle, readToken } from "../dsp/shared";
+import { WAIT, within } from "../net";
 import { song } from "./spotify";
 import { abortIf, finder, ServiceError, type EngineEvents, type ListenEngine, type ServicePlaylist } from "./types";
 
@@ -26,7 +27,7 @@ const idIn = (url: string | null | undefined) => url?.match(/(?:watch\?(?:[^#]*&
 const findSong = finder(async (r) => {
   const known = idIn(r.youtube_music) ?? foundBefore(r);
   if (known) return known;
-  const res = await fetch(`/api/ytvideo?artist=${encodeURIComponent(r.artist)}&title=${encodeURIComponent(plainTitle(r))}`);
+  const res = await fetch(`/api/ytvideo?artist=${encodeURIComponent(r.artist)}&title=${encodeURIComponent(plainTitle(r))}`, { signal: within(WAIT.quick) });
   const { videoId, reason } = (await res.json()) as { videoId: string | null; reason: string };
   if (videoId) rememberFound(r, videoId);
   else if (reason === "no-key") throw new ServiceError("This Pulsar can't search YouTube yet. Its owner needs to add a YouTube API key.");

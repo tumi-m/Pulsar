@@ -10,6 +10,7 @@
  * Note: each track search costs 100 quota units (default 10k/day ≈ 100 lookups).
  */
 
+import { WAIT, within } from "../net";
 import type { Release } from "../types";
 import { bestHit, squash, type Snippet } from "../youtubeMatch";
 import {
@@ -119,6 +120,7 @@ async function errorReason(res: Response): Promise<string> {
 export async function api(path: string, token: string, init?: RequestInit) {
   const res = await fetch(`https://www.googleapis.com/youtube/v3${path}`, {
     ...init,
+    signal: within(WAIT.lookup, init?.signal),
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   if (res.status === 401) {
@@ -387,6 +389,7 @@ export const youtubeProvider: DspProvider = {
     try {
       const res = await fetch("/api/youtube-token", {
         method: "POST",
+        signal: within(WAIT.lookup),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code, verifier, redirectUri: redirectUri() }),
       });
