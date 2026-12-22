@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fetchBegun } from "@/lib/fetch-headers";
 import { guard } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -10,6 +11,10 @@ export const runtime = "nodejs";
  * CORS + audio headers, so the browser's Web Audio AnalyserNode can read
  * the waveform for the visualizer. The host allowlist prevents this from
  * being used as an open proxy (SSRF).
+ *
+ * It answers byte ranges. Safari asks for the first two bytes of any sound
+ * before it plays it, and gives up on a server that sends the whole file back
+ * instead of a 206: on an iPhone that was every preview.
  */
 
 const ALLOWED = [
@@ -19,6 +24,22 @@ const ALLOWED = [
   /(^|\.)dzcdn\.net$/,
   /(^|\.)deezer\.com$/,
 ];
+
+const allowed = (url: URL) => url.protocol === "https:" && ALLOWED.some((re) => re.test(url.hostname));
+
+/** One range, as a player asks for it: `bytes=0-1`, `bytes=4096-`, `bytes=-500`. */
+const RANGE = /^bytes=(\d*)-(\d*)$/;
+/** Thirty seconds of music is about half this. */
+const MOST = 4 * 1024 * 1024;
+
+/** The bytes asked for, out of `size`; null when there are none such. */
+function slice(range: string, size: number): [from: number, to: number] | null {
+  const m = RANGE.exec(range);
+  if (!m || (!m[1] && !m[2])) return null;
+  const from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  return from <= to && from < size ? [from, to] : null;
+}
 
 export async function GET(req: NextRequest) {
   // Unthrottled audio proxy — bound the bandwidth an IP can pull.
@@ -35,30 +56,63 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "invalid src" }, { status: 400 });
   }
 
-  if (target.protocol !== "https:" || !ALLOWED.some((re) => re.test(target.hostname))) {
+  if (!allowed(target)) {
     return NextResponse.json({ error: "host not allowed" }, { status: 403 });
   }
 
+  const asked = req.headers.get("range");
+  const range = asked && RANGE.test(asked) ? asked : null;
+  const headers: Record<string, string> = {
+    // Only audio passes through; never let the CDN dictate the type.
+    "Content-Type": "audio/mpeg",
+    "X-Content-Type-Options": "nosniff",
+    "Access-Control-Allow-Origin": "*",
+    "Accept-Ranges": "bytes",
+    "Netlify-Vary": "query",
+  };
+  // A part must never be kept as if it were the whole.
+  const whole = {
+    "Cache-Control": "public, max-age=86400, immutable",
+    "CDN-Cache-Control": "public, max-age=86400",
+    "Netlify-CDN-Cache-Control": "public, durable, s-maxage=604800, immutable",
+  };
+  const part = { "Cache-Control": "private, max-age=86400" };
+
   try {
-    const upstream = await fetch(target.toString(), {
-      signal: AbortSignal.timeout(12000),
-      headers: { Accept: "audio/mpeg,audio/*" },
+    const upstream = await fetchBegun(target.toString(), 12_000, {
+      headers: { Accept: "audio/mpeg,audio/*", ...(range ? { Range: range } : {}) },
+      // A part of a file is no use to Next's own cache.
+      cache: "no-store",
     });
-    if (!upstream.ok || !upstream.body) {
-      return NextResponse.json({ error: `upstream ${upstream.status}` }, { status: 502 });
+    // Somewhere else, by way of an allowed host, is still somewhere else.
+    if (upstream.url && !allowed(new URL(upstream.url))) {
+      await upstream.body?.cancel();
+      return NextResponse.json({ error: "host not allowed" }, { status: 403 });
     }
-    return new NextResponse(upstream.body, {
-      headers: {
-        // Only audio passes through; never let the CDN dictate the type.
-        "Content-Type": "audio/mpeg",
-        "X-Content-Type-Options": "nosniff",
-        "Access-Control-Allow-Origin": req.headers.get("origin") ?? "*",
-        "Cache-Control": "public, max-age=86400, immutable", "CDN-Cache-Control": "public, max-age=86400",
-        "Netlify-Vary": "query",
-        "Netlify-CDN-Cache-Control": "public, durable, s-maxage=604800, immutable",
-      },
-    });
+    if (upstream.status === 416) return new NextResponse(null, { status: 416, headers: { ...headers, "Cache-Control": "no-store" } });
+    if (!upstream.ok || !upstream.body) {
+      return NextResponse.json({ error: `upstream ${upstream.status}` }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
+    const length = upstream.headers.get("content-length");
+    const where = upstream.headers.get("content-range");
+    if (upstream.status === 206 && where) {
+      return new NextResponse(upstream.body, { status: 206, headers: { ...headers, ...part, "Content-Range": where, ...(length ? { "Content-Length": length } : {}) } });
+    }
+    if (range && Number(length ?? 0) <= MOST) {
+      // It sent everything: cut the part out here.
+      const all = new Uint8Array(await upstream.arrayBuffer());
+      const cut = slice(range, all.length);
+      if (!cut) return new NextResponse(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${all.length}`, "Cache-Control": "no-store" } });
+      const [from, to] = cut;
+      return new NextResponse(all.slice(from, to + 1), {
+        status: 206,
+        headers: { ...headers, ...part, "Content-Range": `bytes ${from}-${to}/${all.length}`, "Content-Length": String(to - from + 1) },
+      });
+    }
+    // fetch has already unpacked a compressed body, so its length is not ours.
+    const packed = upstream.headers.get("content-encoding");
+    return new NextResponse(upstream.body, { headers: { ...headers, ...whole, ...(length && !packed ? { "Content-Length": length } : {}) } });
   } catch {
-    return NextResponse.json({ error: "stream failed" }, { status: 502 });
+    return NextResponse.json({ error: "stream failed" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

@@ -11,6 +11,7 @@ export const runtime = "nodejs";
  */
 
 import { pickBestMatch } from "@/lib/match";
+import { previewCaching, previewGoodFor } from "@/lib/preview-match";
 
 const proxied = (src: string) => `/api/preview/stream?src=${encodeURIComponent(src)}`;
 
@@ -24,6 +25,8 @@ interface Track {
 interface AlbumResult {
   tracks: Track[];
   releaseDate: string | null; // original project release date (YYYY-MM-DD)
+  /** Seconds its previews' addresses will still work for. */
+  goodFor: number;
 }
 
 async function fromITunes(artist: string, title: string): Promise<AlbumResult | null> {
@@ -69,7 +72,7 @@ async function fromITunes(artist: string, title: string): Promise<AlbumResult | 
         previewUrl: i.previewUrl ? proxied(i.previewUrl) : null,
       }))
       .sort((a, b) => a.number - b.number);
-    return tracks.length ? { tracks, releaseDate } : null;
+    return tracks.length ? { tracks, releaseDate, goodFor: previewGoodFor(items.map((i) => i.previewUrl)) } : null;
   } catch {
     return null;
   }
@@ -94,7 +97,8 @@ async function fromDeezer(artist: string, title: string): Promise<AlbumResult | 
     if (!album?.id) return null;
     const albRes = await fetch(`https://api.deezer.com/album/${album.id}`, {
       signal: AbortSignal.timeout(8000),
-      next: { revalidate: 86400 },
+      // Its previews are signed, and run out (previewGoodFor).
+      next: { revalidate: 300 },
     });
     if (!albRes.ok) return null;
     const alb = await albRes.json();
@@ -102,15 +106,14 @@ async function fromDeezer(artist: string, title: string): Promise<AlbumResult | 
       typeof alb.release_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(alb.release_date)
         ? alb.release_date
         : null;
-    const tracks: Track[] = (alb.tracks?.data ?? []).map(
-      (t: { track_position?: number; title?: string; duration?: number; preview?: string }, i: number) => ({
-        number: t.track_position ?? i + 1,
-        title: t.title ?? "",
-        durationMs: (t.duration ?? 0) * 1000,
-        previewUrl: t.preview ? proxied(t.preview) : null,
-      })
-    );
-    return tracks.length ? { tracks, releaseDate } : null;
+    const listed: { track_position?: number; title?: string; duration?: number; preview?: string }[] = alb.tracks?.data ?? [];
+    const tracks: Track[] = listed.map((t, i) => ({
+      number: t.track_position ?? i + 1,
+      title: t.title ?? "",
+      durationMs: (t.duration ?? 0) * 1000,
+      previewUrl: t.preview ? proxied(t.preview) : null,
+    }));
+    return tracks.length ? { tracks, releaseDate, goodFor: previewGoodFor(listed.map((t) => t.preview)) } : null;
   } catch {
     return null;
   }
@@ -134,6 +137,6 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(
     { tracks: result.tracks, releaseDate: result.releaseDate },
-    { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
+    { headers: previewCaching(result.goodFor) }
   );
 }

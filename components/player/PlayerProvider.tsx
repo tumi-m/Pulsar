@@ -45,7 +45,7 @@ import { publishTrack } from "@/lib/playerStore";
 import type { SessionActions } from "@/lib/mediaSession";
 import { listeningWith, serviceLabel, setConnect, useConnect, type ServiceId } from "@/lib/connect/store";
 import type { ListenEngine } from "@/lib/connect/types";
-import { cachePreview, getCachedPreview, pendingPreview, prefetchPreview, previewLookupUrl } from "@/lib/previewCache";
+import { cachePreview, forgetPreview, getCachedPreview, pendingPreview, prefetchPreview, previewLookupUrl } from "@/lib/previewCache";
 
 /** lib/mediaSession, loaded the first time something plays — the home page doesn't pay for it. */
 type MediaSessionModule = typeof import("@/lib/mediaSession");
@@ -347,6 +347,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   /** What a tick of playback, and a song's end, do: the <audio> element's events and a service's both use them. */
   const tickRef = useRef<(at: number, length: number) => void>(() => {});
   const endRef = useRef<() => void>(() => {});
+  /** The address playing was kept from earlier (an album's, a past lookup's), not just asked for. */
+  const keptRef = useRef(false);
+  /** The sound at the address didn't load: what can be done about it. True when something was. */
+  const recoverRef = useRef<() => boolean>(() => false);
   /** next()/previous() for the audio listeners and the auto-skip timer, which outlive a render. */
   const stepRef = useRef<(dir: 1 | -1, move: Move) => boolean>(() => false);
 
@@ -602,6 +606,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // truncated — a top cause of "sometimes music doesn't play".
     const onError = () => {
       if (reqIdRef.current === 0 || engineRef.current) return;
+      if (recoverRef.current()) return;
       setError("Couldn’t load this preview");
       setHasAudio(false);
       setPlaying(false);
@@ -659,6 +664,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setStarting(display.id);
       recordRef.current = record;
       urlRef.current = previewUrl;
+      keptRef.current = true;
       setLoading(false);
       setHasAudio(true);
       setProgress(0);
@@ -677,7 +683,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (reqId !== reqIdRef.current) return;
         await unlockAudio();
         await audio.play().catch((err) => {
-          if (reqId !== reqIdRef.current) return;
+          // A sound that didn't load is the error event's to deal with.
+          if (reqId !== reqIdRef.current || audio.error) return;
           setError(describePlayFailure(audio, err));
           setPlaying(false);
           setStarting(null);
@@ -712,7 +719,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   /** Look the preview up, then play it: play()'s original fetch → prime → play chain. */
   const lookup = useCallback(
-    async (release: Release, record: Release | null, unlocking: Promise<void> | null) => {
+    async (release: Release, record: Release | null, unlocking: Promise<void> | null, afresh = false) => {
       const audio = audioRef.current;
       if (!audio) return;
       const reqId = ++reqIdRef.current;
@@ -721,6 +728,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setStarting(release.id);
       recordRef.current = record;
       urlRef.current = null;
+      keptRef.current = false;
       setLoading(true);
       setHasAudio(false);
       setProgress(0);
@@ -739,7 +747,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         let previewUrl: string | null | undefined;
         if (joined) previewUrl = await joined;
         else {
-          const res = await fetch(previewLookupUrl(release), { signal: ctl.signal });
+          const res = await fetch(previewLookupUrl(release), { signal: ctl.signal, ...(afresh ? { cache: "reload" as const } : {}) });
           if (reqId !== reqIdRef.current) return; // superseded
           if (!res.ok) throw new Error("no preview");
           previewUrl = (await res.json()).previewUrl;
@@ -747,6 +755,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (reqId !== reqIdRef.current) return;
         if (!previewUrl) throw new Error("no preview");
         cachePreview(release.id, previewUrl);
+        // The album's own copy of the address was dead, or this would not have
+        // been asked for: it gets the new one.
+        const q = queueRef.current;
+        const i = q?.urls ? indexOfId(q.items, release.id) : -1;
+        if (q?.urls && i >= 0 && q.urls[i]) queueRef.current = { ...q, urls: q.urls.map((u, k) => (k === i ? previewUrl! : u)) };
         audio.src = previewUrl;
         audio.load();
         // A prime started before this fetch is still pending; stop its teardown
@@ -770,7 +783,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           // attempt even when permission is fine.
           await new Promise((r) => setTimeout(r, 140));
           await audio.play().catch((err) => {
-            if (reqId === reqIdRef.current) {
+            if (reqId === reqIdRef.current && !audio.error) {
               setError(describePlayFailure(audio, err));
               setPlaying(false);
               setStarting(null);
@@ -790,6 +803,30 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     },
     [autoSkip, leaveService, setCurrent, setHasAudio]
   );
+
+  // A preview that won't load. One kept from earlier has most likely run out
+  // (Deezer signs its addresses for a few minutes), and used to fail the same
+  // way on every retry: forget it and ask again, once. A new one that fails is
+  // a record with no preview, and next/previous pass over it like any other.
+  useEffect(() => {
+    recoverRef.current = () => {
+      const release = currentRef.current;
+      if (!release) return false;
+      forgetPreview(release.id);
+      const kept = keptRef.current;
+      keptRef.current = false;
+      if (kept) {
+        void lookup(release, recordRef.current, null, true);
+        return true;
+      }
+      if (!autoSkip(reqIdRef.current)) return false;
+      setHasAudio(false);
+      setPlaying(false);
+      setStarting(null);
+      setLoading(false);
+      return true;
+    };
+  }, [autoSkip, lookup, setHasAudio]);
 
   const setMode = useCallback(
     (m: PlayMode) => {
@@ -871,6 +908,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           if (!found) {
             preview();
             setSkipNote(`Not on ${serviceLabel(id)}. Playing a preview`);
+            if (noteTimerRef.current) clearTimeout(noteTimerRef.current);
             noteTimerRef.current = setTimeout(() => setSkipNote(null), SKIP_NOTE_MS);
             return;
           }

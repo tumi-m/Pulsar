@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-import { isCompilation, titleCloseness, artistMatches } from "@/lib/preview-match";
+import { isCompilation, pickPreview, previewCaching, previewGoodFor } from "@/lib/preview-match";
 
 interface Preview {
   previewUrl: string; // proxied
@@ -10,12 +10,13 @@ interface Preview {
   artist: string;
   artworkUrl: string | null;
   source: "itunes" | "deezer";
+  /** Seconds the address will still work for. */
+  goodFor: number;
 }
 
 function proxied(src: string): string {
   return `/api/preview/stream?src=${encodeURIComponent(src)}`;
 }
-
 
 /**
  * GET /api/preview?artist=...&title=...
@@ -27,7 +28,6 @@ function proxied(src: string): string {
  */
 
 async function fromITunes(artist: string, title: string): Promise<Preview | null> {
-  const compilation = isCompilation(artist);
   try {
     // Prefer tracks from the matching album, else a plain song search.
     const urls = [
@@ -45,31 +45,15 @@ async function fromITunes(artist: string, title: string): Promise<Preview | null
         previewUrl?: string;
         artworkUrl100?: string;
       }> = data.results ?? [];
-      // Require the artist to match; pick the closest title among those.
-      let best: (typeof results)[number] | null = null;
-      let bestScore = -1;
-      for (const r of results) {
-        if (!r.previewUrl) continue;
-        if (compilation) {
-          // No performer to verify against, so the ALBUM has to be the one we
-          // asked for. That keeps the guarantee that matters — never the wrong
-          // record — without demanding an artist match that cannot succeed.
-          if (titleCloseness(r.collectionName ?? "", title) < 1) continue;
-        } else if (!artistMatches(r.artistName ?? "", artist)) {
-          continue;
-        }
-        // For a compilation any track ON that album is a fair preview of it,
-        // so an album hit scores 1 even when the track name differs.
-        const score = compilation
-          ? titleCloseness(r.collectionName ?? "", title)
-          : titleCloseness(r.trackName ?? "", title);
-        if (score > bestScore) {
-          bestScore = score;
-          best = r;
-        }
-      }
+      const best = pickPreview(results, { artist, title }, (r) => ({
+        artist: r.artistName ?? "",
+        album: r.collectionName ?? "",
+        track: r.trackName ?? "",
+        url: r.previewUrl,
+      }));
       if (best?.previewUrl) {
         return {
+          goodFor: previewGoodFor([best.previewUrl]),
           previewUrl: proxied(best.previewUrl),
           track: best.trackName ?? title,
           artist: best.artistName ?? artist,
@@ -91,7 +75,8 @@ async function fromDeezer(artist: string, title: string): Promise<Preview | null
       // "Various Artists <album>" matches nothing on Deezer; search the album
       // title alone and verify it via the album name on each result.
       `https://api.deezer.com/search?q=${encodeURIComponent(compilation ? title : `${artist} ${title}`)}&limit=25`,
-      { signal: AbortSignal.timeout(8000), next: { revalidate: 86400 } }
+      // Not for long: the addresses in it are signed, and run out (previewGoodFor).
+      { signal: AbortSignal.timeout(8000), next: { revalidate: 300 } }
     );
     if (!res.ok) return null;
     const data = await res.json();
@@ -101,26 +86,15 @@ async function fromDeezer(artist: string, title: string): Promise<Preview | null
       artist?: { name?: string };
       album?: { title?: string; cover_big?: string };
     }> = data.data ?? [];
-    // Require the artist to match; pick the closest title among those.
-    let best: (typeof results)[number] | null = null;
-    let bestScore = -1;
-    for (const r of results) {
-      if (!r.preview) continue;
-      if (compilation) {
-        if (titleCloseness(r.album?.title ?? "", title) < 1) continue;
-      } else if (!artistMatches(r.artist?.name ?? "", artist)) {
-        continue;
-      }
-      const score = compilation
-        ? titleCloseness(r.album?.title ?? "", title)
-        : titleCloseness(r.title ?? "", title);
-      if (score > bestScore) {
-        bestScore = score;
-        best = r;
-      }
-    }
+    const best = pickPreview(results, { artist, title }, (r) => ({
+      artist: r.artist?.name ?? "",
+      album: r.album?.title ?? "",
+      track: r.title ?? "",
+      url: r.preview,
+    }));
     if (best?.preview) {
       return {
+        goodFor: previewGoodFor([best.preview]),
         previewUrl: proxied(best.preview),
         track: best.title ?? title,
         artist: best.artist?.name ?? artist,
@@ -150,10 +124,5 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  return NextResponse.json(preview, {
-    headers: {
-      "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400",
-      "Netlify-Vary": "query",
-    },
-  });
+  return NextResponse.json(preview, { headers: previewCaching(preview.goodFor) });
 }

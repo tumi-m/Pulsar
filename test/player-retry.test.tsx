@@ -761,3 +761,71 @@ describe("a consumer that re-registers its shuffle picker on every player change
     expect(ref.current!.current?.id).toBe("pick");
   });
 });
+
+describe("an address that has run out", () => {
+  const FRESH = "/api/preview/stream?src=fresh";
+  const lookups = (answer: () => string | null) =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      const url = answer();
+      return url ? Response.json({ previewUrl: url }) : new Response("{}", { status: 404 });
+    });
+  const dies = () => act(async () => void audio!.dispatchEvent(new Event("error")));
+
+  it("is asked for again, once, and the new one plays", async () => {
+    const asked = lookups(() => FRESH);
+    cachePreview(release.id, PREVIEW);
+    const player = await mount();
+    await act(async () => player.current!.play(release));
+    await flush();
+    expect(asked).not.toHaveBeenCalled();
+    await dies();
+    await flush();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked.mock.calls[0][1]).toMatchObject({ cache: "reload" });
+    expect(audio!.getAttribute("src")).toBe(FRESH);
+    expect(getCachedPreview(release.id)).toBe(FRESH);
+    expect(player.current!.error).toBeNull();
+    // The new one is dead too: that is an error, not a loop.
+    await dies();
+    await flush();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(player.current!.error).toBe("Couldn’t load this preview");
+    expect(getCachedPreview(release.id)).toBeUndefined();
+  });
+
+  it("is replaced in the album it came from", async () => {
+    lookups(() => FRESH);
+    const player = await mount();
+    const tracks = [1, 2].map((n) => ({ ...release, id: `r1#${n}`, title: `Track ${n}` }));
+    await act(async () => player.current!.playFrom({ source: "album", label: "Untrue", items: tracks, urls: [PREVIEW, `${PREVIEW}?2`] }, 0));
+    await flush();
+    await dies();
+    await flush();
+    expect(audio!.getAttribute("src")).toBe(FRESH);
+    await act(async () => player.current!.next());
+    await flush();
+    expect(player.current!.current?.id).toBe("r1#2");
+    await act(async () => player.current!.previous());
+    await flush();
+    expect(audio!.getAttribute("src")).toBe(FRESH);
+  });
+
+  it("does not stop a list that is playing through", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    lookups(() => `${FRESH}&n=${Math.random()}`);
+    const player = await mount();
+    const list = [1, 2].map((n) => ({ ...release, id: `s${n}`, title: `Song ${n}` }));
+    await act(async () => player.current!.playFrom({ source: "crate", label: "Crate", items: [release, ...list] }, 0));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    await act(async () => player.current!.next());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    expect(player.current!.current?.id).toBe("s1");
+    // Prefetched, so it was a kept address; the new one fails as well.
+    await dies();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    await dies();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
+    expect(player.current!.current?.id).toBe("s2");
+    expect(player.current!.error).toBeNull();
+  });
+});

@@ -55,6 +55,11 @@ export function cachePreview(id: string, url: string): void {
   }
 }
 
+/** The address stopped working (a signed one runs out): the next press asks for a new one. */
+export function forgetPreview(id: string): void {
+  cache.delete(id);
+}
+
 /** The listener's Save-Data preference (Chromium's Network Information API). */
 export function saveDataOn(): boolean {
   if (typeof navigator === "undefined") return false;

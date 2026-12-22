@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { coversFor } from "@/lib/covers";
+import { fetchBegun } from "@/lib/fetch-headers";
 
 export const runtime = "nodejs";
 
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
         sure = next.value.sure;
         break;
       }
-      const image = await fetch(next.value, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+      const image = await fetchBegun(next.value, 8000).catch(() => null);
       const type = image?.headers.get("content-type") ?? "";
       if (!image?.ok || !image.body || !type.startsWith("image/")) continue;
       return new NextResponse(image.body, {
