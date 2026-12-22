@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { saveRelease } from "@/lib/supabase";
 
 /**
@@ -14,7 +14,7 @@ import { saveRelease } from "@/lib/supabase";
 
 type Row = { id: string; artist: string; title: string; created_at: string; tags?: string[]; curator_note?: string; mood?: string };
 
-function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row } = {}) {
+function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row; absent?: string[] } = {}) {
   const rows = [...seed];
   const calls: string[] = [];
   let n = 0;
@@ -44,6 +44,8 @@ function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row } = {}) {
       eq: (_c: unknown, v: unknown) => ((q.id = v), api),
       single: async () => {
         calls.push(q.op as string);
+        const no = opts.absent?.find((c) => c in (q.payload as object));
+        if (no) return { data: null, error: { code: "PGRST204", message: `Could not find the '${no}' column of 'releases' in the schema cache` } };
         if (q.op === "upsert" && q.onConflict === "artist,title")
           return {
             data: null,
@@ -120,5 +122,15 @@ describe("saveRelease on the post-0003 schema", () => {
     expect(saved.tags).toEqual(["dubstep", "3am rain", "electronic"]);
     expect(saved.mood).toBe("tender");
     expect(saved.curator_note).toBe("Rain on a night bus.");
+  });
+
+  it("still saves into a database that is a column behind, and only finds out once", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { db, calls } = fakeDb([{ id: "old", artist: "Burial", title: "Untrue", created_at: "2025-01-01" }], { absent: ["boomplay"] });
+    expect((await saveRelease({ ...release, artist: "Four Tet", title: "Rounds", boomplay: "https://b.example" }, db)).title).toBe("Rounds");
+    expect((await saveRelease({ ...release, boomplay: "https://b.example" }, db)).id).toBe("old");
+    expect(calls).toEqual(["find", "insert", "insert", "find", "update"]);
+    expect(log).toHaveBeenCalledTimes(1);
+    log.mockRestore();
   });
 });

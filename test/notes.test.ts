@@ -61,7 +61,7 @@ describe("a sleeve note", () => {
   it("sent back when it says how a record it doesn't know sounds", async () => {
     const sent = model([
       calls("write_note", { knows: "neither", note: "Warm synths under a cracked voice, and drums that arrive late." }),
-      calls("write_note", { knows: "neither", note: "Eleven songs and a photograph of somebody's kitchen.", mood: "raw", sonics: ["loud"] }),
+      calls("write_note", { knows: "neither", note: "A photograph of somebody's kitchen, and a song named after each chair.", mood: "raw", sonics: ["loud"] }),
       passes(),
     ]);
     const got = await writeNote(facts);
@@ -90,13 +90,40 @@ describe("a sleeve note", () => {
   });
 
   it("isn't allowed what every sleeve says", () => {
-    for (const note of ["A genre-bending sonic journey through heartbreak.", "A testament to patience.", "Short.", "x".repeat(200)]) expect(readNote({ knows: "record", note }).ok, note).toBe(false);
+    for (const note of ["A genre-bending sonic journey through heartbreak.", "A testament to patience.", "Short.", "Fourteen songs, with titles in Spanish and French.", "A single, out at the end of December.", "x".repeat(200)]) expect(readNote({ knows: "record", note }).ok, note).toBe(false);
     expect(readNote({ knows: "record", note: "“Rain on a tin roof, played on a bass guitar.”" })).toMatchObject({ ok: true, value: { note: "Rain on a tin roof, played on a bass guitar." } });
     expect(readNote(null).ok).toBe(false);
   });
 
+  it("can be left blank, which nobody needs to read again", async () => {
+    const sent = model([calls("write_note", { knows: "neither", note: "" })]);
+    expect(await writeNote(facts)).toMatchObject({ ok: true, value: { note: "" } });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("knows who sits near them, and what they made before", () => {
+    const said = factsOf({ record, tracks: [], near: ["Somebody", "Someone"], before: [{ title: "First", year: "2021" }] });
+    expect(said).toContain("People who play Nobody Real also play: Somebody, Someone.");
+    expect(said).toContain("Nobody Real made before it: First (2021).");
+  });
+
   it("isn't given a date nobody knows", () => {
     expect(factsOf({ record: { ...record, release_date: "1900-01-01" }, tracks: [] })).toBe('Nobody Real, "Made Up LP": an album, Soul.');
+  });
+});
+
+describe("where an artist sits", () => {
+  const deezer = (albums: unknown[]) =>
+    model([], (url) => Response.json({ data: url.includes("/search/artist") ? [{ id: 7, name: "Nobody Real", nb_fan: 9 }] : url.includes("/related") ? [{ name: "Somebody" }] : albums }));
+  const album = (title: string, release_date: string, record_type = "album") => ({ title, release_date, record_type, cover_xl: "https://c.example/a.jpg" });
+
+  it("is only believed of the artist who made this record", async () => {
+    const { placeOf } = await import("@/agent/notes");
+    deezer([album("Made Up LP", "2026-12-18"), album("Loosie", "2026-01-01", "single"), album("First", "2021-03-01"), album("Next", "2027-01-01")]);
+    expect(await placeOf(record)).toEqual({ near: ["Somebody"], before: [{ title: "First", year: "2021" }, { title: "Loosie", year: "2026" }] });
+    // Somebody else by the same name.
+    deezer([album("Another Thing", "2020-01-01")]);
+    expect(await placeOf(record)).toEqual({});
   });
 });
 
@@ -122,7 +149,7 @@ describe("the notes desk", () => {
     const asked: string[] = [];
     const sent = model(
       Array.from({ length: 6 }, () => () => calls("write_note", { knows: "artist", note: "The quiet one, by the look of the titles.", mood: "tender", sonics: ["late night"] })),
-      (url) => (asked.push(url), new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }))
+      (url) => (url.includes("deezer") ? null : asked.push(url), new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }))
     );
     // One at a time, so the readings come between the notes.
     let i = 0;

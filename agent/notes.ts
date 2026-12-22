@@ -19,7 +19,9 @@
 import { aiConfig, type AiConfig } from "../lib/ai/config";
 import { soFar } from "../lib/ai/meter";
 import { tracklist } from "../lib/lookup/album";
-import { writeNote } from "../lib/notes/note";
+import { discography } from "../lib/lookup/artist";
+import { nameKey } from "../lib/match";
+import { writeNote, type NoteFacts } from "../lib/notes/note";
 import { supabaseAdmin } from "../lib/supabase";
 import type { Release } from "../lib/types";
 import { config } from "./env";
@@ -48,6 +50,16 @@ export async function coverOf(address: string | null | undefined): Promise<strin
   } catch {
     return undefined;
   }
+}
+
+/** Where the artist sits, when the artist Deezer has by that name is this one: they made this record. */
+export async function placeOf(r: Pick<Release, "artist" | "title" | "release_date">): Promise<Pick<NoteFacts, "near" | "before">> {
+  const all = await discography(r.artist, true).catch(() => null);
+  if (!all?.releases.some((x) => nameKey(x.title) === nameKey(r.title))) return {};
+  const before = all.releases.filter((x) => !x.release_date.startsWith("1900") && x.release_date < r.release_date && nameKey(x.title) !== nameKey(r.title));
+  // Albums say more about somebody than their last eight singles.
+  before.sort((a, b) => Number(a.type === "single") - Number(b.type === "single") || (a.release_date < b.release_date ? 1 : -1));
+  return { near: all.near, before: before.map((x) => ({ title: x.title, year: x.release_date.slice(0, 4) })) };
 }
 
 type Row = Pick<Release, "id" | "artist" | "title" | "type" | "genre" | "release_date" | "artwork_url" | "tags" | "mood">;
@@ -82,14 +94,15 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
   let next = 0;
   let row = 0;
   let last = "";
+  let blank = 0;
   const knew = { record: 0, artist: 0, neither: 0 };
 
   const desk = async () => {
     while (next < rows.length && !out.stopped) {
       if (Date.now() > until) return void (out.stopped = "time");
       const r = rows[next++];
-      const [songs, cover] = await Promise.all([r.type === "single" ? null : tracklist(r.artist, r.title).catch(() => null), coverOf(r.artwork_url)]);
-      const got = await writeNote({ record: r, tracks: songs?.tracks.map((t) => t.title) ?? [], cover }, { config: cfg, requireKey: false, signal });
+      const [songs, cover, place] = await Promise.all([r.type === "single" ? null : tracklist(r.artist, r.title).catch(() => null), coverOf(r.artwork_url), placeOf(r)]);
+      const got = await writeNote({ record: r, tracks: songs?.tracks.map((t) => t.title) ?? [], ...place, cover }, { config: cfg, requireKey: false, signal });
       if (!got.ok) {
         out.missed++;
         last = got.why;
@@ -101,6 +114,7 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
       const { note, mood, sonics, knows } = got.value;
       const { error: failed } = await db
         .from("releases")
+        // Nothing worth saying is an answer too: empty isn't asked about again.
         .update({ curator_note: note, ...(mood ? { mood } : {}), ...(sonics.length ? { tags: [...new Set([...(r.tags ?? []), ...sonics])] } : {}) } as never)
         .eq("id", r.id)
         // Somebody else may have got there first, and theirs stands.
@@ -112,13 +126,14 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
       }
       knew[knows]++;
       out.written++;
-      if (out.written <= 5 || out.written % 25 === 0) console.log(`   ${out.written}. ${r.artist}, ${r.title}: ${note}`);
+      if (!note) blank++;
+      if (out.written <= 5 || out.written % 25 === 0) console.log(`   ${out.written}. ${r.artist}, ${r.title} (${knows}): ${note || "nothing worth saying"}`);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(o.concurrency ?? 2, 8)) }, desk));
 
   const m = soFar();
-  console.log(`   Wrote ${out.written} of ${rows.length} (knew ${knew.record}, knew the artist of ${knew.artist}, knew neither for ${knew.neither}), missed ${out.missed}${last ? `, last because: ${last.slice(0, 160)}` : ""}.`);
+  console.log(`   Wrote ${out.written} of ${rows.length} (knew ${knew.record}, knew the artist of ${knew.artist}, knew neither for ${knew.neither}), left ${blank} blank, missed ${out.missed}${last ? `, last because: ${last.slice(0, 160)}` : ""}.`);
   console.log(`   Model: ${cfg.model}. ${m.requests} requests, ${m.read.toLocaleString("en-GB")} tokens read, ${m.written.toLocaleString("en-GB")} written${out.stopped ? `. Stopped early: ${out.stopped}` : ""}.`);
   return out;
 }

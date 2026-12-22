@@ -170,6 +170,25 @@ interface Stored {
   curator_note?: string | null;
 }
 
+/**
+ * Columns this database hasn't got. One made before a column was added, and never
+ * brought up to date (supabase/schema.sql), refused every record because of it:
+ * the shop missed a night's releases for want of somewhere to put a Boomplay link.
+ */
+const absent = new Set<string>();
+
+/** Write a row, leaving out whatever the table has no column for. */
+async function writeRow(values: Record<string, unknown>, write: (v: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>) {
+  for (;;) {
+    const has = Object.fromEntries(Object.entries(values).filter(([k]) => !absent.has(k)));
+    const out = await write(has);
+    const column = out.error?.code === "PGRST204" ? /'(\w+)' column/.exec(out.error.message)?.[1] : undefined;
+    if (!column || !(column in has)) return out;
+    absent.add(column);
+    console.warn(`   The releases table has no "${column}" column, so it is left out. Run supabase/schema.sql to add it.`);
+  }
+}
+
 /** The oldest row matching case-insensitively, or null. Errors read as "none". */
 async function findExisting(db: Db, release: AgentRelease): Promise<Stored | null> {
   const { data, error } = await db
@@ -196,12 +215,7 @@ function onTopOf(stored: Stored, release: AgentRelease): Record<string, unknown>
 }
 
 async function update(db: Db, stored: Stored, release: AgentRelease): Promise<Release> {
-  const { data, error } = await db
-    .from("releases")
-    .update(onTopOf(stored, release))
-    .eq("id", stored.id)
-    .select()
-    .single();
+  const { data, error } = await writeRow(onTopOf(stored, release), (v) => db.from("releases").update(v).eq("id", stored.id).select().single());
   if (error) throw new Error(`Failed to save release: ${error.message}`);
   return data as Release;
 }
@@ -230,14 +244,10 @@ export async function saveRelease(release: AgentRelease, db: Db = supabaseAdmin(
   const existing = await findExisting(db, release);
   if (existing) return update(db, existing, release);
 
-  const { data, error } = await db
-    .from("releases")
-    .insert(upsertPayload(release))
-    .select()
-    .single();
+  const { data, error } = await writeRow(upsertPayload(release), (v) => db.from("releases").insert(v).select().single());
   if (!error) return data as Release;
 
-  if ((error as { code?: string }).code === "23505") {
+  if (error.code === "23505") {
     const raced = await findExisting(db, release);
     if (raced) return update(db, raced, release);
   }

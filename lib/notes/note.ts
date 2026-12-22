@@ -26,6 +26,9 @@ export interface Note {
 export interface NoteFacts {
   record: Pick<Release, "artist" | "title" | "type" | "genre" | "release_date" | "label">;
   tracks: readonly string[];
+  /** Who the artist's listeners also play, and what the artist made before. */
+  near?: readonly string[];
+  before?: readonly { title: string; year: string }[];
   /** The cover, base64. */
   cover?: string;
 }
@@ -33,6 +36,8 @@ export interface NoteFacts {
 const LONGEST = 170;
 /** What every sleeve note says when nobody has listened. */
 const WORN = /boundary[- ]pushing|genre[- ](?:defying|bending|blending)|sonic (?:journey|landscape|tapestry)|must[- ]listen|soundscape|testament to|masterclass|tour de force|effortlessly|captivating|mesmeri[sz]ing|takes? (?:you|listeners) on|elevates?|showcas/i;
+/** A count and a date, which the sleeve says already. */
+const COUNTED = /^(?:an?|the|\w+) (?:[\w-]+ )?(?:songs?|tracks?|titles?|single|album|ep|record|release)\b/i;
 /** What only somebody who had heard it could say. */
 const HEARD = /\b(?:sounds?|builds?|drops?|soars?|swells?|bassline|falsetto|riffs?|hooks?|choruse?s?|tempo|drums?|synths?|vocals?|beats?)\b/i;
 
@@ -45,7 +50,9 @@ FIRST, HOW WELL YOU KNOW IT. Be hard on yourself.
 
 THE NOTE. One sentence, at most 24 words. Plain words, dry rather than grand, the kind of thing a good shop assistant says as they hand it over.
 - If you know the record: what it sounds like, or what it is for. Be particular to it.
-- If you don't: write from what is in front of you, the cover, the titles, the length, the kind of music. Never as if you had heard it. Nothing about its drums, voices, tempo or how it builds.
+- If you don't: write from what is in front of you. Who their listeners also play says most about where it belongs; then what the artist made before, then the cover and the titles. Never as if you had heard it. Nothing about its drums, voices, tempo or how it builds.
+- Say who it is for, or what is odd about it. Don't count the songs or give the date: "Fourteen songs, with titles in Spanish" helps nobody choose.
+- If there is nothing worth saying, leave note empty. That is a good answer.
 - Nothing you aren't sure of: no credits, places, dates, charts, prizes or stories unless they are in the facts.
 - Not the artist's name or the title again; they are printed above it. Not who is in the picture or how they look.
 - No quotation marks, no lyrics, no "journey", "soundscape", "genre-bending", "testament", "masterclass".
@@ -61,7 +68,7 @@ const PARAMETERS = {
   required: ["knows", "note"],
   properties: {
     knows: { type: "string", enum: ["record", "artist", "neither"] },
-    note: { type: "string", description: "One sentence, at most 24 words." },
+    note: { type: "string", description: "One sentence, at most 24 words. Empty when there is nothing worth saying." },
     mood: { type: "string", enum: [...MOODS] },
     sonics: { type: "array", items: { type: "string" }, description: "Up to seven short lowercase phrases." },
   },
@@ -75,10 +82,11 @@ export function readNote(args: unknown): Read<Note> {
   const knows = (["record", "artist", "neither"] as const).find((k) => k === args.knows);
   if (!knows) errors.push('knows must be "record", "artist" or "neither".');
   const note = tidy(args.note);
-  if (note.length < 12) errors.push("note is missing.");
+  if (typeof args.note !== "string" || (note && note.length < 12)) errors.push("note is missing. Leave it empty if there is nothing worth saying.");
   if (note.length > LONGEST) errors.push(`note is ${note.length} characters. Keep it under ${LONGEST}.`);
   const worn = note.match(WORN);
   if (worn) errors.push(`"${worn[0]}" is what every sleeve says. Say something only true of this one.`);
+  if (COUNTED.test(note)) errors.push("Don't open by counting the songs or saying what kind of release it is. Say who it is for or what is odd about it, or leave note empty.");
   const heard = knows && knows !== "record" ? note.match(HEARD) : null;
   if (heard) errors.push(`You said you don't know this record, so you can't write "${heard[0]}". Write from the cover, the titles or the kind of music.`);
   if (errors.length) return { ok: false, errors };
@@ -86,10 +94,12 @@ export function readNote(args: unknown): Read<Note> {
   return { ok: true, value: { knows: knows!, note, mood: knows === "neither" ? null : (MOODS.find((m) => m === args.mood) ?? null), sonics } };
 }
 
-export function factsOf({ record: r, tracks }: NoteFacts): string {
+export function factsOf({ record: r, tracks, near, before }: NoteFacts): string {
   const kind = { album: "an album", ep: "an EP", single: "a single" }[r.type] ?? "a record";
   const out = [`${r.artist}, "${r.title}": ${kind}${r.genre ? `, ${r.genre}` : ""}${r.release_date && !r.release_date.startsWith("1900") ? `, out ${r.release_date}` : ""}${r.label ? `, on ${r.label}` : ""}.`];
   if (tracks.length) out.push(`Its songs: ${tracks.slice(0, 40).join("; ")}.`);
+  if (near?.length) out.push(`People who play ${r.artist} also play: ${near.slice(0, 10).join(", ")}.`);
+  if (before?.length) out.push(`${r.artist} made before it: ${before.slice(0, 8).map((b) => `${b.title} (${b.year})`).join(", ")}.`);
   return out.join("\n");
 }
 
@@ -145,7 +155,7 @@ export async function writeNote(facts: NoteFacts, o: AskOptions = {}): Promise<A
   let got = await ask(facts.cover ? [facts.cover] : []);
   // A model that can't see says so, and can still write.
   if (!got.ok && facts.cover && /HTTP 400/.test(got.why)) got = await ask([]);
-  if (!got.ok) return got;
+  if (!got.ok || !got.value.note) return got;
   const stands = await check(facts, got.value, o);
   return stands ? { ok: true, value: { ...got.value, note: stands } } : { ok: false, why: "the note didn't survive a second reading" };
 }

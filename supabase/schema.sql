@@ -1,5 +1,9 @@
 -- Pulsar — Music Discovery Agent
 -- Supabase / PostgreSQL schema
+--
+-- For a new project and for one that is behind: paste the whole file into the
+-- SQL editor and run it. It adds what is missing and keeps every row, however
+-- often it is run.
 
 create extension if not exists "uuid-ossp";
 
@@ -52,20 +56,24 @@ alter table releases enable row level security;
 alter table agent_runs enable row level security;
 
 -- Anyone can read releases
+drop policy if exists "releases_public_read" on releases;
 create policy "releases_public_read"
   on releases for select
   using (true);
 
 -- Only service role can insert/update (agent uses service key)
+drop policy if exists "releases_service_write" on releases;
 create policy "releases_service_write"
   on releases for insert
   with check (auth.role() = 'service_role');
 
+drop policy if exists "releases_service_update" on releases;
 create policy "releases_service_update"
   on releases for update
   using (auth.role() = 'service_role');
 
 -- agent_runs: service role only
+drop policy if exists "agent_runs_service_all" on agent_runs;
 create policy "agent_runs_service_all"
   on agent_runs for all
   using (auth.role() = 'service_role')
@@ -133,11 +141,15 @@ alter table favorites      enable row level security;
 alter table listen_history enable row level security;
 
 -- Users see and manage ONLY their own rows.
+drop policy if exists "crates_owner_all" on crates;
 create policy "crates_owner_all"      on crates         for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "crate_items_owner_all" on crate_items;
 create policy "crate_items_owner_all" on crate_items    for all
   using (exists (select 1 from crates c where c.id = crate_id and c.user_id = auth.uid()))
   with check (exists (select 1 from crates c where c.id = crate_id and c.user_id = auth.uid()));
+drop policy if exists "favorites_owner_all" on favorites;
 create policy "favorites_owner_all"   on favorites      for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "listen_owner_all" on listen_history;
 create policy "listen_owner_all"      on listen_history for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 create index if not exists crates_user_idx        on crates (user_id);
@@ -160,6 +172,27 @@ create index if not exists listen_history_user_idx on listen_history (user_id, p
 -- new column has to be added explicitly or every write silently drops it.
 -- ─────────────────────────────────────────────
 alter table releases add column if not exists boomplay text;
+
+-- Migration 0004_collection_conflict_keys.sql: hearts and crates made before
+-- they had a column to be recognised by. Where the same record is in twice, the
+-- newer one stays.
+alter table favorites   add column if not exists release_id text generated always as (release->>'id') stored;
+alter table crate_items add column if not exists release_id text generated always as (release->>'id') stored;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname in ('favorites_user_release_key', 'favorites_user_id_release_id_key')) then
+    delete from favorites f using favorites keeper
+      where f.user_id = keeper.user_id and f.release_id = keeper.release_id
+        and (f.added_at, f.id) < (keeper.added_at, keeper.id);
+    alter table favorites add constraint favorites_user_release_key unique (user_id, release_id);
+  end if;
+  if not exists (select 1 from pg_constraint where conname in ('crate_items_crate_release_key', 'crate_items_crate_id_release_id_key')) then
+    delete from crate_items i using crate_items keeper
+      where i.crate_id = keeper.crate_id and i.release_id = keeper.release_id
+        and (i.added_at, i.id) < (keeper.added_at, keeper.id);
+    alter table crate_items add constraint crate_items_crate_release_key unique (crate_id, release_id);
+  end if;
+end $$;
 
 -- ─────────────────────────────────────────────
 -- Quests (migration 0005_quests.sql; docs/quests.md)

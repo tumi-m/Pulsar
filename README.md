@@ -38,7 +38,7 @@ pulsar/
 │   ├── supabase.ts       ← DB client + queries
 │   └── utils.ts          ← Helpers, mood colors, platform meta
 └── supabase/
-    └── schema.sql        ← PostgreSQL schema + seed data
+    └── schema.sql        ← PostgreSQL schema; safe to run again
 ```
 
 ---
@@ -56,7 +56,8 @@ npm install
 ### 2. Set up Supabase
 
 1. Create a new project at [supabase.com](https://supabase.com)
-2. In the SQL editor, run: `supabase/schema.sql`
+2. In the SQL editor, run: `supabase/schema.sql`. Run it again after an update that
+   adds a table or a column: it adds what is missing and keeps every row
 3. Copy your project URL and keys
 
 ### 3. Configure environment
