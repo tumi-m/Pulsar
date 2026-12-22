@@ -27,7 +27,7 @@ import { Artwork } from "./Artwork";
 import { useScrollLock } from "@/lib/useScrollLock";
 import { useDialog } from "@/lib/useDialog";
 import { useIsDesktop, useMediaQuery } from "@/lib/useMediaQuery";
-import { onRequest } from "@/lib/events";
+import { onRequest, request } from "@/lib/events";
 import { useSheetModule, type SheetModule } from "@/lib/useSheetModule";
 import { Portal } from "./Portal";
 import { PLATFORMS } from "./platforms";
@@ -1072,7 +1072,7 @@ function CrateToggle({ release }: { release: Release }) {
   const { inList } = useCollectionMember(release.id);
   return (
     <button
-      onClick={() => window.dispatchEvent(new CustomEvent("pulsar-crate-picker", { detail: release }))}
+      onClick={() => request("pulsar-crate-picker", release)}
       aria-label="Add to a crate"
       className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-ink/20 text-ink/70 transition-colors duration-fast hover:border-white/50 active:bg-white/[0.06]"
     >

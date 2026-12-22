@@ -20,6 +20,7 @@ import { PlayerProvider } from "@/components/player/PlayerProvider";
 import { NowPlayingBar } from "@/components/player/NowPlayingBar";
 import { SyncBridge } from "@/components/SyncBridge";
 import { QuestEngine } from "@/components/quests/QuestEngine";
+import { LazyCratePicker } from "@/components/LazyCratePicker";
 import { LazyQuests } from "@/components/quests/LazyQuests";
 import { PREPAINT_SCRIPT } from "@/lib/prepaint";
 import { FINISH_SCRIPT } from "@/lib/theme";
@@ -136,6 +137,9 @@ export default function RootLayout({
 
             {/* The quests panel, and "step done" wherever you are */}
             <LazyQuests />
+
+            {/* "Add to which crate?", for every crate key on every page */}
+            <LazyCratePicker />
           </MotionRoot>
         </PlayerProvider>
       </body>

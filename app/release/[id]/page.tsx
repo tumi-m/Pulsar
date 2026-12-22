@@ -1,38 +1,41 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { getReleases } from "@/lib/supabase";
 import { getLiveFeed } from "@/lib/feed";
 import { CATALOG } from "@/lib/catalog";
 import type { Release } from "@/lib/types";
+import { ReleasePlate } from "@/components/ReleasePlate";
 
 export const revalidate = 300;
 
 /**
- * Resolve a single release by id across every source: Supabase (the growing
- * archive) → live feed → built-in catalog. The homepage merges these the same
- * way; this route lets any release be linked, shared, and indexed.
+ * Resolve a single release by id across every source: built-in catalog →
+ * Supabase (the growing archive) → live feed. The homepage merges these the
+ * same way; this route lets any release be linked, shared, and indexed.
+ *
+ * Cheapest first. The catalog is in memory and its ids are its own (exp-…,
+ * catalog-…), so a link to one of its records never waits on the live feed,
+ * which is dozens of requests. cache(): the metadata and the page ask for the
+ * same record in the same request.
  */
-async function findRelease(id: string): Promise<Release | null> {
+const findRelease = cache(async (id: string): Promise<Release | null> => {
   const byId = (list: Release[]) => list.find((r) => r.id === id) ?? null;
-  // DB first (cheapest, indexed), then feed, then catalog.
+  const known = byId(CATALOG);
+  if (known) return known;
   try {
-    const db = await getReleases({ limit: 500 });
-    const hit = byId(db);
+    const hit = byId(await getReleases({ limit: 500 }));
     if (hit) return hit;
   } catch {
     /* ignore — try the next source */
   }
   try {
-    const feed = await getLiveFeed();
-    const hit = byId(feed);
-    if (hit) return hit;
+    return byId(await getLiveFeed());
   } catch {
-    /* ignore */
+    return null;
   }
-  return byId(CATALOG);
-}
+});
 
 export async function generateMetadata({
   params,
@@ -98,79 +101,38 @@ export default async function ReleasePage({
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-5 py-12 md:py-20">
+    <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <Link
-        href="/"
-        className="eyebrow text-ink/75 transition-colors hover:text-ink"
-      >
-        ← Pulsar
-      </Link>
-
-      <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-end">
-        {r.artwork_url ? (
-          <Image
-            src={r.artwork_url}
-            alt={`${r.title} — ${r.artist}`}
-            width={480}
-            height={480}
-            sizes="(max-width: 768px) 192px, 240px"
-            priority
-            className="h-48 w-48 flex-shrink-0 rounded-xl object-cover shadow-2xl md:h-60 md:w-60"
-          />
-        ) : null}
-        <div className="min-w-0">
-          <p className="eyebrow text-ink/75">
-            {r.type} · {r.release_date}
-          </p>
-          <h1 className="text-balance mt-3 font-display text-3xl font-bold tracking-tight text-ink md:text-5xl">
-            {r.title}
-          </h1>
-          <p className="mt-2 text-lg text-ink/70 md:text-xl">{r.artist}</p>
-          {r.genre && (
-            <p className="mt-1 text-[13px] text-sony/70">{r.genre}</p>
-          )}
-        </div>
-      </div>
-
-      {r.curator_note && (
-        <blockquote className="mt-8 border-l-2 border-sony/50 pl-4 text-[15px] leading-relaxed text-ink/80 md:text-base">
-          {r.curator_note}
-        </blockquote>
-      )}
-
-      {links.length > 0 && (
-        <div className="mt-8">
-          <p className="eyebrow mb-3 text-ink/75">
-            Listen on
-          </p>
-          <div className="flex flex-wrap gap-2.5">
-            {links.map((l) => (
-              <a
-                key={l.key}
-                href={l.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-full border border-ink/20 bg-white/[0.05] px-5 py-2.5 text-[13px] font-semibold text-ink transition-colors hover:border-ink/50 hover:bg-white/[0.1]"
-              >
-                {DSP_LABEL[l.key]}
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="mt-10">
+      <ReleasePlate release={r} />
+      <div className="mx-auto max-w-screen-2xl px-4 pb-[calc(var(--player-h,0px)_+_48px)] pt-7 md:px-7 md:pt-9 lg:px-9">
+        {links.length > 0 && (
+          <section>
+            <h2 className="album-h">Listen on</h2>
+            <div className="flex flex-wrap gap-2.5">
+              {links.map((l) => (
+                <a
+                  key={l.key}
+                  href={l.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="deck-key press-key flex h-12 items-center px-5 text-[15px] font-semibold"
+                >
+                  {DSP_LABEL[l.key]}
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
         <Link
-          href={`/?play=${encodeURIComponent(r.id)}`}
-          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-sony to-tps px-6 py-3 text-[13px] font-bold text-deck transition-transform hover:scale-105"
+          href="/"
+          className="mt-9 inline-flex min-h-11 items-center text-[16px] font-semibold underline decoration-ink/40 underline-offset-4 hover:decoration-ink"
         >
-          Play in PULSAR →
+          See what else is out
         </Link>
       </div>
-    </main>
+    </>
   );
 }

@@ -24,7 +24,7 @@ import { useTrackState } from "@/lib/playerStore";
 import { useSheetModule, type SheetModule } from "@/lib/useSheetModule";
 import { useCollectionState } from "@/lib/useCollectionState";
 import { toggleFavorite } from "@/lib/collection";
-import { emit } from "@/lib/events";
+import { emit, onRequest, request } from "@/lib/events";
 import { Artwork } from "./Artwork";
 import { CrateIcon } from "./CrateIcon";
 import { PLATFORMS } from "./platforms";
@@ -327,7 +327,7 @@ function KeepKeys({ release }: { release: Release }) {
     <>
       <button
         type="button"
-        onClick={() => emit("pulsar-crate-picker", release)}
+        onClick={() => request("pulsar-crate-picker", release)}
         aria-label={inList ? "In your crate. Add to another" : "Add to a crate"}
         className="deck-key press-key flex h-11 items-center gap-2 px-4"
       >
@@ -564,9 +564,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   // the content on show answers: one leaving in a crossfade does not.
   useEffect(() => {
     if (!present) return;
-    const show = () => void openDiscography();
-    window.addEventListener("pulsar-show-discography", show);
-    return () => window.removeEventListener("pulsar-show-discography", show);
+    return onRequest("pulsar-show-discography", () => void openDiscography());
   }, [present, openDiscography]);
 
   // For a single: jump to the parent project's full tracklist (if there is one).

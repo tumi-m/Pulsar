@@ -85,6 +85,15 @@ for (const { name, viewport } of SIZES) {
         .toMatchObject({ active: [], badges: [{ questId: daily.id }] });
     });
 
+    test("from another page, a step opens its record over the home page", async ({ page }) => {
+      const panel = await start(page, "/samples");
+      await panel.getByRole("button", { name: "Open: Crate Dummy" }).click();
+      await page.waitForURL((u) => u.pathname === "/");
+      const album = page.getByRole("dialog", { name: /^Dummy/ });
+      await expect(album.getByRole("button", { name: "Add to a crate" })).toBeVisible();
+      await expect(album.getByRole("button", { name: "Add to favorites" })).toBeVisible();
+    });
+
     test("from another page, a step to find records opens the Selector with the question asked", async ({ page }) => {
       const panel = await start(page, "/samples", [
         { id: "s1", kind: "crate_matching", label: "Crate two house records", filter: { genre: "house" }, count: 2 },

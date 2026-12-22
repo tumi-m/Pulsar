@@ -125,7 +125,11 @@ export type PulsarRequestName =
   | "pulsar-ai-ask"
   | "pulsar-open-samples"
   | "pulsar-open-crate"
-  | "pulsar-open-quests";
+  | "pulsar-open-quests"
+  | "pulsar-open-release"
+  | "pulsar-open-discography"
+  | "pulsar-show-discography"
+  | "pulsar-crate-picker";
 
 /**
  * A waiting press older than this is dropped rather than replayed: the panel

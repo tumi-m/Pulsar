@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { X, Heart, CloudUpload, Check, ListChecks } from "lucide-react";
 import { Segmented } from "./Segmented";
 import { useSheetModule } from "@/lib/useSheetModule";
+import { useAtHome } from "@/lib/useAtHome";
 import { afterClose } from "@/lib/useBackClose";
 import { onRequest, request } from "@/lib/events";
 import { useQuests } from "@/lib/quests/store";
@@ -59,8 +59,7 @@ const FORMAT_OPTIONS = FORMATS.map((f) => ({ id: f.id, label: f.label, hint: f.b
 export function Sidebar() {
   const [open, setOpen] = useState(false);
   const sheet = useSheetModule();
-  const pathname = usePathname();
-  const router = useRouter();
+  const atHome = useAtHome();
   const quests = useQuests();
   const quest = trackedQuest(quests);
   const [format, setFormat] = useState<MediaFormat>("vinyl");
@@ -107,10 +106,7 @@ export function Sidebar() {
     setOpen(false);
     // The crate panel lives on the home page: from anywhere else, go there and
     // it opens on arrival (lib/events keeps the request).
-    afterClose(() => {
-      request("pulsar-open-crate", which);
-      if (pathname !== "/") router.push("/");
-    });
+    afterClose(() => atHome(() => request("pulsar-open-crate", which)));
   };
 
   if (!sheet) return null;

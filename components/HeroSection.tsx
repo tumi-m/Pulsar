@@ -4,20 +4,12 @@ import { useRef } from "react";
 import { Pause, Play, Shuffle } from "lucide-react";
 import type { Release } from "@/lib/types";
 import { emit } from "@/lib/events";
-import { usePlate } from "@/lib/usePlate";
+import { plateFit, usePlate } from "@/lib/usePlate";
 import { useTrackState } from "@/lib/playerStore";
 import { usePlayerActions, usePlayerState } from "./player/PlayerProvider";
-import { Artwork, jcardAccent } from "./Artwork";
+import { Artwork } from "./Artwork";
+import { DECK_WINDOW, DeckWindow } from "./DeckWindow";
 import { FeatureReel } from "./FeatureReel";
-
-/** Lettering is fitted to the plate: short titles expanded, long ones condensed. */
-function fit(title: string): { fontStretch: string; fontSize: string } {
-  const n = title.length;
-  if (n <= 9) return { fontStretch: "122%", fontSize: "clamp(40px, 7.4vw, 116px)" };
-  if (n <= 18) return { fontStretch: "104%", fontSize: "clamp(32px, 5.4vw, 86px)" };
-  if (n <= 32) return { fontStretch: "88%", fontSize: "clamp(28px, 4.6vw, 72px)" };
-  return { fontStretch: "74%", fontSize: "clamp(25px, 3.8vw, 58px)" };
-}
 
 /** Its own component so shuffle and playback re-render two keys, not the plate. */
 function HeroKeys({ release }: { release: Release }) {
@@ -59,19 +51,9 @@ function LoadedTape({ release }: { release: Release }) {
       onClick={() => emit("pulsar-open-release", release)}
       aria-label={`Open ${release.title} by ${release.artist}`}
       data-playing={playing}
-      className="deck-window hidden h-[212px] gap-2.5 text-left md:flex lg:h-[248px]"
+      className={DECK_WINDOW}
     >
-      <span className="deck-window-art block h-full aspect-square">
-        <Artwork src={release.artwork_url} artist={release.artist} title={release.title} priority sizes="240px" />
-      </span>
-      <span className="tape hidden h-full w-[300px] lg:flex" aria-hidden style={{ ["--jcard-accent" as string]: jcardAccent(release.artist.toLowerCase()) }}>
-        <span className="tape-label">
-          <span className="font-narrow truncate text-[21px] font-extrabold leading-tight">{release.title}</span>
-          <span className="truncate text-[13px] font-medium text-[#171310]/70">{release.artist}</span>
-          <span className="jcard-window" />
-        </span>
-        <span className="tape-foot" />
-      </span>
+      <DeckWindow release={release} />
     </button>
   );
 }
@@ -108,7 +90,7 @@ export function HeroSection({ featured }: { featured?: Release | null }) {
                 </button>
                 <div className="min-w-0">
                   <p className="text-[13px] font-semibold md:text-[15px]">Today&rsquo;s record</p>
-                  <h2 className="hero-title mt-1 md:mt-2" style={fit(featured.title)}>
+                  <h2 className="hero-title mt-1 md:mt-2" style={plateFit(featured.title)}>
                     {featured.title}
                   </h2>
                   <p className="mt-0.5 truncate text-[15px] font-medium md:mt-2 md:text-[21px]">{featured.artist}</p>

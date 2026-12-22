@@ -11,6 +11,7 @@ import { PhysicalMedia } from "./PhysicalMedia";
 import { Artwork } from "./Artwork";
 import { PLATFORMS } from "./platforms";
 import { toggleFavorite } from "@/lib/collection";
+import { request } from "@/lib/events";
 import { useCollectionMember } from "@/lib/useCollectionState";
 import { usePlayerActions } from "./player/PlayerProvider";
 import { useTrackState } from "@/lib/playerStore";
@@ -515,7 +516,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            window.dispatchEvent(new CustomEvent("pulsar-crate-picker", { detail: release }));
+            request("pulsar-crate-picker", release);
           }}
           aria-label="Add to a crate"
           className={`press-key flex flex-1 items-center justify-center hover:bg-[#c08a4e]/20 ${big ? "h-12" : "h-10"}`}

@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { AudioLines, Menu, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
 import { request } from "@/lib/events";
+import { useAtHome } from "@/lib/useAtHome";
 import { useCrateCount } from "@/lib/useCrateCount";
 import { QuestTracker } from "./quests/QuestTracker";
 
@@ -25,7 +26,6 @@ const MIN_Y = 90;
  */
 export function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const count = useCrateCount();
   const [hidden, setHidden] = useState(false);
 
@@ -58,10 +58,7 @@ export function Navbar() {
   /* The panels these keys open live on the home page. request() keeps a press
      until its panel is listening (lib/events), so from any other route the key
      goes home and the panel opens when it gets there. */
-  const open = (fire: () => void) => {
-    fire();
-    if (pathname !== "/") router.push("/");
-  };
+  const open = useAtHome();
 
   return (
     <nav

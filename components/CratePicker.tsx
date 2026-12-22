@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { X, Plus } from "lucide-react";
 import type { Release } from "@/lib/types";
 import { getCrates, createCrate, toggleInCrate, inCrate, type Crate } from "@/lib/collection";
+import { onRequest } from "@/lib/events";
 import { flyToCrate } from "@/lib/flyToCrate";
 import { CrateIcon } from "./CrateIcon";
 import { useScrollLock } from "@/lib/useScrollLock";
@@ -14,10 +15,11 @@ import { Portal } from "./Portal";
 import { sheet, useReducedMotion } from "@/lib/motion";
 
 /**
- * A global "add to crate" picker. Any crate button dispatches the
- * `pulsar-crate-picker` event (detail: Release); this single instance opens,
+ * A global "add to crate" picker. Any crate button makes a
+ * `pulsar-crate-picker` request (the Release); this single instance opens,
  * lets the user toggle the release across their many crates, and create a new
- * one. Rendered once (in ReleaseGrid).
+ * one. Rendered once, in the layout (LazyCratePicker), so it answers the
+ * player bar on every page.
  */
 export function CratePicker() {
   const [release, setRelease] = useState<Release | null>(null);
@@ -32,12 +34,10 @@ export function CratePicker() {
   const refresh = () => setCrates(getCrates());
 
   useEffect(() => {
-    const open = (e: Event) => {
-      setRelease((e as CustomEvent<Release>).detail);
+    return onRequest("pulsar-crate-picker", (r) => {
+      setRelease(r);
       refresh();
-    };
-    window.addEventListener("pulsar-crate-picker", open);
-    return () => window.removeEventListener("pulsar-crate-picker", open);
+    });
   }, []);
 
   const close = () => {

@@ -21,7 +21,8 @@ import { CrateIcon } from "../CrateIcon";
 import { inAnyCrate } from "@/lib/collection";
 import { LG_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { DUR, SPRING, fadeUp, ms, useReducedMotion } from "@/lib/motion";
-import { emit } from "@/lib/events";
+import { emit, request } from "@/lib/events";
+import { useAtHome } from "@/lib/useAtHome";
 import { baseId, type Move } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
 import type { Release } from "@/lib/types";
@@ -157,6 +158,7 @@ const UTIL_KEY =
   "press-key relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-[10px] border shadow-key";
 
 export function NowPlayingBar() {
+  const atHome = useAtHome();
   const { current, playing, shuffle, mode, queue, lastMove, moveSeq } = usePlayerState();
   const { stop, ensureGraph, getAnalyser, toggleShuffle, setMode, next } = usePlayerActions();
   const desktop = useMediaQuery(MD_QUERY);
@@ -371,7 +373,7 @@ export function NowPlayingBar() {
                     tone="bg-[#c08a4e]/20 text-[#e0a45c]"
                     onClick={() => {
                       closeMenu();
-                      window.dispatchEvent(new CustomEvent("pulsar-crate-picker", { detail: current }));
+                      request("pulsar-crate-picker", current);
                     }}
                   >
                     {inCrate ? "In a crate — add to another" : "Add to crate"}
@@ -421,7 +423,7 @@ export function NowPlayingBar() {
                       // the ALBUM, not the track as a release.
                       const albumId = baseId(current.id);
                       const target = albumId !== current.id ? { ...current, id: albumId } : current;
-                      window.dispatchEvent(new CustomEvent("pulsar-open-release", { detail: target }));
+                      atHome(() => request("pulsar-open-release", target));
                     }}
                   >
                     Full album
@@ -432,7 +434,7 @@ export function NowPlayingBar() {
                     tone="bg-[#c08a4e]/20 text-[#e0a45c]"
                     onClick={() => {
                       closeMenu();
-                      window.dispatchEvent(new CustomEvent("pulsar-open-discography", { detail: current }));
+                      atHome(() => request("pulsar-open-discography", current));
                     }}
                   >
                     <span className="block truncate">{current.artist}&rsquo;s discography</span>
@@ -575,7 +577,7 @@ export function NowPlayingBar() {
                     type="button"
                     onClick={() => {
                       playSfx("key");
-                      window.dispatchEvent(new CustomEvent("pulsar-crate-picker", { detail: current }));
+                      request("pulsar-crate-picker", current);
                     }}
                     aria-label="Add to a crate"
                     title={inCrate ? "In a crate" : "Add to a crate"}

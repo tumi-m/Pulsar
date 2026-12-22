@@ -56,12 +56,13 @@ puts it on the shelf; then its spine flies there and stands with the others.
 The badge itself is saved the moment the last step is done, so closing the tab
 first loses nothing but the flight.
 
-A step's key takes the listener to where the step gets done:
+A step's key takes the listener to where the step gets done, from any page
+(`lib/useAtHome`: the request waits while the home page loads):
 
 | Step | Key |
 |---|---|
 | `listen` | plays the record in place, the quest's other unheard records queued behind it (`source: "quest"`) |
-| `crate`, `favorite` | opens the album sheet; off the home page, `/release/<id>` |
+| `crate`, `favorite` | opens the album sheet, which has both keys |
 | `listen_matching`, `crate_matching` | opens the Selector and asks it for matching records (`pulsar-ai-ask`) |
 | `open_samples` | `/samples?artist=…&title=…` |
 | `export` | opens the crate |

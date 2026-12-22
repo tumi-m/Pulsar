@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { Check, X } from "lucide-react";
-import { emit, on, onRequest, request } from "@/lib/events";
+import { on, onRequest, request } from "@/lib/events";
 import { DUR, EASE, SPRING_SOFT, useReducedMotion } from "@/lib/motion";
 import { MAX_ACTIVE_QUESTS, abandonQuest, addQuest, useQuests } from "@/lib/quests/store";
 import { doneCount, trackedQuest } from "@/lib/quests/track";
@@ -12,6 +12,7 @@ import { filterPrompt, requestHint, requestQuest } from "@/lib/quests/client";
 import type { EarnedBadge, ListenStep, Quest, QuestAccent, QuestProgress, QuestStep, StepProgress } from "@/lib/quests/types";
 import { useTrackState } from "@/lib/playerStore";
 import type { QueueInit } from "@/lib/queue";
+import { useAtHome } from "@/lib/useAtHome";
 import { afterClose } from "@/lib/useBackClose";
 import { useSheetModule } from "@/lib/useSheetModule";
 import { usePlayerActions } from "../player/PlayerProvider";
@@ -58,36 +59,32 @@ const GO: Record<QuestStep["kind"], string> = {
 function useGo(close: () => void) {
   const router = useRouter();
   const pathname = usePathname();
+  const atHome = useAtHome();
   return useCallback(
     (step: QuestStep) => {
       close();
       afterClose(() => {
-        const home = pathname === "/";
         switch (step.kind) {
+          case "listen":
           case "crate":
           case "favorite":
-            // Off the home page there is no grid to open the album over.
-            if (home) emit("pulsar-open-release", step.release);
-            else router.push(`/release/${encodeURIComponent(step.release.id)}`);
-            return;
+            // The album sheet has the crate and favourite keys.
+            return atHome(() => request("pulsar-open-release", step.release));
+          case "listen_matching":
+          case "crate_matching":
+            return atHome(() => request("pulsar-ai-ask", filterPrompt(step.filter)));
+          case "export":
+            return atHome(() => request("pulsar-open-crate", "playlist"));
           case "open_samples": {
             const url = `/samples?${new URLSearchParams({ artist: step.song.artist, title: step.song.title })}`;
             // Already there, a new query alone wouldn't start a new lookup.
             if (pathname === "/samples") window.location.assign(url);
             else router.push(url);
-            return;
           }
-          case "listen_matching":
-          case "crate_matching":
-            request("pulsar-ai-ask", filterPrompt(step.filter));
-            break;
-          case "export":
-            request("pulsar-open-crate", "playlist");
         }
-        if (!home) router.push("/");
       });
     },
-    [close, pathname, router]
+    [atHome, close, pathname, router]
   );
 }
 

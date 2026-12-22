@@ -11,7 +11,6 @@ import { FormatPicker } from "./FormatPicker";
 import { SearchBar } from "./SearchBar";
 import { Segmented } from "./Segmented";
 import { FloatingDock } from "./FloatingDock";
-import { CratePicker } from "./CratePicker";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
 import {
@@ -27,7 +26,7 @@ import {
 } from "@/lib/grid";
 import { createVisibleTracker, measure, play as playFlip } from "@/lib/flipGrid";
 import { DUR, SPRING, useReducedMotion } from "@/lib/motion";
-import { on } from "@/lib/events";
+import { on, onRequest, request } from "@/lib/events";
 import { lazyPanel } from "@/lib/lazyPanel";
 import { loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
 import {
@@ -571,15 +570,15 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     // dispatches pulsar-search or pulsar-close-detail anymore.)
     // The now-playing bar can send the user into the album sheet, or straight
     // into the artist's discography, for whatever is currently playing.
-    const onOpenRelease = (e: Event) => openRelease((e as CustomEvent<Release>).detail);
     let discography: ReturnType<typeof setTimeout> | null = null;
-    const onOpenDiscography = (e: Event) => {
-      openRelease((e as CustomEvent<Release>).detail);
-      // Let the detail sheet mount before asking it to show the discography.
-      discography = setTimeout(() => window.dispatchEvent(new CustomEvent("pulsar-show-discography")), 60);
-    };
-    window.addEventListener("pulsar-open-release", onOpenRelease);
-    window.addEventListener("pulsar-open-discography", onOpenDiscography);
+    // Requests, so one made on another page opens on arrival here.
+    const offOpen = onRequest("pulsar-open-release", openRelease);
+    const offDiscography = onRequest("pulsar-open-discography", (r) => {
+      openRelease(r);
+      // Let the detail sheet swap to this record before asking it to show the
+      // discography; one that is still loading takes the request when it mounts.
+      discography = setTimeout(() => request("pulsar-show-discography"), 60);
+    });
     window.addEventListener("pulsar-collection-change", onChange);
     window.addEventListener("pulsar-format-change", onFormat);
     window.addEventListener("pulsar-type-change", onType);
@@ -589,8 +588,8 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       window.removeEventListener("pulsar-format-change", onFormat);
       window.removeEventListener("pulsar-type-change", onType);
       window.removeEventListener("pulsar-retake-quiz", retakeQuiz);
-      window.removeEventListener("pulsar-open-release", onOpenRelease);
-      window.removeEventListener("pulsar-open-discography", onOpenDiscography);
+      offOpen();
+      offDiscography();
       if (discography) clearTimeout(discography);
     };
   }, [freezeTaste, openRelease, retakeQuiz]);
@@ -1161,9 +1160,6 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
 
       {/* AI mood/taste assistant */}
       <AiChat releases={releases} />
-
-      {/* "add to which crate?" picker (event-driven, global) */}
-      <CratePicker />
 
       {/* Samples mode — opened from the navbar */}
       <SamplesExplorer releases={releases} />
