@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { SampleRef, RelationRole } from "../route";
+import type { SampleRef, RelationRole } from "@/lib/sample-ref";
+import { lookupKey, sameArtist, sameSong } from "@/lib/samples-match";
 import { traceChains } from "@/lib/samples-graph";
 import { guard } from "@/lib/rate-limit";
 
@@ -51,8 +52,14 @@ async function samplesOf(artist: string, title: string): Promise<SampleRef[]> {
     );
     if (!searchRes.ok) return [];
     const searchData = await searchRes.json();
-    const recs: any[] = (searchData.recordings ?? []).filter((r: any) => (r.score ?? 0) >= 80);
-    const targets = (recs.length ? recs : (searchData.recordings ?? []).slice(0, 1)).slice(0, 3);
+    const targets: any[] = (searchData.recordings ?? [])
+      .filter(
+        (r: any) =>
+          (r.score ?? 0) >= 80 &&
+          sameSong(r.title ?? "", title) &&
+          sameArtist(creditToName(r["artist-credit"]) ?? "", artist)
+      )
+      .slice(0, 3);
     const out: SampleRef[] = [];
     for (const rec of targets) {
       try {
@@ -75,7 +82,7 @@ async function samplesOf(artist: string, title: string): Promise<SampleRef[]> {
             artist: tArtist,
             year,
             partial: false,
-            timestamp: null,
+            timing: null,
             description: "",
             mbid: target.id ?? null,
           });
@@ -89,8 +96,6 @@ async function samplesOf(artist: string, title: string): Promise<SampleRef[]> {
     return [];
   }
 }
-
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export async function GET(req: NextRequest) {
   // Depth-4 MusicBrainz BFS fans out to dozens of upstream calls per hit.
@@ -108,7 +113,7 @@ export async function GET(req: NextRequest) {
   const nodes: ChainNode[] = [];
   const edges: { from: string; to: string; role: RelationRole }[] = [];
   const idByKey = new Map<string, string>();
-  const keyOf = (a: string, t: string) => `${norm(a)}::${norm(t)}`;
+  const keyOf = lookupKey;
 
   // ── 1. Seed with the curated catalog graph — instant, offline, hand-checked.
   const cat = traceChains(artist, title, 3);
@@ -147,7 +152,7 @@ export async function GET(req: NextRequest) {
         const node = frontier[idx++];
         const parents = await samplesOf(node.artist, node.title);
         for (const p of parents.slice(0, 5)) {
-          const key = `${norm(p.artist ?? "")}::${norm(p.title)}`;
+          const key = keyOf(p.artist ?? "", p.title);
           const existingId = idByKey.get(key);
           if (existingId) {
             // Already in the graph (usually via the catalog) - still connect.

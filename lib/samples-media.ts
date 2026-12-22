@@ -32,16 +32,12 @@
  *     like it worked.
  */
 
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/\(.*?\)|\[.*?\]/g, "")
-    .replace(/&/g, "and")
-    .replace(/[^a-z0-9]/g, "");
+import { SAMPLE100_CITATION, SAMPLE100_URL, TIMED_SAMPLES, type Moment } from "./sample100";
+import { lookupKey } from "./samples-match";
 
 /** Stable key for one record. */
 export function trackKey(artist: string, title: string): string {
-  return `${norm(artist)}::${norm(title)}`;
+  return lookupKey(artist, title);
 }
 
 export const isVideoId = (v: unknown): v is string =>
@@ -69,27 +65,19 @@ export function pinnedVideoId(artist: string, title: string): string | null {
 
 /** ── timings ─────────────────────────────────────────────────── */
 
-export type TimingProvenance =
-  /** Someone played the pinned upload and marked both ends by ear. */
-  | "editor"
-  /** Taken from a published research dataset, accurate to a couple of seconds. */
-  | "dataset";
-
 export interface SampleTiming {
-  /** Seconds into the record that CONTAINS the sample. */
-  inSong?: number;
+  /** Seconds into the record that CONTAINS the sample, where it is first heard. */
+  inSong: number;
   /** Seconds into the SOURCE record where the lifted section begins. */
-  inSource?: number;
-  /** ± accuracy in seconds. 0 for editor marks against a known upload. */
+  inSource: number;
+  /** Every distinct pair of moments, first one included, in song order. */
+  moments: readonly Moment[];
+  /** ± accuracy in seconds. */
   toleranceSec: number;
-  /** Where this came from — rendered in the UI, never hidden. */
-  provenance: TimingProvenance;
-  /** Citation or the editor's note. Required. */
+  /** Who marked it: shown with the timing, never hidden. */
   source: string;
+  sourceUrl: string;
 }
-
-/** Keyed by `connectionKey(...)`. */
-export const SAMPLE_TIMINGS: Record<string, SampleTiming> = {};
 
 /** Stable key for one directed connection: song → source. */
 export function connectionKey(
@@ -101,27 +89,48 @@ export function connectionKey(
   return `${trackKey(artist, title)}>>${trackKey(sourceArtist, sourceTitle)}`;
 }
 
+const TIMINGS: ReadonlyMap<string, SampleTiming> = new Map(
+  TIMED_SAMPLES.filter((t) => t.moments.length > 0).map((t) => [
+    connectionKey(t.artist, t.title, t.sourceArtist, t.sourceTitle),
+    {
+      inSong: t.moments[0][0],
+      inSource: t.moments[0][1],
+      moments: t.moments,
+      toleranceSec: t.coarse ? 1 : 0.25,
+      source: SAMPLE100_CITATION,
+      sourceUrl: SAMPLE100_URL,
+    },
+  ])
+);
+
+/**
+ * Where a sample lands and where it was taken from, or null when nobody has
+ * published it. Never estimated.
+ */
 export function lookupTiming(
   artist: string,
   title: string,
   sourceArtist: string,
   sourceTitle: string
 ): SampleTiming | null {
-  return SAMPLE_TIMINGS[connectionKey(artist, title, sourceArtist, sourceTitle)] ?? null;
+  return TIMINGS.get(connectionKey(artist, title, sourceArtist, sourceTitle)) ?? null;
 }
 
-/** How many connections ship a real timing — drives the UI's honest copy. */
+/** How many connections ship a real timing. */
 export function timedConnectionCount(): number {
-  return Object.keys(SAMPLE_TIMINGS).length;
+  return TIMINGS.size;
 }
 
 export const formatTimecode = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
-/** "1:15" → 75. Returns null on anything unparseable. */
+/** "1:15" → 75. Returns null on anything that isn't a time, "" included. */
 export function parseTimecode(value: string): number | null {
-  const parts = value.trim().split(":").map(Number);
-  if (!parts.length || parts.some((n) => Number.isNaN(n) || n < 0)) return null;
+  const text = value.trim();
+  if (!/^\d{1,3}(:\d{1,2}){0,2}(\.\d+)?$/.test(text)) return null;
+  const parts = text.split(":").map(Number);
+  // "1:75" is a typo, not 2:15.
+  if (parts.slice(1).some((n) => n >= 60)) return null;
   return parts.reduce((acc, n) => acc * 60 + n, 0);
 }
 

@@ -173,7 +173,7 @@ describe("most_sampled, artist_connections, related_songs", () => {
     const { get, evidence } = setup();
     const out = await call(get("most_sampled"), { limit: 50 });
     expect(out.sources).toHaveLength(10);
-    expect(out.sources[0]).toMatchObject({ artist: "Chic", title: "Good Times", timesSampled: 3 });
+    expect(out.sources[0]).toMatchObject({ artist: "James Brown", title: "Funky Drummer", timesSampled: 6 });
     for (const s of out.sources) {
       expect(evidence.hasSong(s.artist, s.title)).toBe(true);
       expect(s.sampledBy.length).toBeLessThanOrEqual(4);

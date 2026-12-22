@@ -5,34 +5,25 @@ export const runtime = "nodejs";
 /**
  * GET /api/samples?artist=...&title=...
  *
- * WhoSampled-style sample data, keyless, via MusicBrainz relationships (the
- * only openly-licensed source — WhoSampled has no free API). Returns a rich
- * connection graph: what this recording SAMPLES, what SAMPLED it, what it
+ * WhoSampled-style sample data, keyless: the curated catalogue first, then
+ * MusicBrainz relationships (the only openly-licensed graph; WhoSampled has no
+ * free API). Returns what this recording SAMPLES, what SAMPLED it, what it
  * COVERS, what COVERED it, and any REMIX relationships. Empty arrays when
  * nothing is documented.
  *
- * MusicBrainz does not carry in-song timecodes, so `timestamp` is only
- * populated when the relationship itself provides one (rare). We never invent
- * timestamps — the linked original lets the listener hear where it lands.
+ * `timing` says where a sample lands and where it was taken from. MusicBrainz
+ * carries no in-song times, so it comes from the published research set in
+ * lib/sample100, and is null for everything outside it. Never estimated.
  */
 
 import { lookupCatalog } from "@/lib/samples-catalog";
+import { lookupTiming } from "@/lib/samples-media";
+import { lookupKey, sameArtist, sameSong } from "@/lib/samples-match";
+import type { RelationRole, SampleRef } from "@/lib/sample-ref";
+
+export type { RelationRole, SampleRef };
 
 const UA = "Pulsar/1.0 ( https://pulsar-ten-sigma.vercel.app )";
-
-export type RelationRole = "samples" | "sampledBy" | "covers" | "coveredBy" | "remixOf" | "remixedBy";
-
-export interface SampleRef {
-  role: RelationRole;
-  title: string;
-  artist: string | null;
-  year: string | null;
-  partial: boolean;
-  timestamp: string | null;
-  description: string;
-  /** MusicBrainz recording id — used by /api/samples/chain to traverse DNA. */
-  mbid?: string | null;
-}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function creditToName(credit: any[]): string | null {
@@ -80,7 +71,7 @@ export async function GET(req: NextRequest) {
   // a great many famous, exhaustively-documented samples, and these entries are
   // richer (they say what was actually taken).
   for (const hit of lookupCatalog(artist, title)) {
-    const key = `${hit.role}|${hit.title}|${hit.artist}`.toLowerCase();
+    const key = `${hit.role}|${lookupKey(hit.artist, hit.title)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const byline = hit.artist ? ` by ${hit.artist}` : "";
@@ -90,7 +81,7 @@ export async function GET(req: NextRequest) {
       artist: hit.artist,
       year: hit.year,
       partial: hit.partial,
-      timestamp: null,
+      timing: hit.timing,
       description:
         hit.note ??
         (hit.role === "samples"
@@ -112,8 +103,17 @@ export async function GET(req: NextRequest) {
     );
     if (!searchRes.ok) throw new Error("mb search failed");
     const searchData = await searchRes.json();
-    const recs: any[] = (searchData.recordings ?? []).filter((r: any) => (r.score ?? 0) >= 80);
-    const targets = (recs.length ? recs : (searchData.recordings ?? []).slice(0, 1)).slice(0, 5);
+    // The search score only says the words are similar. Taking the top hit when
+    // nothing scored well is how a song came back with another song's samples,
+    // so a recording has to BE the one asked for, or it is not used.
+    const targets: any[] = (searchData.recordings ?? [])
+      .filter(
+        (r: any) =>
+          (r.score ?? 0) >= 80 &&
+          sameSong(r.title ?? "", title) &&
+          sameArtist(creditToName(r["artist-credit"]) ?? "", artist)
+      )
+      .slice(0, 5);
     if (!targets.length) return NextResponse.json({ samples }); // curated hits still stand
 
     // 2) Pull sample/cover/remix relationships from each, in parallel.
@@ -146,7 +146,9 @@ export async function GET(req: NextRequest) {
       const partial = attrs.some((a) => /partial/i.test(a));
       // Merging across several recordings means the same connection can appear
       // more than once — keep one entry per (role, title, artist).
-      const dedupeKey = `${role}|${target.title}|${tArtist ?? ""}`.toLowerCase();
+      // Same key as the curated set, so "The Honeydrippers" and "The Honey
+      // Drippers" are one connection, not two.
+      const dedupeKey = `${role}|${lookupKey(tArtist ?? "", target.title)}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
 
@@ -156,7 +158,12 @@ export async function GET(req: NextRequest) {
         artist: tArtist,
         year,
         partial,
-        timestamp: null,
+        timing:
+          role === "samples"
+            ? lookupTiming(artist, title, tArtist ?? "", target.title)
+            : role === "sampledBy"
+              ? lookupTiming(tArtist ?? "", target.title, artist, title)
+              : null,
         description: describe(role, target.title, tArtist),
         mbid: target.id ?? null,
       });

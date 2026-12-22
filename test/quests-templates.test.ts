@@ -448,6 +448,7 @@ describe("a controlled sample graph", () => {
   const lift = (artist: string, title: string): CatalogSample => ({
     artist,
     title,
+    year: "1994",
     sourceArtist: "The Source Band",
     sourceTitle: "The Break",
     sourceYear: "1973",

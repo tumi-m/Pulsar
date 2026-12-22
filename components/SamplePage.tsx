@@ -27,7 +27,15 @@ import { useScrollLock } from "@/lib/useScrollLock";
 import { useDialog } from "@/lib/useDialog";
 import { useBackClose } from "@/lib/useBackClose";
 import { useYouTubePlayer } from "@/lib/useYouTubePlayer";
-import { youtubeSearchUrl } from "@/lib/samples-media";
+import {
+  connectionKey,
+  formatTimecode,
+  parseTimecode,
+  youtubeSearchUrl,
+  type SampleTiming,
+} from "@/lib/samples-media";
+import { sameArtist, sameSong } from "@/lib/samples-match";
+import type { RelationRole, SampleRef } from "@/lib/sample-ref";
 import { Portal } from "./Portal";
 import { usePlayer } from "./player/PlayerProvider";
 import { MiniPlayer } from "./player/MiniPlayer";
@@ -37,19 +45,7 @@ import { parseCredits, type Credit } from "@/lib/credits";
 import { emit } from "@/lib/events";
 import type { Release } from "@/lib/types";
 
-export type RelationRole = "samples" | "sampledBy" | "covers" | "coveredBy" | "remixOf" | "remixedBy";
-
-export interface SampleRef {
-  role: RelationRole;
-  title: string;
-  artist: string | null;
-  year: string | null;
-  partial: boolean;
-  timestamp: string | null; // "m:ss" if a real one is ever known; else null
-  description: string;
-  /** MusicBrainz recording id — used by the chain traversal. */
-  mbid?: string | null;
-}
+export type { RelationRole, SampleRef };
 
 export interface SampleSubject {
   artist: string;
@@ -57,37 +53,17 @@ export interface SampleSubject {
   artwork_url: string;
 }
 
-function toSeconds(ts: string | null): number | null {
-  if (!ts) return null;
-  const parts = ts.split(":").map(Number);
-  if (parts.some(Number.isNaN)) return null;
-  return parts.reduce((acc, n) => acc * 60 + n, 0);
-}
-
-const fromSeconds = (s: number) =>
-  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
 /**
- * Listener-marked sample timecodes.
- *
- * No openly-licensed source publishes where in a track a sample lands —
- * WhoSampled's timings are hand-annotated proprietary data. Rather than
- * fabricate them, we let the person listening mark both ends themselves:
- * where it lands in the new song, and where it was lifted from in the original.
- * Marks are keyed by the pair, so they persist per connection.
+ * Timecodes the listener marked by ear, for the connections nobody has
+ * published one for (lib/sample100 has the ones somebody has). Kept on this
+ * device, per connection, the same from either end: `inSong` is always the
+ * record that takes, `inSource` the one it takes from.
  */
-const MARK_KEY = "pulsar_sample_marks_v1";
+const MARK_KEY = "pulsar_sample_marks_v2";
+/** The first version kept them by title alone, and by which record was on screen. */
+const MARK_KEY_V1 = "pulsar_sample_marks_v1";
 
-export interface SampleMark {
-  /** seconds into the song that contains the sample */
-  inSong?: number;
-  /** seconds into the original that the sample is taken from */
-  inSource?: number;
-}
-
-export function markKey(subject: string, sampleTitle: string) {
-  return `${subject}::${sampleTitle}`.toLowerCase();
-}
+export type SampleMark = Partial<Pick<SampleTiming, "inSong" | "inSource">>;
 
 export function readMarks(): Record<string, SampleMark> {
   try {
@@ -97,11 +73,21 @@ export function readMarks(): Record<string, SampleMark> {
   }
 }
 
+/** A mark made before v2, the right way round for this connection. */
+function legacyMark(subjectTitle: string, otherTitle: string, subjectTakes: boolean): SampleMark | null {
+  try {
+    const all = JSON.parse(localStorage.getItem(MARK_KEY_V1) || "{}");
+    const m = all[`${subjectTitle}::${otherTitle}`.toLowerCase()] as SampleMark | undefined;
+    if (!m) return null;
+    return subjectTakes ? m : { inSong: m.inSource, inSource: m.inSong };
+  } catch {
+    return null;
+  }
+}
+
 function writeMark(key: string, mark: SampleMark) {
   try {
-    const all = readMarks();
-    all[key] = { ...all[key], ...mark };
-    localStorage.setItem(MARK_KEY, JSON.stringify(all));
+    localStorage.setItem(MARK_KEY, JSON.stringify({ ...readMarks(), [key]: mark }));
   } catch {
     /* storage unavailable — the mark just won't persist */
   }
@@ -144,6 +130,7 @@ export function PairRow({
   isSubject,
   player,
   mark,
+  markBy,
   onMarkJump,
 }: {
   /** Which end of the cable this row is — the flip (takes) or the source (is taken from). */
@@ -153,12 +140,14 @@ export function PairRow({
   isSubject: boolean;
   player: ReturnType<typeof usePlayer>;
   mark: number | null;
+  /** Who says so, for the tooltip. */
+  markBy?: string;
   onMarkJump?: () => void;
 }) {
   const isThis = player.current?.id === release.id;
   const playingThis = isThis && player.playing;
   const loadingThis = isThis && player.loading;
-  const markText = mark != null ? fromSeconds(mark) : null;
+  const markText = mark != null ? formatTimecode(mark) : null;
   return (
     <div className="flex items-center gap-3 px-3 py-2.5" data-flip-row={slot}>
       <div
@@ -178,18 +167,18 @@ export function PairRow({
         {markText != null && (
           <button
             onClick={onMarkJump}
-            className="mt-1 rounded-md px-1.5 py-0.5 font-mono text-[13px] text-lcd hover:bg-lcd/10"
-            style={{ background: "rgba(11,20,16,0.9)", textShadow: "0 0 5px rgba(126,217,174,0.45)" }}
+            className="time-chip press-key mt-1.5"
             // Named outright, not by its text: for about a second after the
             // pair is seen, the flip timeline scrambles the digits below, and
             // a screen reader would announce whatever garbage was showing.
-            aria-label={`Jump to ${markText} on YouTube`}
-            title="Marked by a listener on this device — jump there on YouTube"
+            aria-label={`Hear ${release.title} from ${markText}`}
+            title={markBy}
           >
             {/* Keyed by its text: the flip timeline's ScrambleText writes this
                 span's innerHTML, orphaning React's text node. A new mark must
                 mount a fresh span rather than update a node no longer shown. */}
-            ▶ <span key={markText} data-flip-time="">{markText}</span>
+            <Play size={11} fill="currentColor" strokeWidth={0} aria-hidden />
+            <span key={markText} data-flip-time="">{markText}</span>
           </button>
         )}
       </div>
@@ -209,6 +198,25 @@ export function PairRow({
         )}
       </button>
     </div>
+  );
+}
+
+/** Where the times come from, and any later moments that are cut differently. */
+function TimingLine({ timing }: { timing: SampleTiming }) {
+  const more = timing.moments.slice(1);
+  return (
+    <p className="mt-2.5 text-[14px] leading-relaxed text-ink/75">
+      {more.length > 0 && (
+        <>
+          Again at {more.map(([a, b]) => `${formatTimecode(a)}, from ${formatTimecode(b)}`).join("; ")}.{" "}
+        </>
+      )}
+      Times marked by ear, to {timing.toleranceSec < 1 ? "a quarter of a second" : "the second"}, in{" "}
+      <a href={timing.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline decoration-white/30 underline-offset-2 hover:decoration-current">
+        Sample100-ext
+      </a>
+      .
+    </p>
   );
 }
 
@@ -301,20 +309,42 @@ function SampleCard({
     };
   }, [sample.mbid]);
 
-  // Listener-marked timecodes for this specific connection.
-  const key = markKey(subject.title, sample.title);
+  const otherArtist = sample.artist ?? baseArtist;
+  // Which record is the newer one that takes, and which is the source.
+  const subjectTakes = sample.role === "samples" || sample.role === "covers" || sample.role === "remixOf";
+
+  // Where it lands and where it was taken from: the listener's own mark first
+  // (they put it there), then the published one.
+  const key = subjectTakes
+    ? connectionKey(subject.artist, subject.title, otherArtist, sample.title)
+    : connectionKey(otherArtist, sample.title, subject.artist, subject.title);
   const [mark, setMark] = useState<SampleMark>({});
   useEffect(() => {
-    setMark(readMarks()[key] ?? {});
-  }, [key]);
+    setMark(readMarks()[key] ?? legacyMark(subject.title, sample.title, subjectTakes) ?? {});
+  }, [key, subject.title, sample.title, subjectTakes]);
 
   const saveMark = useCallback(
     (patch: SampleMark) => {
-      writeMark(key, patch);
-      setMark((m) => ({ ...m, ...patch }));
+      setMark((m) => {
+        const next = { ...m, ...patch };
+        writeMark(key, next);
+        return next;
+      });
     },
     [key]
   );
+  const inSong = mark.inSong ?? sample.timing?.inSong ?? null;
+  const inSource = mark.inSource ?? sample.timing?.inSource ?? null;
+  const timeOf = (which: "subject" | "other") =>
+    (which === "subject") === subjectTakes ? inSong : inSource;
+  const markField = (which: "subject" | "other"): keyof SampleMark =>
+    (which === "subject") === subjectTakes ? "inSong" : "inSource";
+  const markBy = (which: "subject" | "other") =>
+    mark[markField(which)] != null
+      ? "You marked this moment"
+      : sample.timing
+        ? `Marked in ${sample.timing.source}`
+        : undefined;
 
   useEffect(() => {
     if (!near) return;
@@ -343,11 +373,8 @@ function SampleCard({
   // ── the A/B player ────────────────────────────────────────────
   const onOther = side === "other";
   const activeVideoId = onOther ? videoId : subjectVideoId;
-  const activeMark = onOther ? mark.inSource : mark.inSong;
-  const activeStart = activeMark ?? toSeconds(onOther ? sample.timestamp : null) ?? 0;
+  const activeStart = timeOf(side) ?? 0;
   const yt = useYouTubePlayer(activeVideoId, playing, activeStart);
-
-  const thumb = videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null;
 
   /** Capture the live playhead for whichever side is showing. */
   const markNow = () => {
@@ -356,8 +383,8 @@ function SampleCard({
       setManual(true);
       return;
     }
-    saveMark(onOther ? { inSource: t } : { inSong: t });
-    setFlash(fromSeconds(t));
+    saveMark({ [markField(side)]: t });
+    setFlash(formatTimecode(t));
     window.setTimeout(() => setFlash(null), 1800);
   };
 
@@ -373,9 +400,6 @@ function SampleCard({
   const [showVideo, setShowVideo] = useState(false);
   const hasVideo = Boolean(videoId || subjectVideoId);
 
-  // Which record is the newer one that takes, and which is the source.
-  const subjectTakes = sample.role === "samples" || sample.role === "covers" || sample.role === "remixOf";
-  const otherArtist = sample.artist ?? baseArtist;
   const otherCover =
     cover ?? `/api/artwork?artist=${encodeURIComponent(otherArtist)}&title=${encodeURIComponent(sample.title)}`;
   const subjectSide = {
@@ -392,13 +416,12 @@ function SampleCard({
   const bottom = subjectTakes ? otherSide : subjectSide;
   const topSide: "subject" | "other" = subjectTakes ? "subject" : "other";
   const bottomSide: "subject" | "other" = subjectTakes ? "other" : "subject";
-  const markFor = (side: "subject" | "other") => (side === "subject" ? mark.inSong : mark.inSource) ?? null;
-  const topMark = markFor(topSide);
-  const bottomMark = markFor(bottomSide);
+  const topMark = timeOf(topSide);
+  const bottomMark = timeOf(bottomSide);
 
   const isSampleRole = sample.role === "samples" || sample.role === "sampledBy";
   const connector = isSampleRole
-    ? sample.partial ? "interpolates (replayed, not lifted)" : "samples"
+    ? sample.partial ? "replays" : "samples"
     : isCovers ? "covers" : "remixes";
   const connectorTone = isSampleRole ? "text-sony" : isCovers ? "text-lcd" : "text-sport";
 
@@ -421,9 +444,8 @@ function SampleCard({
 
   // If the sampled/original track is itself in the loaded catalog, cross-link
   // to its release page — samples as a doorway into discovery, not a dead end.
-  const normKey = (a: string, t: string) => `${a} ${t}`.toLowerCase().replace(/[^a-z0-9]/g, "");
   const catalogHit = releases?.find(
-    (r) => normKey(r.artist, r.title) === normKey(sample.artist ?? baseArtist, sample.title)
+    (r) => sameArtist(r.artist, otherArtist) && sameSong(r.title, sample.title)
   );
 
   return (
@@ -455,14 +477,13 @@ function SampleCard({
             slot="flip"
             player={player}
             mark={topMark}
+            markBy={markBy(topSide)}
             onMarkJump={topMark != null ? () => jumpTo(topSide, topMark) : undefined}
           />
           <div className="flex items-center gap-3 border-y border-white/[0.08] px-3 py-1.5">
             {/* The cover column, kept clear for the cable drawn over it; the
                 label then lines up with the titles above and below. */}
             <span aria-hidden="true" className="h-5 w-12 flex-shrink-0" />
-            {/* Balanced: "interpolates (replayed, not lifted)" wraps on a
-                390px phone, and an even two-line split reads as meant. */}
             <span className={`text-balance text-[14px] font-semibold ${connectorTone}`}>
               {connector}
             </span>
@@ -472,6 +493,7 @@ function SampleCard({
             slot="source"
             player={player}
             mark={bottomMark}
+            markBy={markBy(bottomSide)}
             onMarkJump={bottomMark != null ? () => jumpTo(bottomSide, bottomMark) : undefined}
           />
           {/* The cable from the source's cover up into the flip's — the way
@@ -509,6 +531,8 @@ function SampleCard({
             </svg>
           )}
         </div>
+
+        {sample.timing && <TimingLine timing={sample.timing} />}
 
         {/* What's actually taken, when the catalogue says — the "element" line. */}
         {note && <p className="mt-2.5 text-[15px] leading-relaxed text-ink/80">{note}</p>}
@@ -621,7 +645,7 @@ function SampleCard({
             className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-semibold"
             title="Type where the sample lands in each track"
           >
-            <Pencil size={15} aria-hidden /> Add timing
+            <Pencil size={15} aria-hidden /> {inSong != null || inSource != null ? "Correct the times" : "Add the times"}
           </button>
 
           {/* Always a way out to YouTube: the exact video when one is pinned,
@@ -631,7 +655,7 @@ function SampleCard({
             href={
               videoId
                 ? `https://www.youtube.com/watch?v=${videoId}${
-                    mark.inSource != null ? `&t=${Math.floor(mark.inSource)}` : ""
+                    timeOf("other") != null ? `&t=${Math.floor(timeOf("other")!)}` : ""
                   }`
                 : youtubeSearchUrl(sample.artist ?? baseArtist, sample.title)
             }
@@ -656,38 +680,38 @@ function SampleCard({
           <div className="mt-3 border-t border-white/10 pt-3">
             <p className="flex items-start gap-2 text-[14px] leading-relaxed text-ink/80">
               <Clock size={15} className="mt-1 flex-shrink-0" />
-              No open database publishes sample timings, so they&rsquo;re marked here by ear and
-              saved on this device.
+              Play it, then type the minute and second. Your marks are kept on this device
+              {sample.timing ? " and shown in place of the published ones" : ""}.
             </p>
             <div className="mt-2.5 grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1">
                 <span className="text-[14px] font-semibold text-ink">
-                  Lands in this track
+                  Lands in {top.release.title} at
                 </span>
                 <input
                   type="text"
                   inputMode="numeric"
-                  defaultValue={mark.inSong != null ? fromSeconds(mark.inSong) : ""}
+                  defaultValue={inSong != null ? formatTimecode(inSong) : ""}
                   placeholder="0:42"
                   onBlur={(e) => {
-                    const s = toSeconds(e.target.value.trim());
-                    if (s != null) saveMark({ inSong: s });
+                    const s = parseTimecode(e.target.value);
+                    if (s != null && formatTimecode(s) !== formatTimecode(inSong ?? -1)) saveMark({ inSong: s });
                   }}
                   className="h-12 w-full rounded-lg bg-black/45 px-3 font-mono text-[16px] text-ink ring-1 ring-white/[0.14] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-sony"
                 />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-[14px] font-semibold text-ink">
-                  Taken from at
+                  Taken from {bottom.release.title} at
                 </span>
                 <input
                   type="text"
                   inputMode="numeric"
-                  defaultValue={mark.inSource != null ? fromSeconds(mark.inSource) : ""}
+                  defaultValue={inSource != null ? formatTimecode(inSource) : ""}
                   placeholder="1:15"
                   onBlur={(e) => {
-                    const s = toSeconds(e.target.value.trim());
-                    if (s != null) saveMark({ inSource: s });
+                    const s = parseTimecode(e.target.value);
+                    if (s != null && formatTimecode(s) !== formatTimecode(inSource ?? -1)) saveMark({ inSource: s });
                   }}
                   className="h-12 w-full rounded-lg bg-black/45 px-3 font-mono text-[16px] text-ink ring-1 ring-white/[0.14] placeholder:text-ink/60 focus:outline-none focus:ring-2 focus:ring-sony"
                 />

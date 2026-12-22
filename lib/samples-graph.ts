@@ -15,9 +15,7 @@
  */
 
 import { SAMPLE_CATALOG } from "./samples-catalog";
-
-const norm = (s: string) =>
-  s.toLowerCase().replace(/\(.*?\)/g, "").replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+import { artistKey, lookupKey, sameArtist, sameSong } from "./samples-match";
 
 export interface SongKey {
   artist: string;
@@ -51,6 +49,7 @@ interface Edge {
 
 const songCache = new Map<string, SongKey>();
 const edgesCache: Edge[] = [];
+const years = new Map<string, string>();
 let adjacency: Map<string, { up: { key: string; partial: boolean }[]; down: { key: string; partial: boolean }[] }> | null = null;
 
 /** Build (once) the normalized adjacency for both directions. */
@@ -64,11 +63,12 @@ function getGraph() {
   edgesCache.length = 0;
   songCache.clear();
   for (const e of SAMPLE_CATALOG) {
-    const fromKey = `${norm(e.artist)}::${norm(e.title)}`;
-    const toKey = `${norm(e.sourceArtist)}::${norm(e.sourceTitle)}`;
-    if (!fromKey || fromKey === "::" || !toKey || toKey === "::") continue;
-    songCache.set(fromKey, { artist: e.artist, title: e.title });
-    songCache.set(toKey, { artist: e.sourceArtist, title: e.sourceTitle });
+    const fromKey = lookupKey(e.artist, e.title);
+    const toKey = lookupKey(e.sourceArtist, e.sourceTitle);
+    if (!songCache.has(fromKey)) songCache.set(fromKey, { artist: e.artist, title: e.title });
+    if (!songCache.has(toKey)) songCache.set(toKey, { artist: e.sourceArtist, title: e.sourceTitle });
+    years.set(fromKey, years.get(fromKey) ?? e.year);
+    years.set(toKey, years.get(toKey) ?? e.sourceYear);
     const edge: Edge = { from: fromKey, to: toKey, partial: Boolean(e.partial), note: e.note };
     edgesCache.push(edge);
     ensure(fromKey).up.push({ key: toKey, partial: edge.partial });
@@ -78,26 +78,16 @@ function getGraph() {
   return map;
 }
 
-function songYear(key: string): string | null {
-  const e = SAMPLE_CATALOG.find(
-    (c) => `${norm(c.sourceArtist)}::${norm(c.sourceTitle)}` === key && c.sourceYear
-  );
-  return e?.sourceYear ?? null;
-}
+const songYear = (key: string): string | null => years.get(key) ?? null;
 
-/** Resolve a user query to the best-matching catalog song key, or null. */
+/** Resolve a user query to the catalog song it names, or null. */
 function resolveKey(artist: string, title: string): string | null {
   const g = getGraph();
-  const wantArtist = norm(artist);
-  const wantTitle = norm(title);
-  const exact = `${wantArtist}::${wantTitle}`;
+  const exact = lookupKey(artist, title);
   if (g.has(exact)) return exact;
-  // loose: same title, artist contains or vice-versa
   for (const key of g.keys()) {
-    const [a, t] = key.split("::");
-    if (!a || !t) continue;
-    if (t === wantTitle && (a.includes(wantArtist) || wantArtist.includes(a))) return key;
-    if (a === wantArtist && (t.includes(wantTitle) || wantTitle.includes(t))) return key;
+    const song = songCache.get(key)!;
+    if (sameArtist(song.artist, artist) && sameSong(song.title, title)) return key;
   }
   return null;
 }
@@ -122,7 +112,7 @@ export function traceChains(artist: string, title: string, maxDepth = 4): GraphR
     const song = songCache.get(key)!;
     const id = `n${nodes.length}`;
     idOf.set(key, id);
-    nodes.push({ ...song, id, level, parentId, year: level === 0 ? null : songYear(key), partial, note });
+    nodes.push({ ...song, id, level, parentId, year: songYear(key), partial, note });
     if (parentId !== null) edges.push({ from: parentId, to: id, partial });
     return id;
   };
@@ -258,11 +248,11 @@ export function mostSampledArtists(limit = 10): ArtistRow[] {
   // spelling is kept for display.
   const rows = new Map<string, ArtistRow>();
   for (const c of SAMPLE_CATALOG) {
-    const rk = norm(c.sourceArtist);
+    const rk = artistKey(c.sourceArtist);
     const r = rows.get(rk) ?? { artist: c.sourceArtist, sampledCount: 0, samplingCount: 0 };
     r.sampledCount += 1;
     rows.set(rk, r);
-    const sk = norm(c.artist);
+    const sk = artistKey(c.artist);
     const s = rows.get(sk) ?? { artist: c.artist, sampledCount: 0, samplingCount: 0 };
     s.samplingCount += 1;
     rows.set(sk, s);
@@ -295,15 +285,7 @@ export function sourceDecades(): DecadeRow[] {
 /** Every distinct song in the catalog, for search suggestions. */
 export function catalogSongs(): SongKey[] {
   getGraph();
-  const out: SongKey[] = [];
-  const seen = new Set<string>();
-  for (const s of songCache.values()) {
-    const k = `${norm(s.artist)}::${norm(s.title)}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(s);
-  }
-  return out;
+  return Array.from(songCache.values());
 }
 
 /** ── 4. artist profile — WhoSampled's artist page, offline ──── */
@@ -341,18 +323,17 @@ export interface ArtistProfile {
  */
 export function artistProfile(artist: string): ArtistProfile {
   getGraph();
-  const want = norm(artist);
   const samples: ArtistEdge[] = [];
   const sampledBy: ArtistEdge[] = [];
   const songSet = new Map<string, SongKey>();
 
   for (const e of SAMPLE_CATALOG) {
-    const isSampler = norm(e.artist) === want || norm(e.artist).includes(want) || want.includes(norm(e.artist));
-    const isSource = norm(e.sourceArtist) === want || norm(e.sourceArtist).includes(want) || want.includes(norm(e.sourceArtist));
+    const isSampler = sameArtist(e.artist, artist);
+    const isSource = sameArtist(e.sourceArtist, artist);
     if (!isSampler && !isSource) continue;
 
     if (isSampler) {
-      songSet.set(`${norm(e.artist)}::${norm(e.title)}`, { artist: e.artist, title: e.title });
+      songSet.set(lookupKey(e.artist, e.title), { artist: e.artist, title: e.title });
       samples.push({
         artist: e.sourceArtist,
         title: e.sourceTitle,
@@ -363,12 +344,12 @@ export function artistProfile(artist: string): ArtistProfile {
       });
     }
     if (isSource) {
-      songSet.set(`${norm(e.sourceArtist)}::${norm(e.sourceTitle)}`, { artist: e.sourceArtist, title: e.sourceTitle });
+      songSet.set(lookupKey(e.sourceArtist, e.sourceTitle), { artist: e.sourceArtist, title: e.sourceTitle });
       sampledBy.push({
         artist: e.artist,
         title: e.title,
         role: "sampledBy",
-        year: null,
+        year: e.year,
         partial: Boolean(e.partial),
         note: e.note,
       });

@@ -13,13 +13,13 @@ import { SAMPLE_CATALOG } from "@/lib/samples-catalog";
 
 describe("traceChains", () => {
   it("traces multi-hop ancestry: a song that samples a song that samples a song", () => {
-    // Ice Cube's "Check Yo Self" samples "The Message"; nothing in the catalog
-    // samples The Message further up, but The Message → Cavern gives depth 2.
+    // Ice Cube's "Check Yo Self" samples "The Message"; and nothing in
+    // the catalog follows The Message any further up.
     const { nodes, edges } = traceChains("Ice Cube", "Check Yo Self");
     expect(nodes.length).toBeGreaterThan(1);
-    expect(nodes[0].title).toBe("Check Yo Self");
+    expect(nodes[0].title).toMatch(/^Check Yo Self/);
     expect(nodes[0].level).toBe(0);
-    const msg = nodes.find((n) => /the message/i.test(n.title));
+    const msg = nodes.find((n) => /grandmaster/i.test(n.artist));
     expect(msg?.level).toBe(1);
     // every node beyond the root is connected by an edge
     expect(edges.length).toBe(nodes.length - 1);

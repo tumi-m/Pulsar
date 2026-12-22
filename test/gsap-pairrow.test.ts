@@ -69,7 +69,7 @@ describe("PairRow timing mark", () => {
     expect(span.textContent).not.toBe("0:42");
     expect(span.textContent).toMatch(/^\d+$/);
     // Assistive tech still hears the real time mid-scramble.
-    expect(screen.getByRole("button", { name: "Jump to 0:42 on YouTube" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /from 0:42$/ })).toBeTruthy();
     tween.kill();
   });
 
@@ -83,12 +83,12 @@ describe("PairRow timing mark", () => {
     expect(spans).toHaveLength(1);
     expect(spans[0]).not.toBe(old);
     expect(spans[0].textContent).toBe("1:05");
-    expect(screen.getByRole("button", { name: "Jump to 1:05 on YouTube" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /from 1:05$/ })).toBeTruthy();
   });
 
   it("shows no timing button when nothing has been marked", () => {
     const { container } = render(row(null));
     expect(container.querySelector("[data-flip-time]")).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Jump to/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Hear / })).toBeNull();
   });
 });
