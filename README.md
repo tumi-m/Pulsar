@@ -153,6 +153,10 @@ can't describe the sound of one it doesn't know, and has every note read again
 before it is kept. Newest first, a few hundred a night, until the archive is
 done; a record is written about once.
 
+`npm run tryout -- "Artist | Title"` prints a station and a page of liner notes
+from the configured model and keeps neither, for reading what it really says.
+The daily workflow does the same when started by hand with `tryout` filled in.
+
 ```bash
 # Local Ollama
 ollama signin         # the default model is a -cloud one; or name one you've pulled

@@ -16,6 +16,9 @@ on:
       notes:
         description: 'Sleeve notes to write (0 for none)'
         default: '300'
+      tryout:
+        description: 'Only print what the model says about these, and keep nothing: Artist | Title; Artist | Title'
+        default: ''
 
 # Two at once would write about the same records, and take each other's turn.
 concurrency:
@@ -35,6 +38,7 @@ env:
   # named an older one, and had it writing every night after the site moved on.
   OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
   OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+  TRYOUT: ${{ inputs.tryout }}
 
 jobs:
   ingest:
@@ -57,11 +61,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # A station and a few liner notes from the real model, for reading (agent/tryout.ts).
+      - name: Try the model
+        if: env.TRYOUT != ''
+        run: npm run tryout
+
       # Only run the ingest when Supabase is configured. If the secret is
       # missing the step is skipped and the job still succeeds — so GitHub
       # never emails a failure for an unconfigured repo.
       - name: Check configuration
         id: cfg
+        if: env.TRYOUT == ''
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |

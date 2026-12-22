@@ -19,6 +19,7 @@
     "agent:schedule": "tsx agent/scheduler.ts",
     "ingest": "tsx agent/ingest.ts",
     "notes": "tsx agent/notes.ts",
+    "tryout": "tsx agent/tryout.ts",
     "seed": "tsx scripts/seed-music.ts",
     "grammy": "tsx scripts/fetch-grammy-artists.ts",
     "motion:skills": "node scripts/motion/sync-agent-skills.mjs",
