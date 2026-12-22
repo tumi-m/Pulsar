@@ -24,6 +24,8 @@ import { LazyCratePicker } from "@/components/LazyCratePicker";
 import { LazyQuests } from "@/components/quests/LazyQuests";
 import { LazyServices } from "@/components/connect/LazyServices";
 import { LazyExportCenter } from "@/components/export/LazyExportCenter";
+import { EARLY_SCRIPT } from "@/lib/early";
+import { Main } from "@/components/Main";
 import { PREPAINT_SCRIPT } from "@/lib/prepaint";
 import { SOCIAL } from "@/lib/social";
 import { SKY_SCRIPT } from "@/lib/theme";
@@ -93,6 +95,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: PREPAINT_SCRIPT }} />
         {/* The chosen sky (html[data-sky]), so nobody sees a flash of the wrong one. */}
         <script dangerouslySetInnerHTML={{ __html: SKY_SCRIPT }} />
+        {/* A press before React is up is kept until it is. */}
+        <script dangerouslySetInnerHTML={{ __html: EARLY_SCRIPT }} />
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </head>
@@ -116,9 +120,7 @@ export default function RootLayout({
             <LazySidebar />
 
             {/* Page content */}
-            <main id="main" className="relative z-content">
-              {children}
-            </main>
+            <Main>{children}</Main>
 
             {/* Persistent now-playing transport */}
             <NowPlayingBar />

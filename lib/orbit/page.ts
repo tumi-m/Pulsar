@@ -26,14 +26,17 @@ export const drifter = (r: Release): Drifter => ({ id: r.id, title: r.title, art
  * else on the page. Asked once.
  */
 let chip: boolean | null = null;
+/** Asked for by hand, however slowly it goes: localStorage pulsar_3d = "on". */
+export const insisted = (): boolean => {
+  try {
+    return localStorage.getItem("pulsar_3d") === "on";
+  } catch {
+    return false; // No storage.
+  }
+};
 function graphics(): boolean {
   if (chip !== null) return chip;
-  try {
-    // For looking at the 3D where there is no chip: localStorage pulsar_3d = "on".
-    if (localStorage.getItem("pulsar_3d") === "on") return (chip = true);
-  } catch {
-    /* no storage */
-  }
+  if (insisted()) return (chip = true);
   const gl = document.createElement("canvas").getContext("webgl2");
   if (!gl) return (chip = false);
   const about = gl.getExtension("WEBGL_debug_renderer_info");

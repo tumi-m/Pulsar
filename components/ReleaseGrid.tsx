@@ -90,7 +90,7 @@ function writeGridAttrs(cols: number, group: Grouping) {
   if (d.style.getPropertyValue("--cols") !== c) d.style.setProperty("--cols", c);
   if (d.getAttribute("data-cols") !== c) d.setAttribute("data-cols", c);
   if (d.getAttribute("data-group") !== group) d.setAttribute("data-group", group);
-  const compact = isCompact(cols);
+  const compact = isCompact(cols, window.innerWidth);
   if (d.hasAttribute("data-compact") !== compact) d.toggleAttribute("data-compact", compact);
 }
 

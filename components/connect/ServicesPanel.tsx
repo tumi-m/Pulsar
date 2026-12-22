@@ -342,7 +342,7 @@ function Song({ release, onPlay }: { release: Release; onPlay: () => void }) {
     <li>
       <button type="button" onClick={onPlay} aria-label={`Play ${release.title} by ${release.artist}`} className="press-surface flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-white/[0.05]">
         <span className="relative h-11 w-11 flex-shrink-0 overflow-hidden rounded-[5px] bg-black/40">
-          <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="44px" />
+          <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} sizes="44px" />
         </span>
         <span className="min-w-0 flex-1">
           <span className={`block truncate text-[15px] font-medium ${state ? "text-peach" : ""}`}>{release.title}</span>

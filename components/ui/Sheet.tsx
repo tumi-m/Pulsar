@@ -530,6 +530,21 @@ function PanelSurface({
           />
         )}
       </AnimatePresence>
+      {/* Under the bar: the sheet's own ground carries on to the screen's foot,
+          so the player floats over the sheet rather than over the wall. */}
+      <AnimatePresence>
+        {open && sheet && !coverBar && (
+          <motion.div
+            key="foot"
+            aria-hidden
+            variants={scrimVariants(reduced)}
+            initial={inPlace ? false : "hidden"}
+            animate="show"
+            exit="exit"
+            className="sheet-foot"
+          />
+        )}
+      </AnimatePresence>
       {present && (
         <div
           ref={layerRef}

@@ -11,7 +11,7 @@
      --cols, data-cols   the column count: lib/prepaint.ts before the first
                          paint, then the grid on resize and pinch
      data-group          day | month | year | none: which header level shows
-     data-compact        set from 5 columns (tiles.css hides tile controls)
+     data-compact        set from 5 columns under 150 px each (tiles.css hides tile controls)
      data-detail         an album is open: on lg the grid gives the right half
                          to the panel and drops to 3 columns (FLIP'd by
                          lib/flipGrid.ts, so it glides rather than jumps) */

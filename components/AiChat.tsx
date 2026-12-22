@@ -993,7 +993,7 @@ const ResultRow = memo(function ResultRow({
         aria-busy={state === "loading" || undefined}
         className="group/art relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-[20px] sm:h-[88px] sm:w-[88px]"
       >
-        <Artwork src={r.artwork_url} artist={r.artist} title={r.title} sizes="(min-width: 640px) 88px, 64px" />
+        <Artwork src={r.artwork_url} artist={r.artist} title={r.title} genre={r.genre} sizes="(min-width: 640px) 88px, 64px" />
         <span
           className={`absolute inset-0 flex items-center justify-center transition-colors duration-fast ${
             isThis ? "bg-deck/45" : "bg-deck/20 group-hover/art:bg-deck/50"

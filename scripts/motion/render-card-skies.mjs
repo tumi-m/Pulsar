@@ -52,7 +52,7 @@ await p.evaluate(() => {
   const c = document.querySelector("canvas").getContext("2d");
   const R = 380;
   c.translate(R, R);
-  c.fillStyle = "#17121f";
+  c.fillStyle = "#110d18";
   c.beginPath();
   c.arc(0, 0, R - 1, 0, 7);
   c.fill();
@@ -70,13 +70,21 @@ await p.evaluate(() => {
   }
   // The light: two soft wedges, opposite one another.
   const light = c.createConicGradient(-0.5, 0, 0);
-  for (const [at, col] of [[0, "0"], [0.03, ".1"], [0.065, ".3"], [0.1, ".1"], [0.13, "0"], [0.36, "0"], [0.4, ".1"], [0.44, "0"], [0.5, "0"], [0.53, ".09"], [0.565, ".27"], [0.6, ".09"], [0.63, "0"], [0.86, "0"], [0.9, ".1"], [0.94, "0"], [1, "0"]]) light.addColorStop(at, `rgba(255,205,190,${col})`);
+  for (const [at, col] of [[0, "0"], [0.03, ".12"], [0.058, ".38"], [0.066, ".56"], [0.074, ".38"], [0.1, ".12"], [0.13, "0"], [0.36, "0"], [0.4, ".1"], [0.44, "0"], [0.5, "0"], [0.53, ".11"], [0.558, ".34"], [0.566, ".5"], [0.574, ".34"], [0.6, ".11"], [0.63, "0"], [0.86, "0"], [0.9, ".1"], [0.94, "0"], [1, "0"]]) light.addColorStop(at, `rgba(255,205,190,${col})`);
   c.fillStyle = light;
   c.beginPath();
   c.arc(0, 0, R - 8, 0, Math.PI * 2);
   c.moveTo(136, 0);
   c.arc(0, 0, 136, 0, Math.PI * 2);
   c.fill("evenodd");
+  // Its edge, rounded: a hair of light all the way round.
+  const rim = c.createConicGradient(-0.5, 0, 0);
+  for (const [at, a] of [[0, 0.3], [0.07, 0.75], [0.2, 0.3], [0.45, 0.24], [0.57, 0.66], [0.7, 0.24], [1, 0.3]]) rim.addColorStop(at, `rgba(255,216,206,${a})`);
+  c.strokeStyle = rim;
+  c.lineWidth = 2.4;
+  c.beginPath();
+  c.arc(0, 0, R - 2.4, 0, 7);
+  c.stroke();
 });
 const disc = await sharp(await p.screenshot({ omitBackground: true })).webp({ quality: 78 }).toBuffer();
 writeFileSync(`${root}public/cards/vinyl.webp`, disc);

@@ -5,7 +5,6 @@
   inset: 0;
   height: 100dvh;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--sky-top), color-mix(in oklab, var(--sky-mid) 80%, var(--sky-top)) 60%, var(--sky-top));
   color: rgb(var(--cream-rgb));
 }
 .clips-space {
@@ -17,6 +16,9 @@
   transition: opacity 700ms var(--ease-out), translate 520ms var(--ease-out);
 }
 .clips-space[data-on] { opacity: 1; }
+/* Until it is up, and where there is none, the site's own sky is behind the
+   clip. Once it is, two skies would be one too many to draw. */
+html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibility 0s 900ms; }
 /* Something is open down the right of a desk: the record makes room. */
 @media (min-width: 1024px) {
   .clips-feed { transition: translate 520ms var(--ease-out); }
@@ -95,7 +97,7 @@
   -webkit-tap-highlight-color: transparent;
   cursor: default;
 }
-.clip-touch:focus-visible { outline-offset: -6px; }
+.clip-touch:focus-visible { outline: 2px solid rgb(var(--cream-rgb) / 0.42); outline-offset: -12px; border-radius: 34px; }
 .clip-play,
 .clip-pull {
   position: absolute;
@@ -164,6 +166,7 @@
   text-wrap: balance;
   text-shadow: 0 1px 26px rgb(8 4 26 / 0.65);
 }
+.clip-caption p[data-long] { max-width: 17em; font-size: clamp(20px, 5.4vw, 24px); line-height: 1.24; letter-spacing: -0.02em; text-wrap: pretty; }
 .clip-caption span {
   display: inline-block;
   white-space: pre;
@@ -178,7 +181,7 @@
   letter-spacing: -0.01em;
   line-height: 1.25;
 }
-.clip-name h2 a { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; }
+.clip-name h2 a { display: inline-block; min-height: 28px; text-wrap: pretty; }
 .clip-name p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; font-size: 15px; color: rgb(var(--cream-rgb) / 0.8); }
 .clip-verdict { margin: -6px 0 14px; font-size: 16px; font-weight: 560; color: rgb(var(--rose-rgb)); }
 .clip-verdict[data-right] { color: rgb(var(--aqua-rgb)); }
@@ -277,6 +280,8 @@
 
 /* Without the 3D. */
 .clip-flat { position: absolute; inset: 0 0 34%; display: grid; place-items: center; pointer-events: none; }
+/* The play key is at the middle of the sleeve, whatever hangs out of it. */
+.clip-flat .float-sleeve { margin-right: 0; }
 .clip-plain {
   display: grid;
   place-items: center;
@@ -297,6 +302,10 @@
   .clip-caption p:not(.sr-only) { font-size: 34px; }
   .clip-rail { padding-left: 14px; }
   .clip-play, .clip-pull { top: 36%; }
+  /* Clear of the tabs above it and the words below. */
+  .clip-flat { inset: 112px 0 43%; }
+  .clip-flat .float-sleeve { width: min(370px, 41svh); }
+  .clip:has(.clip-flat) :is(.clip-play, .clip-pull) { top: calc(56px + 28.5%); }
   .clips-steps {
     position: absolute;
     z-index: 3;

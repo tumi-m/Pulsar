@@ -9,6 +9,9 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // Every ring carries this shadow at no size. White by default, it showed
+      // as a pale halo whenever a ring's shadow was blended with another.
+      ringOffsetColor: { DEFAULT: "transparent" },
       /* The dusk palette. Values live as CSS custom properties in
          app/globals.css; see the comment there for what each colour is for.
 

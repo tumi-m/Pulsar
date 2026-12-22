@@ -81,7 +81,7 @@ function CrateRow({
         aria-label={playing ? `Pause ${release.title}` : `Play ${release.title}`}
         className="press-key group relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl"
       >
-        <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="56px" />
+        <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} sizes="56px" />
         <span
           className={`absolute inset-0 flex items-center justify-center bg-deck/55 text-ink transition-opacity duration-fast ${
             track ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -138,7 +138,7 @@ function EmptyCrate({ tab, suggestions }: { tab: CrateTab; suggestions: readonly
             {suggestions.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2.5">
                 <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl">
-                  <Artwork src={r.artwork_url} artist={r.artist} title={r.title} sizes="56px" />
+                  <Artwork src={r.artwork_url} artist={r.artist} title={r.title} genre={r.genre} sizes="56px" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium leading-snug">{r.title}</span>

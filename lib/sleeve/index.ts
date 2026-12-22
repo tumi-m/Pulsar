@@ -87,12 +87,14 @@ function fit(title: string, setting: Setting): number {
 const cache = new Map<string, Sleeve>();
 
 export function sleeveFor(artist: string, title: string, genre?: string | null): Sleeve {
-  const key = `${artist}|${title}`.toLowerCase();
+  const names = inksFor(genre);
+  const record = `${artist}|${title}`.toLowerCase();
+  // Kept by what decides it, so it never depends on who asked first.
+  const key = `${record}|${names.join()}`;
   const had = cache.get(key);
   if (had) return had;
-  const seed = hash(key);
+  const seed = hash(record);
   const rnd = sequence(seed);
-  const names = inksFor(genre);
   const name = names[Math.floor(rnd() * names.length)];
   const ink = INKS[name];
   // Short titles can be the picture.

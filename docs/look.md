@@ -38,6 +38,16 @@ frames a second when only drifting; and gives up pixels, then movement, if a
 machine can't keep up. To look at the 3D on a machine with no graphics chip,
 set `localStorage.pulsar_3d = "on"`.
 
+## The wall
+
+Covers and nothing else, until a pointer rests on one: it lifts, its keys show,
+and its name appears on the sky underneath. After a second and a half the
+services join them. After three, the record slides out from behind the cover, as
+whatever the visitor collects (`lib/format.ts`): vinyl, cassette, CD, floppy or
+USB stick. `components/PhysicalMedia.tsx` places it, `.slip` in
+`app/styles/tiles.css` moves it, and `npm run motion:objects` photographs the
+objects into `public/objects`.
+
 ## Clips
 
 `/clips` is one record at a time, a few seconds each, a swipe apart.

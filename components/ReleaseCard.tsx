@@ -71,7 +71,7 @@ interface Press {
  * Hover, scroll, press, compact, keyboard focus and the held state are CSS on
  * classes and attributes (app/styles/tiles.css), so none of them render at
  * all: the only renders a pointer causes are a long-press's reveal and the
- * 3-second physical-media dwell.
+ * record that slides out after a three-second rest.
  */
 function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, format, onOpen, enter }: ReleaseCardProps) {
   const { play, toggle } = usePlayerActions();
@@ -210,16 +210,10 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
     setPressRevealed(true);
   };
 
-  // The dwell: after the cursor has rested on the tile for 3 seconds, the
-  // caption shows and — when there is a cover to frame — the physical-media
-  // sleeve, so the grid stays calm until someone lingers.
-  const [dwell, setDwell] = useState<"off" | "caption" | "physical">("off");
-  // A cover that never resolved. Read when the dwell arms, never rendered
-  // from, so a cover failing as it scrolls in costs its tile no render.
-  const artMissing = useRef(false);
-  const onArtUnavailable = useCallback(() => {
-    artMissing.current = true;
-  }, []);
+  // Rest on a tile for three seconds and its record slides out from behind the
+  // cover (.slip, tiles.css), so the wall stays calm until someone lingers. It
+  // goes to whichever side has room.
+  const [slip, setSlip] = useState<{ going: "out" | "in"; side: "left" | "right" } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dspTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -236,37 +230,28 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
   // Hover is attributes, not state: a mouse crossing the grid (or leaving a
   // tile for the player bar) used to render every tile it touched, twice.
   // `data-hover` (after HOVER_INTENT_MS) shows the play key and quick keys;
-  // `data-dsp`, after a 1.5 s rest, the streaming links. Only the 3 s dwell
-  // renders, because it mounts the physical-media sleeve.
+  // `data-dsp`, after a 1.5 s rest, the streaming links. Only the record
+  // sliding out renders, because it is mounted then.
   const hoverStart = () => {
     clearHoverTimers();
     hoverTimer.current = setTimeout(() => rootRef.current?.setAttribute("data-hover", ""), HOVER_INTENT_MS);
     dspTimer.current = setTimeout(() => rootRef.current?.setAttribute("data-dsp", ""), 1500); // DSP links: 1.5s
-    // physical media: 3s
-    armTimer.current = setTimeout(() => setDwell(artMissing.current ? "caption" : "physical"), 3000);
+    armTimer.current = setTimeout(() => {
+      const box = rootRef.current?.getBoundingClientRect();
+      if (box) setSlip({ going: "out", side: box.right + box.width * 0.5 > window.innerWidth ? "left" : "right" });
+    }, 3000);
   };
   const hoverEnd = () => {
     clearHoverTimers();
     rootRef.current?.removeAttribute("data-hover");
     rootRef.current?.removeAttribute("data-dsp");
-    if (dwell !== "off") setDwell("off");
+    if (slip?.going === "out") setSlip({ ...slip, going: "in" });
   };
 
   const isFresh = isToday(release.release_date) || isYesterday(release.release_date);
   const big = size === 2;
-  // DSP deep links available for this release (shown full-colour on 3s dwell).
+  // DSP deep links available for this release (shown in full colour after a rest).
   const dsps = PLATFORMS.filter((p) => Boolean(release[p.key]));
-
-  // A release with no resolvable cover used to remove itself from the grid
-  // entirely. That was only survivable while the fallback chain was broken and
-  // never reported failure; once it worked, a single iTunes hiccup could empty
-  // a fifth of the page. The record is still worth showing — <Artwork> has a
-  // designed letter tile carrying the artist and title, and every control on
-  // the card (play, crate, DSP links) works without a cover. All that is
-  // suppressed is the physical-media dwell, which frames a sleeve around art
-  // that doesn't exist (the "caption" dwell).
-  const armed = dwell !== "off";
-  const canShowPhysical = dwell === "physical";
 
   const rootStyle: CSSProperties = {
     contentVisibility: "auto",
@@ -274,8 +259,9 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
     // makes the scrollbar jump.
     containIntrinsicSize: "auto 320px",
     // content-visibility implies paint containment, which clipped the hover
-    // scale, ring and glow exactly at the tile's edge. Let them spill.
-    overflowClipMargin: "48px",
+    // scale, ring and glow exactly at the tile's edge. Let them spill, and let
+    // half a record out.
+    overflowClipMargin: "160px",
   };
   if (typeof enter === "number") (rootStyle as Record<string, string | number>)["--enter-i"] = Math.min(enter, 11);
 
@@ -337,52 +323,36 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
         aria-label={`${release.artist} — ${release.title}. Open album`}
         className="tile-btn block w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
       >
-        {/* .tile-cover lifts and takes the Sony ring while the controls show
-            (hover or a long-press's reveal) — tiles.css. */}
+        {slip && (
+          <PhysicalMedia
+            id={release.id}
+            src={release.artwork_url}
+            artist={release.artist}
+            title={release.title}
+            genre={release.genre}
+            format={format}
+            going={slip.going}
+            side={slip.side}
+            onIn={() => setSlip(null)}
+          />
+        )}
+        {/* .tile-cover floats up while the controls show (hover or a
+            long-press's reveal): tiles.css. */}
         <div
           // Always square: a sleeve is square, and a 2:1 tile cut every cover
           // in half. Size 1 is a taste signal (the sparkle), not a shape.
           className="tile-cover relative aspect-square w-full overflow-hidden rounded-lg ring-1 ring-ink/[0.06]"
         >
-          {/* default: plain album cover.
-
-              The dwell fade lives on this wrapper, not on the <Artwork>'s
-              className: passing `opacity-100` in there put two conflicting
-              opacity utilities on one element, and Tailwind's source order let
-              the outer one win. That silently defeated Artwork's own fade-up —
-              every cover snapped in, and a cover that had failed to decode was
-              forced to full opacity, showing the browser's broken-image glyph
-              instead of staying hidden behind the placeholder. */}
-          <div
-            className={`absolute inset-0 transition-opacity duration-base ease-out ${
-              canShowPhysical ? "opacity-0" : "opacity-100"
-            }`}
-          >
-            <Artwork
-              src={release.artwork_url}
-              artist={release.artist}
-              title={release.title}
-              genre={release.genre}
-              sizes={big || lead ? "(max-width: 1023px) 100vw, 50vw" : undefined}
-              onUnavailable={onArtUnavailable}
-            />
-          </div>
-          {/* physical object appears only after a 3-second dwell */}
-          {canShowPhysical && (
-            <div className="tile-fade absolute inset-0">
-              <PhysicalMedia
-                src={release.artwork_url}
-                artist={release.artist}
-                title={release.title}
-                format={format}
-                hovered={canShowPhysical}
-                big={big}
-              />
-            </div>
-          )}
+          <Artwork
+            src={release.artwork_url}
+            artist={release.artist}
+            title={release.title}
+            genre={release.genre}
+            sizes={big || lead ? "(max-width: 1023px) 100vw, 50vw" : undefined}
+          />
 
           {/* fresh-drop pill — more visible than a dot */}
-          {isFresh && !armed && (
+          {isFresh && (
             // Butter is the palette's "new", with dark type so it reads on any
             // artwork.
             <span
@@ -395,7 +365,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
           {/* Taste badge — a small sparkle rather than a "FOR YOU" text block,
               which covered too much artwork and read as clutter at any tile
               size. The label survives as the accessible name. */}
-          {forYou && size > 0 && !armed && (
+          {forYou && size > 0 && (
             <span
               title="Picked for you"
               aria-label="Picked for you"
@@ -404,25 +374,13 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
               <Sparkles size={11} className="text-peach" />
             </span>
           )}
-
-          {/* caption — appears with the animation, after the 3s dwell */}
-          <div
-            className={`pointer-events-none absolute inset-x-0 bottom-0 flex flex-col p-2.5 text-left transition-opacity duration-base ease-out ${
-              armed ? "opacity-100" : "opacity-0"
-            }`}
-          >
-            <p className={`font-medium leading-tight text-ink ${big ? "text-lg" : "text-[14px]"} line-clamp-1`}>
-              {release.title}
-            </p>
-            <p className="truncate text-[13px] text-ink/80">{release.artist}</p>
-            {release.label && (
-              <p className="mt-0.5 truncate text-[13px] text-ink/70">
-                {release.label}
-              </p>
-            )}
-          </div>
         </div>
       </button>
+      {/* Whose it is, on the sky under the lifted cover. The button says it to a
+          screen reader already. */}
+      <p aria-hidden className="tile-cap">
+        {release.title} <span>{release.artist}</span>
+      </p>
 
       {/* The play key — centre. Plays (or pauses) the preview; it never opens
           the album. Centred by a flex wrapper, not translate utilities: the
@@ -524,16 +482,11 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
         </button>
       </div>
 
-      {/* after a 1.5-second dwell: full-colour DSP logos across the bottom,
+      {/* after a 1.5-second rest: full-colour DSP logos across the bottom,
           each linking straight to this release on that service. Keyboard
           focus in the tile shows them at once (tiles.css). */}
       {dsps.length > 0 && (
-        <div
-          className="tile-ctrl tile-dsp absolute inset-x-0 bottom-0 z-30 flex items-center justify-around gap-0.5 rounded-b-2xl px-1.5 py-2 sm:gap-1 sm:px-2"
-          style={{
-            background: "linear-gradient(0deg, rgba(5,7,9,0.95), rgba(5,7,9,0.62) 70%, transparent)",
-          }}
-        >
+        <div className="tile-ctrl tile-dsp absolute inset-x-0 bottom-0 z-30 rounded-b-lg px-2 pb-2 pt-5">
           {dsps.map((p) => (
             <a
               key={p.key}
@@ -543,12 +496,9 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
               onClick={(e) => e.stopPropagation()}
               aria-label={p.hint}
               title={p.label}
-              // shrink-0 matters: six badges on the narrowest tile overflowed
-              // the row, and flex resolved that by squashing them from 28px
-              // circles into 23px ellipses. They now hold their shape and the
-              // row is sized to fit all six instead.
-              className={`relative flex shrink-0 items-center justify-center rounded-full before:absolute before:inset-[-8px] before:content-[''] ${
-                big ? "h-9 w-9" : "h-6 w-6 sm:h-7 sm:w-7"
+              // Six share the row, each a circle as big as its share allows.
+              className={`relative flex aspect-square w-full items-center justify-center rounded-full before:absolute before:inset-[-8px] before:content-[''] ${
+                big ? "max-w-9" : "max-w-7"
               }`}
               style={{ backgroundColor: `${p.color}2e`, color: p.color }}
             >

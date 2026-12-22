@@ -32,6 +32,12 @@ export function linesOf(note: string | null | undefined, most = 9): string[] {
   return out.slice(0, most);
 }
 
+/** Its first sentence, whole, for before anything plays: a line alone would stop halfway. */
+export function openingOf(note: string | null | undefined): string {
+  const text = (note ?? "").replace(/\s+/g, " ").trim();
+  return /^.{12,}?[.!?]["'”’]?(?=\s|$)/.exec(text)?.[0] ?? text;
+}
+
 /** Which line is up at `progress` through the clip, and how far through that line. Longer lines stay longer. */
 export function lineAt(lines: readonly string[], progress: number): { index: number; within: number } {
   if (!lines.length) return { index: -1, within: 0 };

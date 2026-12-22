@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { usePlayerActions, usePlayerState } from "@/components/player/PlayerProvider";
 import type { Clip } from "@/lib/clips/feed";
 import { loadWithRetry } from "@/lib/lazyPanel";
-import { drifter, loudness, skyOf, welcome } from "@/lib/orbit/page";
+import { drifter, insisted, loudness, skyOf, welcome } from "@/lib/orbit/page";
 import type { Space, Stop } from "@/lib/orbit/space";
 import { hash } from "@/lib/sleeve";
 
@@ -55,8 +55,14 @@ export function useSpace(canvas: RefObject<HTMLCanvasElement | null>, clips: rea
       l.last = now;
       l.slow += took > 45 ? 1 : 0;
       if (++l.count === 40) {
-        // It can't keep up: fewer pixels, twice, before anything else gives.
+        // It can't keep up: fewer pixels, twice. If that isn't enough the plain
+        // version is the better one, because its sleeve moves with the finger.
         if (l.slow > 20 && l.dpr > 0.75) s.setDpr((l.dpr = l.dpr > 1 ? 1 : 0.75));
+        else if (l.slow > 20 && !insisted()) {
+          live.current = null;
+          s.dispose();
+          return setState("flat");
+        }
         l.slow = l.count = 0;
       }
       s.setLevel(want.current.playing ? loudness(getAnalyser(), buf) : 0);

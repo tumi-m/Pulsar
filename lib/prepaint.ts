@@ -5,6 +5,7 @@ import {
   GRID_MIN,
   GROUP_THRESHOLDS,
   COMPACT_MIN,
+  COMPACT_ROOM,
   ZOOM_KEY,
 } from "./grid";
 
@@ -22,7 +23,7 @@ import {
  *   style --cols     the column count the grid's CSS repeats
  *   data-cols        the same, for selectors
  *   data-group       day | month | year | none (which date headers show)
- *   data-compact     present from COMPACT_MIN columns (tile controls hide)
+ *   data-compact     present from COMPACT_MIN columns of under COMPACT_ROOM px (tile controls hide)
  *
  * so the server HTML paints with the right columns and grouping. The grid
  * (components/ReleaseGrid.tsx) writes the same attributes after hydration,
@@ -49,7 +50,7 @@ export function buildPrepaintScript(): string {
     'd.style.setProperty("--cols",String(c));' +
     'd.setAttribute("data-cols",String(c));' +
     `d.setAttribute("data-group",${group});` +
-    `if(c>=${COMPACT_MIN})d.setAttribute("data-compact","");else d.removeAttribute("data-compact")` +
+    `if(c>=${COMPACT_MIN}&&w<c*${COMPACT_ROOM})d.setAttribute("data-compact","");else d.removeAttribute("data-compact")` +
     "}catch(e){}})()"
   );
 }

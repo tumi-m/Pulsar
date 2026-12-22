@@ -7,7 +7,7 @@ import { Artwork } from "@/components/Artwork";
 import { CrateIcon } from "@/components/CrateIcon";
 import { usePlayerActions, usePlayerState, useTransport } from "@/components/player/PlayerProvider";
 import type { Clip } from "@/lib/clips/feed";
-import { lineAt, linesOf } from "@/lib/clips/lines";
+import { lineAt, linesOf, openingOf } from "@/lib/clips/lines";
 import { toggleFavorite, togglePlaylist } from "@/lib/collection";
 import { formatTimecode } from "@/lib/samples-media";
 import { playSfx } from "@/lib/sfx";
@@ -105,7 +105,8 @@ export function ClipView(props: Props) {
                   <h2>
                     <Link href={`/release/${clip.release.id}`}>
                       {clip.release.title}
-                      <ArrowUpRight size={20} strokeWidth={1.8} aria-hidden />
+                      {"\u2060\u00a0"}
+                      <ArrowUpRight size={20} strokeWidth={1.8} className="inline-block align-[-0.16em]" aria-hidden />
                     </Link>
                   </h2>
                   <p>{[clip.release.artist, yearOf(clip.release)].filter(Boolean).join(", ")}</p>
@@ -249,7 +250,7 @@ function Touch({ armed, active, mine, onStart, onScrub, onLove, label }: Props &
 }
 
 /** The story, a line at a time, each word arriving as if it had just been said. */
-function Captions({ lines, mine, active, half, clip, onStart, full }: Props & { lines: string[]; full?: string | null }) {
+function Captions({ lines, mine, active, armed, half, clip, onStart, full }: Props & { lines: string[]; full?: string | null }) {
   const { progress, elapsed } = useTransport();
   const { hasAudio, loading } = usePlayerState();
   const silent = useSilence(active && mine && !hasAudio && !loading);
@@ -267,14 +268,16 @@ function Captions({ lines, mine, active, half, clip, onStart, full }: Props & { 
     if (over) start.current(1);
   }, [over]);
 
-  const line = lines[index];
+  // Nothing plays until the first tap: until then its opening sentence stands whole.
+  const opening = !armed && !mine && full ? openingOf(full) : "";
+  const line = opening || lines[index];
   return (
     <div className="clip-caption">
       {full && <p className="sr-only">{full}</p>}
       {line && (
-        <p key={`${half}:${index}`} aria-hidden={full ? true : undefined}>
+        <p key={`${half}:${opening ? "all" : index}`} data-long={line.length > 54 || undefined} aria-hidden={full ? true : undefined}>
           {line.split(" ").map((w, i) => (
-            <span key={i} style={{ "--i": i } as CSSProperties}>
+            <span key={i} style={{ "--i": opening ? i / 3 : i } as CSSProperties}>
               {w}{" "}
             </span>
           ))}

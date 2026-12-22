@@ -172,7 +172,7 @@ describe("app/layout.tsx", () => {
     const inside = provider.slice(provider.indexOf("<MotionRoot>"), provider.indexOf("</MotionRoot>"));
     // Nothing but (JSX comments, now empty `{}`) between the provider and the root.
     expect(provider.replace(/\{\s*\}/g, "").replace(/^<PlayerProvider>\s*/, "")).toMatch(/^<MotionRoot>/);
-    for (const child of ["<Navbar />", "<LazySidebar />", '<main id="main"', "<NowPlayingBar />", "<SyncBridge />", "<QuestEngine />"]) {
+    for (const child of ["<Navbar />", "<LazySidebar />", "<Main>", "<NowPlayingBar />", "<SyncBridge />", "<QuestEngine />"]) {
       expect(inside, child).toContain(child);
     }
   });

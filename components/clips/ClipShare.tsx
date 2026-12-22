@@ -5,7 +5,7 @@ import { Check, Copy, Film, Share, X } from "lucide-react";
 import { usePlayerActions, usePlayerState } from "@/components/player/PlayerProvider";
 import type { ClipTake } from "@/lib/clipRecorder";
 import type { Clip } from "@/lib/clips/feed";
-import { linesOf } from "@/lib/clips/lines";
+import { linesOf, openingOf } from "@/lib/clips/lines";
 import { useSheetModule } from "@/lib/useSheetModule";
 
 const SECONDS = 10;
@@ -39,7 +39,7 @@ function compose(ctx: CanvasRenderingContext2D, from: HTMLCanvasElement, clip: C
   ctx.textBaseline = "alphabetic";
   const x = 56;
   const secret = clip.kind === "guess";
-  const line = lines.length ? lines[Math.min(lines.length - 1, Math.floor(t / (SECONDS / Math.min(3, lines.length))))] : "";
+  const line = lines.length ? lines[Math.min(lines.length - 1, Math.floor(t / (SECONDS / lines.length)))] : "";
   if (line && !secret) {
     ctx.globalAlpha = 0.95;
     const words = line.split(" ");
@@ -111,7 +111,8 @@ export function ClipShare({ open, onClose, clip, watch }: { open: boolean; onClo
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d", { alpha: false })!;
-    const lines = clip.kind === "flip" ? linesOf(clip.note, 3) : linesOf(clip.release.curator_note, 3);
+    // One whole sentence: a story cut off by the end of the video is no story.
+    const lines = linesOf(openingOf(clip.kind === "flip" ? clip.note : clip.release.curator_note));
     const family = getComputedStyle(document.body).fontFamily;
     const from = performance.now();
     watch((c) => compose(ctx, c, clip, lines, (performance.now() - from) / 1000, family));

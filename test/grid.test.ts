@@ -125,10 +125,12 @@ describe("gridGrouping — thresholds + Latest-view-only rule", () => {
   });
   it("groupForCols and isCompact carry the thresholds the pre-paint script uses", () => {
     expect([4, 5, 6, 7, 8].map(groupForCols)).toEqual(["none", "day", "month", "year", "year"]);
-    expect([2, 3, 4].map(isCompact)).toEqual([false, false, false]);
-    expect([5, 6, 7, 8].map(isCompact)).toEqual([true, true, true, true]);
+    // A phone's stamps, a laptop's covers.
+    expect([2, 3, 4, 5, 6, 8].map((c) => isCompact(c, 390))).toEqual([false, false, false, true, true, true]);
+    expect([5, 6, 7, 8].map((c) => isCompact(c, 1440))).toEqual([false, false, false, false]);
+    expect(isCompact(8, 1100)).toBe(true);
     expect(prepaintAttrs(390, 0)).toEqual({ cols: 2, group: "none", compact: false });
-    expect(prepaintAttrs(1280, 0)).toEqual({ cols: 6, group: "month", compact: true });
+    expect(prepaintAttrs(1280, 0)).toEqual({ cols: 6, group: "month", compact: false });
     expect(prepaintAttrs(1024, -1)).toEqual({ cols: 4, group: "none", compact: false });
   });
 });

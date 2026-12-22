@@ -297,7 +297,7 @@ function VisualiseKey({ release, on, onPress }: { release: Release; on: boolean;
         <span className="eq-bar" />
         <span className="eq-bar" />
       </span>
-      <span className="key-legend">Visualise</span>
+      <span className="key-legend max-sm:sr-only">Visualise</span>
     </button>
   );
 }
@@ -381,7 +381,7 @@ function DiscographyTile({
             state ? "ring-peach/70" : "ring-white/10"
           }`}
         >
-          <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="160px" />
+          <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} sizes="160px" />
         </div>
         <p className="mt-1.5 truncate text-[14px] font-medium text-ink">{release.title}</p>
         <p className="truncate text-[13px] text-ink/70">
@@ -655,7 +655,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8 lg:px-8">
         <div className="flex items-end gap-4 lg:gap-7">
           <div className="album-sleeve relative w-[38%] max-w-[240px] flex-shrink-0 overflow-hidden rounded-2xl">
-            <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="240px" />
+            <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} sizes="240px" />
           </div>
           <div className="min-w-0 flex-1">
             <h2 className="hero-title !line-clamp-4" style={titleFit(release.title)}>

@@ -71,7 +71,7 @@ describe("PREPAINT_SCRIPT", () => {
           got.compact === want.compact &&
           want.cols === cols &&
           want.group === group &&
-          want.compact === isCompact(cols);
+          want.compact === isCompact(cols, w);
         if (!ok) mismatches.push(`w=${w} z=${z}: ${JSON.stringify(got)} vs ${JSON.stringify(want)}`);
         checked++;
       }
@@ -106,12 +106,15 @@ describe("PREPAINT_SCRIPT", () => {
       throw new Error("SecurityError");
     });
     expect(() => run()).not.toThrow();
-    expect(run()).toMatchObject({ cols: 6, group: "month", compact: true });
+    expect(run()).toMatchObject({ cols: 6, group: "month", compact: false });
   });
 
-  it("removes a stale data-compact when the columns drop below 5", () => {
+  it("removes a stale data-compact when the columns drop below 5, or they have the room", () => {
     root().setAttribute("data-compact", "");
     setWidth(390);
     expect(run().compact).toBe(false);
+    root().setAttribute("data-compact", "");
+    setWidth(1440);
+    expect(run()).toMatchObject({ cols: 6, compact: false });
   });
 });

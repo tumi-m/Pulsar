@@ -155,7 +155,7 @@ export function PairRow({
         data-flip-cover=""
         data-playing={playingThis ? "true" : undefined}
       >
-        <Artwork src={release.artwork_url} artist={release.artist} title={release.title} sizes="48px" />
+        <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} sizes="48px" />
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate text-[16px] font-medium leading-snug text-ink">{release.title}</p>

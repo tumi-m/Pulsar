@@ -10,9 +10,8 @@
 /* ── The sheet's type and sleeve ──────────────────────────────────── */
 .album-sleeve {
   aspect-ratio: 1;
-  box-shadow:
-    0 24px 60px rgb(4 2 16 / 0.6),
-    0 0 90px -20px color-mix(in srgb, var(--sky-low) 55%, transparent);
+  /* Short enough to end inside the sheet's edge and above its keys. */
+  box-shadow: 0 10px 24px -6px rgb(4 2 16 / 0.7);
 }
 .album-h {
   display: flex;

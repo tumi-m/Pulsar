@@ -257,10 +257,11 @@ html:has(.clips) .site-nav::before { opacity: 0; }
   border-radius: 50%;
   transform: translateX(26%);
   transition: transform 900ms var(--ease-out);
+  /* Real grooves and the light across them (render-card-skies.mjs), warmed at
+     the rim by the sky. */
   background:
-    conic-gradient(from 24deg, transparent 0 6%, rgb(255 255 255 / 0.26) 13%, transparent 21% 50%, rgb(255 255 255 / 0.17) 58%, transparent 67%),
-    radial-gradient(closest-side, transparent 97.5%, color-mix(in srgb, var(--sky-sun) 60%, transparent) 99%, transparent),
-    repeating-radial-gradient(closest-side, #140d26 0 0.7%, #20183a 0.7% 1.25%);
+    radial-gradient(closest-side, transparent 97.4%, color-mix(in srgb, var(--sky-sun) 62%, transparent) 99%, transparent),
+    url("/cards/vinyl.webp") center / cover;
   box-shadow: 0 20px 60px rgb(4 2 16 / 0.5);
 }
 .float-sleeve[data-out] .float-disc { transform: translateX(36%); }

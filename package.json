@@ -26,6 +26,7 @@
     "motion:sky": "node scripts/motion/render-sky.mjs && node scripts/motion/render-orbit.mjs",
     "motion:icons": "node scripts/motion/icons.mjs",
     "motion:card-skies": "node scripts/motion/render-card-skies.mjs",
+    "motion:objects": "node scripts/motion/render-objects.mjs",
     "motion:cards": "tsx scripts/motion/build-cards.tsx",
     "motion:svg": "svgo --config svgo.config.mjs -r -f public",
     "motion:lottie": "tsx scripts/motion/build-lottie.ts",

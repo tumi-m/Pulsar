@@ -80,6 +80,12 @@ html[data-scrolling] .tile-btn:active {
   transform: translateY(-6px);
 }
 .tile-dsp {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  background: linear-gradient(0deg, rgb(var(--deck-900-rgb) / 0.95), rgb(var(--deck-900-rgb) / 0.74) 58%, transparent);
   transform: translateY(8px);
   transition-duration: var(--dur-base);
 }
@@ -91,9 +97,13 @@ html[data-scrolling] .tile-btn:active {
 .tile[data-dsp] .tile-dsp,
 .tile:has(:focus-visible) .tile-ctrl {
   opacity: 1;
-  transform: none;
+  transform: translateY(var(--lifted, 0px));
   pointer-events: auto;
 }
+/* They rise with the cover they are on. */
+.tile { --lift: -6px; }
+.tile[data-hover],
+.tile[data-revealed] { --lifted: var(--lift); }
 
 /* While the controls show, the cover floats up off the wall, with a little of
    the horizon behind it. */
@@ -102,13 +112,17 @@ html[data-scrolling] .tile-btn:active {
     transform var(--dur-base) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out);
 }
+/* And over its neighbours, for whatever slides out from behind it. */
+.tile[data-hover],
+.tile:has(.slip) { z-index: 2; }
 .tile[data-hover] .tile-cover,
 .tile[data-revealed] .tile-cover {
-  transform: translateY(-5px) scale(1.025);
-  box-shadow:
-    0 26px 60px -14px rgb(4 2 16 / 0.8),
-    0 10px 70px -6px color-mix(in srgb, var(--sky-low) 62%, transparent);
+  transform: translateY(var(--lift));
+  box-shadow: 0 16px 34px -10px rgb(4 2 16 / 0.85), 0 0 14px rgb(4 2 16 / 0.35);
 }
+/* The horizon's glow is behind everything, the record included. */
+.tile[data-hover] .tile-btn,
+.tile[data-revealed] .tile-btn { box-shadow: 0 10px 70px -6px color-mix(in srgb, var(--sky-low) 62%, transparent); }
 
 /* ── Compact ───────────────────────────────────────────────────
    A dense pinch-zoom makes tiles too small to aim at, so they carry no
@@ -159,9 +173,103 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
   animation-delay: calc(var(--enter-i, 0) * 20ms);
 }
 
-/* The physical-media dwell (desktop hover, 3 s) fades its sleeve in. */
-.tile-fade {
-  animation: tileFade var(--dur-base) var(--ease-out) backwards;
+/* ── What is behind the cover ──────────────────────────────────
+   A three-second rest and the record slides out from behind its sleeve, on the
+   side with room; it goes back in when the pointer leaves. It is drawn before
+   the cover, so the cover's own shadow falls across it, and takes no pointer:
+   the tile beside it is still there to be pointed at. */
+.slip {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.slip-thing {
+  position: relative;
+  display: block;
+  background: center / contain no-repeat;
+  filter: drop-shadow(0 10px 16px rgb(4 2 16 / 0.6));
+  transform: translateX(var(--out));
+  animation: slipOut 720ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.slip[data-side="left"] .slip-thing { --out: calc(-1 * var(--far)); }
+.slip[data-side="right"] .slip-thing { --out: var(--far); }
+.slip[data-going="in"] .slip-thing {
+  transform: none;
+  animation: slipIn 300ms var(--ease-in) forwards;
+}
+@keyframes slipOut { from { transform: translateX(0) scale(0.94); } }
+@keyframes slipIn { from { transform: translateX(var(--out)); } to { transform: translateX(0) scale(0.94); } }
+.slip-thing[data-format="vinyl"] { --far: 43%; width: 96%; aspect-ratio: 1; background-image: url("/cards/vinyl.webp"); }
+.slip-thing[data-format="cd"] { --far: 45%; width: 90%; aspect-ratio: 1; background-image: url("/objects/cd.webp"); }
+.slip-thing[data-format="cassette"] { --far: 49%; width: 97%; aspect-ratio: 10.2 / 6.6; }
+.slip-thing[data-format="floppy"] { --far: 45%; width: 88%; aspect-ratio: 9.7 / 9.3; background-image: url("/objects/floppy.webp"); }
+.slip-thing[data-format="usb"] { --far: 58%; width: 88%; aspect-ratio: 10 / 3.5; background-image: url("/objects/usb.webp"); }
+/* The plug, the shutter and the light are on the end that comes out first. */
+.slip[data-side="left"] .slip-thing:is([data-format="usb"], [data-format="floppy"]) { scale: -1 1; --out: var(--far); }
+
+/* Its label is its own cover, and rolls as it comes out; both keep turning
+   while it plays. The light on the vinyl stays put, as light does. */
+.slip-label {
+  position: absolute;
+  inset: 32%;
+  overflow: hidden;
+  border-radius: 50%;
+  animation: slipRoll 720ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.slip-label::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #171029 0 6%, rgb(255 255 255 / 0.5) 7.5%, transparent 9%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+.slip-hub {
+  position: absolute;
+  top: 55.4%;
+  left: 29.2%;
+  width: 19.6%;
+  aspect-ratio: 1;
+  background: url("/objects/hub.webp") center / contain;
+  translate: -50% -50%;
+  animation: slipRoll 720ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.slip-hub + .slip-hub { left: 70.8%; rotate: 24deg; }
+@keyframes slipRoll { from { transform: rotate(-150deg); } }
+@keyframes slipTurn { to { transform: rotate(360deg); } }
+.tile[data-playing] .slip-label { animation: slipTurn 1.8s linear infinite; }
+.tile[data-playing] .slip-hub { animation: slipTurn 3.4s linear infinite; }
+html:is([data-hidden], [data-overlay], [data-scrolling]) .tile[data-playing] :is(.slip-label, .slip-hub) { animation-play-state: paused; }
+
+/* ── Whose it is ───────────────────────────────────────────────
+   One line on the sky, in the room under a lifted cover. Only where a pointer
+   can rest and the gap is tall enough to hold it. */
+.tile-cap { display: none; }
+@media (hover: hover) and (min-width: 1024px) {
+  .tile-cap {
+    position: absolute;
+    top: 100%;
+    left: 2px;
+    right: 2px;
+    display: block;
+    padding-top: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13.5px;
+    line-height: 20px;
+    font-weight: 550;
+    color: rgb(var(--ink-rgb));
+    opacity: 0;
+    transform: translateY(-5px);
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  }
+  .tile-cap span { margin-left: 4px; font-weight: 420; color: rgb(var(--ink-rgb) / 0.72); }
+  .tile[data-hover] .tile-cap,
+  .tile:has(:focus-visible) .tile-cap { opacity: 1; transform: none; }
 }
 
 /* ── Show in grid ──────────────────────────────────────────────
@@ -188,6 +296,10 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
    stagger; the pulse is no pulse — the ring is simply there while the class
    is, which still says "this one". */
 @media (prefers-reduced-motion: reduce) {
+  .slip-thing { animation: tileFade var(--dur-instant) var(--ease-out) backwards; }
+  .slip[data-going="in"] .slip-thing { transform: translateX(var(--out)); animation: tileFade var(--dur-instant) var(--ease-in) reverse forwards; }
+  .slip-label, .slip-hub, .tile[data-playing] :is(.slip-label, .slip-hub) { animation: none; }
+  .tile-cap { transform: none; }
   .tile-enter {
     animation-name: tileFade;
     animation-duration: var(--dur-instant);

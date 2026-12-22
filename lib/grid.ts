@@ -35,8 +35,13 @@ export const COLS_WIDE = 6;
 /** Columns at which the Latest view starts grouping by day, month and year. */
 export const GROUP_THRESHOLDS = { day: 5, month: 6, year: 7 } as const;
 
-/** From this many columns the tiles are too small for overlay controls. */
+/**
+ * From this many columns, and with less than this much of the window each, the
+ * tiles are too small for overlay controls. Both, because five columns on a
+ * laptop are roomy and five on a phone are stamps.
+ */
 export const COMPACT_MIN = 5;
+export const COMPACT_ROOM = 150;
 
 /** localStorage key of the pinch zoom (a delta from the width's base columns). */
 export const ZOOM_KEY = "pulsar_grid_zoom";
@@ -79,8 +84,8 @@ export function groupForCols(cols: number): Grouping {
 }
 
 /** Tiles too small for their overlay controls (`html[data-compact]`). */
-export function isCompact(cols: number): boolean {
-  return cols >= COMPACT_MIN;
+export function isCompact(cols: number, width: number): boolean {
+  return cols >= COMPACT_MIN && width < cols * COMPACT_ROOM;
 }
 
 export interface GroupingInputs {
@@ -118,7 +123,7 @@ export interface GridAttrs {
  */
 export function prepaintAttrs(width: number, zoom: number): GridAttrs {
   const cols = computeCols(colsForWidth(width), zoom);
-  return { cols, group: groupForCols(cols), compact: isCompact(cols) };
+  return { cols, group: groupForCols(cols), compact: isCompact(cols, width) };
 }
 
 const UNDATED = "undated";

@@ -26,6 +26,9 @@ const CHANNELS: { id: Channel; label: string; hint: string }[] = [
 /** A flip plays its source for this long before the song comes in. */
 export const FLIP_AFTER_S = 10;
 
+/** This long without a scroll, and the feed is at rest. */
+const REST_MS = 140;
+
 const noSubscribe = () => () => {};
 /** New every visit; the server has no idea, so the feed is drawn once we're in the browser. */
 let visit: string | null = null;
@@ -102,7 +105,16 @@ function Feed({ clips, pool, flips }: { clips: readonly Clip[]; pool: readonly R
     () => ({ source: "clips", label: "CLIPS", items: spots.map((s) => s.release), mode: "cont" }),
     [spots]
   );
-  const playSpot = useCallback((i: number) => spots[i] && playFrom(init, i, spots[i].at), [init, playFrom, spots]);
+  /** The spot this feed last asked the player for. */
+  const asked = useRef(-1);
+  const playSpot = useCallback(
+    (i: number) => {
+      if (!spots[i]) return;
+      asked.current = i;
+      playFrom(init, i, spots[i].at);
+    },
+    [init, playFrom, spots]
+  );
 
   /** Which spot is on the player, when it is playing this feed. */
   const spot = queue?.source === "clips" && current && spots[queue.pos - 1]?.release.id === current.id ? queue.pos - 1 : -1;
@@ -110,18 +122,41 @@ function Feed({ clips, pool, flips }: { clips: readonly Clip[]; pool: readonly R
   const activeRef = useRef(0);
   /** Where the feed is gliding to, until it gets there or a hand takes over. */
   const aim = useRef<number | null>(null);
+  const rest = useRef(0);
+  const settle = useRef(() => {});
+  useEffect(() => () => clearTimeout(rest.current), []);
   const goTo = useCallback(
-    (i: number, smooth = true) => {
+    (i: number) => {
       const el = scroller.current;
       if (!el || i < 0 || i >= clips.length) return;
       aim.current = i;
-      el.scrollTo({ top: i * el.clientHeight, behavior: smooth && !reduced ? "smooth" : "instant" });
+      const send = () => el.scrollTo({ top: i * el.clientHeight, behavior: reduced ? "instant" : "smooth" });
+      // At rest somewhere other than where it was sent: the browser ignores
+      // being sent to where it already is, and carries on with the glide before
+      // that. So it is sent again, until it is there or a hand takes over.
+      let tries = 0;
+      const look = () => {
+        if (aim.current !== i) return;
+        if (Math.abs(el.scrollTop / Math.max(1, el.clientHeight) - i) < 0.02 || ++tries > 12) return void (aim.current = null);
+        send();
+        rest.current = window.setTimeout(look, REST_MS);
+      };
+      settle.current = look;
+      send();
+      clearTimeout(rest.current);
+      rest.current = window.setTimeout(look, REST_MS);
     },
     [clips.length, reduced]
   );
 
   /** One on, one back: from where it is going, so two quick presses are two steps. */
-  const step = useCallback((by: 1 | -1) => goTo((aim.current ?? activeRef.current) + by), [goTo]);
+  const step = useCallback(
+    (by: 1 | -1) => {
+      const el = scroller.current;
+      if (el) goTo((aim.current ?? Math.round(el.scrollTop / Math.max(1, el.clientHeight))) + by);
+    },
+    [goTo]
+  );
 
   // Swiped to: its sound starts once it has settled, not for every one passed on the way.
   const spotRef = useRef(-1);
@@ -137,13 +172,17 @@ function Feed({ clips, pool, flips }: { clips: readonly Clip[]; pool: readonly R
   }, [active, armed, first, playSpot, spots]);
 
   // The player moved on by itself, or from the lock screen: the feed follows.
-  // Only when it moves: more clips being dealt is no reason to go anywhere.
+  // Only when it moves: more clips being dealt is no reason to go anywhere, and
+  // nor is the sound of a clip already swiped past, started late.
   const lastSpot = useRef(-1);
   useEffect(() => {
     if (spot === lastSpot.current) return;
     lastSpot.current = spot;
+    const own = spot === asked.current;
+    if (own) asked.current = -1;
     const clip = spots[spot]?.clip;
-    if (clip !== undefined && clip !== activeRef.current) goTo(clip);
+    if (own || clip === undefined || clip === activeRef.current || aim.current !== null) return;
+    goTo(clip);
   }, [spot, spots, goTo]);
 
   // Leaving the page takes its sound along: nothing on another page could stop
@@ -156,14 +195,6 @@ function Feed({ clips, pool, flips }: { clips: readonly Clip[]; pool: readonly R
     const el = scroller.current;
     if (!el) return;
     let raf = 0;
-    let rest = 0;
-    // At rest somewhere other than where it was sent: the browser ignores being
-    // sent to where it already is, and carries on with the glide before that.
-    const settled = () => {
-      const to = aim.current;
-      aim.current = null;
-      if (to !== null && Math.abs(el.scrollTop / Math.max(1, el.clientHeight) - to) > 0.02) goTo(to);
-    };
     const read = () => {
       raf = 0;
       const pos = el.scrollTop / Math.max(1, el.clientHeight);
@@ -173,26 +204,31 @@ function Feed({ clips, pool, flips }: { clips: readonly Clip[]; pool: readonly R
     };
     const onScroll = () => {
       raf ||= requestAnimationFrame(read);
-      clearTimeout(rest);
-      rest = window.setTimeout(settled, 140);
+      if (aim.current === null) return;
+      clearTimeout(rest.current);
+      rest.current = window.setTimeout(() => settle.current(), REST_MS);
     };
     const taken = () => (aim.current = null);
     el.addEventListener("scroll", onScroll, { passive: true });
     el.addEventListener("wheel", taken, { passive: true });
     el.addEventListener("touchstart", taken, { passive: true });
     // A turned phone or a resized window keeps its place.
-    const ro = new ResizeObserver(() => el.scrollTo({ top: activeRef.current * el.clientHeight, behavior: "instant" }));
+    let tall = el.clientHeight;
+    const ro = new ResizeObserver(() => {
+      if (el.clientHeight === tall) return;
+      tall = el.clientHeight;
+      el.scrollTo({ top: (aim.current ?? activeRef.current) * tall, behavior: "instant" });
+    });
     ro.observe(el);
     read();
     return () => {
       cancelAnimationFrame(raf);
-      clearTimeout(rest);
       el.removeEventListener("scroll", onScroll);
       el.removeEventListener("wheel", taken);
       el.removeEventListener("touchstart", taken);
       ro.disconnect();
     };
-  }, [goTo, reduced, space]);
+  }, [reduced, space]);
 
   // Which of a pair is up.
   const half = spot >= 0 ? spot - first[spots[spot].clip] : 0;

@@ -207,7 +207,7 @@ export function ExportCenter() {
                             <Artwork
                               src={build.current.artwork_url}
                               artist={build.current.artist}
-                              title={build.current.title}
+                              title={build.current.title} genre={build.current.genre}
                               sizes="56px"
                             />
                           </motion.span>

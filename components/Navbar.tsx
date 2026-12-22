@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CassetteTape, AudioLines, GalleryVerticalEnd, Menu, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
+import { answered } from "@/lib/early";
 import { request } from "@/lib/events";
 import { useAtHome } from "@/lib/useAtHome";
 import { useCrateCount } from "@/lib/useCrateCount";
@@ -65,6 +66,7 @@ export function Navbar() {
       aria-label="Main"
       // Off-screen keys must not be reachable by Tab.
       inert={hidden}
+      onClickCapture={answered}
       className={`site-nav fixed inset-x-0 top-0 z-chrome h-14 ${hidden ? "-translate-y-[88px]" : ""}`}
     >
       <div className="mx-auto flex h-full max-w-[1720px] items-center gap-2 px-3 md:px-5 lg:px-7">

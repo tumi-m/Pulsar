@@ -256,6 +256,16 @@ html[data-overlay] .jcard-window:not([role="dialog"] *)::after {
 /* ── Panels ────────────────────────────────────────────────
    A panel is a piece of the same evening: night, with the horizon just
    showing at its foot and a little cloud at its head. */
+/* A sheet's ground, carried on behind the player (z-player is 50). */
+.sheet-foot {
+  position: fixed;
+  z-index: 49;
+  inset: auto 0 0;
+  height: var(--player-h, 0px);
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--sky-low) 24%, transparent), transparent 88%),
+    rgb(var(--deck-800-rgb));
+}
 .panel-sky {
   background:
     radial-gradient(130% 34% at 50% 108%, color-mix(in oklab, var(--sky-low) 34%, transparent), transparent 100%),

@@ -102,7 +102,7 @@
    because the artwork can be any colour. */
 .on-art {
   color: rgb(var(--ink-100-rgb));
-  background: rgb(var(--deck-900-rgb) / 0.78);
+  background: rgb(var(--deck-900-rgb) / 0.86);
   box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.2);
 }
 
