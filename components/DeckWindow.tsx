@@ -1,12 +1,13 @@
 import type { Release } from "@/lib/types";
-import { Artwork, jcardAccent } from "./Artwork";
+import { jcardAccent } from "@/lib/jcard";
+import { Artwork } from "./Artwork";
 
 /** What is loaded behind the plate's window: the sleeve, and from lg its tape. */
 export function DeckWindow({ release }: { release: Release }) {
   return (
     <>
       <span className="deck-window-art block h-full aspect-square">
-        <Artwork src={release.artwork_url} artist={release.artist} title={release.title} priority sizes="240px" />
+        <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} priority sizes="240px" />
       </span>
       <span className="tape hidden h-full w-[300px] lg:flex" aria-hidden style={{ ["--jcard-accent" as string]: jcardAccent(release.artist.toLowerCase()) }}>
         <span className="tape-label">

@@ -66,8 +66,8 @@ export function LevelMeter({
     const tone = (name: string, fallback: string) => root.getPropertyValue(name).trim() || fallback;
     const LED = {
       low: tone("--lcd-green", "#7ed9ae"),
-      high: tone("--sport-yellow", "#ffce0a"),
-      peak: tone("--vu-red", "#e23b2e"),
+      high: tone("--sport-yellow", "#ffc816"),
+      peak: tone("--vu-red", "#f0402e"),
     };
     const ledFor = (k: number, n: number) => {
       const f = (k + 1) / n;

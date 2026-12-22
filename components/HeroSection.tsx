@@ -6,9 +6,8 @@ import type { Release } from "@/lib/types";
 import { emit } from "@/lib/events";
 import { plateFit, usePlate } from "@/lib/usePlate";
 import { useTrackState } from "@/lib/playerStore";
+import { MachineStage } from "./machine/MachineStage";
 import { usePlayerActions, usePlayerState } from "./player/PlayerProvider";
-import { Artwork } from "./Artwork";
-import { DECK_WINDOW, DeckWindow } from "./DeckWindow";
 import { FeatureReel } from "./FeatureReel";
 
 /** Its own component so shuffle and playback re-render two keys, not the plate. */
@@ -43,28 +42,10 @@ function HeroKeys({ release }: { release: Release }) {
   );
 }
 
-function LoadedTape({ release }: { release: Release }) {
-  const playing = useTrackState(release.id) === "playing";
-  return (
-    <button
-      type="button"
-      onClick={() => emit("pulsar-open-release", release)}
-      aria-label={`Open ${release.title} by ${release.artist}`}
-      data-playing={playing}
-      className={DECK_WINDOW}
-    >
-      <DeckWindow release={release} />
-    </button>
-  );
-}
-
 /**
- * The faceplate: the machine's painted front, with today's record loaded in
- * its window. It replaces a wordmark over a starfield, which said nothing about
- * music and filled a third of the screen before the first record.
- *
- * On a phone the window is the sleeve beside the title; from md it is the
- * window proper, and from lg the tape sits in it too.
+ * The faceplate: the painted housing, with the machine itself standing on it
+ * and today's record in it. It becomes whatever is playing: the tape is turned
+ * over, the reels wind with the song and its keys work.
  */
 export function HeroSection({ featured }: { featured?: Release | null }) {
   const ref = useRef<HTMLElement>(null);
@@ -73,45 +54,35 @@ export function HeroSection({ featured }: { featured?: Release | null }) {
   return (
     <section ref={ref} className="hero-plate housing" aria-label="Today's record">
       <h1 className="sr-only">Pulsar, music discovery</h1>
-      <div className="mx-auto flex max-w-screen-2xl items-center gap-4 px-4 pb-5 pt-[74px] md:gap-8 md:px-7 md:pb-8 md:pt-[92px] lg:px-9 lg:pb-10">
-        {featured && (
-          <>
-            <div className="min-w-0 flex-1 lg:max-w-[46vw]">
-              <div className="flex items-center gap-4 md:block">
-                <button
-                  type="button"
-                  onClick={() => emit("pulsar-open-release", featured)}
-                  aria-label={`Open ${featured.title}`}
-                  className="deck-window h-[116px] w-[116px] flex-shrink-0 !rounded-[13px] !p-[7px] md:hidden"
-                >
-                  <span className="deck-window-art block h-full w-full">
-                    <Artwork src={featured.artwork_url} artist={featured.artist} title={featured.title} priority sizes="116px" />
-                  </span>
-                </button>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-semibold md:text-[15px]">Today&rsquo;s record</p>
-                  <h2 className="hero-title mt-1 md:mt-2" style={plateFit(featured.title)}>
-                    {featured.title}
-                  </h2>
-                  <p className="mt-0.5 truncate text-[15px] font-medium md:mt-2 md:text-[21px]">{featured.artist}</p>
-                </div>
-              </div>
-              {featured.curator_note && (
-                <p className="mt-4 line-clamp-3 max-w-[56ch] text-[15px] leading-snug md:mt-3 md:text-[17px]">
-                  {featured.curator_note}
-                </p>
-              )}
-              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 md:mt-6">
-                <HeroKeys release={featured} />
-                <FeatureReel />
-              </div>
-            </div>
-            <div className="ml-auto flex-shrink-0">
-              <LoadedTape release={featured} />
-            </div>
-          </>
-        )}
-      </div>
+      {featured && (
+        <div className="hero-floor">
+          <div className="hero-words">
+            <p className="text-[13px] font-semibold md:text-[15px]">Today&rsquo;s record</p>
+            <h2 className="mt-1 md:mt-2">
+              <button
+                type="button"
+                onClick={() => emit("pulsar-open-release", featured)}
+                aria-label={`Open ${featured.title} by ${featured.artist}`}
+                className="hero-title block text-left"
+                style={plateFit(featured.title)}
+              >
+                {featured.title}
+              </button>
+            </h2>
+            <p className="mt-1 truncate text-[17px] font-medium md:mt-2 md:text-[21px]">{featured.artist}</p>
+            {featured.curator_note && (
+              <p className="mt-3 line-clamp-3 hidden max-w-[52ch] text-[15px] leading-snug md:block md:text-[17px]">
+                {featured.curator_note}
+              </p>
+            )}
+          </div>
+          <MachineStage record={featured} className="hero-machine" />
+          <div className="hero-keys">
+            <HeroKeys release={featured} />
+            <FeatureReel />
+          </div>
+        </div>
+      )}
       <div className="housing-trim" aria-hidden />
     </section>
   );

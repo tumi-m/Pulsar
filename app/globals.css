@@ -31,14 +31,14 @@
      form; test/palette-tokens.test.ts keeps it that way. */
 
   /* Graphite housing — the body of the machine, and of the page. */
-  --deck-900: #0b0d10;
-  --deck-900-rgb: 11 13 16;
-  --deck-800: #12161a;
-  --deck-800-rgb: 18 22 26;
-  --deck-700: #1a2027;
-  --deck-700-rgb: 26 32 39;
-  --deck-600: #252d36; /* a raised panel, or the well a button sits in */
-  --deck-600-rgb: 37 45 54;
+  --deck-900: #0a0c14;
+  --deck-900-rgb: 10 12 20;
+  --deck-800: #11151f;
+  --deck-800-rgb: 17 21 31;
+  --deck-700: #19202f;
+  --deck-700-rgb: 25 32 47;
+  --deck-600: #232d40; /* a raised panel, or the well a button sits in */
+  --deck-600-rgb: 35 45 64;
 
   /* Brushed aluminium. Structure: bezels, hairlines, rules, quiet text. */
   --chrome-100: #e7ebee;
@@ -51,26 +51,26 @@
   --chrome-700-rgb: 89 98 107;
 
   /* TPS-L2 (1979): blue housing, silver trim, orange transport buttons. */
-  --sony-orange: #f2662c; /* the button you press — primary action */
-  --sony-orange-rgb: 242 102 44;
-  --tps-blue: #4e86c7; /* the housing — secondary, links, information */
-  --tps-blue-rgb: 78 134 199;
+  --sony-orange: #ff5f1f; /* the button you press — primary action */
+  --sony-orange-rgb: 255 95 31;
+  --tps-blue: #5b93f2; /* the housing — secondary, links, information */
+  --tps-blue-rgb: 91 147 242;
 
   /* WM-F5 Sports (1983): the yellow one. Highlight, fresh, energy. */
-  --sport-yellow: #ffce0a;
-  --sport-yellow-rgb: 255 206 10;
+  --sport-yellow: #ffc816;
+  --sport-yellow-rgb: 255 200 22;
 
   /* The meter and the record button. */
-  --vu-red: #e23b2e;
-  --vu-red-rgb: 226 59 46;
+  --vu-red: #f0402e;
+  --vu-red-rgb: 240 64 46;
 
   /* The LCD readout on the later decks. Playing, connected, succeeded. */
   --lcd-green: #7ed9ae;
   --lcd-green-rgb: 126 217 174;
 
   /* Consumables: J-card paper stock, and the tape seen through the window. */
-  --label-cream: #efe4cc;
-  --label-cream-rgb: 239 228 204;
+  --label-cream: #f3e6cc;
+  --label-cream-rgb: 243 230 204;
   --tape-brown: #3a2a20;
   --tape-brown-rgb: 58 42 32;
 
@@ -89,11 +89,11 @@
     118deg,
     #e7ebee 0%,
     #bac2c9 16%,
-    #ffce0a 44%,
-    #f2662c 70%,
-    #4e86c7 100%
+    #ffc816 44%,
+    #ff5f1f 70%,
+    #5b93f2 100%
   );
-  --grad-transport: linear-gradient(180deg, #ff8a4c 0%, #f2662c 48%, #dd5116 100%);
+  --grad-transport: linear-gradient(180deg, #ff9352 0%, #ff5f1f 48%, #e84a0c 100%);
 
   /* Type on a dark deck. */
   --ink-100: #edf1f4;
@@ -219,7 +219,7 @@
 /* ─── Focus visibility ─────────────────────────── */
 /* Keyboard users get a clear ring; pointer users don't (focus-visible). */
 :focus-visible {
-  outline: 2px solid rgba(242, 102, 44, 0.85);
+  outline: 2px solid rgba(255, 95, 31, 0.85);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
@@ -265,7 +265,7 @@ html {
 }
 
 body {
-  background-color: #0b0d10;
+  background-color: #0a0c14;
   color: #edf1f4;
   font-family: var(--font-body);
   min-height: 100vh;
@@ -309,7 +309,7 @@ body {
 
 /* ─── Selection ─────────────────────────────── */
 ::selection {
-  background: rgba(242, 102, 44, 0.3);
+  background: rgba(255, 95, 31, 0.3);
   color: #edf1f4;
 }
 
@@ -348,16 +348,16 @@ body {
 
 /* ─── Text gradient utility ─────────────────── */
 .text-gradient-cosmic {
-  background: linear-gradient(135deg, #edf1f4 0%, #f2662c 50%, #4e86c7 100%);
+  background: linear-gradient(135deg, #edf1f4 0%, #ff5f1f 50%, #5b93f2 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
 }
 
 /* ─── Glow utilities ─────────────────────────── */
-.glow-blue  { text-shadow: 0 0 20px rgba(78, 134, 199, 0.8); }
-.glow-pink  { text-shadow: 0 0 20px rgba(226, 59, 46, 0.8); }
-.glow-violet { text-shadow: 0 0 20px rgba(242, 102, 44, 0.8); }
+.glow-blue  { text-shadow: 0 0 20px rgba(91, 147, 242, 0.8); }
+.glow-pink  { text-shadow: 0 0 20px rgba(240, 64, 46, 0.8); }
+.glow-violet { text-shadow: 0 0 20px rgba(255, 95, 31, 0.8); }
 
 /* ─── Search field bezel ─────────────────────────────────────
    The panning highlight (rainbowPan) is gone: nothing moves that the user
@@ -374,7 +374,7 @@ body {
 .search-rainbow {
   background-image: linear-gradient(
     90deg,
-    #8b949d, #e7ebee, #ffce0a, #f2662c, #4e86c7, #8b949d
+    #8b949d, #e7ebee, #ffc816, #ff5f1f, #5b93f2, #8b949d
   );
   background-size: 300% 100%;
   background-position: 0% 50%;
@@ -426,104 +426,9 @@ body {
   background-color: rgb(var(--deck-900-rgb) / 0.95);
 }
 
-/* ─── J-card: the cover a record gets when it has no cover ─────────
-   Drawn as a cassette rather than as an error: a graphite shell, a J-card
-   label with the maker's colour stripe, and a tape window with two reels.
-   The record is real and playable; it simply shipped without artwork, the
-   way a home-dubbed tape does.
-
-   Sized entirely from its container (cqw/cqh), because the same component
-   renders at 36px in the build overlay, 44px in the transport and 460px in a
-   wide grid tile — and a wide tile turns sideways, label beside window.
-
-   `.jcard` is ONLY the container. Everything measured in cq units lives on
-   `.jcard-shell` inside it: an element cannot query its own size, so cq units
-   on the container itself silently fall back to the viewport — which is what
-   the first version did, padding a 180px tile by 7% of the screen height. */
-.jcard {
-  container-type: size;
-  position: absolute;
-  inset: 0;
-}
-.jcard-shell {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5cqh;
-  padding: 9cqh 8cqw;
-  background:
-    radial-gradient(circle at 5cqw 5cqh, rgba(255,255,255,0.16) 0 1.1cqw, transparent 1.5cqw),
-    radial-gradient(circle at 95cqw 5cqh, rgba(255,255,255,0.16) 0 1.1cqw, transparent 1.5cqw),
-    radial-gradient(circle at 5cqw 95cqh, rgba(255,255,255,0.16) 0 1.1cqw, transparent 1.5cqw),
-    radial-gradient(circle at 95cqw 95cqh, rgba(255,255,255,0.16) 0 1.1cqw, transparent 1.5cqw),
-    linear-gradient(160deg, #262e37 0%, #181d23 55%, #101317 100%);
-}
-.jcard-label {
-  position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  /* Written at the top, under the stripe, as on a real J-card — and clear of
-     the centre, where a playing tile's play/pause button sits. */
-  justify-content: flex-start;
-  padding: calc(16% + 3cqh) 6cqw 4cqh;
-  border-radius: 3cqw;
-  /* Faint blue rules, like the lines a J-card gives you to write the
-     tracklist on. They start below the stripe and give a large label a
-     reason to be large, instead of reading as an empty cream panel. */
-  background:
-    repeating-linear-gradient(
-      180deg,
-      transparent 0 calc(9cqh - 1px),
-      rgba(78, 134, 199, 0.2) calc(9cqh - 1px) 9cqh
-    ) 0 22% / 100% 100% no-repeat,
-    linear-gradient(180deg, #f2e9d3 0%, #e3d5b4 100%);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1), 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-/* The maker's stripe across the top of the label — the bit of a TDK or
-   Maxell card everyone remembers. */
-.jcard-label::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 16%;
-  background: var(--jcard-accent, #f2662c);
-  box-shadow: 0 2px 0 rgba(18, 22, 26, 0.18);
-}
-.jcard-title {
-  color: #12161a;
-  font-weight: 900;
-  text-transform: uppercase;
-  line-height: 1.02;
-  letter-spacing: 0.01em;
-  font-size: clamp(7px, 8.5cqw, 26px);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.jcard-artist {
-  margin-top: 1.5cqh;
-  color: rgba(18, 22, 26, 0.62);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-size: clamp(6px, 4.8cqw, 14px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.jcard-initial {
-  display: none;
-  color: #12161a;
-  font-weight: 900;
-  font-size: 30cqh;
-  line-height: 1;
-}
+/* ─── A tape's window ──────────────────────────────────────
+   Two reels behind smoked plastic: on the tape in the home plate, and
+   wherever else a cassette is drawn. */
 .jcard-window {
   position: relative;
   flex: 0 0 22cqh;
@@ -546,15 +451,15 @@ body {
   border-radius: 50%;
   --tape-edge: 70%;
   background:
-    radial-gradient(circle, #0b0d10 0 8%, transparent 9%),
+    radial-gradient(circle, #0a0c14 0 8%, transparent 9%),
     radial-gradient(
       circle,
       transparent 0 25%,
-      #0b0d10 26% 31%,
+      #0a0c14 26% 31%,
       #3a2a20 32% var(--tape-edge),
       transparent calc(var(--tape-edge) + 1%)
     ),
-    repeating-conic-gradient(#efe4cc 0deg 44deg, #7a6a55 44deg 60deg);
+    repeating-conic-gradient(#f3e6cc 0deg 44deg, #7a6a55 44deg 60deg);
   /* Clip the teeth to the hub: without this the conic layer shows through
      beyond the tape as a ring of spikes. */
   -webkit-mask-image: radial-gradient(circle, #000 0 25.5%, transparent 26%),
@@ -578,26 +483,6 @@ body {
 /* The take-up reel spins faster: less tape on it, same tape speed. */
 [data-playing="true"] .jcard-window::after {
   animation-duration: 1.6s;
-}
-
-/* Wide tiles turn sideways: label on the left, window standing on the right. */
-@container (aspect-ratio >= 3 / 2) {
-  .jcard-shell { flex-direction: row; gap: 4cqw; padding: 10cqh 5cqw; }
-  .jcard-title { font-size: clamp(8px, 9cqh, 26px); }
-  .jcard-artist { font-size: clamp(6px, 5cqh, 14px); }
-  .jcard-window { flex: 0 0 22cqw; border-radius: 5cqh; }
-  .jcard-window::before, .jcard-window::after { height: auto; width: 70%; left: 50%; }
-  .jcard-window::before { top: 29%; }
-  .jcard-window::after { top: 71%; }
-}
-
-/* Thumbnails: no room for type, so the label carries the initial instead. */
-@container (max-width: 96px) {
-  .jcard-shell { padding: 10cqh 9cqw; gap: 7cqh; }
-  .jcard-title, .jcard-artist { display: none; }
-  .jcard-label { justify-content: center; align-items: center; padding: 16% 0 0; }
-  .jcard-initial { display: block; }
-  .jcard-window { flex-basis: 24cqh; }
 }
 
 /* ─── Ready lamp ─────────────────────────────

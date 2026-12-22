@@ -135,7 +135,7 @@ export function Outro({
                   }),
                 }),
             backgroundColor: COLOR.sony,
-            backgroundImage: "linear-gradient(118deg, #f2662c 0%, #ff8c39 46%, #ffce0a 100%)",
+            backgroundImage: "linear-gradient(118deg, #ff5f1f 0%, #ff8c39 46%, #ffc816 100%)",
           }}
         />
         <div

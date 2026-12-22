@@ -23,6 +23,55 @@ html:not([data-hero-out]):has(.hero-plate) .site-nav-trim {
 .hero-plate {
   position: relative;
 }
+/* On a phone: the words, the machine right across, its keys. From md the
+   machine stands on the right at full height, and runs off the edge. */
+.hero-floor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 72px 16px 20px;
+  overflow: hidden;
+}
+.hero-floor > .hero-machine {
+  width: 100vw;
+  margin: -10px 0 4px -16px;
+}
+.hero-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+@media (min-width: 768px) {
+  .hero-floor {
+    justify-content: center;
+    min-height: clamp(400px, 38vw, 600px);
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 92px 28px 40px;
+  }
+  .hero-words, .hero-keys {
+    position: relative;
+    z-index: 1;
+    max-width: 46%;
+    /* The machine is behind this column's empty right half: let it be reached. */
+    pointer-events: none;
+  }
+  .hero-words > *, .hero-keys > * { pointer-events: auto; }
+  .hero-floor > .hero-machine {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    width: clamp(430px, 58vw, 980px);
+    margin: 0;
+    transform: translateY(-46%);
+  }
+  .hero-keys { margin-top: 26px; }
+}
+@media (min-width: 1024px) {
+  .hero-floor { padding-inline: 36px; }
+}
+
 /* Printed lettering, set to the width of the word: a short title is expanded,
    a long one condensed, the way lettering is fitted to a cassette spine. */
 .hero-title {
@@ -59,7 +108,7 @@ html:not([data-hero-out]):has(.hero-plate) .site-nav-trim {
   position: relative;
   overflow: hidden;
   border-radius: 7px;
-  background: #12161a;
+  background: #11151f;
 }
 .tape {
   position: relative;
@@ -89,7 +138,7 @@ html:not([data-hero-out]):has(.hero-plate) .site-nav-trim {
   position: absolute;
   inset: 0 0 auto;
   height: 11px;
-  background: var(--jcard-accent, #f2662c);
+  background: var(--jcard-accent, #ff5f1f);
 }
 .tape .jcard-window {
   flex: none;

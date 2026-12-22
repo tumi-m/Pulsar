@@ -18,7 +18,7 @@ export function Backdrop({ reducedMotion = false }: { reducedMotion?: boolean })
           position: "absolute",
           inset: 0,
           backgroundColor: COLOR.deck900,
-          backgroundImage: "linear-gradient(180deg, #161b21 0%, #0b0d10 46%, #0b0d10 100%)",
+          backgroundImage: "linear-gradient(180deg, #161b21 0%, #0a0c14 46%, #0a0c14 100%)",
         }}
       />
       <div
@@ -31,7 +31,7 @@ export function Backdrop({ reducedMotion = false }: { reducedMotion?: boolean })
           rotate: "18deg",
           translate: reducedMotion ? "200px 0px" : interpolate(frame, [0, durationInFrames], ["-200px 0px", "600px 0px"]),
           backgroundImage:
-            "linear-gradient(90deg, rgba(242,102,44,0) 0%, rgba(242,102,44,0.07) 50%, rgba(242,102,44,0) 100%)",
+            "linear-gradient(90deg, rgba(255,95,31,0) 0%, rgba(255,95,31,0.07) 50%, rgba(255,95,31,0) 100%)",
         }}
       />
     </>
@@ -165,7 +165,7 @@ export function Deck({ reducedMotion = false }: { reducedMotion?: boolean }) {
         height: DECK_HEIGHT,
         borderRadius: 40,
         backgroundColor: COLOR.deck700,
-        backgroundImage: "linear-gradient(180deg, #2a323b 0%, #1a2027 55%, #151b21 100%)",
+        backgroundImage: "linear-gradient(180deg, #2a323b 0%, #19202f 55%, #151b21 100%)",
         border: "2px solid rgba(255,255,255,0.09)",
         boxSizing: "border-box",
         boxShadow: "0 -20px 60px rgba(0,0,0,0.55)",
@@ -291,7 +291,7 @@ export function Deck({ reducedMotion = false }: { reducedMotion?: boolean }) {
             height: "100%",
             borderRadius: 6,
             backgroundColor: COLOR.sony,
-            backgroundImage: "linear-gradient(90deg, #f2662c 0%, #ff8c39 70%, #ffce0a 100%)",
+            backgroundImage: "linear-gradient(90deg, #ff5f1f 0%, #ff8c39 70%, #ffc816 100%)",
           }}
         />
       </div>

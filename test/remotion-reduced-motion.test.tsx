@@ -83,7 +83,7 @@ function moving(root: HTMLElement) {
     const s = el.style;
     // The backdrop's sheen: a fixed angle; under reduced motion a fixed place
     // too (checked across frames below).
-    const sheen = s.backgroundImage.includes("rgba(242, 102, 44, 0.07)");
+    const sheen = s.backgroundImage.includes("rgba(255, 95, 31, 0.07)");
     if (!still(s.translate) && !sheen) found.push(`translate ${s.translate}`);
     if (!still(s.rotate) && !sheen) found.push(`rotate ${s.rotate}`);
     if (!unscaled(s.scale)) found.push(`scale ${s.scale}`);
@@ -102,7 +102,7 @@ describe("Crate Recap reduced-motion form", () => {
       const { root, unmount } = renderAt(props, frame);
       expect([frame, moving(root)]).toEqual([frame, []]);
       const sheen = [...root.querySelectorAll<HTMLElement>("div")].find((el) =>
-        el.style.backgroundImage.includes("rgba(242, 102, 44, 0.07)")
+        el.style.backgroundImage.includes("rgba(255, 95, 31, 0.07)")
       );
       sheens.add(sheen?.style.translate ?? "missing");
       expect(deckOf(root)?.style.translate ?? "").toBe("");

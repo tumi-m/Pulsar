@@ -290,13 +290,13 @@ export function SampleExplainer() {
                     )}
                     {status === "ready" && !playing && (
                       <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sony text-[#0b0d10] shadow-sony">
+                        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-sony text-[#0a0c14] shadow-sony">
                           <Play size={22} fill="currentColor" className="translate-x-[1px]" />
                         </span>
                       </span>
                     )}
                     {status === "ready" && playing && (
-                      <span className="pointer-events-none absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#0b0d10]/70 text-ink/80 opacity-70 group-hover:opacity-100">
+                      <span className="pointer-events-none absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#0a0c14]/70 text-ink/80 opacity-70 group-hover:opacity-100">
                         <Pause size={13} fill="currentColor" />
                       </span>
                     )}
@@ -328,6 +328,6 @@ const PLAYER_CLASS = [
   "block w-full",
   "[&::part(play-button)]:hidden",
   "[&::part(overlay)]:pointer-events-none",
-  "[&::part(overlay)]:bg-[rgba(11,13,16,0.35)]",
+  "[&::part(overlay)]:bg-[rgba(10,12,20,0.35)]",
   "motion-reduce:[&::part(loader)]:hidden",
 ].join(" ");

@@ -67,16 +67,16 @@ const C = {
   shellMid: "#181d23",
   shellBottom: "#101317",
   trim: "#3a4450",
-  well: "#0b0d10", // deck-900: spindle holes, the gap round each hub
+  well: "#0a0c14", // deck-900: spindle holes, the gap round each hub
   labelTop: "#f2e9d3",
   labelBottom: "#e3d5b4",
-  print: "#12161a", // deck-800: anything printed on the label
+  print: "#11151f", // deck-800: anything printed on the label
   windowTop: "#07090b",
   windowBottom: "#111519",
-  cream: "#efe4cc", // --label-cream: the hubs
+  cream: "#f3e6cc", // --label-cream: the hubs
   tape: "#3a2a20", // --tape-brown
   tapeEdge: "#56412f", // the lit edge of a pack, so it holds against the dark window
-  sony: "#f2662c",
+  sony: "#ff5f1f",
   lcd: "#7ed9ae",
 } as const;
 

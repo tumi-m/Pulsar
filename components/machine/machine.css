@@ -1,0 +1,34 @@
+/* The 3D player on the home plate (components/machine/MachineStage). A picture
+   of it is there from the first paint; the canvas fades in exactly on top. */
+.machine-stage {
+  position: relative;
+  aspect-ratio: 8 / 5;
+  /* Its headphone lead runs off to the right: let it go rather than stop. */
+  -webkit-mask-image: linear-gradient(90deg, #000 93%, transparent);
+  mask-image: linear-gradient(90deg, #000 93%, transparent);
+}
+.machine-poster,
+.machine-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.machine-poster {
+  background: url("/machine/tps-l2.avif") center / 100% 100% no-repeat;
+  transition: opacity var(--dur-base) var(--ease-out) var(--dur-fast);
+}
+html[data-finish="sports"] .machine-poster { background-image: url("/machine/sports.avif"); }
+html[data-finish="pro"] .machine-poster { background-image: url("/machine/pro.avif"); }
+html[data-finish="dd9"] .machine-poster { background-image: url("/machine/dd9.avif"); }
+html[data-finish="chrome-tape"] .machine-poster { background-image: url("/machine/chrome-tape.avif"); }
+html[data-finish="jade"] .machine-poster { background-image: url("/machine/jade.avif"); }
+html[data-finish="lilac"] .machine-poster { background-image: url("/machine/lilac.avif"); }
+.machine-canvas {
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease-out);
+  /* Turned sideways by a finger; up and down still scrolls the page. */
+  touch-action: pan-y;
+}
+.machine-stage[data-ready] .machine-canvas { opacity: 1; }
+.machine-stage[data-ready] .machine-poster { opacity: 0; }

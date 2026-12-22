@@ -89,7 +89,7 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
     // Above every panel, below nothing — it is a transient overlay.
     zIndex: "90",
     pointerEvents: "none",
-    backgroundColor: "#1a2027",
+    backgroundColor: "#19202f",
     backgroundImage: img ? `url(${JSON.stringify(img).slice(1, -1)})` : "none",
     backgroundSize: "cover",
     backgroundPosition: "center",

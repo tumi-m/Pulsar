@@ -11,7 +11,7 @@ import { fontCodePoints, fontTables } from "@/lib/cards/glyphs";
 import { FONT_FILES } from "@/lib/cards/fonts";
 import { CARD_LIMITS, cardFilename, clip, recordCount, tidy } from "@/lib/cards/text";
 import { CARD_ACCENTS, cardAccent } from "@/lib/cards/theme";
-import { jcardAccent } from "@/components/Artwork";
+import { jcardAccent } from "@/lib/jcard";
 import type { Release } from "@/lib/types";
 import nextConfig from "@/next.config";
 

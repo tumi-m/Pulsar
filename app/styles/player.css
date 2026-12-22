@@ -87,7 +87,7 @@
 }
 .np-lamp[data-mode="shuf"] .np-lamp-led {
   background: rgb(var(--sport-yellow-rgb));
-  box-shadow: 0 0 6px rgba(255, 206, 10, 0.85);
+  box-shadow: 0 0 6px rgba(255, 200, 22, 0.85);
 }
 
 /* Lamps on the utility keys and the track-menu rows (Shuffle, Continuous). */
@@ -100,7 +100,7 @@
 }
 .np-led[data-on="true"] {
   background: rgb(var(--sport-yellow-rgb));
-  box-shadow: 0 0 6px rgba(255, 206, 10, 0.85);
+  box-shadow: 0 0 6px rgba(255, 200, 22, 0.85);
 }
 
 /* ── The scrubber ───────────────────────────────────────────────────

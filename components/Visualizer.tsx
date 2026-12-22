@@ -408,7 +408,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
                 key={clip.kind}
                 aria-hidden
                 className="pointer-events-auto flex max-w-full flex-col items-center gap-0.5 rounded-2xl border border-white/15 px-3 py-1.5 text-center duration-fast animate-in fade-in slide-in-from-top-1"
-                style={{ background: "rgba(11,13,16,0.88)" }}
+                style={{ background: "rgba(10,12,20,0.88)" }}
               >
                 <span
                   className={`flex items-center gap-2 text-ink ${

@@ -135,9 +135,9 @@ describe("tape-loader.json", () => {
       const [r, g, b] = (value as { k: number[] }).k;
       hex.add("#" + [r, g, b].map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join(""));
     }
-    expect(hex).toContain("#f2662c"); // sony orange stripe
+    expect(hex).toContain("#ff5f1f"); // sony orange stripe
     expect(hex).toContain("#7ed9ae"); // lcd green LED
-    expect(hex).toContain("#efe4cc"); // label cream hubs
+    expect(hex).toContain("#f3e6cc"); // label cream hubs
     expect(hex).toContain("#3a2a20"); // tape brown
   });
 

@@ -9,7 +9,7 @@ import config from "../tailwind.config";
  * The Walkman palette's tokens must accept opacity modifiers.
  *
  * Tailwind 3 can only apply `/60`-style opacity to a colour it can take apart:
- * a literal like `#f2662c`, or the channel form `rgb(var(--x-rgb) / <alpha-value>)`.
+ * a literal like `#ff5f1f`, or the channel form `rgb(var(--x-rgb) / <alpha-value>)`.
  * A token defined as a bare `var(--x)` compiles without a warning and makes
  * every `text-ink/60`, `bg-sony/20` and `border-chrome-700/70` emit NO CSS.
  *

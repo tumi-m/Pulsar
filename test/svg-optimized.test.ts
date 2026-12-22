@@ -64,7 +64,7 @@ describe("svgo.config.mjs", () => {
         <title id="t">Pulsar</title>
         <desc id="d">An orange dot on a graphite deck</desc>
         <metadata>editor junk</metadata>
-        <circle cx="32.000000" cy="32.000000" r="10.000000" fill="#f2662c"/>
+        <circle cx="32.000000" cy="32.000000" r="10.000000" fill="#ff5f1f"/>
       </svg>`;
     const { data } = optimize(input, config);
     expect(data).toContain('viewBox="0 0 64 64"');

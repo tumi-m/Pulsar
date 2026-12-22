@@ -22,9 +22,9 @@ import "./quests.css";
 /* Quest text is written by a model: everything below renders it as text. */
 
 const ACCENT: Record<QuestAccent, string> = {
-  sony: "#f2662c",
+  sony: "#ff5f1f",
   tps: "#6c9fd8",
-  sport: "#ffce0a",
+  sport: "#ffc816",
   lcd: "#7ed9ae",
   vu: "#ec5a4b",
 };

@@ -51,7 +51,7 @@ import { TapeLoader } from "./TapeLoader";
 const LABEL = "Selector — find music by describing it";
 
 /** The panel: opaque deck, the same in both shells. */
-const SURFACE = "rgb(18,22,26)";
+const SURFACE = "rgb(17,21,31)";
 
 /**
  * How long the result rows take to lay down: staggerParent's cap (0.4 s for
@@ -422,10 +422,10 @@ export function AiChat({ releases }: AiChatProps) {
   // in keyword mode? Honest status instead of a silent fallback.
   const status =
     thinking || !lastTurn
-      ? { label: thinking ? "Listening…" : "Standby", color: "#f2662c" }
+      ? { label: thinking ? "Listening…" : "Standby", color: "#ff5f1f" }
       : lastTurn.source === "llm"
         ? { label: lastTurn.model ?? "DeepSeek", color: "#1DB954" }
-        : { label: "Keyword mode", color: "#ffce0a" };
+        : { label: "Keyword mode", color: "#ffc816" };
 
   if (!mod) return null;
   const { BottomSheet, PanelBackHost, PanelViews, scrimVariants } = mod;
@@ -664,7 +664,7 @@ function SurveyPictures() {
   return (
     <span className="grid grid-cols-2 gap-1.5" aria-hidden>
       <span className="aspect-square rounded-md bg-[linear-gradient(180deg,#20304e_0%,#8a3b45_52%,#e8743a_78%,#1b1010_79%)] bg-cover">
-        <span className="mx-auto mt-[42%] block aspect-square w-[34%] rounded-full bg-[#ffce0a]" />
+        <span className="mx-auto mt-[42%] block aspect-square w-[34%] rounded-full bg-[#ffc816]" />
       </span>
       <span className="relative aspect-square overflow-hidden rounded-md bg-[#071522]">
         {[26, 44, 62, 80].map((t) => (
@@ -673,10 +673,10 @@ function SurveyPictures() {
       </span>
       <span className="flex aspect-square items-center justify-center rounded-md bg-[#2b1a10]">
         <span className="flex aspect-square w-[74%] items-center justify-center rounded-full bg-[repeating-radial-gradient(circle,#0d0a08_0_3px,#241a13_3px_5px)]">
-          <span className="aspect-square w-[34%] rounded-full bg-[#ffce0a]" />
+          <span className="aspect-square w-[34%] rounded-full bg-[#ffc816]" />
         </span>
       </span>
-      <span className="aspect-square rounded-md bg-[#0b0f14] bg-[linear-gradient(rgba(242,102,44,0.65)_1.5px,transparent_1.5px),linear-gradient(90deg,rgba(242,102,44,0.65)_1.5px,transparent_1.5px)] bg-[size:18px_18px]" />
+      <span className="aspect-square rounded-md bg-[#0b0f14] bg-[linear-gradient(rgba(255,95,31,0.65)_1.5px,transparent_1.5px),linear-gradient(90deg,rgba(255,95,31,0.65)_1.5px,transparent_1.5px)] bg-[size:18px_18px]" />
     </span>
   );
 }
@@ -860,9 +860,9 @@ const TurnBlock = memo(function TurnBlock({
     turn.id,
   ]);
   const chips = [
-    ...turn.signals.moods.map((v) => ({ kind: "moods" as const, v, color: "rgba(242,102,44,0.5)" })),
-    ...turn.signals.genres.map((v) => ({ kind: "genres" as const, v, color: "rgba(78,134,199,0.5)" })),
-    ...turn.signals.decades.map((v) => ({ kind: "decades" as const, v, color: "rgba(255,206,10,0.5)" })),
+    ...turn.signals.moods.map((v) => ({ kind: "moods" as const, v, color: "rgba(255,95,31,0.5)" })),
+    ...turn.signals.genres.map((v) => ({ kind: "genres" as const, v, color: "rgba(91,147,242,0.5)" })),
+    ...turn.signals.decades.map((v) => ({ kind: "decades" as const, v, color: "rgba(255,200,22,0.5)" })),
   ];
 
   return (

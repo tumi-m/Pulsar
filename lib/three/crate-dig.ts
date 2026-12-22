@@ -17,11 +17,11 @@ export { FLOOR_Y };
 /** The Walkman deck inks (app/globals.css). Grey stands in for ink: a white
  *  sleeve under the key light would cross the bloom threshold and glow. */
 export const DECK_PALETTE = {
-  sony: "#f2662c",
-  tps: "#4e86c7",
-  sport: "#ffce0a",
+  sony: "#ff5f1f",
+  tps: "#5b93f2",
+  sport: "#ffc816",
   lcd: "#7ed9ae",
-  vu: "#e23b2e",
+  vu: "#f0402e",
   ink: "#98a2ab",
 } as const;
 

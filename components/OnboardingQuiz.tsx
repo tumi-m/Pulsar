@@ -68,7 +68,7 @@ function Visual({ kind }: { kind: string }) {
         <span className="quiz-art flex items-center justify-center bg-[#8a4a24]">
           <span className="q-spin relative block h-[84cqmin] w-[84cqmin] rounded-full bg-[repeating-radial-gradient(circle,#0d0a08_0_0.9cqmin,#211913_0.9cqmin_1.4cqmin)]">
             <span className="absolute inset-0 rounded-full bg-[conic-gradient(from_20deg,transparent_0_8%,rgb(255_255_255/0.16)_12%,transparent_18%_58%,rgb(255_255_255/0.16)_62%,transparent_68%)]" />
-            <span className="absolute inset-[33%] rounded-full bg-[#ffce0a]" />
+            <span className="absolute inset-[33%] rounded-full bg-[#ffc816]" />
             <span className="absolute inset-[48%] rounded-full bg-[#8a4a24]" />
             <span className="absolute left-1/2 top-[37%] h-[4%] w-[12%] -translate-x-1/2 rounded-full bg-[#14181d]/70" />
           </span>
@@ -79,7 +79,7 @@ function Visual({ kind }: { kind: string }) {
         <span className="quiz-art bg-[#0b0f14]">
           <span className="absolute inset-x-0 top-0 h-[46%] bg-gradient-to-b from-[#0b0f14] to-[#3a1c10]" />
           <span className="absolute inset-x-[-60%] bottom-[-20%] top-[46%] overflow-hidden [transform-origin:top] [transform:perspective(60cqmin)_rotateX(52deg)]">
-            <span className="q-road absolute inset-x-0 bottom-0 top-[-9cqmin] bg-[linear-gradient(#f2662c_0.5cqmin,transparent_0.5cqmin),linear-gradient(90deg,#f2662c_0.5cqmin,transparent_0.5cqmin)] bg-[size:9cqmin_9cqmin]" />
+            <span className="q-road absolute inset-x-0 bottom-0 top-[-9cqmin] bg-[linear-gradient(#ff5f1f_0.5cqmin,transparent_0.5cqmin),linear-gradient(90deg,#ff5f1f_0.5cqmin,transparent_0.5cqmin)] bg-[size:9cqmin_9cqmin]" />
           </span>
           <span className="absolute inset-x-0 top-[46%] h-[0.7cqmin] bg-[#ffb48f]" />
         </span>
@@ -101,7 +101,7 @@ function Visual({ kind }: { kind: string }) {
     case "sunrise":
       return (
         <span className="quiz-art bg-[linear-gradient(180deg,#27406b_0%,#b2524a_54%,#ff9a4d_82%)]">
-          <span className="q-rise absolute bottom-[8%] left-1/2 -ml-[21cqmin] h-[42cqmin] w-[42cqmin] rounded-full bg-[#ffce0a]" />
+          <span className="q-rise absolute bottom-[8%] left-1/2 -ml-[21cqmin] h-[42cqmin] w-[42cqmin] rounded-full bg-[#ffc816]" />
           <span className="absolute inset-x-0 bottom-0 h-[20%] bg-[#1d1210]" />
         </span>
       );

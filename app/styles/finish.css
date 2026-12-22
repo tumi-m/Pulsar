@@ -13,34 +13,100 @@
 
 :root,
 [data-finish="tps-l2"] {
-  --housing-rgb: 54 98 150;
-  --housing-hi: #5785bb;
-  --housing-lo: #264a75;
-  --housing-ink-rgb: 244 247 250;
+  --housing-rgb: 38 86 196;
+  --housing-hi: #6b97f5;
+  --housing-lo: #163782;
+  --housing-ink-rgb: 246 248 252;
 }
 [data-finish="sports"] {
-  --housing-rgb: 247 196 16;
-  --housing-hi: #ffdf62;
-  --housing-lo: #c99600;
-  --housing-ink-rgb: 28 23 10;
+  --housing-rgb: 255 200 22;
+  --housing-hi: #ffe37d;
+  --housing-lo: #d09400;
+  --housing-ink-rgb: 30 22 8;
 }
 [data-finish="pro"] {
-  --housing-rgb: 34 40 47;
-  --housing-hi: #4a545e;
-  --housing-lo: #14181c;
-  --housing-ink-rgb: 231 235 238;
+  --housing-rgb: 31 33 40;
+  --housing-hi: #4d525e;
+  --housing-lo: #111217;
+  --housing-ink-rgb: 234 236 241;
 }
 [data-finish="dd9"] {
-  --housing-rgb: 199 181 141;
-  --housing-hi: #e6d9b9;
-  --housing-lo: #988560;
-  --housing-ink-rgb: 34 28 16;
+  --housing-rgb: 212 188 140;
+  --housing-hi: #f3e3bd;
+  --housing-lo: #a0855a;
+  --housing-ink-rgb: 38 28 14;
 }
 [data-finish="chrome-tape"] {
-  --housing-rgb: 234 222 197;
-  --housing-hi: #fbf4e4;
-  --housing-lo: #bdab87;
-  --housing-ink-rgb: 48 33 23;
+  --housing-rgb: 243 230 204;
+  --housing-hi: #fffaee;
+  --housing-lo: #c6b088;
+  --housing-ink-rgb: 54 32 20;
+}
+[data-finish="jade"] {
+  --housing-rgb: 10 122 106;
+  --housing-hi: #46bda7;
+  --housing-lo: #054b42;
+  --housing-ink-rgb: 244 251 247;
+}
+[data-finish="lilac"] {
+  --housing-rgb: 190 169 245;
+  --housing-hi: #e4d9ff;
+  --housing-lo: #7f68bf;
+  --housing-ink-rgb: 34 20 66;
+}
+
+/* The shelf is the same dark on every finish, but it stands in the room the
+   machine lights: a little of the paint gets into it. Orange and green read
+   the same on all of them. */
+html[data-finish="sports"], html[data-finish="dd9"] {
+  --deck-900: #100d08;
+  --deck-900-rgb: 16 13 8;
+  --deck-800: #1a1610;
+  --deck-800-rgb: 26 22 16;
+  --deck-700: #272119;
+  --deck-700-rgb: 39 33 25;
+  --deck-600: #373025;
+  --deck-600-rgb: 55 48 37;
+}
+html[data-finish="pro"] {
+  --deck-900: #0b0b0e;
+  --deck-900-rgb: 11 11 14;
+  --deck-800: #141418;
+  --deck-800-rgb: 20 20 24;
+  --deck-700: #1e1f25;
+  --deck-700-rgb: 30 31 37;
+  --deck-600: #2b2c34;
+  --deck-600-rgb: 43 44 52;
+}
+html[data-finish="chrome-tape"] {
+  --deck-900: #130c09;
+  --deck-900-rgb: 19 12 9;
+  --deck-800: #1e1410;
+  --deck-800-rgb: 30 20 16;
+  --deck-700: #2c1f19;
+  --deck-700-rgb: 44 31 25;
+  --deck-600: #3e2d24;
+  --deck-600-rgb: 62 45 36;
+}
+html[data-finish="jade"] {
+  --deck-900: #07110f;
+  --deck-900-rgb: 7 17 15;
+  --deck-800: #0d1b18;
+  --deck-800-rgb: 13 27 24;
+  --deck-700: #142824;
+  --deck-700-rgb: 20 40 36;
+  --deck-600: #1e3a34;
+  --deck-600-rgb: 30 58 52;
+}
+html[data-finish="lilac"] {
+  --deck-900: #0f0b18;
+  --deck-900-rgb: 15 11 24;
+  --deck-800: #181225;
+  --deck-800-rgb: 24 18 37;
+  --deck-700: #231b36;
+  --deck-700-rgb: 35 27 54;
+  --deck-600: #32284b;
+  --deck-600-rgb: 50 40 75;
 }
 
 /* The paint: flat enamel, lit from above. No gradient sweep: a real housing
@@ -81,8 +147,8 @@
 /* The orange key: the one thing to press on any surface. */
 .play-key {
   color: #14100c;
-  background: linear-gradient(180deg, #ff8a4c 0%, #f2662c 48%, #dd5116 100%);
-  border: 1px solid #a13a0c;
+  background: linear-gradient(180deg, #ff9352 0%, #ff5f1f 48%, #e84a0c 100%);
+  border: 1px solid #a83406;
   border-radius: 9px;
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.45),
@@ -90,18 +156,18 @@
 }
 @media (hover: hover) {
   .play-key:hover {
-    background: linear-gradient(180deg, #ff9b63 0%, #f8743b 48%, #e55a1f 100%);
+    background: linear-gradient(180deg, #ffa46b 0%, #ff7438 48%, #f0561a 100%);
   }
 }
 .play-key:active {
-  background: linear-gradient(180deg, #d24c12 0%, #e85f26 100%);
+  background: linear-gradient(180deg, #d4440a 0%, #f0571a 100%);
   box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.45);
 }
 
 /* Graphite: a key set in the dark half of the machine. */
 .deck-key {
   color: rgb(var(--ink-100-rgb));
-  background: linear-gradient(180deg, #2f3842 0%, #222931 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--deck-600), white 7%) 0%, color-mix(in srgb, var(--deck-600), var(--deck-700) 35%) 100%);
   border: 1px solid rgb(0 0 0 / 0.6);
   border-radius: 9px;
   box-shadow:
@@ -110,13 +176,13 @@
 }
 @media (hover: hover) {
   .deck-key:hover {
-    background: linear-gradient(180deg, #3a4550 0%, #2a333c 100%);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--deck-600), white 13%) 0%, color-mix(in srgb, var(--deck-600), white 2%) 100%);
   }
 }
 .deck-key:active,
 .deck-key[aria-pressed="true"],
 .deck-key[aria-expanded="true"] {
-  background: linear-gradient(180deg, #171c21 0%, #1f262d 100%);
+  background: linear-gradient(180deg, var(--deck-800) 0%, var(--deck-700) 100%);
   box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.6);
 }
 
@@ -150,7 +216,7 @@
 .export-card {
   padding: 16px;
   border-radius: 14px;
-  background: #1a2027;
+  background: #19202f;
   border: 1px solid rgb(255 255 255 / 0.12);
   box-shadow: 0 22px 50px rgb(0 0 0 / 0.55), 0 2px 6px rgb(0 0 0 / 0.4);
 }

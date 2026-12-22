@@ -365,6 +365,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
               src={release.artwork_url}
               artist={release.artist}
               title={release.title}
+              genre={release.genre}
               sizes={big || lead ? "(max-width: 1023px) 100vw, 50vw" : undefined}
               onUnavailable={onArtUnavailable}
             />
@@ -406,7 +407,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
               aria-label="Picked for you"
               className="absolute left-1.5 top-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full"
               style={{
-                background: "rgba(11,13,16,0.55)",
+                background: "rgba(10,12,20,0.55)",
                 boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.28), 0 2px 8px rgba(0,0,0,0.5)",
               }}
             >

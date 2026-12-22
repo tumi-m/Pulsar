@@ -79,7 +79,7 @@ export function LyricsPanel({
       >
         <span
           className="pointer-events-none absolute inset-0 opacity-60"
-          style={{ background: "radial-gradient(80% 100% at 0% 0%, rgba(78,134,199,0.22), transparent 60%)" }}
+          style={{ background: "radial-gradient(80% 100% at 0% 0%, rgba(91,147,242,0.22), transparent 60%)" }}
         />
         <button
           onClick={onBack}

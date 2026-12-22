@@ -183,7 +183,7 @@ function CrateCard({ name, records, total }: { name: string; records: SpineRecor
         padding: `64px ${PAD_X}px 56px`,
         backgroundColor: C.deck900,
         // An orange glow off the top corner, like light on the deck's face.
-        backgroundImage: `radial-gradient(circle at 88% 0%, rgba(242, 102, 44, 0.2) 0%, rgba(242, 102, 44, 0) 46%), linear-gradient(180deg, ${C.deck800} 0%, ${C.deck900} 58%)`,
+        backgroundImage: `radial-gradient(circle at 88% 0%, rgba(255, 95, 31, 0.2) 0%, rgba(255, 95, 31, 0) 46%), linear-gradient(180deg, ${C.deck800} 0%, ${C.deck900} 58%)`,
         fontFamily: CARD_FONT.sans,
         color: C.ink,
       }}

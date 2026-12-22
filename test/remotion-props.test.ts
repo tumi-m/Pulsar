@@ -21,7 +21,7 @@ import {
 } from "@/remotion/props";
 import { recapPropsFromReleases } from "@/remotion/from-releases";
 import { ACCENTS, MAX_RECORDS, RECAP_FPS } from "@/remotion/tokens";
-import { jcardAccent } from "@/components/Artwork";
+import { jcardAccent } from "@/lib/jcard";
 import type { Release } from "@/lib/types";
 
 const rec = (title: string, artist = "Artist") => ({ title, artist });
@@ -223,7 +223,7 @@ const appRelease = (artist: string, title: string): Release => ({
 describe("look helpers", () => {
   // The crate panel draws a coverless record with
   //   jcardAccent(artist.toLowerCase()) and artist.charAt(0).toUpperCase()
-  // (components/Artwork.tsx, ArtworkFallback). The video must draw the same tape.
+  // (components/DeckWindow.tsx). The video must draw the same tape.
   const shelf = [
     appRelease("Kendrick Lamar", "GNX"),
     appRelease("Charli xcx", "Brat"),

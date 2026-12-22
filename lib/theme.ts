@@ -1,7 +1,8 @@
 /**
  * Pulsar — Themes
  *
- * A theme is a finish: the paint on the machine. Each one is a real Walkman.
+ * A theme is a finish: the paint on the machine. The first five are real
+ * Walkmans; Jade and Lilac are the colours the later ones came in.
  * The paint itself (housing, its light and shade, the ink printed on it) is
  * CSS, keyed on html[data-finish] in app/styles/finish.css, so it is right
  * before the first paint and changing it renders nothing. What stays here is
@@ -23,41 +24,55 @@ export const THEMES: Theme[] = [
     // The original, 1979. Blue-and-silver housing, orange transport keys.
     id: "tps-l2",
     name: "TPS-L2",
-    swatch: ["#4e86c7", "#c6ccd2", "#f2662c"],
-    bg: "#0b0d10",
-    hero: "linear-gradient(118deg, #e7ebee 0%, #bac2c9 16%, #4e86c7 52%, #f2662c 100%)",
+    swatch: ["#2656c4", "#c6ccd2", "#ff5f1f"],
+    bg: "#0a0c14",
+    hero: "linear-gradient(118deg, #e7ebee 0%, #bac2c9 16%, #3f76e6 52%, #ff5f1f 100%)",
   },
   {
     // WM-F5, 1983 — the yellow splashproof one you took running.
     id: "sports",
     name: "Sports",
-    swatch: ["#ffce0a", "#f2662c", "#1c1f22"],
-    bg: "#0f0d08",
-    hero: "linear-gradient(118deg, #fff6d0 0%, #ffce0a 38%, #f2662c 100%)",
+    swatch: ["#ffc816", "#ff5f1f", "#1c1f22"],
+    bg: "#100d08",
+    hero: "linear-gradient(118deg, #fff6d0 0%, #ffc816 38%, #ff5f1f 100%)",
   },
   {
     // WM-D6C Professional — black, chrome, and a record button.
     id: "pro",
     name: "Professional",
-    swatch: ["#1a2027", "#bac2c9", "#e23b2e"],
-    bg: "#08090b",
-    hero: "linear-gradient(118deg, #ffffff 0%, #bac2c9 46%, #e23b2e 100%)",
+    swatch: ["#19202f", "#bac2c9", "#f0402e"],
+    bg: "#0b0b0e",
+    hero: "linear-gradient(118deg, #ffffff 0%, #bac2c9 46%, #f0402e 100%)",
   },
   {
     // WM-DD9 — champagne and gunmetal, the one built like a watch.
     id: "dd9",
     name: "DD9",
-    swatch: ["#c8b487", "#59626b", "#e7ebee"],
-    bg: "#0a0a0c",
-    hero: "linear-gradient(118deg, #f4ecd8 0%, #c8b487 44%, #8b949d 100%)",
+    swatch: ["#d4bc8c", "#59626b", "#e7ebee"],
+    bg: "#0f0c09",
+    hero: "linear-gradient(118deg, #f4ecd8 0%, #d4bc8c 44%, #8b949d 100%)",
   },
   {
     // The tape rather than the deck: TDK-style J-card cream over oxide brown.
     id: "chrome-tape",
     name: "Chrome Tape",
-    swatch: ["#efe4cc", "#3a2a20", "#7ed9ae"],
-    bg: "#0c0a09",
-    hero: "linear-gradient(118deg, #efe4cc 0%, #c8b487 40%, #7ed9ae 100%)",
+    swatch: ["#f3e6cc", "#3a2a20", "#7ed9ae"],
+    bg: "#130c09",
+    hero: "linear-gradient(118deg, #f3e6cc 0%, #d4bc8c 40%, #7ed9ae 100%)",
+  },
+  {
+    id: "jade",
+    name: "Jade",
+    swatch: ["#0a7a6a", "#f3e6cc", "#ff5f1f"],
+    bg: "#07110f",
+    hero: "linear-gradient(118deg, #f3e6cc 0%, #46bda7 46%, #ff5f1f 100%)",
+  },
+  {
+    id: "lilac",
+    name: "Lilac",
+    swatch: ["#bea9f5", "#ffb3c1", "#ff5f1f"],
+    bg: "#0f0b18",
+    hero: "linear-gradient(118deg, #ffffff 0%, #bea9f5 46%, #ff5f1f 100%)",
   },
 ];
 

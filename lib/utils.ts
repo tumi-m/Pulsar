@@ -42,12 +42,12 @@ export function isYesterday(dateStr: string, now: number = Date.now()): boolean 
 }
 
 export const MOOD_COLORS: Record<string, { text: string; glow: string; bg: string }> = {
-  euphoric:    { text: "text-sport",  glow: "shadow-[0_0_20px_rgba(255,206,10,0.4)]",   bg: "bg-sport/10" },
-  melancholic: { text: "text-tps",   glow: "shadow-[0_0_20px_rgba(78,134,199,0.4)]",   bg: "bg-tps/10" },
-  energetic:   { text: "text-vu",   glow: "shadow-[0_0_20px_rgba(226,59,46,0.4)]",   bg: "bg-vu/10" },
-  ambient:     { text: "text-sony", glow: "shadow-[0_0_20px_rgba(242,102,44,0.4)]",  bg: "bg-sony/10" },
-  raw:         { text: "text-vu",   glow: "shadow-[0_0_20px_rgba(226,59,46,0.4)]",   bg: "bg-vu/10" },
-  cinematic:   { text: "text-sony", glow: "shadow-[0_0_20px_rgba(242,102,44,0.4)]",  bg: "bg-sony/10" },
+  euphoric:    { text: "text-sport",  glow: "shadow-[0_0_20px_rgba(255,200,22,0.4)]",   bg: "bg-sport/10" },
+  melancholic: { text: "text-tps",   glow: "shadow-[0_0_20px_rgba(91,147,242,0.4)]",   bg: "bg-tps/10" },
+  energetic:   { text: "text-vu",   glow: "shadow-[0_0_20px_rgba(240,64,46,0.4)]",   bg: "bg-vu/10" },
+  ambient:     { text: "text-sony", glow: "shadow-[0_0_20px_rgba(255,95,31,0.4)]",  bg: "bg-sony/10" },
+  raw:         { text: "text-vu",   glow: "shadow-[0_0_20px_rgba(240,64,46,0.4)]",   bg: "bg-vu/10" },
+  cinematic:   { text: "text-sony", glow: "shadow-[0_0_20px_rgba(255,95,31,0.4)]",  bg: "bg-sony/10" },
   hypnotic:    { text: "text-lcd",  glow: "shadow-[0_0_20px_rgba(126,217,174,0.4)]",   bg: "bg-lcd/10" },
   tender:      { text: "text-ink",  glow: "shadow-[0_0_20px_rgba(237,241,244,0.3)]", bg: "bg-ink/5" },
 };

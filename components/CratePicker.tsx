@@ -69,7 +69,7 @@ export function CratePicker() {
             role="dialog"
             aria-modal="true"
             aria-label={`Add ${release.title} to a crate`}
-            className="pointer-events-auto flex max-h-[80dvh] w-[min(90vw,22rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1a2027]/95"
+            className="pointer-events-auto flex max-h-[80dvh] w-[min(90vw,22rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#19202f]/95"
             style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.35), 0 24px 70px rgba(0,0,0,0.6)" }}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] p-4">

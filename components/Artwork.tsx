@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { artCache } from "@/lib/artCache";
+import { Sleeve } from "./Sleeve";
 
 interface ArtworkProps {
   src: string | null | undefined;
@@ -13,6 +14,8 @@ interface ArtworkProps {
   className?: string;
   /** Search for a cover when there isn't one. Off for things that aren't records, like a playlist. */
   lookup?: boolean;
+  /** Decides which inks suit the sleeve printed when there is no cover. */
+  genre?: string | null;
   /** Fired when no artwork could be resolved (stored URL + proxy both failed). */
   onUnavailable?: () => void;
 }
@@ -23,7 +26,7 @@ interface ArtworkProps {
  *
  * Two separate failures conspired here, and between them they put the browser's
  * broken-image glyph plus oversized alt text on a fifth of the tiles in the
- * main grid, where the designed letter placeholder should have been:
+ * main grid, where the designed letter placeholder should have been (it is a printed sleeve now):
  *
  * 1. `/api/artwork` answers a failed lookup with a 502 and a JSON body. Some
  *    browsers report that as a *successful* load with `naturalWidth === 0`
@@ -57,9 +60,9 @@ interface Shown {
 /**
  * Album artwork with a resilient fallback chain:
  *   1. The stored artwork_url (remote CDN via next/image, or our own
- *      /api/artwork iTunes proxy via a plain <img>)
- *   2. /api/artwork — official cover via the iTunes Search API
- *   3. A styled letter tile (never a broken-image icon)
+ *      /api/artwork lookup via a plain <img>)
+ *   2. /api/artwork — the cover, looked up by name in three catalogues
+ *   3. A sleeve printed for the record (components/Sleeve)
  *
  * A cover fades up over its placeholder as it decodes (DUR.base). One that is
  * already decoded — complete when React attaches to it, or a source this
@@ -74,13 +77,14 @@ export function Artwork({
   priority = false,
   className = "object-cover",
   lookup = true,
+  genre,
   onUnavailable,
 }: ArtworkProps) {
   const proxied = `/api/artwork?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`;
   // A saved record can predate its artwork (crates outlive catalogue shapes):
   // look the cover up. Reading a missing url used to take the page down.
   const src = given || proxied;
-  // 0 = original url, 1 = iTunes proxy, 2 = letter tile
+  // 0 = original url, 1 = looked up by name, 2 = printed sleeve
   const [stage, setStage] = useState(0);
   // A new record (a surface that swaps its content in place, like the album
   // sheet) starts the chain again rather than inheriting the last one's stage.
@@ -139,7 +143,7 @@ export function Artwork({
     if (exhausted) onUnavailable?.();
   }, [exhausted, onUnavailable]);
 
-  if (exhausted) return <ArtworkFallback artist={artist} title={title} />;
+  if (exhausted) return <Sleeve artist={artist} title={title} genre={genre} />;
 
   const look = `${current.instant ? "" : "transition-opacity duration-base ease-out"} ${
     current.loaded ? "opacity-100" : "opacity-0"
@@ -148,7 +152,7 @@ export function Artwork({
   if (stage === 1 || isProxySrc) {
     return (
       <>
-        {!current.instant && <ArtworkPlaceholder show={!current.loaded} />}
+        {!current.instant && <ArtworkPlaceholder show={!current.loaded} artist={artist} title={title} genre={genre} />}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           ref={imgRef}
@@ -166,7 +170,7 @@ export function Artwork({
 
   return (
     <>
-      {!current.instant && <ArtworkPlaceholder show={!current.loaded} />}
+      {!current.instant && <ArtworkPlaceholder show={!current.loaded} artist={artist} title={title} genre={genre} />}
       <Image
         ref={imgRef}
         src={src}
@@ -182,71 +186,62 @@ export function Artwork({
   );
 }
 
-/**
- * A stable Walkman accent per artist, so a run of records without covers reads
- * as a shelf of different tapes rather than one tape repeated. Same artist, same
- * stripe, every session. Drawn from the palette rather than an arbitrary hue, so
- * a J-card never clashes with the deck around it.
- */
-const JCARD_ACCENTS = ["#f2662c", "#4e86c7", "#ffce0a", "#7ed9ae", "#e23b2e"] as const;
+/** How long a cover may take before its sleeve is put out in its place. */
+const PATIENCE_MS = 500;
 
-export function jcardAccent(seed: string): string {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  return JCARD_ACCENTS[h % JCARD_ACCENTS.length];
+/** One observer for every cover still on its way: `seen` runs once, when it comes into view. */
+let watcher: IntersectionObserver | null = null;
+const waiting = new WeakMap<Element, () => void>();
+function whenSeen(el: Element, seen: () => void): () => void {
+  if (typeof IntersectionObserver === "undefined") return () => {};
+  watcher ??= new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      waiting.get(e.target)?.();
+      waiting.delete(e.target);
+      watcher?.unobserve(e.target);
+    }
+  });
+  waiting.set(el, seen);
+  watcher.observe(el);
+  return () => {
+    waiting.delete(el);
+    watcher?.unobserve(el);
+  };
 }
 
 /**
- * The end of the fallback chain, drawn as a cassette.
- *
- * Not an error state as far as the visitor is concerned — the record is real,
- * playable and crate-able; it just has no cover we could resolve, like a
- * home-dubbed tape. Layout lives in the .jcard rules in app/globals.css, which
- * size everything from the container: the same element is a 36px thumbnail, a
- * 176px tile and a 460px sideways tile.
+ * What is there until the cover decodes: an empty slot, then, if the cover is
+ * slow, the record's own printed sleeve. On a good connection nobody sees
+ * either; on a bad one the page is a shelf of sleeves, not a wall of blanks.
+ * Nothing in it moves, and it fades out under the cover.
  */
-function ArtworkFallback({ artist, title }: { artist: string; title: string }) {
-  return (
-    <div
-      role="img"
-      aria-label={`${artist} — ${title}`}
-      className="jcard"
-      style={{ ["--jcard-accent" as string]: jcardAccent(artist.toLowerCase()) }}
-    >
-      <div className="jcard-shell" aria-hidden>
-        <div className="jcard-label">
-          <span className="jcard-initial">{artist.charAt(0).toUpperCase()}</span>
-          <span className="jcard-title">{title}</span>
-          <span className="jcard-artist">{artist}</span>
-        </div>
-        <div className="jcard-window" />
-      </div>
-    </div>
-  );
-}
-
-/**
- * Placeholder shown until the cover decodes: a blank J-card in the deck's own
- * colours, with the spine's fold line. Static on purpose. It used to carry a
- * sweeping sheen so a grid mid-load "looked alive" — sixty animations running
- * at once on a phone, behind images most of which were about to cover them
- * (docs/redesign.md §4.2: nothing moves that the user didn't move). No
- * will-change either: it never animates, so it needs no layer of its own.
- * It fades out under the cover at DUR.base.
- */
-function ArtworkPlaceholder({ show }: { show: boolean }) {
+function ArtworkPlaceholder({ show, artist, title, genre }: { show: boolean; artist: string; title: string; genre?: string | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!show || late || !ref.current) return;
+    let timer = 0;
+    const stop = whenSeen(ref.current, () => {
+      timer = window.setTimeout(() => setLate(true), PATIENCE_MS);
+    });
+    return () => {
+      stop();
+      window.clearTimeout(timer);
+    };
+  }, [show, late]);
   return (
     <span
+      ref={ref}
       aria-hidden
       data-art-placeholder=""
-      className={`pointer-events-none absolute inset-0 transition-opacity duration-base ease-out ${
-        show ? "opacity-100" : "opacity-0"
-      }`}
-      style={{
-        background:
-          "linear-gradient(90deg, transparent 0 14%, rgba(255,255,255,0.045) 14% calc(14% + 1px), transparent calc(14% + 1px)), " +
-          "linear-gradient(135deg, #12121c 0%, #191926 50%, #12121c 100%)",
-      }}
-    />
+      className={`pointer-events-none absolute inset-0 bg-deck-700 transition-opacity duration-base ease-out ${show ? "opacity-100" : "opacity-0"}`}
+    >
+      {late && (
+        <span className="sleeve-late absolute inset-0">
+          <Sleeve artist={artist} title={title} genre={genre} />
+        </span>
+      )}
+    </span>
   );
 }

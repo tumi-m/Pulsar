@@ -178,7 +178,7 @@ function TitleCard({ title, artist, meta, eyebrow, variant, accent }: Required<T
         boxSizing: "border-box",
         padding: SAFE,
         backgroundColor: C.deck900,
-        backgroundImage: `radial-gradient(circle at 78% 46%, rgba(242, 102, 44, 0.16) 0%, rgba(242, 102, 44, 0) 42%), linear-gradient(180deg, ${C.deck800} 0%, ${C.deck900} 70%)`,
+        backgroundImage: `radial-gradient(circle at 78% 46%, rgba(255, 95, 31, 0.16) 0%, rgba(255, 95, 31, 0) 42%), linear-gradient(180deg, ${C.deck800} 0%, ${C.deck900} 70%)`,
         fontFamily: CARD_FONT.sans,
         color: C.ink,
       }}

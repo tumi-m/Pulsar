@@ -68,7 +68,7 @@ const config: Config = {
         /* Brushed aluminium: a fine vertical grain over a metal tone. */
         brushed:
           "repeating-linear-gradient(90deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 3px), " +
-          "linear-gradient(180deg, #2a323b 0%, #1a2027 55%, #151b21 100%)",
+          "linear-gradient(180deg, #2a323b 0%, #19202f 55%, #151b21 100%)",
       },
       /* The motion scale (lib/motion.ts DUR / EASE / SPRING_CSS), read from the
          custom properties in app/globals.css so reduced motion can zero them
@@ -143,15 +143,15 @@ const config: Config = {
       boxShadow: {
         /* A lit control, not a neon sign: a tight halo the colour of the part
            itself, over the deep shadow a physical object casts. */
-        sony: "0 0 18px rgba(242,102,44,0.45), 0 0 52px rgba(242,102,44,0.18)",
-        tps: "0 0 18px rgba(78,134,199,0.45), 0 0 52px rgba(78,134,199,0.18)",
-        sport: "0 0 18px rgba(255,206,10,0.45), 0 0 52px rgba(255,206,10,0.18)",
-        vu: "0 0 18px rgba(226,59,46,0.45), 0 0 52px rgba(226,59,46,0.18)",
+        sony: "0 0 18px rgba(255,95,31,0.45), 0 0 52px rgba(255,95,31,0.18)",
+        tps: "0 0 18px rgba(91,147,242,0.45), 0 0 52px rgba(91,147,242,0.18)",
+        sport: "0 0 18px rgba(255,200,22,0.45), 0 0 52px rgba(255,200,22,0.18)",
+        vu: "0 0 18px rgba(240,64,46,0.45), 0 0 52px rgba(240,64,46,0.18)",
         /* A physical key: bezel highlight above, dark well below — and the
            same key while it is held down. */
         key: "inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.5), 0 2px 5px rgba(0,0,0,0.55)",
         keyed: "inset 0 2px 5px rgba(0,0,0,0.65), inset 0 -1px 0 rgba(255,255,255,0.08)",
-        "card-hover": "0 30px 80px rgba(0,0,0,0.8), 0 0 40px rgba(78,134,199,0.10)",
+        "card-hover": "0 30px 80px rgba(0,0,0,0.8), 0 0 40px rgba(91,147,242,0.10)",
       },
     },
   },

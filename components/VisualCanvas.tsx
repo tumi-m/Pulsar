@@ -192,7 +192,7 @@ export function VisualCanvas({
             <div
               className="glass flex items-center gap-0.5 rounded-full border border-white/15 p-0.5"
               style={{
-                background: "rgba(11,13,16,0.66)",
+                background: "rgba(10,12,20,0.66)",
               }}
             >
               {(["video", "live"] as const).map((k) => (

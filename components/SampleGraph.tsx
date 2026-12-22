@@ -47,7 +47,7 @@ interface ChainResponse {
 
 // Walkman palette, ordered so adjacent roles stay distinguishable:
 // transport orange, housing blue, sport yellow, LCD green, VU red, J-card cream.
-const ROLE_COLORS = ["#f2662c", "#4e86c7", "#ffce0a", "#7ed9ae", "#e23b2e", "#efe4cc"];
+const ROLE_COLORS = ["#ff5f1f", "#5b93f2", "#ffc816", "#7ed9ae", "#f0402e", "#f3e6cc"];
 
 const edgeKey = (e: GraphEdge) => `${e.from}>${e.to}`;
 const songKey = (n: { artist: string; title: string }) => `${n.artist}::${n.title}`.toLowerCase();
@@ -761,7 +761,7 @@ export function SampleGraph({
               data-edge={edgeKey(e)}
               d={`M${a.x} ${a.y}L${b.x} ${b.y}`}
               fill="none"
-              stroke="rgba(242,102,44,0.35)"
+              stroke="rgba(255,95,31,0.35)"
               strokeWidth={1.5}
             />
           );
@@ -839,7 +839,7 @@ export function SampleGraph({
 
       {/* loading state */}
       {!ready && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#12161a]/80">
+        <div className="absolute inset-0 flex items-center justify-center bg-[#11151f]/80">
           <Loader2 size={22} className="animate-spin text-sony" />
           <span className="ml-3 text-[13px] font-semibold text-ink/70">
             Tracing sample DNA…
@@ -854,7 +854,7 @@ export function SampleGraph({
             initial={{ opacity: 0, y: reduced ? 0 : 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduced ? 0 : 12 }}
-            className="absolute bottom-3 left-3 right-3 rounded-xl border border-white/[0.12] bg-[#12161a]/90 p-3 md:right-auto md:max-w-sm"
+            className="absolute bottom-3 left-3 right-3 rounded-xl border border-white/[0.12] bg-[#11151f]/90 p-3 md:right-auto md:max-w-sm"
           >
             <p className="truncate text-[13px] font-bold text-ink">{selNode.title}</p>
             <p className="truncate text-[13px] text-ink/70">{selNode.artist}</p>

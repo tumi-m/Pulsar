@@ -9,18 +9,18 @@
  */
 
 export const CARD_COLOR = {
-  deck900: "#0b0d10",
-  deck800: "#12161a",
-  deck700: "#1a2027",
-  deck600: "#252d36",
+  deck900: "#0a0c14",
+  deck800: "#11151f",
+  deck700: "#19202f",
+  deck600: "#232d40",
   chrome700: "#59626b",
   ink: "#edf1f4",
   ink400: "#98a2ab",
   ink600: "#626b74",
-  sony: "#f2662c",
-  tps: "#4e86c7",
-  sport: "#ffce0a",
-  vu: "#e23b2e",
+  sony: "#ff5f1f",
+  tps: "#5b93f2",
+  sport: "#ffc816",
+  vu: "#f0402e",
   lcd: "#7ed9ae",
   /** The dark glass an LCD readout sits behind. */
   lcdWell: "#0c1712",
@@ -28,10 +28,10 @@ export const CARD_COLOR = {
   creamBottom: "#e3d5b4",
   tape: "#3a2a20",
   /** Ink written on a cream J-card. */
-  labelInk: "#12161a",
-  labelInkSoft: "rgba(18, 22, 26, 0.62)",
+  labelInk: "#11151f",
+  labelInkSoft: "rgba(17, 21, 31, 0.62)",
   /** The faint blue rules a J-card gives you to write the tracklist on. */
-  rule: "rgba(78, 134, 199, 0.24)",
+  rule: "rgba(91, 147, 242, 0.24)",
 } as const;
 
 /** Same five, same order, as JCARD_ACCENTS in components/Artwork.tsx. */
