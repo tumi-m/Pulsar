@@ -51,8 +51,7 @@ jobs:
       - run: npm ci
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
-      - name: Build
-        run: npm run build
+      # Builds the site itself, with the music services mocked (playwright.config.ts).
       - name: Run E2E
         run: npx playwright test
       - name: Upload report

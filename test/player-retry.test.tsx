@@ -829,3 +829,59 @@ describe("an address that has run out", () => {
     expect(player.current!.error).toBeNull();
   });
 });
+
+/** On a slow line there is a long wait between play() and a sound, and pause has to work in it. */
+describe("pause while it is still loading", () => {
+  /** play() waits for data that never comes; pause() or a new src turns it down, as a browser does. */
+  const slowLine = () => {
+    let refuse: ((e: Error) => void) | null = null;
+    vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(function (this: HTMLMediaElement) {
+      plays += 1;
+      Object.defineProperty(this, "paused", { value: false, configurable: true });
+      this.dispatchEvent(new Event("play"));
+      return new Promise((_, no) => (refuse = no));
+    });
+    vi.mocked(HTMLMediaElement.prototype.pause).mockImplementation(function (this: HTMLMediaElement) {
+      Object.defineProperty(this, "paused", { value: true, configurable: true });
+      this.dispatchEvent(new Event("pause"));
+      refuse?.(Object.assign(new Error("interrupted"), { name: "AbortError" }));
+      refuse = null;
+    });
+  };
+
+  for (const kept of [true, false]) {
+    it(`stays paused, with nothing wrong (${kept ? "an address we had" : "one just looked up"})`, async () => {
+      slowLine();
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ previewUrl: PREVIEW }), { status: 200 })));
+      if (kept) cachePreview(release.id, PREVIEW);
+      const p: { current: Player | null } = { current: null };
+      render(
+        <PlayerProvider>
+          <Capture into={p} />
+        </PlayerProvider>
+      );
+      await act(async () => {
+        void p.current!.play(release);
+        await new Promise((r) => setTimeout(r, 30));
+      });
+      expect(p.current!.playing).toBe(true);
+      const before = plays;
+      await act(async () => {
+        p.current!.toggle();
+        await new Promise((r) => setTimeout(r, 260));
+      });
+      expect(plays).toBe(before);
+      expect(p.current!.playing).toBe(false);
+      expect(p.current!.error).toBeNull();
+      expect(p.current!.loading).toBe(false);
+      // And play is still play.
+      await act(async () => {
+        p.current!.toggle();
+        await new Promise((r) => setTimeout(r, 30));
+      });
+      expect(plays).toBe(before + 1);
+      expect(p.current!.playing).toBe(true);
+      vi.unstubAllGlobals();
+    });
+  }
+});

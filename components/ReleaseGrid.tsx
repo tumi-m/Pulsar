@@ -569,14 +569,15 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     // dispatches pulsar-search or pulsar-close-detail anymore.)
     // The now-playing bar can send the user into the album sheet, or straight
     // into the artist's discography, for whatever is currently playing.
-    let discography: ReturnType<typeof setTimeout> | null = null;
     // Requests, so one made on another page opens on arrival here.
     const offOpen = onRequest("pulsar-open-release", openRelease);
     const offDiscography = onRequest("pulsar-open-discography", (r) => {
       openRelease(r);
       // Let the detail sheet swap to this record before asking it to show the
       // discography; one that is still loading takes the request when it mounts.
-      discography = setTimeout(() => request("pulsar-show-discography"), 60);
+      // Not called off below: these listeners are put up again whenever what they
+      // call changes, and the press that asked for this has only been made once.
+      setTimeout(() => request("pulsar-show-discography"), 60);
     });
     window.addEventListener("pulsar-collection-change", onChange);
     window.addEventListener("pulsar-format-change", onFormat);
@@ -589,7 +590,6 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       offSurvey();
       offOpen();
       offDiscography();
-      if (discography) clearTimeout(discography);
     };
   }, [freezeTaste, openRelease, openSurvey]);
 

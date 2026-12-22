@@ -456,6 +456,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   // are allowed. Runs once, and never touches src after that so it can't
   // interrupt real playback.
   const unlockedRef = useRef(false);
+  /**
+   * Somebody pressed pause. A play() still waiting for its data is rejected by
+   * that, exactly as a cold element rejects one, and both start again after a
+   * refusal: on a slow line pause was undone a moment later. Cleared whenever
+   * something is asked to play.
+   */
+  const heldRef = useRef(false);
+  const hold = useCallback(() => {
+    heldRef.current = true;
+    audioRef.current?.pause();
+  }, []);
   /** Bumped whenever a real source is assigned, invalidating an in-flight prime. */
   const primeTokenRef = useRef(0);
 
@@ -657,6 +668,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // the shared request id invalidates any stale continuation, and the
       // lookup itself is aborted.
       const reqId = ++reqIdRef.current;
+      heldRef.current = false;
       abortRef.current?.abort();
       abortRef.current = null;
       leaveService();
@@ -680,11 +692,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.play().catch(async () => {
         // Superseded by a newer press (its new src aborted this play): leave
         // the element to that one.
-        if (reqId !== reqIdRef.current) return;
+        if (reqId !== reqIdRef.current || heldRef.current) return;
         await unlockAudio();
+        if (reqId !== reqIdRef.current || heldRef.current) return;
         await audio.play().catch((err) => {
           // A sound that didn't load is the error event's to deal with.
-          if (reqId !== reqIdRef.current || audio.error) return;
+          if (reqId !== reqIdRef.current || heldRef.current || audio.error) return;
           setError(describePlayFailure(audio, err));
           setPlaying(false);
           setStarting(null);
@@ -723,6 +736,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       const audio = audioRef.current;
       if (!audio) return;
       const reqId = ++reqIdRef.current;
+      heldRef.current = false;
       leaveService();
       setCurrent(release);
       setStarting(release.id);
@@ -782,8 +796,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           // One retry: on a cold element the src may not be ready on the first
           // attempt even when permission is fine.
           await new Promise((r) => setTimeout(r, 140));
+          if (reqId !== reqIdRef.current || heldRef.current) return;
           await audio.play().catch((err) => {
-            if (reqId === reqIdRef.current && !audio.error) {
+            if (reqId === reqIdRef.current && !heldRef.current && !audio.error) {
               setError(describePlayFailure(audio, err));
               setPlaying(false);
               setStarting(null);
@@ -1152,23 +1167,25 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         if (audio.paused) {
+          heldRef.current = false;
           // This is also where the Retry button lands. It used to swallow the
           // rejection, so a failed retry changed nothing on screen, and a
           // successful one left the error pinned under a playing track.
           audio.play().then(
             () => setError(null),
             (err) => {
+              if (heldRef.current) return;
               setError(describePlayFailure(audio, err));
               setPlaying(false);
             }
           );
-        } else audio.pause();
+        } else hold();
         return;
       }
 
       await lookup(release, record, unlocking);
     },
-    [beginJump, lookup, playUrl, syncInfo, unlockAudio, viaService]
+    [beginJump, hold, lookup, playUrl, syncInfo, unlockAudio, viaService]
   );
 
   const playAt = useCallback(
@@ -1249,10 +1266,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (ctxRef.current?.state === "suspended") ctxRef.current.resume().catch(() => {});
-    if (!audio.paused) {
-      audio.pause();
-      return;
-    }
+    if (!audio.paused) return hold();
+    heldRef.current = false;
     // This tap IS a user activation, so prime first if we never managed to —
     // that is exactly the state someone is in when they've been told to tap
     // play again.
@@ -1260,6 +1275,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       audio.play().then(
         () => setError(null),
         (err) => {
+          // Pressed again before it had anything to play.
+          if (heldRef.current) return;
           // Never swallow this. Swallowing it is why tapping again appeared to
           // do nothing whatsoever: the element had no source, play() rejected,
           // and the failure went into an empty catch.
@@ -1268,7 +1285,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       );
     });
-  }, [hasAudioRef, unlockAudio]);
+  }, [hasAudioRef, hold, unlockAudio]);
 
   // Shuffle: when ON, previews stop looping so "ended" can advance; a bounded
   // list gets a fixed permutation (current first). Turning it OFF resumes the
@@ -1398,7 +1415,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       pause: () => {
         if (engineRef.current) return engineRef.current.pause();
         const audio = audioRef.current;
-        if (audio && !audio.paused) audio.pause();
+        if (audio && !audio.paused) hold();
       },
       stop,
       seekTo: (s: number) => {
@@ -1409,7 +1426,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       next,
       previous,
     }),
-    [next, play, previous, stop, toggle]
+    [hold, next, play, previous, stop, toggle]
   );
   useEffect(() => {
     if (!current && !mediaSessionModule) return; // nothing has played yet: don't load it
