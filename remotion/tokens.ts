@@ -4,7 +4,7 @@
  * The video is rendered in three places: the CLI (headless Chrome screenshots),
  * the in-app <Player>, and the browser exporter (@remotion/web-renderer, which
  * re-draws the DOM onto a canvas itself). Nothing here may come from Tailwind or
- * app/globals.css — the CLI bundle never loads them — so the Walkman palette is
+ * app/globals.css — the CLI bundle never loads them — so the palette is
  * restated as literals. Keep them in step with the custom properties in
  * app/globals.css; test/remotion-props.test.ts checks the accents against
  * components/Artwork.tsx.
@@ -28,59 +28,50 @@ export const CARD_EXIT_SECONDS = 0.34;
 export const RECAP_BED = "sfx/recap-bed.mp3";
 
 export const COLOR = {
-  deck900: "#0a0c14",
-  deck800: "#11151f",
-  deck700: "#19202f",
-  deck600: "#232d40",
-  chrome300: "#bac2c9",
-  chrome500: "#8b949d",
-  chrome700: "#59626b",
-  ink: "#edf1f4",
-  ink400: "#98a2ab",
-  ink600: "#626b74",
-  sony: "#ff5f1f",
-  tps: "#5b93f2",
-  sport: "#ffc816",
-  vu: "#f0402e",
-  lcd: "#7ed9ae",
-  lcdWell: "#0c1712",
-  cream: "#f3e6cc",
-  creamTop: "#f2e9d3",
-  creamBottom: "#e3d5b4",
-  tape: "#3a2a20",
-  hubShadow: "#7a6a55",
-  /** Ink written on a cream J-card. */
-  labelInk: "#11151f",
-  labelInkSoft: "rgba(17, 21, 31, 0.62)",
-  /** The faint blue rules a J-card gives you to write the tracklist on. */
-  rule: "rgba(91, 147, 242, 0.28)",
+  deck900: "#0c0a1d",
+  deck800: "#15112e",
+  deck700: "#1d1846",
+  ink: "#f6f1ff",
+  inkSoft: "rgba(246, 241, 255, 0.84)",
+  sony: "#ffab8f",
+  tps: "#a99bff",
+  sport: "#ffdf9e",
+  vu: "#ff6f91",
+  lcd: "#8fe6e0",
+  cream: "#fdf3e6",
+  creamBottom: "#f1e0cb",
+  tape: "#4a2c22",
+  /** Ink written on a tape's paper. */
+  labelInk: "#15112e",
+  labelInkSoft: "rgba(21, 17, 46, 0.62)",
+  /** The faint lines you write on. */
+  rule: "rgba(98, 90, 133, 0.28)",
 } as const;
 
 /**
  * Same five accents, same order, as JCARD_ACCENTS in components/Artwork.tsx:
- * with the same hash and seed (accentFor in props.ts), a record's stripe in
- * the video is the one its cassette has in the app. (Not imported: that file
- * pulls in next/image, which the CLI bundle cannot resolve.)
+ * with the same hash and seed (accentFor in props.ts), a record is the colour
+ * it has in the app. (Not imported: that file pulls in next/image, which the
+ * CLI bundle cannot resolve.)
  */
 export const ACCENTS = [COLOR.sony, COLOR.tps, COLOR.sport, COLOR.lcd, COLOR.vu] as const;
 
 /*
- * In the app, next/font publishes Inter and Space Mono as --font-body and
- * --font-mono on <html>, and both the Player and the web renderer run inside
- * that document. The CLI has no such variables, so the fallback names are the
- * @fontsource faces remotion/fonts.ts registers.
+ * The three cuts remotion/faces.ts loads from public/fonts, wherever the video
+ * is drawn. After them, the app's own face for the scripts they lack.
  */
-export const FONT = "var(--font-body, 'Inter'), 'Inter', system-ui, sans-serif";
-export const MONO = "var(--font-mono, 'Space Mono'), 'Space Mono', ui-monospace, monospace";
+const REST = "var(--font-body, system-ui), system-ui, sans-serif";
+export const FONT = `'Pulsar Text', ${REST}`;
+export const WIDE = `'Pulsar Wide', ${REST}`;
+export const HAND = `'Pulsar Hand', ${REST}`;
 
-/* Layout, in composition pixels. Key text stays 80px+ from the sides and
-   100px+ from the top and bottom (the remotion-create layout guidance). */
+/* Layout, in composition pixels. Key text stays 90px+ from the sides and
+   100px+ from the top and bottom, clear of what a phone draws over a Story. */
 export const SAFE_X = 90;
-export const CARD_WIDTH = 820;
-/**
- * Cover (820) + J-card with a two-line 88px title (~356) ends at ~1472: clear
- * of the deck. fit.ts keeps every title within that block (test-enforced).
- */
-export const CARD_TOP = 274;
-export const DECK_TOP = 1490;
-export const DECK_HEIGHT = 320;
+export const COVER_SIZE = 760;
+export const COVER_LEFT = 90;
+export const COVER_TOP = 262;
+/** The title starts here; its two lines, the artist and the year end by ~1400. */
+export const TITLE_TOP = 1092;
+/** The tape, afloat in front of the record at the foot of the frame. */
+export const TAPE = { left: 260, top: 1452, width: 560, height: 352 } as const;

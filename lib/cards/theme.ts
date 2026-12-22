@@ -2,36 +2,34 @@
  * Pulsar — card palette.
  *
  * Satori draws outside the app: no Tailwind, no app/globals.css custom
- * properties, so the Walkman palette is restated as literals here. Keep them in
+ * properties, so the palette is restated as literals here. Keep them in
  * step with :root in app/globals.css (the same values remotion/tokens.ts
  * restates for the video). test/cards.test.ts checks the J-card accents against
  * components/Artwork.tsx, which is where a record's stripe colour is decided.
  */
 
 export const CARD_COLOR = {
-  deck900: "#0a0c14",
-  deck800: "#11151f",
-  deck700: "#19202f",
-  deck600: "#232d40",
-  chrome700: "#59626b",
-  ink: "#edf1f4",
-  ink400: "#98a2ab",
-  ink600: "#626b74",
-  sony: "#ff5f1f",
-  tps: "#5b93f2",
-  sport: "#ffc816",
-  vu: "#f0402e",
-  lcd: "#7ed9ae",
-  /** The dark glass an LCD readout sits behind. */
-  lcdWell: "#0c1712",
-  creamTop: "#f2e9d3",
-  creamBottom: "#e3d5b4",
+  deck900: "#0c0a1d",
+  deck800: "#15112e",
+  deck700: "#1d1846",
+  deck600: "#2f2762",
+  chrome700: "#625a85",
+  ink: "#f6f1ff",
+  ink400: "#aca4cb",
+  ink600: "#736b98",
+  sony: "#ffab8f",
+  tps: "#a99bff",
+  sport: "#ffdf9e",
+  vu: "#ff6f91",
+  lcd: "#8fe6e0",
+  creamTop: "#fdf3e6",
+  creamBottom: "#f1e0cb",
   tape: "#3a2a20",
-  /** Ink written on a cream J-card. */
-  labelInk: "#11151f",
-  labelInkSoft: "rgba(17, 21, 31, 0.62)",
-  /** The faint blue rules a J-card gives you to write the tracklist on. */
-  rule: "rgba(91, 147, 242, 0.24)",
+  /** Ink written on a tape's paper. */
+  labelInk: "#15112e",
+  labelInkSoft: "rgba(21, 17, 46, 0.62)",
+  /** The faint lines you write on. */
+  rule: "rgba(98, 90, 133, 0.28)",
 } as const;
 
 /** Same five, same order, as JCARD_ACCENTS in components/Artwork.tsx. */
@@ -57,4 +55,4 @@ export function cardAccent(artist: string): string {
 }
 
 /** Font family names registered with Satori by lib/cards/fonts.ts. */
-export const CARD_FONT = { sans: "Inter", mono: "Space Mono" } as const;
+export const CARD_FONT = { wide: "Archivo Wide", sans: "Archivo", hand: "Covered By Your Grace" } as const;

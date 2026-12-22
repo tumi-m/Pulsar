@@ -1,9 +1,9 @@
 /**
- * Fitting card text to the J-card by what will actually fit on it.
+ * Fitting a record's title and artist to the lines there are for them.
  *
  * A character cap alone was the wrong measure: "The Rise and Fall of Ziggy
  * Stardust and the Spiders from Mars" is under the 64-character data bound but
- * three lines at the smallest size, so the label's overflow:hidden quietly
+ * three lines at the smallest size, so the block's overflow:hidden quietly
  * dropped "SPIDERS FROM MARS" with nothing to show text was missing. Text is
  * now laid out ahead of time — glyph advances, greedy word wrap — and what
  * still doesn't fit is cut at a word and ends on an ellipsis.
@@ -11,19 +11,17 @@
  * Why a table instead of measuring: the CLI, the Player and the web renderer
  * all lay text out in their own document, and the CLI bundle may not have the
  * fonts registered when this runs, so measuring a live node would be measuring
- * the wrong thing. Inter's advances are fixed by the font file; these are its
- * uppercase advances (cards are textTransform: uppercase) in thousandths of an
- * em, measured from the @fontsource woff2 files remotion/fonts.ts registers —
- * the same outlines next/font serves the app. Kerning only ever tightens
- * uppercase Inter (by ~1% on a typical title), so the sum of advances is a
+ * the wrong thing. Advances are fixed by the font file; these are Archivo's, in
+ * thousandths of an em, read from the two cuts in public/fonts that
+ * remotion/faces.ts loads. Kerning mostly tightens, so the sum of advances is a
  * slight overestimate, which is the safe side to be wrong on.
  */
 
-const GLYPHS = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`{|}~ÆÐØÞŒ…’‘“”–—·•€×¡¿«»";
+const GLYPHS = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ÆÐØÞŒæðøþßœı…’‘“”–—·•€×¡¿«»";
 // prettier-ignore
-const ADVANCE_900 = [199, 381, 625, 662, 666, 1044, 695, 372, 388, 388, 608, 693, 373, 475, 373, 412, 711, 452, 646, 669, 702, 646, 675, 595, 679, 675, 373, 378, 693, 693, 693, 601, 1059, 795, 668, 748, 723, 613, 584, 754, 750, 291, 596, 759, 565, 956, 770, 775, 656, 787, 668, 666, 687, 722, 795, 1082, 786, 775, 694, 388, 412, 388, 500, 493, 401, 505, 405, 505, 693, 1047, 781, 775, 697, 1029, 1119, 353, 353, 625, 610, 500, 1000, 373, 398, 700, 693, 381, 601, 726, 726];
+const ADVANCE_300 = [340, 269, 318, 717, 611, 1042, 831, 157, 322, 322, 431, 700, 265, 416, 265, 304, 731, 629, 715, 726, 680, 724, 729, 648, 736, 729, 265, 265, 700, 700, 700, 639, 1291, 877, 872, 953, 936, 871, 778, 1016, 936, 314, 655, 852, 668, 1068, 937, 1027, 836, 1027, 894, 845, 772, 914, 816, 1138, 898, 808, 805, 282, 304, 282, 700, 592, 223, 696, 686, 674, 686, 700, 364, 686, 667, 237, 235, 627, 237, 1074, 667, 704, 686, 686, 386, 611, 385, 667, 587, 840, 620, 587, 595, 296, 294, 296, 700, 1305, 936, 1027, 839, 1611, 1165, 704, 704, 686, 738, 1200, 237, 779, 256, 256, 425, 425, 625, 1250, 418, 374, 747, 700, 269, 639, 575, 575];
 // prettier-ignore
-const ADVANCE_700 = [237, 338, 552, 649, 655, 1016, 672, 339, 377, 377, 559, 679, 334, 468, 334, 388, 674, 431, 630, 646, 676, 622, 649, 582, 651, 649, 334, 343, 679, 679, 679, 560, 1016, 747, 662, 740, 722, 607, 587, 750, 747, 281, 584, 719, 565, 932, 762, 771, 648, 777, 657, 655, 667, 732, 747, 1038, 738, 731, 664, 377, 388, 377, 487, 476, 365, 469, 372, 469, 679, 1022, 760, 771, 669, 1018, 1002, 311, 311, 540, 532, 500, 1000, 334, 474, 685, 679, 338, 560, 660, 660];
+const ADVANCE_500 = [205, 282, 407, 582, 524, 958, 710, 227, 356, 356, 407, 630, 288, 333, 288, 296, 574, 547, 571, 575, 566, 573, 575, 564, 575, 574, 315, 315, 630, 630, 630, 595, 1002, 695, 702, 725, 731, 674, 611, 795, 734, 274, 571, 677, 552, 846, 734, 785, 667, 785, 722, 670, 612, 728, 659, 938, 683, 666, 635, 316, 296, 316, 630, 495, 197, 550, 579, 532, 579, 554, 293, 573, 573, 238, 236, 528, 238, 860, 573, 583, 579, 579, 346, 524, 305, 572, 516, 740, 529, 516, 503, 372, 245, 372, 630, 999, 731, 785, 684, 1215, 894, 589, 583, 576, 622, 942, 238, 901, 258, 258, 435, 435, 500, 1000, 333, 407, 580, 630, 282, 595, 560, 560];
 
 function table(advances: readonly number[]): Map<string, number> {
   const m = new Map<string, number>();
@@ -31,14 +29,14 @@ function table(advances: readonly number[]): Map<string, number> {
   return m;
 }
 
-const TABLES = { 900: table(ADVANCE_900), 700: table(ADVANCE_700) } as const;
+const TABLES = { 300: table(ADVANCE_300), 500: table(ADVANCE_500) } as const;
 
 /** CJK, kana, Hangul and full-width forms are a full em in any font that has them. */
 const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/u;
 /** Anything else unknown (Greek, Cyrillic, symbols, emoji): wider than all but M and W. */
-const UNKNOWN_EM = 0.85;
+const UNKNOWN_EM = 0.92;
 
-export type Face = { weight: 700 | 900; letterSpacingEm: number };
+export type Face = { weight: 300 | 500; letterSpacingEm: number };
 
 function charEm(ch: string, glyphs: Map<string, number>): number {
   const known = glyphs.get(ch);
@@ -50,11 +48,11 @@ function charEm(ch: string, glyphs: Map<string, number>): number {
   return WIDE.test(ch) ? 1 : UNKNOWN_EM;
 }
 
-/** Width of `text` as drawn uppercase in `face`, in ems (letter-spacing included). */
+/** Width of `text` as drawn in `face`, in ems (letter-spacing included). */
 export function textWidthEm(text: string, face: Face): number {
   const glyphs = TABLES[face.weight];
   let em = 0;
-  for (const ch of text.toUpperCase()) em += charEm(ch, glyphs) + face.letterSpacingEm;
+  for (const ch of text) em += charEm(ch, glyphs) + face.letterSpacingEm;
   return em;
 }
 
@@ -123,10 +121,10 @@ export function truncateToFit(text: string, fits: (candidate: string) => boolean
   return byChar || "…";
 }
 
-/* ── the J-card's two lines of type ─────────────────────────────── */
+/* ── a record's two lines of type ───────────────────────────────── */
 
-/** The J-card's text column: the 820px card less 44px of padding a side. */
-export const LABEL_TEXT_WIDTH = 820 - 2 * 44;
+/** The text column under a cover: the frame less a safe margin a side. */
+export const LABEL_TEXT_WIDTH = 1080 - 2 * 90;
 /**
  * Headroom for what a table can't see — sub-pixel layout, a renderer that
  * rounds differently. Kerning already leaves ~1% in hand, and with every
@@ -136,20 +134,18 @@ export const LABEL_TEXT_WIDTH = 820 - 2 * 44;
  */
 const SAFETY = 0.98;
 
-export const TITLE_FACE: Face = { weight: 900, letterSpacingEm: 0.005 };
-export const TITLE_LINE_HEIGHT = 1.02;
+export const TITLE_FACE: Face = { weight: 300, letterSpacingEm: -0.04 };
+export const TITLE_LINE_HEIGHT = 1.06;
 /**
- * Title sizes, largest first. 104px only for a title that fits on one line;
- * the smallest size gets a third line because three lines of 52px are still
- * shorter than two of 88px, the block the card layout is budgeted for (see
- * CARD_TOP in tokens.ts).
+ * Title sizes, largest first. The biggest only for a title that fits on one
+ * line; the smallest gets a third line because three of 56px are no taller than
+ * two of 84px, the block the layout is budgeted for (see TITLE_TOP in tokens.ts).
  */
 export const TITLE_STEPS: readonly { fontSize: number; maxLines: number }[] = [
-  { fontSize: 104, maxLines: 1 },
-  { fontSize: 88, maxLines: 2 },
-  { fontSize: 72, maxLines: 2 },
-  { fontSize: 60, maxLines: 2 },
-  { fontSize: 52, maxLines: 3 },
+  { fontSize: 112, maxLines: 1 },
+  { fontSize: 84, maxLines: 2 },
+  { fontSize: 70, maxLines: 2 },
+  { fontSize: 56, maxLines: 3 },
 ];
 
 export type FittedTitle = { text: string; fontSize: number; maxLines: number };
@@ -164,9 +160,9 @@ export function fitTitle(title: string, width: number = LABEL_TEXT_WIDTH): Fitte
   return { text, ...last };
 }
 
-export const ARTIST_FACE: Face = { weight: 700, letterSpacingEm: 0.1 };
+export const ARTIST_FACE: Face = { weight: 500, letterSpacingEm: 0 };
 /** One line under the title; a long name steps down before it is cut. */
-export const ARTIST_SIZES = [44, 38, 32, 28] as const;
+export const ARTIST_SIZES = [46, 40, 34] as const;
 
 export type FittedArtist = { text: string; fontSize: number };
 

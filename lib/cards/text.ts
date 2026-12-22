@@ -51,8 +51,8 @@ export function clip(value: unknown, max: number): string {
 
 /** "1 RECORD" / "12 RECORDS" / "EMPTY CRATE" — the LCD readout on the card. */
 export function recordCount(total: number): string {
-  if (total <= 0) return "EMPTY CRATE";
-  return `${total} RECORD${total === 1 ? "" : "S"}`;
+  if (total <= 0) return "Nothing in it yet";
+  return `${total} record${total === 1 ? "" : "s"}`;
 }
 
 /**

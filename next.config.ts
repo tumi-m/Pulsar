@@ -6,9 +6,9 @@ const nextConfig: NextConfig = {
   // without them and every card is a 500.
   outputFileTracingIncludes: {
     "/api/card": [
-      "./node_modules/@fontsource/inter/files/inter-*-700-normal.woff",
-      "./node_modules/@fontsource/inter/files/inter-*-900-normal.woff",
-      "./node_modules/@fontsource/space-mono/files/space-mono-*-normal.woff",
+      "./node_modules/@fontsource/inter/files/inter-*-400-normal.woff",
+      "./lib/cards/fonts/*.ttf",
+      "./public/cards/*.jpg",
     ],
   },
   images: {

@@ -235,6 +235,7 @@ describe("recapPropsFromReleases", () => {
       artworkUrl: "/api/artwork?artist=Kendrick%20Lamar&title=Title%200%20(feat.%20Someone)",
       artworkFallbackUrl: null,
       year: "2024",
+      genre: props.records[0].genre,
     });
     expect(props.withAudio).toBe(true);
   });

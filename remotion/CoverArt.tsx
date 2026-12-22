@@ -21,7 +21,7 @@ export function CoverArt({ record, size, radius = 0 }: { record: NormalizedRecor
   if (failed.chain !== chain) setFailed({ chain, count: 0 });
   const src = sources[failed.chain === chain ? failed.count : 0];
 
-  if (!src) return <GeneratedCover title={record.title} artist={record.artist} size={size} />;
+  if (!src) return <GeneratedCover record={record} size={size} radius={radius} />;
   return (
     <Img
       // A fresh element per source, so each gets its own load (and delayRender).

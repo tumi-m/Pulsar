@@ -13,7 +13,7 @@ import { MAX_RECORDS } from "./tokens";
  * restated because the config file is no thing to pull into a client chunk.
  * test/remotion-export.test.ts holds the two lists together with Next's own
  * matcher, so a host added there and not here fails the build's tests rather
- * than quietly turning that host's covers into cassettes.
+ * than quietly turning that host's covers into printed ones.
  */
 export const IMAGE_HOSTS = [
   "i.scdn.co",
@@ -57,7 +57,7 @@ export function isOptimizableImage(url: string): boolean {
  *   2. /api/artwork, the iTunes lookup, keyed on the raw title as there —
  *      only as a fallback, since it answers 404 when it isn't confident and
  *      can find a different edition;
- *   3. (in the composition) the generated cassette.
+ *   3. (in the composition) the sleeve the site prints for it.
  *
  * A stored URL on a host next/image won't serve skips straight to (2).
  */
@@ -72,7 +72,7 @@ export function recapArtwork(r: Pick<Release, "artist" | "title" | "artwork_url"
     return { artworkUrl: stored, artworkFallbackUrl: stored.startsWith("/api/") ? null : proxy };
   }
   if (isOptimizableImage(stored)) {
-    // w=828: the next/image width nearest the 820px card; q=75 is next/image's own default.
+    // w=828: the next/image width nearest the 760px cover; q=75 is next/image's own default.
     return { artworkUrl: `/_next/image?url=${encodeURIComponent(stored)}&w=828&q=75`, artworkFallbackUrl: proxy };
   }
   return { artworkUrl: proxy, artworkFallbackUrl: null };
@@ -88,6 +88,7 @@ export function recapPropsFromReleases(crateName: string, releases: readonly Rel
       artist: r.artist,
       ...recapArtwork(r),
       year: r.release_date,
+      genre: r.genre,
     })),
   };
 }

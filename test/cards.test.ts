@@ -99,8 +99,8 @@ describe("release title card", () => {
   }, 20_000);
 
   it("defaults the eyebrow by variant and keeps a custom one short", () => {
-    expect(normalizeTitle({ title: "a", artist: "b" }).eyebrow).toBe("NEW RELEASE");
-    expect(normalizeTitle({ title: "a", artist: "b", variant: "outro" }).eyebrow).toBe("OUT NOW");
+    expect(normalizeTitle({ title: "a", artist: "b" }).eyebrow).toBe("New release");
+    expect(normalizeTitle({ title: "a", artist: "b", variant: "outro" }).eyebrow).toBe("Now on Pulsar");
     expect(normalizeTitle({ title: "a", artist: "b", eyebrow: "x".repeat(99) }).eyebrow.length).toBe(CARD_LIMITS.eyebrow);
   });
 });
@@ -179,7 +179,7 @@ describe("glyph coverage", () => {
     ttf.writeUInt32BE(cmap.length, 24);
     cmap.copy(ttf, 28);
     expect(fontCodePoints(ttf)).toEqual(fontCodePoints(woff));
-    const woff2 = readFileSync(path.join(process.cwd(), FONT_FILES[0].file.replace(/\.woff$/, ".woff2")));
+    const woff2 = readFileSync(path.join(process.cwd(), FONT_FILES.find((f) => f.file.endsWith(".woff"))!.file.replace(/\.woff$/, ".woff2")));
     expect(() => fontCodePoints(woff2)).toThrow(/WOFF2/);
   });
 
@@ -211,9 +211,9 @@ describe("card text helpers", () => {
   });
 
   it("formats the count and the filename", () => {
-    expect(recordCount(0)).toBe("EMPTY CRATE");
-    expect(recordCount(1)).toBe("1 RECORD");
-    expect(recordCount(12)).toBe("12 RECORDS");
+    expect(recordCount(0)).toBe("Nothing in it yet");
+    expect(recordCount(1)).toBe("1 record");
+    expect(recordCount(12)).toBe("12 records");
     expect(cardFilename("Late Night / Tapes!")).toBe("late-night-tapes-pulsar.png");
     expect(cardFilename("Кино 夜")).toBe("кино-夜-pulsar.png");
     expect(cardFilename("!!!")).toBe("crate-pulsar.png");
@@ -244,9 +244,9 @@ describe("card text helpers", () => {
 });
 
 describe("card fonts ship with the function", () => {
-  it("every face exists and is a WOFF (Satori can't read WOFF2)", () => {
+  it("every face exists and is a TTF or WOFF (Satori can't read WOFF2)", () => {
     for (const { file } of FONT_FILES) {
-      expect(file.endsWith(".woff")).toBe(true);
+      expect(file).toMatch(/\.(woff|ttf)$/);
       expect(existsSync(path.join(process.cwd(), file))).toBe(true);
     }
   });
@@ -255,8 +255,9 @@ describe("card fonts ship with the function", () => {
     const globs = nextConfig.outputFileTracingIncludes?.["/api/card"] ?? [];
     const toRe = (g: string) =>
       new RegExp(`^${g.replace(/^\.\//, "").replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*")}$`);
-    for (const { file } of FONT_FILES) {
-      expect(globs.some((g) => toRe(g).test(file))).toBe(true);
+    for (const file of [...FONT_FILES.map((f) => f.file), "public/cards/sky-crate.jpg", "public/cards/sky-title.jpg"]) {
+      expect(existsSync(path.join(process.cwd(), file)), file).toBe(true);
+      expect(globs.some((g) => toRe(g).test(file)), file).toBe(true);
     }
   });
 });

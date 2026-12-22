@@ -62,7 +62,7 @@ export function preloadCrateVideo(): void {
 
 /** The 9:16 preview frame: sized to the sheet's height, never wider than it. */
 export const PREVIEW_BOX = {
-  className: "mx-auto mt-3 overflow-hidden rounded-xl border border-white/10 bg-deck shadow-key",
+  className: "mx-auto mt-3 overflow-hidden rounded-[20px] bg-deck ring-1 ring-white/10",
   style: { width: "min(100%, calc(50dvh * 9 / 16))", aspectRatio: "9 / 16" },
 } as const;
 
@@ -71,8 +71,8 @@ export function VideoSheetHeader({ title, meta, onClose }: { title: string; meta
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-[13px] font-semibold text-ink-400">Video</p>
-        <p className="mt-0.5 truncate text-[15px] font-bold text-ink">{title} · Crate recap</p>
+        <p className="text-[13px] font-medium text-ink-400">Video</p>
+        <p className="mt-0.5 truncate text-[15px] font-semibold text-ink">{title}</p>
         <p className="mt-0.5 font-mono text-[13px] text-ink-400">{meta}</p>
       </div>
       <button
@@ -133,13 +133,12 @@ export function CrateVideoFrame({ crateName, releases, onClose }: CrateVideoProp
       <motion.div
         ref={dialogRef}
         role="dialog"
-        aria-label="Crate recap video"
+        aria-label="Crate video"
         initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         exit={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
         transition={reduce ? { duration: DUR.instant } : { type: "spring", stiffness: 460, damping: 34 }}
-        className="absolute inset-x-3 bottom-3 top-16 z-20 overflow-y-auto overscroll-contain rounded-2xl border border-chrome-700/60 bg-deck-800 p-4 sm:inset-x-4 sm:top-20"
-        style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.3), 0 24px 60px rgba(0,0,0,0.6)" }}
+        className="absolute inset-x-3 bottom-3 top-16 z-20 overflow-y-auto overscroll-contain panel-sky rounded-[28px] p-4 shadow-[0_26px_70px_rgb(4_2_16/0.6)] ring-1 ring-ink/10 sm:inset-x-4 sm:top-20"
       >
         {Contents ? (
           <Contents crateName={crateName} releases={releases} onClose={onClose} />
@@ -149,7 +148,7 @@ export function CrateVideoFrame({ crateName, releases, onClose }: CrateVideoProp
             <div {...PREVIEW_BOX}>
               {failed ? (
                 <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center">
-                  <p className="text-[13px] font-semibold text-ink">
+                  <p className="text-[13px] font-medium text-ink">
                     Couldn&apos;t load the video maker
                   </p>
                   <p className="text-[13px] leading-relaxed text-ink-400">
@@ -158,13 +157,13 @@ export function CrateVideoFrame({ crateName, releases, onClose }: CrateVideoProp
                   <button
                     data-dialog-autofocus
                     onClick={() => setFailed(false)}
-                    className="flex min-h-11 w-full max-w-[12rem] items-center justify-center gap-1.5 rounded-[10px] border border-[#b84516] bg-transport text-[13px] font-semibold text-deck shadow-key active:translate-y-px active:shadow-keyed"
+                    className="flex min-h-11 w-full max-w-[12rem] items-center justify-center gap-1.5 rounded-[18px] border border-[#e58a77] bg-transport text-[13px] font-medium text-deck shadow-key active:translate-y-px active:shadow-keyed"
                   >
                     <RotateCcw size={13} /> Try again
                   </button>
                   <button
                     onClick={onClose}
-                    className="flex min-h-11 w-full max-w-[12rem] items-center justify-center rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
+                    className="flex min-h-11 w-full max-w-[12rem] items-center justify-center rounded-[18px] border border-chrome-700/70 bg-deck-600 text-[13px] font-medium text-ink shadow-key active:translate-y-px active:shadow-keyed"
                   >
                     Close
                   </button>
@@ -173,7 +172,7 @@ export function CrateVideoFrame({ crateName, releases, onClose }: CrateVideoProp
                 <div role="status" className="flex h-full flex-col items-center justify-center gap-3">
                   <span
                     aria-hidden
-                    className="h-7 w-7 animate-spin rounded-full border-2 border-chrome-700 border-t-sony motion-reduce:animate-none"
+                    className="h-7 w-7 animate-spin rounded-full border-2 border-chrome-700 border-t-peach motion-reduce:animate-none"
                   />
                   <p className="font-mono text-[13px] text-ink-400">Loading preview…</p>
                 </div>

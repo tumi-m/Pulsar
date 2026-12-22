@@ -3,6 +3,7 @@
 // compiles JSX itself), and tsx would otherwise fall back to React.createElement
 // with no React in scope when scripts/motion/build-cards.tsx imports this.
 import { renderSvg, type Fix } from "./render";
+import { cardSky } from "./sky";
 import { CARD_LIMITS, clip, recordCount } from "./text";
 import { CARD_COLOR as C, CARD_FONT, cardAccent } from "./theme";
 
@@ -10,11 +11,11 @@ import { CARD_COLOR as C, CARD_FONT, cardAccent } from "./theme";
  * The crate share card: 1080×1350 (4:5, the portrait size Instagram and most
  * feeds show uncropped).
  *
- * The crate is drawn as what it would be on a shelf — a pile of cassettes seen
- * from the spine, each one cream and ruled like the J-cards in the app, with
- * the record's stripe colour at one end, its title in heavy capitals and the
- * artist beneath. The pile is slightly uneven on purpose: tapes stacked by
- * hand never line up, and a perfectly straight column reads as a table.
+ * The site's own night, with the crate afloat over the record: a pile of
+ * cassettes seen from the spine, each one's paper filled in by hand, in the
+ * colour that record has in the app. The pile is slightly uneven on purpose:
+ * tapes stacked by hand never line up, and a perfectly straight column reads
+ * as a table.
  *
  * Satori lays this out with Yoga (flexbox only, no grid), so every element
  * with more than one child says display:flex explicitly.
@@ -34,34 +35,37 @@ export interface CrateCardInput {
   total?: number;
 }
 
-const PAD_X = 72;
-const STACK_W = CRATE_CARD_SIZE.width - PAD_X * 2;
+const PAD_X = 84;
+const STACK_W = 800;
 /** Height the pile may take; a full 8-tape pile uses all of it. */
-const STACK_MAX_H = 664;
-const STACK_GAP = 10;
+const STACK_MAX_H = 700;
+const STACK_GAP = 7;
 
-/** Fewer tapes, bigger tapes — a 2-record crate shouldn't be two slivers. */
+/** Fewer tapes, bigger tapes: a 2-record crate shouldn't be two slivers. */
 function spineHeight(n: number): number {
   if (n <= 0) return 0;
-  return Math.round(Math.min(150, (STACK_MAX_H - STACK_GAP * (n - 1)) / n));
+  return Math.round(Math.min(132, (STACK_MAX_H - STACK_GAP * (n - 1)) / n));
 }
 
 /** Text fitting by length: a short crate name can be poster-sized. */
 function nameSize(name: string): number {
   const n = name.length;
-  return n <= 12 ? 124 : n <= 20 ? 104 : n <= 34 ? 86 : 72;
+  return n <= 10 ? 138 : n <= 15 ? 108 : n <= 30 ? 92 : 74;
 }
 
-/** Hand-stacked: a few pixels and a fraction of a degree, alternating. */
+/** A long title is written smaller, before it runs out of paper. */
+export const handSize = (title: string, most: number) => Math.round(most * Math.max(0.68, Math.min(1, 21 / Math.max(1, title.length))));
+
+/** Hand-stacked: a few pixels and a fraction of a degree, never twice the same. */
 const NUDGE = [
-  { x: -4, r: -0.4 },
-  { x: 6, r: 0.3 },
-  { x: -1, r: -0.15 },
-  { x: 8, r: 0.45 },
-  { x: -6, r: -0.3 },
-  { x: 3, r: 0.2 },
-  { x: -8, r: -0.45 },
-  { x: 4, r: 0.15 },
+  { x: -14, r: -1.1 },
+  { x: 16, r: 0.7 },
+  { x: -4, r: -0.3 },
+  { x: 22, r: 1 },
+  { x: -18, r: -0.6 },
+  { x: 8, r: 0.35 },
+  { x: -10, r: -0.9 },
+  { x: 12, r: 0.5 },
 ];
 
 /** A tape as drawn: its text after the glyph fix, its stripe from before it. */
@@ -69,220 +73,131 @@ interface SpineRecord extends CardRecord {
   accent: string;
 }
 
+const oneLine = { display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } as const;
+
 function Spine({ record, index, height }: { record: SpineRecord; index: number; height: number }) {
   const { accent } = record;
-  const titleSize = Math.round(Math.min(56, height * 0.4));
-  const artistSize = Math.round(Math.min(26, height * 0.21));
   const nudge = NUDGE[index % NUDGE.length];
   return (
     <div
       style={{
         display: "flex",
+        alignItems: "center",
         width: STACK_W,
         height,
         marginTop: index === 0 ? 0 : STACK_GAP,
-        marginLeft: nudge.x,
-        transform: `rotate(${nudge.r}deg)`,
-        borderRadius: 12,
-        overflow: "hidden",
-        // The case: a dark rim around the card, and the shadow it throws on
-        // the tape beneath.
-        border: `3px solid ${C.deck800}`,
-        boxShadow: "0 10px 22px rgba(0, 0, 0, 0.5)",
-        backgroundColor: C.creamTop,
-        backgroundImage: `linear-gradient(180deg, ${C.creamTop} 0%, ${C.creamBottom} 100%)`,
+        boxSizing: "border-box",
+        padding: 7,
+        transform: `translateX(${nudge.x}px) rotate(${nudge.r}deg)`,
+        borderRadius: 16,
+        // The case: its plastic, lit along the top, and the shadow it throws
+        // on the tape beneath.
+        backgroundColor: accent,
+        backgroundImage: "linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 22%, rgba(21, 17, 46, 0) 70%, rgba(21, 17, 46, 0.3) 100%)",
+        boxShadow: "0 14px 26px rgba(21, 17, 46, 0.42)",
       }}
     >
-      {/* The maker's stripe, at the spine's end. */}
-      <div style={{ width: 26, height: "100%", backgroundColor: accent }} />
-      {/* Written on the rules, the way you fill in a J-card: each line of
-          text sits on a faint blue rule that runs the width of the label. */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          flexGrow: 1,
-          minWidth: 0,
-          padding: "0 28px",
-        }}
-      >
-        <div
-          style={{
-            display: "block",
-            paddingBottom: Math.round(height * 0.04),
-            borderBottom: `2px solid ${C.rule}`,
-            fontFamily: CARD_FONT.sans,
-            fontWeight: 900,
-            fontSize: titleSize,
-            lineHeight: 1.02,
-            textTransform: "uppercase",
-            letterSpacing: "0.01em",
-            color: C.labelInk,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        >
-          {record.title}
-        </div>
-        {record.artist ? (
-          <div
-            style={{
-              display: "block",
-              paddingTop: Math.round(height * 0.05),
-              paddingBottom: Math.round(height * 0.03),
-              borderBottom: `2px solid ${C.rule}`,
-              fontFamily: CARD_FONT.sans,
-              fontWeight: 700,
-              fontSize: artistSize,
-              textTransform: "uppercase",
-              letterSpacing: "0.12em",
-              color: C.labelInkSoft,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {record.artist}
-          </div>
-        ) : null}
-      </div>
-      {/* Track number, as you'd write it on the spine. */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
-          justifyContent: "center",
-          width: Math.round(height * 0.9),
-          maxWidth: 104,
-          height: "100%",
-          borderLeft: `2px solid ${C.rule}`,
-          fontFamily: CARD_FONT.mono,
-          fontWeight: 700,
-          fontSize: Math.round(Math.min(30, height * 0.28)),
-          color: C.labelInkSoft,
+          flexGrow: 1,
+          height: height - 14,
+          boxSizing: "border-box",
+          padding: "0 28px 0 0",
+          borderRadius: 10,
+          overflow: "hidden",
+          backgroundColor: C.creamTop,
+          backgroundImage: `linear-gradient(180deg, ${C.creamTop} 0%, ${C.creamBottom} 100%)`,
         }}
       >
-        {String(index + 1).padStart(2, "0")}
+        {/* The maker's stripe, with the tape's number on it. */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 64,
+            flexShrink: 0,
+            height: height - 14,
+            marginRight: 24,
+            backgroundColor: accent,
+            fontFamily: CARD_FONT.sans,
+            fontSize: 24,
+            color: C.labelInk,
+          }}
+        >
+          {index + 1}
+        </div>
+        <div style={{ ...oneLine, flexShrink: 1, minWidth: 0, flexGrow: 1, fontFamily: CARD_FONT.hand, fontSize: handSize(record.title, Math.min(62, height * 0.64)), lineHeight: 1.15, color: C.labelInk }}>
+          {record.title}
+        </div>
+        {record.artist ? (
+          <div style={{ ...oneLine, flexShrink: 0, maxWidth: 250, marginLeft: 22, fontFamily: CARD_FONT.sans, fontSize: 23, color: C.labelInkSoft }}>
+            {record.artist}
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
-function CrateCard({ name, records, total }: { name: string; records: SpineRecord[]; total: number }) {
+function CrateCard({ name, records, total, sky }: { name: string; records: SpineRecord[]; total: number; sky: string }) {
   const height = spineHeight(records.length);
+  const more = total - records.length;
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
+        alignItems: "center",
         width: CRATE_CARD_SIZE.width,
         height: CRATE_CARD_SIZE.height,
         boxSizing: "border-box",
-        padding: `64px ${PAD_X}px 56px`,
+        padding: `64px ${PAD_X}px 0`,
         backgroundColor: C.deck900,
-        // An orange glow off the top corner, like light on the deck's face.
-        backgroundImage: `radial-gradient(circle at 88% 0%, rgba(255, 95, 31, 0.2) 0%, rgba(255, 95, 31, 0) 46%), linear-gradient(180deg, ${C.deck800} 0%, ${C.deck900} 58%)`,
+        backgroundImage: `url(${sky})`,
+        backgroundSize: "100% 100%",
         fontFamily: CARD_FONT.sans,
         color: C.ink,
       }}
     >
-      {/* header: wordmark + side */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <div style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: C.sony, marginRight: 16 }} />
-          <div style={{ fontFamily: CARD_FONT.mono, fontWeight: 700, fontSize: 30, letterSpacing: "0.42em", color: C.ink }}>
-            PULSAR
-          </div>
-        </div>
-        <div style={{ fontFamily: CARD_FONT.mono, fontWeight: 400, fontSize: 22, letterSpacing: "0.28em", color: C.ink400 }}>
-          CRATE · SIDE A
-        </div>
-      </div>
+      <div style={{ display: "flex", fontFamily: CARD_FONT.wide, fontSize: 38, letterSpacing: "-0.03em" }}>Pulsar</div>
 
-      <div style={{ display: "flex", flexGrow: 1, minHeight: 32 }} />
-
-      {/* name + LCD count */}
-      <div style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: records.length > 0 ? 306 : 700, width: "100%" }}>
         <div
           style={{
             display: "block",
-            fontWeight: 900,
+            maxWidth: "100%",
+            fontFamily: CARD_FONT.wide,
             fontSize: nameSize(name),
-            lineHeight: 0.98,
-            letterSpacing: "-0.01em",
-            textTransform: "uppercase",
-            color: C.ink,
+            lineHeight: 1.02,
+            letterSpacing: "-0.045em",
+            textAlign: "center",
             lineClamp: 2,
             wordBreak: "break-word",
           }}
         >
           {name}
         </div>
-        <div style={{ display: "flex", alignItems: "center", marginTop: 30 }}>
-          <div
-            style={{
-              display: "flex",
-              padding: "12px 22px",
-              borderRadius: 12,
-              backgroundColor: C.lcdWell,
-              border: "2px solid rgba(126, 217, 174, 0.28)",
-              fontFamily: CARD_FONT.mono,
-              fontWeight: 700,
-              fontSize: 32,
-              letterSpacing: "0.14em",
-              color: C.lcd,
-            }}
-          >
-            {recordCount(total)}
-          </div>
-          {total > records.length && records.length > 0 ? (
-            <div
-              style={{
-                marginLeft: 22,
-                fontFamily: CARD_FONT.mono,
-                fontWeight: 700,
-                fontSize: 24,
-                letterSpacing: "0.14em",
-                color: C.ink400,
-              }}
-            >
-              {`FIRST ${records.length}`}
-            </div>
-          ) : null}
+        <div style={{ display: "flex", marginTop: 20, fontSize: 30, color: "rgba(246, 241, 255, 0.86)" }}>
+          {recordCount(total)}
         </div>
       </div>
 
       {records.length > 0 ? (
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 44 }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", height: STACK_MAX_H, justifyContent: "center" }}>
           {records.map((r, i) => (
             <Spine key={i} record={r} index={i} height={height} />
           ))}
         </div>
       ) : null}
-
-      <div style={{ display: "flex", flexGrow: 1, minHeight: 32 }} />
-
-      {/* footer */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingTop: 22,
-          borderTop: "2px solid rgba(89, 98, 107, 0.45)",
-        }}
-      >
-        <div style={{ fontFamily: CARD_FONT.mono, fontWeight: 400, fontSize: 20, letterSpacing: "0.3em", color: C.ink600 }}>
-          DUBBED ON PULSAR
+      {records.length > 0 && more > 0 ? (
+        // On the record's own label, above the hole.
+        <div style={{ position: "absolute", left: 0, top: 1172, display: "flex", justifyContent: "center", width: CRATE_CARD_SIZE.width, fontFamily: CARD_FONT.hand, fontSize: 40, lineHeight: 1, color: C.labelInk }}>
+          {`and ${more} more`}
         </div>
-        <div style={{ display: "flex" }}>
-          {[C.sony, C.tps, C.sport, C.lcd, C.vu].map((c) => (
-            <div key={c} style={{ width: 14, height: 14, borderRadius: 7, marginLeft: 10, backgroundColor: c }} />
-          ))}
-        </div>
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -301,8 +216,9 @@ export function normalizeCrate(input: CrateCardInput) {
   return { name: clip(input.name, CARD_LIMITS.name) || "Crate", records, total };
 }
 
-export function renderCrateCard(input: CrateCardInput): Promise<string> {
+export async function renderCrateCard(input: CrateCardInput): Promise<string> {
   const card = normalizeCrate(input);
+  const sky = await cardSky("crate");
   return renderSvg(
     (fix: Fix) => (
       <CrateCard
@@ -316,6 +232,7 @@ export function renderCrateCard(input: CrateCardInput): Promise<string> {
           accent: cardAccent(r.artist),
         }))}
         total={card.total}
+        sky={sky}
       />
     ),
     CRATE_CARD_SIZE,

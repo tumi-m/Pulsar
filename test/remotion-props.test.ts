@@ -3,7 +3,6 @@ import {
   accentFor,
   calculateCrateRecapMetadata,
   clip,
-  initialOf,
   normalizeRecapProps,
   reelAngle,
   reelPack,
@@ -11,7 +10,6 @@ import {
   recapPosterFrame,
   recapTimeline,
   recordIndexAt,
-  secondaryAccentFor,
   slugify,
   yearOf,
   REEL_EMPTY,
@@ -172,12 +170,11 @@ describe("recapPosterFrame", () => {
     for (const fps of [24, 30, 60]) {
       const t = recapTimeline(0, fps);
       const poster = recapPosterFrame(fps);
-      // Intro.tsx: the card lands by 0.7 s, the record count is in by 0.9 s;
-      // the deck is up by 0.5 s.
-      expect(poster).toBeGreaterThanOrEqual(Math.ceil(0.9 * fps));
-      // Deck.tsx: the header starts at intro − 0.25 s; Intro.tsx: the
-      // wordmark starts to leave at exitAt − 0.5 s = intro − 0.6 s.
-      expect(poster).toBeLessThan(t.intro - 0.6 * fps);
+      // Intro.tsx: the last sleeve is in by 1.23 s bar an imperceptible creep,
+      // the words by 0.8 s.
+      expect(poster).toBeGreaterThanOrEqual(Math.ceil(1 * fps));
+      // CrateRecap.tsx: everything starts to leave at intro − 0.1 s.
+      expect(poster).toBeLessThan(t.intro - 0.1 * fps);
       expect(poster).toBeLessThan(recapDurationInFrames(0, fps));
     }
   });
@@ -221,9 +218,6 @@ const appRelease = (artist: string, title: string): Release => ({
 });
 
 describe("look helpers", () => {
-  // The crate panel draws a coverless record with
-  //   jcardAccent(artist.toLowerCase()) and artist.charAt(0).toUpperCase()
-  // (components/DeckWindow.tsx). The video must draw the same tape.
   const shelf = [
     appRelease("Kendrick Lamar", "GNX"),
     appRelease("Charli xcx", "Brat"),
@@ -233,37 +227,17 @@ describe("look helpers", () => {
     appRelease("$uicideboy$", "Long Term Effects of Suffering"),
   ];
 
-  it("gives a coverless record the same stripe and initial as the app's J-card", () => {
+  it("gives a record the colour it has in the app", () => {
     const { records } = normalizeRecapProps(recapPropsFromReleases("Shelf", shelf, false));
     records.forEach((r, i) => {
       const app = shelf[i];
       expect(accentFor(r.artist)).toBe(jcardAccent(app.artist.toLowerCase()));
-      expect(initialOf(r.artist)).toBe(app.artist.charAt(0).toUpperCase());
       expect(ACCENTS).toContain(accentFor(r.artist));
     });
     // and the three sample records the review compared, by name
     expect(accentFor("Kendrick Lamar")).toBe(jcardAccent("kendrick lamar"));
     expect(accentFor("Charli xcx")).toBe(jcardAccent("charli xcx"));
     expect(accentFor("Frank Ocean")).toBe(jcardAccent("frank ocean"));
-  });
-
-  it("gives the cover band a colour other than the stripe, varied by title", () => {
-    for (const artist of ["Kendrick Lamar", "Charli xcx", "a", "b", "c", "d", "e"]) {
-      for (const title of ["GNX", "Brat", "Blonde", "x", "y", "z"]) {
-        expect(secondaryAccentFor(artist, title)).not.toBe(accentFor(artist));
-      }
-    }
-    // one artist's records aren't all the same tape
-    const bands = new Set(["GNX", "DAMN.", "good kid", "Section.80", "untitled", "Mr. Morale"].map((t) => secondaryAccentFor("Kendrick Lamar", t)));
-    expect(bands.size).toBeGreaterThan(1);
-  });
-
-  it("takes the initial as a whole character, or a note when there is none", () => {
-    expect(initialOf("blonde")).toBe("B");
-    expect(initialOf("  frank ocean")).toBe("F");
-    expect(initialOf("1989")).toBe("1");
-    expect(initialOf("𝔊host")).toBe("𝔊"); // an astral letter isn't split into half a surrogate pair
-    expect(initialOf("")).toBe("♪");
   });
 
   it("slugs crate names for filenames", () => {

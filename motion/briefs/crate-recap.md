@@ -19,19 +19,20 @@ promo use. Meant for Stories/Reels/TikTok on a phone.
 
 ## Feeling
 Warm, tactile, a little nostalgic — dubbing a mixtape for a friend. Reference:
-the J-card cassettes in the app.
+the site's own night sky and hand-written tapes (`docs/look.md`).
 
 ## Beats
-- 0–2 s — the crate's own J-card: name and record count.
-- per record — a cassette deals in, its J-card label reads title / artist /
-  year, reels turn, the deck counter ticks.
-- last 2 s — the whole crate in a row, "Made with Pulsar".
+- 0–2 s: the crate's name in the sky, a few of its sleeves adrift around it,
+  a tape with the name written on it below.
+- per record: the sleeve rises out of the dusk, the record slides out of it
+  spinning, its title and artist come up underneath; the tape's reels wind.
+- last 2 s: the whole crate gathered into a wall, its name, "on Pulsar".
 
 ## Constraints
 - Frame-driven only (no CSS animation, no `Date.now()`).
 - Titles of any length: fitted to the card, never cut without an ellipsis.
-- Missing or cross-origin artwork: same-origin proxy, then a generated
-  cassette cover — a browser render must never taint its canvas.
+- Missing or cross-origin artwork: same-origin proxy, then the
+  sleeve the site prints for it: a browser render must never taint its canvas.
 - Not uploaded anywhere; the in-app render stays on the device.
 
 ## Done when

@@ -1,19 +1,41 @@
 {
-  "name": "PULSAR — Daily Music Discovery",
-  "short_name": "PULSAR",
-  "description": "The best new music — every day. Curated by AI across genres.",
+  "name": "Pulsar: music discovery",
+  "short_name": "Pulsar",
+  "description": "A sky full of records: new releases, mixtapes, samples and clips.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#04040a",
-  "theme_color": "#04040a",
+  "background_color": "#0c0a1d",
+  "theme_color": "#0c0a1d",
   "orientation": "portrait-primary",
-  "categories": ["music", "entertainment", "lifestyle"],
+  "categories": [
+    "music",
+    "entertainment",
+    "lifestyle"
+  ],
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

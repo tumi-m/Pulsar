@@ -3,6 +3,8 @@
 // compiles JSX itself), and tsx would otherwise fall back to React.createElement
 // with no React in scope when scripts/motion/build-cards.tsx imports this.
 import { renderSvg, type Fix } from "./render";
+import { handSize } from "./crate-card";
+import { cardSky } from "./sky";
 import { CARD_LIMITS, clip } from "./text";
 import { CARD_COLOR as C, CARD_FONT, cardAccent } from "./theme";
 
@@ -11,9 +13,9 @@ import { CARD_COLOR as C, CARD_FONT, cardAccent } from "./theme";
  *
  * Type on the left, held well inside the title-safe area (text 120px+ from
  * every edge, so nothing is lost to a player's overscan or a platform's UI
- * chrome); on the right, the record's cassette J-card, tilted as if it has
- * just been put down on the deck. The J-card is the same object the app draws
- * for a record without a cover, in the record's own stripe colour.
+ * chrome); on the right, the record on a cassette, afloat over the same night
+ * as everything else, its label filled in by hand and its plastic in the colour
+ * the record has in the app.
  *
  * "intro" opens on what's coming; "outro" closes on where to find it.
  */
@@ -31,237 +33,105 @@ export interface TitleCardInput {
 }
 
 const SAFE = 120;
-const TEXT_W = 1020;
+const TEXT_W = 960;
 
 function titleSize(title: string): number {
   const n = title.length;
-  return n <= 12 ? 176 : n <= 22 ? 140 : n <= 36 ? 112 : 92;
+  return n <= 9 ? 188 : n <= 16 ? 148 : n <= 34 ? 112 : 88;
 }
 
-function JCard({ title, artist, accent }: { title: string; artist: string; accent: string }) {
+const oneLine = { display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } as const;
+
+/** One reel: tape wound on a white hub with six teeth. */
+function Reel({ wound }: { wound: number }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        width: 600,
-        height: 384,
-        padding: 22,
-        boxSizing: "border-box",
-        borderRadius: 26,
-        transform: "rotate(-5deg)",
-        backgroundImage: `linear-gradient(160deg, #262e37 0%, #181d23 55%, #101317 100%)`,
-        boxShadow: "0 40px 80px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12)",
-      }}
-    >
-      {/* the label */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          flexGrow: 1,
-          borderRadius: 14,
-          overflow: "hidden",
-          backgroundImage: `linear-gradient(180deg, ${C.creamTop} 0%, ${C.creamBottom} 100%)`,
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            height: 48,
-            padding: "0 24px",
-            backgroundColor: accent,
-            fontFamily: CARD_FONT.mono,
-            fontWeight: 700,
-            fontSize: 20,
-            letterSpacing: "0.2em",
-            color: C.labelInk,
-          }}
-        >
-          <div>PULSAR</div>
-          <div>SIDE A</div>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", padding: "18px 26px 0" }}>
-          <div
-            style={{
-              display: "block",
-              paddingBottom: 6,
-              borderBottom: `2px solid ${C.rule}`,
-              fontFamily: CARD_FONT.sans,
-              fontWeight: 900,
-              fontSize: 40,
-              lineHeight: 1.04,
-              textTransform: "uppercase",
-              color: C.labelInk,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {title}
-          </div>
-          <div
-            style={{
-              display: "block",
-              padding: "10px 0 6px",
-              borderBottom: `2px solid ${C.rule}`,
-              fontFamily: CARD_FONT.sans,
-              fontWeight: 700,
-              fontSize: 22,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              color: C.labelInkSoft,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {artist || " "}
-          </div>
-        </div>
-      </div>
-      {/* the window, with the two reels behind it */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-around",
-          height: 84,
-          marginTop: 18,
-          padding: "0 70px",
-          borderRadius: 42,
-          backgroundImage: "linear-gradient(180deg, #07090b, #111519)",
-        }}
-      >
-        {[66, 46].map((size, i) => (
-          <div
-            key={i}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 66,
-              height: 66,
-              borderRadius: 33,
-              backgroundColor: C.tape,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: size * 0.62,
-                height: size * 0.62,
-                borderRadius: size,
-                backgroundColor: C.creamBottom,
-              }}
-            >
-              <div style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.deck900 }} />
-            </div>
-          </div>
-        ))}
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: wound, height: wound, borderRadius: wound, backgroundColor: "#6b4334", backgroundImage: "radial-gradient(circle at 50% 50%, #4a2c22 0%, #7d5140 60%, #5b3729 100%)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 74, height: 74, borderRadius: 74, backgroundColor: C.creamTop }}>
+        <svg width="46" height="46" viewBox="0 0 46 46">
+          <circle cx="23" cy="23" r="22" fill={C.deck700} />
+          {[0, 60, 120, 180, 240, 300].map((a) => (
+            <path key={a} d="M20.5 1h5v8h-5z" fill={C.creamTop} transform={`rotate(${a} 23 23)`} />
+          ))}
+        </svg>
       </div>
     </div>
   );
 }
 
-function TitleCard({ title, artist, meta, eyebrow, variant, accent }: Required<TitleCardInput> & { accent: string }) {
+function Tape({ title, artist, accent }: { title: string; artist: string; accent: string }) {
   return (
     <div
       style={{
         display: "flex",
+        width: 640,
+        height: 410,
+        boxSizing: "border-box",
+        padding: 26,
+        borderRadius: 30,
+        transform: "rotate(-6deg)",
+        backgroundColor: accent,
+        backgroundImage: "linear-gradient(165deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 30%, rgba(21, 17, 46, 0.22) 100%)",
+        boxShadow: "0 50px 90px rgba(21, 17, 46, 0.5)",
+      }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 588, height: 318, borderRadius: 18, overflow: "hidden", backgroundColor: C.creamTop, backgroundImage: `linear-gradient(180deg, ${C.creamTop} 0%, ${C.creamBottom} 100%)` }}>
+        <div style={{ display: "flex", flexDirection: "column", width: "100%", height: 116, boxSizing: "border-box", padding: "12px 34px 0" }}>
+          <div style={{ ...oneLine, width: 520, borderBottom: `2px solid ${C.rule}`, fontFamily: CARD_FONT.hand, height: 66, fontSize: handSize(title, 60), lineHeight: 1.1, color: C.labelInk }}>{title}</div>
+          <div style={{ ...oneLine, width: 520, marginTop: 4, fontFamily: CARD_FONT.sans, fontSize: 21, color: C.labelInkSoft }}>{artist || " "}</div>
+        </div>
+        {/* The window, with the two reels behind it. */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: 400, height: 128, boxSizing: "border-box", marginTop: 6, padding: "0 6px", borderRadius: 64, overflow: "hidden", backgroundColor: C.deck800 }}>
+          <Reel wound={186} />
+          <Reel wound={112} />
+        </div>
+        <div style={{ display: "flex", flexGrow: 1 }} />
+        <div style={{ width: 588, height: 14, backgroundColor: accent }} />
+        <div style={{ width: 588, height: 8 }} />
+        <div style={{ width: 588, height: 14, backgroundColor: accent, opacity: 0.55 }} />
+        <div style={{ width: 588, height: 10 }} />
+      </div>
+    </div>
+  );
+}
+
+function TitleCard({ title, artist, meta, eyebrow, accent, sky }: Required<TitleCardInput> & { accent: string; sky: string }) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
         width: TITLE_CARD_SIZE.width,
         height: TITLE_CARD_SIZE.height,
         boxSizing: "border-box",
-        padding: SAFE,
+        padding: `0 ${SAFE}px 90px`,
         backgroundColor: C.deck900,
-        backgroundImage: `radial-gradient(circle at 78% 46%, rgba(255, 95, 31, 0.16) 0%, rgba(255, 95, 31, 0) 42%), linear-gradient(180deg, ${C.deck800} 0%, ${C.deck900} 70%)`,
+        backgroundImage: `url(${sky})`,
+        backgroundSize: "100% 100%",
         fontFamily: CARD_FONT.sans,
         color: C.ink,
       }}
     >
-      <div style={{ display: "flex", flexDirection: "column", width: TEXT_W, height: "100%" }}>
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <div style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.sony, marginRight: 18 }} />
-          <div style={{ fontFamily: CARD_FONT.mono, fontWeight: 700, fontSize: 34, letterSpacing: "0.42em" }}>PULSAR</div>
+      <div style={{ display: "flex", flexDirection: "column", width: TEXT_W }}>
+        <div style={{ display: "flex", fontSize: 32, color: "rgba(246, 241, 255, 0.86)" }}>{eyebrow}</div>
+        <div
+          style={{
+            display: "block",
+            marginTop: 22,
+            fontFamily: CARD_FONT.wide,
+            fontSize: titleSize(title),
+            lineHeight: 1.02,
+            letterSpacing: "-0.045em",
+            lineClamp: 2,
+            wordBreak: "break-word",
+          }}
+        >
+          {title}
         </div>
-
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flexGrow: 1 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              fontFamily: CARD_FONT.mono,
-              fontWeight: 700,
-              fontSize: 30,
-              letterSpacing: "0.3em",
-              color: accent,
-            }}
-          >
-            <div style={{ width: 48, height: 6, marginRight: 20, backgroundColor: accent }} />
-            <div>{eyebrow}</div>
-          </div>
-          <div
-            style={{
-              display: "block",
-              marginTop: 28,
-              fontWeight: 900,
-              fontSize: titleSize(title),
-              lineHeight: 0.96,
-              letterSpacing: "-0.015em",
-              textTransform: "uppercase",
-              lineClamp: 2,
-              wordBreak: "break-word",
-            }}
-          >
-            {title}
-          </div>
-          <div
-            style={{
-              display: "block",
-              marginTop: 30,
-              fontWeight: 700,
-              fontSize: 54,
-              letterSpacing: "0.04em",
-              textTransform: "uppercase",
-              color: C.ink400,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {artist}
-          </div>
-          {meta ? (
-            <div
-              style={{
-                display: "block",
-                marginTop: 22,
-                fontFamily: CARD_FONT.mono,
-                fontWeight: 400,
-                fontSize: 28,
-                letterSpacing: "0.16em",
-                color: C.ink600,
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {meta}
-            </div>
-          ) : null}
-        </div>
-
-        <div style={{ display: "flex", fontFamily: CARD_FONT.mono, fontSize: 24, letterSpacing: "0.3em", color: C.ink600 }}>
-          {variant === "outro" ? "FIND IT ON PULSAR" : "MUSIC DISCOVERY · PULSAR"}
-        </div>
+        <div style={{ ...oneLine, marginTop: 26, fontSize: 48 }}>{artist}</div>
+        {meta ? <div style={{ ...oneLine, marginTop: 14, fontSize: 28, color: "rgba(246, 241, 255, 0.8)" }}>{meta}</div> : null}
       </div>
-
-      <div style={{ display: "flex", flexGrow: 1, alignItems: "center", justifyContent: "flex-end" }}>
-        <JCard title={title} artist={artist} accent={accent} />
+      <div style={{ display: "flex", flexGrow: 1, justifyContent: "flex-end" }}>
+        <Tape title={title} artist={artist} accent={accent} />
       </div>
     </div>
   );
@@ -273,13 +143,14 @@ export function normalizeTitle(input: TitleCardInput): Required<TitleCardInput> 
     title: clip(input.title, CARD_LIMITS.title) || "Untitled",
     artist: clip(input.artist, CARD_LIMITS.artist),
     meta: clip(input.meta, CARD_LIMITS.meta),
-    eyebrow: clip(input.eyebrow, CARD_LIMITS.eyebrow).toUpperCase() || (variant === "outro" ? "OUT NOW" : "NEW RELEASE"),
+    eyebrow: clip(input.eyebrow, CARD_LIMITS.eyebrow) || (variant === "outro" ? "Now on Pulsar" : "New release"),
     variant,
   };
 }
 
-export function renderTitleCard(input: TitleCardInput): Promise<string> {
+export async function renderTitleCard(input: TitleCardInput): Promise<string> {
   const card = normalizeTitle(input);
+  const sky = await cardSky("title");
   return renderSvg(
     (fix: Fix) => (
       <TitleCard
@@ -291,6 +162,7 @@ export function renderTitleCard(input: TitleCardInput): Promise<string> {
         // From the artist before fix(), which may have dashed it: the J-card
         // keeps the stripe the record has in the app.
         accent={cardAccent(card.artist)}
+        sky={sky}
       />
     ),
     TITLE_CARD_SIZE,

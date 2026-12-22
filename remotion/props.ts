@@ -24,9 +24,11 @@ export type RecapRecord = {
   title: string;
   artist: string;
   artworkUrl?: string | null;
-  /** Tried when artworkUrl fails, before the generated cassette (the app's chain). */
+  /** Tried when artworkUrl fails, before the printed sleeve (the app's chain). */
   artworkFallbackUrl?: string | null;
   year?: string | null;
+  /** Decides the colours of a printed sleeve, as it does on the site. */
+  genre?: string | null;
 };
 
 export type CrateRecapProps = {
@@ -51,6 +53,7 @@ export type NormalizedRecord = {
   artworkUrl: string | null;
   artworkFallbackUrl: string | null;
   year: string | null;
+  genre: string | null;
 };
 
 export type NormalizedRecapProps = {
@@ -101,6 +104,7 @@ export function normalizeRecapProps(input: Partial<CrateRecapProps> | null | und
       artworkUrl: artworkOf(r.artworkUrl),
       artworkFallbackUrl: artworkOf(r.artworkFallbackUrl),
       year: yearOf(r.year),
+      genre: clip(r.genre, 40) || null,
     }))
     // A record with neither a title nor an artist has nothing to put on a card.
     .filter((r) => r.title || r.artist)
@@ -155,14 +159,13 @@ export function recapDurationInFrames(recordCount: number, fps: number = RECAP_F
 
 /**
  * A frame to show while the video isn't playing — the Player's poster under
- * reduced motion, where it doesn't autoplay. Frame 0 is the first frame of
- * the entrance (the title card still below the frame, the deck not yet in);
- * by 1 s the intro has settled in both forms: the card has landed, its name
- * and record count are in, the deck is up, and the header (from intro −
- * 0.25 s) hasn't started.
+ * reduced motion, where it doesn't autoplay. Frame 0 is an empty sky; by 1.2 s
+ * the opening has settled in both forms: the crate's name and count are in, the
+ * sleeves hang around them, the tape is up, and nothing has begun to leave
+ * (from intro − 0.1 s).
  */
 export function recapPosterFrame(fps: number = RECAP_FPS): number {
-  return Math.round(1 * fps);
+  return Math.round(1.2 * fps);
 }
 
 /** Which record the header's counter shows at `frame` (1-based), or 0 outside the records. */
@@ -191,33 +194,12 @@ export function hashString(seed: string): number {
 }
 
 /**
- * The J-card stripe for a record, seeded on the artist exactly as the app's
- * cassette fallback is (jcardAccent(artist.toLowerCase()) in
- * components/Artwork.tsx), so a coverless record is the same tape in the
- * video as in the crate panel — and an artist's records share a stripe.
+ * A record's own colour, seeded on the artist exactly as the app does it
+ * (jcardAccent(artist.toLowerCase())), so its label is the colour in the video
+ * that its tape is everywhere else.
  */
 export function accentFor(artist: string): string {
   return ACCENTS[hashString(artist.toLowerCase()) % ACCENTS.length];
-}
-
-/**
- * The cover's diagonal band: never the stripe's colour, and varied by title
- * so two records by one artist are still two different tapes.
- */
-export function secondaryAccentFor(artist: string, title: string): string {
-  const first = hashString(artist.toLowerCase()) % ACCENTS.length;
-  const offset = 1 + (hashString(title.toLowerCase()) % (ACCENTS.length - 1));
-  return ACCENTS[(first + offset) % ACCENTS.length];
-}
-
-/**
- * The big initial on a generated cover: the artist's first character, as the
- * app's J-card prints it (artist.charAt(0).toUpperCase()) — but a whole code
- * point, so an emoji or astral letter isn't cut in half.
- */
-export function initialOf(name: string): string {
-  const first = [...name.trim()][0];
-  return first ? first.toUpperCase() : "♪";
 }
 
 export function slugify(name: string): string {

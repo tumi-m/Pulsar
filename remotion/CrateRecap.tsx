@@ -1,17 +1,19 @@
 import { useMemo } from "react";
 import { Audio } from "@remotion/media";
 import { AbsoluteFill, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { Backdrop, Deck, Header } from "./Deck";
+import { useFaces } from "./faces";
 import { Intro } from "./Intro";
 import { Outro } from "./Outro";
 import { normalizeRecapProps, recapTimeline, type CrateRecapProps } from "./props";
 import { RecordCard } from "./RecordCard";
+import { Header, Sky } from "./Sky";
+import { Tape } from "./Tape";
 import { COLOR, FONT, RECAP_BED } from "./tokens";
 
 /**
- * Crate Recap — a vertical video of a crate: a title card, each record dealt
- * in as a cassette J-card, and a "Made with Pulsar" sign-off, over a deck whose
- * reels wind the whole way through.
+ * Crate Recap: a vertical video of a crate. Its name in the sky, each record
+ * rising out of the dusk in turn, and all of them together at the end, over a
+ * tape whose reels wind the whole way through.
  *
  * Rendered three ways from this one component: `npm run motion:render` (CLI),
  * the <Player> preview in the crate panel, and "Download video" in the browser
@@ -29,6 +31,7 @@ export function CrateRecap(input: CrateRecapProps) {
   // renderer pass props straight through, and Studio can edit them into any
   // shape, so normalise here too — it is idempotent.
   const { crateName, records, withAudio, totalRecords, reducedMotion } = useMemo(() => normalizeRecapProps(input), [input]);
+  useFaces();
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const t = recapTimeline(records.length, fps);
@@ -37,13 +40,13 @@ export function CrateRecap(input: CrateRecapProps) {
     // Font and colour set here, not inherited: in the app this renders inside
     // Pulsar's document, whose body styles would otherwise leak in.
     <AbsoluteFill style={{ backgroundColor: COLOR.deck900, color: COLOR.ink, fontFamily: FONT, overflow: "hidden" }}>
-      <Backdrop reducedMotion={reducedMotion} />
-      <Header crateName={crateName} timeline={t} reducedMotion={reducedMotion} />
+      <Sky reducedMotion={reducedMotion} />
+      <Header crateName={crateName} timeline={t} />
 
-      <Sequence name="Intro" durationInFrames={t.intro + t.cardExit} premountFor={fps}>
+      <Sequence name="Intro" durationInFrames={t.intro + 2 * t.cardExit} premountFor={fps}>
         <Intro
           crateName={crateName}
-          shown={records.length}
+          records={records}
           total={totalRecords}
           exitAt={t.intro - 0.1 * fps}
           reducedMotion={reducedMotion}
@@ -59,7 +62,7 @@ export function CrateRecap(input: CrateRecapProps) {
           durationInFrames={t.perRecord + t.cardExit}
           premountFor={fps}
         >
-          <RecordCard record={record} index={i} count={records.length} slot={t.perRecord} reducedMotion={reducedMotion} />
+          <RecordCard record={record} index={i} slot={t.perRecord} reducedMotion={reducedMotion} />
         </Sequence>
       ))}
 
@@ -67,7 +70,7 @@ export function CrateRecap(input: CrateRecapProps) {
         <Outro records={records} crateName={crateName} total={totalRecords} reducedMotion={reducedMotion} />
       </Sequence>
 
-      <Deck reducedMotion={reducedMotion} />
+      <Tape crateName={crateName} reducedMotion={reducedMotion} />
 
       {withAudio ? (
         <Audio

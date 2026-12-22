@@ -41,7 +41,7 @@ export function Reel({
           height: tape,
           borderRadius: "50%",
           backgroundColor: COLOR.tape,
-          backgroundImage: "linear-gradient(160deg, #4a3628 0%, #3a2a20 45%, #24190f 100%)",
+          backgroundImage: "linear-gradient(160deg, #8a5a47 0%, #6b4334 45%, #4a2c22 100%)",
         }}
       />
       <div
@@ -60,7 +60,7 @@ export function Reel({
             inset: 0,
             borderRadius: "50%",
             backgroundColor: COLOR.cream,
-            border: `${Math.max(2, Math.round(size * 0.02))}px solid ${COLOR.hubShadow}`,
+            border: `${Math.max(2, Math.round(size * 0.02))}px solid ${COLOR.creamBottom}`,
             boxSizing: "border-box",
           }}
         />
@@ -74,7 +74,7 @@ export function Reel({
               width: tooth.w,
               height: tooth.h,
               borderRadius: tooth.w / 2,
-              backgroundColor: COLOR.deck900,
+              backgroundColor: COLOR.deck700,
               // Out from the centre to just inside the rim.
               transform: `rotate(${deg}deg) translateY(${-(hub / 2 - tooth.h / 2 - size * 0.035)}px)`,
             }}
@@ -92,35 +92,6 @@ export function Reel({
           }}
         />
       </div>
-    </div>
-  );
-}
-
-/** A screw head in a cassette shell's corner. The slot angle varies per tape. */
-export function Screw({ size, slot, style }: { size: number; slot: number; style?: React.CSSProperties }) {
-  return (
-    <div
-      style={{
-        position: "absolute",
-        width: size,
-        height: size,
-        borderRadius: "50%",
-        backgroundColor: "#3a434d",
-        backgroundImage: "linear-gradient(150deg, #5a646e 0%, #2a3139 100%)",
-        ...style,
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          left: size * 0.18,
-          top: size / 2 - 1.5,
-          width: size * 0.64,
-          height: 3,
-          backgroundColor: "#14181c",
-          rotate: `${slot}deg`,
-        }}
-      />
     </div>
   );
 }

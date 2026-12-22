@@ -4,48 +4,40 @@ import type { Font } from "satori";
 import { CARD_FONT } from "./theme";
 
 /**
- * Fonts for Satori, from the installed @fontsource packages — server only.
+ * Fonts for Satori, server only: Archivo and the tapes' handwriting from
+ * ./fonts, and Inter for the scripts those two lack.
  *
- * WOFF, not WOFF2: Satori's font parser reads TTF, OTF and WOFF and nothing
- * else. Each unicode subset is registered under its OWN family name, because
- * Satori uses a single face per name + weight — two subsets both called
- * "Inter" and one of them is simply never consulted — while it does fall back
- * across every registered family, glyph by glyph. So a Cyrillic or Vietnamese
- * title finds its letters without the layout naming every subset.
+ * TTF and WOFF, not WOFF2: Satori's font parser reads nothing else. Each Inter
+ * subset is registered under its OWN family name, because Satori uses a single
+ * face per name + weight (two subsets both called "Inter" and one of them is
+ * simply never consulted), while it does fall back across every registered
+ * family, glyph by glyph. So a Cyrillic or Vietnamese title finds its letters
+ * without the layout naming every subset.
  *
  * Paths are resolved from process.cwd(), the project root under `next start`,
  * Vercel/Netlify functions, tsx and vitest alike. Output file tracing cannot
  * see a computed path, so next.config.ts lists these files in
- * outputFileTracingIncludes for /api/card — add a weight here, add it there.
+ * outputFileTracingIncludes for /api/card: add a face here, add it there.
  */
 
 const INTER_SUBSETS = ["latin", "latin-ext", "cyrillic", "cyrillic-ext", "greek", "greek-ext", "vietnamese"] as const;
-const MONO_SUBSETS = ["latin", "latin-ext", "vietnamese"] as const;
 
 interface FontFile {
   /** Path from the project root. */
   file: string;
   name: string;
-  weight: 400 | 700 | 900;
+  weight: 300 | 400 | 500;
 }
 
-const family = (base: string, subset: string) => (subset === "latin" ? base : `${base} ${subset}`);
-
 export const FONT_FILES: readonly FontFile[] = [
-  ...INTER_SUBSETS.flatMap((s) =>
-    ([700, 900] as const).map((weight) => ({
-      file: `node_modules/@fontsource/inter/files/inter-${s}-${weight}-normal.woff`,
-      name: family(CARD_FONT.sans, s),
-      weight,
-    })),
-  ),
-  ...MONO_SUBSETS.flatMap((s) =>
-    ([400, 700] as const).map((weight) => ({
-      file: `node_modules/@fontsource/space-mono/files/space-mono-${s}-${weight}-normal.woff`,
-      name: family(CARD_FONT.mono, s),
-      weight,
-    })),
-  ),
+  { file: "lib/cards/fonts/Archivo-ExpandedLight.ttf", name: CARD_FONT.wide, weight: 300 },
+  { file: "lib/cards/fonts/Archivo-Medium.ttf", name: CARD_FONT.sans, weight: 500 },
+  { file: "lib/cards/fonts/CoveredByYourGrace.ttf", name: CARD_FONT.hand, weight: 400 },
+  ...INTER_SUBSETS.map((s) => ({
+    file: `node_modules/@fontsource/inter/files/inter-${s}-400-normal.woff`,
+    name: `Inter ${s}`,
+    weight: 400 as const,
+  })),
 ];
 
 let loading: Promise<Font[]> | null = null;

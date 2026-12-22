@@ -1,203 +1,107 @@
 import { Easing, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
-import { COLOR, FONT, MONO, RECAP_WIDTH } from "./tokens";
+import { CoverArt } from "./CoverArt";
+import type { NormalizedRecord } from "./props";
+import { COLOR, FONT, SAFE_X, WIDE } from "./tokens";
 
-const CARD_W = 900;
+/** Where the first few sleeves hang around the name: left, top, size, tilt. */
+const AROUND = [
+  [70, 214, 236, -11],
+  [770, 300, 200, 9],
+  [-60, 1010, 250, 13],
+  [842, 1010, 270, -10],
+  [470, 1160, 176, 7],
+] as const;
 
 /**
- * The title card: one big J-card with the crate's name written on it, the
- * record count beneath — the label you'd write before dubbing the tape.
- * It drops in, holds, and sinks away as the first record deals over it.
- * Under reduced motion it fades in where it lands and fades out in place.
+ * The opening: the crate's name in the sky, and a few of its sleeves already
+ * adrift around it. They part, outward and past the camera, as the first record
+ * rises. Under reduced motion everything fades in and out where it hangs.
  */
 export function Intro({
   crateName,
-  shown,
+  records,
   total,
   exitAt,
   reducedMotion = false,
 }: {
   crateName: string;
-  /** Records in the video. */
-  shown: number;
-  /** Records in the crate (more than `shown` when the crate is over the cap). */
+  records: readonly NormalizedRecord[];
+  /** Records in the crate (more than the video shows when it is over the cap). */
   total: number;
-  /** Local frame at which the card starts to leave. */
+  /** Local frame at which it starts to leave. */
   exitAt: number;
   /** No travel, tilt or zoom: opacity only. */
   reducedMotion?: boolean;
 }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const nameSize = crateName.length <= 10 ? 150 : crateName.length <= 18 ? 120 : crateName.length <= 30 ? 96 : 76;
-  const count =
-    total === 0 ? "EMPTY CRATE" : `${total} RECORD${total === 1 ? "" : "S"}`;
+  const n = crateName.length;
+  const nameSize = n <= 8 ? 190 : n <= 13 ? 142 : n <= 26 ? 122 : 92;
   const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
-  const fade = (from: number, to: number) => interpolate(frame, [from * fps, to * fps], [0, 1], clamp);
-  // The card's movement, or under reduced motion its settled pose: it fades in
-  // where it lands and out where it stands.
-  const card = reducedMotion
-    ? {
-        opacity: interpolate(frame, [0, 0.3 * fps, exitAt, exitAt + 0.34 * fps], [0, 1, 1, 0], clamp),
-      }
-    : {
-        translate: interpolate(frame, [0, 0.7 * fps, exitAt, exitAt + 0.34 * fps], ["0px 1300px", "0px 0px", "0px 0px", "0px -90px"], {
-          easing: [Easing.spring({ damping: 16, stiffness: 110 }), Easing.linear, Easing.bezier(0.4, 0, 1, 1)],
-          ...clamp,
-        }),
-        rotate: interpolate(frame, [0, 0.7 * fps], ["-6deg", "0deg"], {
-          easing: Easing.spring({ damping: 16, stiffness: 110 }),
-          ...clamp,
-        }),
-        scale: interpolate(frame, [exitAt, exitAt + 0.34 * fps], [1, 0.88], {
-          easing: Easing.bezier(0.4, 0, 1, 1),
-          ...clamp,
-          output: "perceptual-scale",
-        }),
-        opacity: interpolate(frame, [exitAt, exitAt + 0.34 * fps], [1, 0], clamp),
-      };
-
+  const leave = interpolate(frame, [exitAt, exitAt + 0.42 * fps], [0, 1], { easing: Easing.bezier(0.4, 0, 1, 1), ...clamp });
+  const words = (from: number) => ({
+    opacity: interpolate(frame, [from * fps, (from + 0.45) * fps, exitAt, exitAt + 0.3 * fps], [0, 1, 1, 0], clamp),
+    translate: reducedMotion
+      ? undefined
+      : `0px ${(interpolate(frame, [from * fps, (from + 0.7) * fps], [36, 0], { easing: Easing.bezier(0.16, 1, 0.3, 1), ...clamp }) - leave * 90).toFixed(2)}px`,
+  });
   return (
     <>
-      {/* wordmark */}
-      <div
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 140,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          gap: 18,
-          fontFamily: MONO,
-          fontWeight: 700,
-          fontSize: 38,
-          letterSpacing: "0.42em",
-          color: COLOR.ink,
-          // Gone before the header fades in over the same strip of screen.
-          opacity: interpolate(frame, [0, 0.3 * fps, exitAt - 0.5 * fps, exitAt - 0.2 * fps], [0, 1, 1, 0], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
-        }}
-      >
-        <div style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: COLOR.sony }} />
-        <span>PULSAR</span>
-      </div>
-
-      <div
-        style={{
-          position: "absolute",
-          left: (RECAP_WIDTH - CARD_W) / 2,
-          top: 330,
-          width: CARD_W,
-          transformOrigin: "50% 100%",
-          ...card,
-          borderRadius: 26,
-          overflow: "hidden",
-          backgroundColor: COLOR.cream,
-          backgroundImage: `linear-gradient(180deg, ${COLOR.creamTop} 0%, ${COLOR.creamBottom} 100%)`,
-          boxShadow: "0 50px 100px rgba(0, 0, 0, 0.6)",
-        }}
-      >
-        <div
-          style={{
-            height: 96,
-            backgroundColor: COLOR.sony,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "0 48px",
-            boxSizing: "border-box",
-            fontFamily: MONO,
-            fontWeight: 700,
-            fontSize: 34,
-            letterSpacing: "0.2em",
-            color: COLOR.labelInk,
-          }}
-        >
-          <span>CRATE RECAP</span>
-          <span>SIDE A</span>
-        </div>
-        <div style={{ position: "relative", padding: "56px 56px 60px", boxSizing: "border-box", minHeight: 640 }}>
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-            <div
-              key={i}
-              style={{
-                position: "absolute",
-                left: 40,
-                right: 40,
-                top: 150 + i * 72,
-                height: 3,
-                backgroundColor: COLOR.rule,
-              }}
-            />
-          ))}
+      {records.slice(0, AROUND.length).map((r, i) => {
+        const [left, top, size, tilt] = AROUND[i];
+        const from = 0.05 + i * 0.07;
+        const near = interpolate(frame, [from * fps, (from + 0.9) * fps], [0, 1], { easing: Easing.bezier(0.16, 1, 0.3, 1), ...clamp });
+        const s = frame / fps + i * 1.7;
+        // Out from the middle of the frame, each its own way.
+        const outX = left + size / 2 - 540;
+        const outY = top + size / 2 - 760;
+        const away = (1 - near) * 0.22 + leave * 0.55;
+        return (
           <div
+            key={i}
             style={{
-              position: "relative",
-              fontFamily: MONO,
-              fontWeight: 700,
-              fontSize: 30,
-              letterSpacing: "0.24em",
-              color: COLOR.labelInkSoft,
-              opacity: fade(0.35, 0.6),
-            }}
-          >
-            TITLE
-          </div>
-          <div
-            style={{
-              position: "relative",
-              marginTop: 18,
-              fontFamily: FONT,
-              fontWeight: 900,
-              fontSize: nameSize,
-              lineHeight: 0.98,
-              textTransform: "uppercase",
-              color: COLOR.labelInk,
-              overflowWrap: "anywhere",
-              opacity: fade(0.4, 0.7),
-              translate: reducedMotion
-                ? undefined
-                : interpolate(frame, [0.4 * fps, 0.8 * fps], ["0px 24px", "0px 0px"], {
-                    easing: Easing.bezier(0.22, 1, 0.36, 1),
-                    ...clamp,
+              position: "absolute",
+              left,
+              top,
+              width: size,
+              height: size,
+              borderRadius: 16,
+              backgroundColor: COLOR.deck700,
+              boxShadow: "0 30px 50px rgba(21, 17, 46, 0.45)",
+              opacity: near * (1 - leave),
+              ...(reducedMotion
+                ? null
+                : {
+                    translate: `${(outX * away).toFixed(2)}px ${(outY * away + Math.sin(s * 0.9) * 8).toFixed(2)}px`,
+                    rotate: `${(tilt + Math.sin(s * 0.7) * 1.6 + (1 - near) * tilt * 0.8).toFixed(3)}deg`,
+                    scale: (0.86 + near * 0.14 + leave * 0.35).toFixed(4),
                   }),
             }}
           >
-            {crateName}
+            <CoverArt record={r} size={size} radius={16} />
           </div>
-          <div
-            style={{
-              position: "relative",
-              marginTop: 44,
-              display: "flex",
-              alignItems: "center",
-              gap: 20,
-              opacity: fade(0.6, 0.9),
-            }}
-          >
-            <div
-              style={{
-                padding: "10px 22px",
-                borderRadius: 12,
-                backgroundColor: COLOR.labelInk,
-                color: COLOR.lcd,
-                fontFamily: MONO,
-                fontWeight: 700,
-                fontSize: 44,
-                letterSpacing: "0.12em",
-              }}
-            >
-              {count}
-            </div>
-            {total > shown ? (
-              <div style={{ fontFamily: MONO, fontWeight: 700, fontSize: 30, color: COLOR.labelInkSoft, letterSpacing: "0.1em" }}>
-                FIRST {shown}
-              </div>
-            ) : null}
-          </div>
+        );
+      })}
+      <div
+        style={{
+          position: "absolute",
+          left: SAFE_X - 20,
+          top: 560,
+          width: 1080 - 2 * (SAFE_X - 20),
+          height: 400,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          textAlign: "center",
+          color: COLOR.ink,
+        }}
+      >
+        <div style={{ fontFamily: WIDE, fontWeight: 300, fontSize: nameSize, lineHeight: 1.04, letterSpacing: "-0.045em", overflowWrap: "anywhere", ...words(0.15) }}>
+          {crateName}
+        </div>
+        <div style={{ marginTop: 26, fontFamily: FONT, fontWeight: 500, fontSize: 44, lineHeight: 1.2, color: COLOR.inkSoft, ...words(0.35) }}>
+          {total === 0 ? "Nothing in it yet" : `${total} record${total === 1 ? "" : "s"}`}
         </div>
       </div>
     </>

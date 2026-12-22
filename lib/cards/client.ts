@@ -136,7 +136,7 @@ export async function shareCrateCard(
 
   if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: `${body.name} — PULSAR` });
+      await navigator.share({ files: [file], title: `${body.name}, on Pulsar` });
       return "shared";
     } catch (err) {
       // Closing the sheet is a choice, not a failure.

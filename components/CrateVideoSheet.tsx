@@ -176,7 +176,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
         signal: controller.signal,
         onProgress: ({ progress, encodedFrames }) =>
           setPhase({ kind: "rendering", progress, frames: encodedFrames }),
-        metadata: { title: `${props.crateName} — Crate Recap`, artist: "Pulsar" },
+        metadata: { title: `${props.crateName}, on Pulsar`, artist: "Pulsar" },
         licenseKey: REMOTION_LICENSE_KEY,
         isProduction: process.env.NODE_ENV === "production",
       });
@@ -203,7 +203,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
         setPhase({ kind: "cancelled" });
         return;
       }
-      console.error("Crate Recap export failed", err);
+      console.error("Crate video export failed", err);
       setPhase({
         kind: "failed",
         message: `The video couldn't be made on this device${err instanceof Error && err.message ? `: ${err.message}` : "."}`,
@@ -219,7 +219,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
   const share = async (blob: Blob, filename: string) => {
     try {
       const file = new File([blob], filename, { type: blob.type });
-      await navigator.share({ files: [file], title: `${props.crateName} — Crate Recap` });
+      await navigator.share({ files: [file], title: `${props.crateName}, on Pulsar` });
     } catch {
       /* dismissed */
     }
@@ -298,21 +298,21 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
           onClick={() => setWithAudio((v) => !v)}
           aria-pressed={withAudio}
           disabled={busy}
-          className="flex min-h-11 items-center justify-between rounded-xl border border-chrome-700/50 bg-deck-700/70 px-3 text-left text-[13px] font-semibold text-ink shadow-key transition-colors hover:bg-deck-600 active:translate-y-px active:shadow-keyed disabled:opacity-50"
+          className="flex min-h-11 items-center justify-between deck-key press-key px-4 text-left text-[14px] font-medium disabled:opacity-50"
         >
           Soundtrack
           <span className="flex items-center gap-2 font-mono text-[13px] text-ink-400">
             {withAudio ? "On" : "Off"}
             <span
               aria-hidden
-              className={`h-2 w-2 rounded-full ${withAudio ? "bg-lcd shadow-[0_0_8px_rgba(126,217,174,0.85)]" : "bg-deck-600 ring-1 ring-chrome-700"}`}
+              className={`h-2 w-2 rounded-full ${withAudio ? "bg-aqua shadow-[0_0_8px_rgba(143,230,224,0.85)]" : "ring-1 ring-ink/45"}`}
             />
           </span>
         </button>
 
         {phase.kind === "rendering" || phase.kind === "checking" ? (
-          <div className="rounded-xl border border-sony/30 bg-deck-700/70 p-3">
-            <div className="flex items-center justify-between text-[13px] font-semibold text-ink">
+          <div className="rounded-xl border border-peach/30 bg-deck-700/70 p-3">
+            <div className="flex items-center justify-between text-[13px] font-medium text-ink">
               <span>{phase.kind === "checking" ? "Checking encoder…" : `Rendering ${Math.round(phase.progress * 100)}%`}</span>
               {phase.kind === "rendering" && (
                 <span className="font-mono text-[13px] font-normal text-ink-400">
@@ -336,7 +336,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
             <button
               ref={cancelRef}
               onClick={cancel}
-              className="mt-3 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
+              className="mt-3 flex min-h-10 w-full items-center justify-center gap-1.5 deck-key press-key text-[14px] font-medium"
             >
               <Square size={11} fill="currentColor" /> Cancel
             </button>
@@ -347,7 +347,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
             data-dialog-autofocus
             onClick={render}
             disabled={!canEncode}
-            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#b84516] bg-transport text-[13px] font-semibold text-deck shadow-key transition-[box-shadow,transform] active:translate-y-px active:shadow-keyed disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex min-h-12 items-center justify-center gap-2 play-key press-key text-[15px] font-medium disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Download size={15} />
             {phase.kind === "done" ? "Render again" : "Download video"}
@@ -360,9 +360,9 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduce ? DUR.instant : DUR.base, ease: EASE.out }}
-            className="rounded-xl border border-lcd/30 bg-lcd/10 p-3"
+            className="rounded-xl border border-aqua/30 bg-aqua/10 p-3"
           >
-            <p className="text-[13px] font-semibold text-lcd">Video ready</p>
+            <p className="text-[13px] font-medium text-aqua">Video ready</p>
             <p className="mt-0.5 truncate font-mono text-[13px] text-ink-400">
               {phase.filename} · {mb(phase.size)}
             </p>
@@ -374,14 +374,14 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
                 ref={saveAgainRef}
                 href={phase.url}
                 download={phase.filename}
-                className="flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
+                className="flex min-h-10 items-center justify-center gap-1.5 deck-key press-key text-[14px] font-medium"
               >
                 <Download size={12} /> Save again
               </a>
               {canShareFile ? (
                 <button
                   onClick={() => share(phase.blob, phase.filename)}
-                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] border border-chrome-700/70 bg-deck-600 text-[13px] font-semibold text-ink shadow-key active:translate-y-px active:shadow-keyed"
+                  className="flex min-h-10 items-center justify-center gap-1.5 deck-key press-key text-[14px] font-medium"
                 >
                   <Share2 size={12} /> Share
                 </button>
@@ -391,7 +391,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
         )}
 
         {(phase.kind === "failed" || !canEncode) && (
-          <p role="alert" className="rounded-xl border border-vu/40 bg-vu/10 px-3 py-2.5 text-[13px] leading-relaxed text-ink">
+          <p role="alert" className="rounded-xl border border-rose/40 bg-rose/10 px-3 py-2.5 text-[13px] leading-relaxed text-ink">
             {phase.kind === "failed"
               ? phase.message
               : "This browser can't encode video (it has no WebCodecs). The preview still plays; to download, use recent Chrome, Edge or Firefox, or Safari 26."}
