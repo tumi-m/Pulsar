@@ -49,6 +49,13 @@ describe("what it chooses", () => {
     expect(readPicks("nonsense", new Set()).ok).toBe(false);
   });
 
+  it("sends albums back for a song from each, once", () => {
+    const albums = { songs: ["Dummy", "Third", "Mezzanine", "Moon Safari", "Bloom"].map((t) => CATALOG.find((r) => r.title === t)!).map((r) => ({ number: number(r.artist, r.title), song: r.title, why: "" })) };
+    expect(readPicks(albums, new Set(), true)).toEqual({ ok: false, errors: [expect.stringMatching(/^Dummy, Mezzanine, Moon Safari, Bloom: those are albums/)] });
+    expect(readPicks(albums, new Set()).ok).toBe(true);
+    expect(readPicks({ songs: [...four, { number: number("Beach House", "Bloom"), song: "Bloom", why: "" }] }, new Set(), true).ok).toBe(true);
+  });
+
   describe("with a model", () => {
     beforeEach(() => {
       _resetMeter();

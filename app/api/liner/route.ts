@@ -20,7 +20,7 @@ export const maxDuration = 200;
 const PER_HOUR = 12;
 const PULSE_MS = 8_000;
 /** Goes up when the writing changes enough to be done again. */
-const EDITION = "2";
+const EDITION = "3";
 const KEEP_S = 180 * 86_400;
 
 type Writing = { done: Promise<LinerNotes | null>; heard: Set<(text: string) => void>; last: string };

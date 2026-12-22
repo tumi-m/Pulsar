@@ -87,9 +87,10 @@ Leave out a paragraph you have nothing certain for. One good paragraph is a page
 - Write like somebody who loves records talking to a friend: plain words, short sentences,
   dry rather than grand. No "journey", "soundscape", "masterclass", "testament",
   "genre-bending", "timeless". No dashes. No lyrics. Don't open with the title or the artist's name.
-- Be most careful with the simplest things: fast or slow, loud or quiet, sung or not,
-  long or short, before or after. Somebody who has the record will know at once, and will
-  believe nothing else you say.
+- Never say how fast or slow anything is: not slow, fast, unhurried, patient, steady or
+  rushing. You get it wrong, and somebody who has the record will know at once and believe
+  nothing else you say. Say what the players do instead. Be nearly as careful with loud and
+  quiet, sung and not, before and after.
 - Only what you are certain of. A name, a year, a studio, a chart place or a story you
   aren't sure about is left out, not guessed at. A sample may only be said if it is in the
   facts. Never say who is in the picture or how they look.
@@ -168,8 +169,7 @@ the record, and the page with every line numbered.
 
 Strike a line if it states something as a fact (a name, a year, a place, who played, how it
 was made, how it did, what it samples, what it influenced) that isn't in what is known and
-that you aren't certain of yourself; if it gets a simple thing wrong, such as calling a fast
-song slow or a loud one quiet (think of how each song it names really goes); if it says how music sounds that nobody could have
+that you aren't certain of yourself; if it says how fast or slow the music is; if it says how music sounds that nobody could have
 heard yet; or if it means nothing once the line before it is gone. Leave opinion and
 description alone when you know the record and they are fair. When in doubt, strike it: a
 shorter page is better than a wrong one. Give the numbers, and why for each.`;
