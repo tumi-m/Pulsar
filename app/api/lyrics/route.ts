@@ -50,10 +50,11 @@ export async function GET(req: NextRequest) {
     // Retry with a cleaned title if the exact match missed.
     const cleaned = cleanTitle(title);
     if (!lyrics && cleaned && cleaned !== title) lyrics = await tryFetch(artist, cleaned);
-    // Found, or genuinely absent: both are stable answers worth caching.
+    // Words don't change; "none yet" does, so it is asked again tomorrow.
+    const seconds = lyrics ? 2_592_000 : 86_400;
     return NextResponse.json(
       { lyrics },
-      { headers: { "Netlify-Vary": "query", "Cache-Control": "public, max-age=2592000", "CDN-Cache-Control": "public, max-age=2592000" } }
+      { headers: { "Netlify-Vary": "query", "Cache-Control": `public, max-age=${seconds}`, "CDN-Cache-Control": `public, max-age=${seconds}` } }
     );
   } catch {
     // The source failed. Say so, and don't let anything cache it.

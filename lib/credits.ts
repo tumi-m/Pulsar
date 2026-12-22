@@ -50,7 +50,7 @@ export function personSlug(name: string): string {
     .toLowerCase()
     .replace(/[‘’'`]/g, "")
     .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "");
 }
 

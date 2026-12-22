@@ -11,6 +11,7 @@
  * The rule the previews follow holds here too: no cover beats the wrong one.
  */
 import { fold } from "./match";
+import { musicbrainz, quoted } from "./musicbrainz";
 import { isCompilation } from "./preview-match";
 import { sameArtist, sameSong } from "./samples-match";
 
@@ -99,10 +100,9 @@ async function deezer(artist: string, title: string, kind: "album" | "track"): P
   });
 }
 
-async function musicbrainz(artist: string, title: string): Promise<CoverHit[]> {
-  const q = (s: string) => `"${s.replace(/["\\]/g, " ")}"`;
-  const query = isCompilation(artist) ? `releasegroup:${q(title)}` : `releasegroup:${q(title)} AND artist:${q(artist)}`;
-  const data = await json(`https://musicbrainz.org/ws/2/release-group?query=${encodeURIComponent(query)}&fmt=json&limit=5`, 6000);
+async function releaseGroups(artist: string, title: string): Promise<CoverHit[]> {
+  const query = isCompilation(artist) ? `releasegroup:${quoted(title)}` : `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`;
+  const data = await musicbrainz<Row>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=5`, Date.now() + 6000);
   return rows(data["release-groups"]).map((r) => ({
     artist: rows(r["artist-credit"]).map((c) => str(c.name)).join(" "),
     names: [str(r.title)],
@@ -114,7 +114,7 @@ async function musicbrainz(artist: string, title: string): Promise<CoverHit[]> {
 const ROUNDS: ((artist: string, title: string) => Promise<CoverHit[]>)[][] = [
   [(a, t) => itunes(a, t, "album"), (a, t) => itunes(a, t, "song")],
   [(a, t) => deezer(a, t, "album"), (a, t) => deezer(a, t, "track")],
-  [musicbrainz],
+  [releaseGroups],
 ];
 
 /**

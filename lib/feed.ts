@@ -14,7 +14,7 @@
  */
 
 import type { Release, ReleaseType, MoodTag } from "./types";
-import { artistMatches } from "./match";
+import { artistMatches, nameKey } from "./match";
 import { boomplaySearchUrl } from "./utils";
 import { GRAMMY_ARTISTS_UNIQUE } from "./grammy-artists";
 import { WORLD_ARTISTS_FLAT } from "./world-artists";
@@ -492,8 +492,7 @@ async function fromGrammyArtists(): Promise<Release[]> {
       if (!hit?.id) continue;
 
       // Guard against a loose match ("Queen" → "Queen Naija").
-      const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (norm(hit.name ?? "") !== norm(name)) continue;
+      if (nameKey(hit.name ?? "") !== nameKey(name)) continue;
 
       // 2) walk the whole discography
       for (let page = 0; page < MAX_PAGES; page++) {
@@ -541,8 +540,7 @@ async function fromWorldArtists(): Promise<Release[]> {
       if (!hit?.id) continue;
 
       // Guard against a loose match ("Can" → "Canserbero").
-      const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
-      if (norm(hit.name ?? "") !== norm(name)) continue;
+      if (nameKey(hit.name ?? "") !== nameKey(name)) continue;
 
       for (let page = 0; page < MAX_PAGES; page++) {
         const albums = (await fetchJSON(

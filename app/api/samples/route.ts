@@ -16,6 +16,7 @@ export const runtime = "nodejs";
  * lib/sample100, and is null for everything outside it. Never estimated.
  */
 
+import { creditName, musicbrainz, quoted } from "@/lib/musicbrainz";
 import { lookupCatalog } from "@/lib/samples-catalog";
 import { lookupTiming } from "@/lib/samples-media";
 import { lookupKey, sameArtist, sameSong } from "@/lib/samples-match";
@@ -23,15 +24,7 @@ import type { RelationRole, SampleRef } from "@/lib/sample-ref";
 
 export type { RelationRole, SampleRef };
 
-const UA = "Pulsar/1.0 ( https://pulsar-ten-sigma.vercel.app )";
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function creditToName(credit: any[]): string | null {
-  if (!Array.isArray(credit)) return null;
-  const name = credit.map((c) => `${c.name ?? c.artist?.name ?? ""}${c.joinphrase ?? ""}`).join("");
-  return name.trim() || null;
-}
-
 /** Map a MusicBrainz relation type + direction to one of our graph roles. */
 function classifyRel(type: string, direction: string): RelationRole | null {
   const t = type.toLowerCase();
@@ -54,6 +47,15 @@ function describe(role: RelationRole, title: string, artist: string | null): str
   }
 }
 
+/** A week for the whole answer; half of one is good for a minute, then it is asked again. */
+const answer = (samples: SampleRef[], whole: boolean) => {
+  const seconds = whole ? 604_800 : 60;
+  return NextResponse.json(
+    { samples, whole },
+    { headers: { "Netlify-Vary": "query", "Cache-Control": `public, max-age=${seconds}`, "CDN-Cache-Control": `public, max-age=${seconds}` } }
+  );
+};
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const artist = searchParams.get("artist")?.slice(0, 200);
@@ -61,8 +63,6 @@ export async function GET(req: NextRequest) {
   if (!artist || !title) {
     return NextResponse.json({ error: "artist and title required" }, { status: 400 });
   }
-
-  const headers = { "User-Agent": UA, Accept: "application/json" };
 
   const samples: SampleRef[] = [];
   const seen = new Set<string>();
@@ -96,13 +96,9 @@ export async function GET(req: NextRequest) {
     //    and relationships are attached per-recording — often to only one.
     //    Checking just the top hit was the main reason coverage looked thin;
     //    we now merge relationships across several.
-    const query = encodeURIComponent(`artist:"${artist}" AND recording:"${title}"`);
-    const searchRes = await fetch(
-      `https://musicbrainz.org/ws/2/recording/?query=${query}&fmt=json&limit=12`,
-      { headers, signal: AbortSignal.timeout(8000), next: { revalidate: 604800 } }
-    );
-    if (!searchRes.ok) throw new Error("mb search failed");
-    const searchData = await searchRes.json();
+    const until = Date.now() + 8000;
+    const query = encodeURIComponent(`artist:${quoted(artist)} AND recording:${quoted(title)}`);
+    const searchData = await musicbrainz<any>(`recording/?query=${query}&fmt=json&limit=12`, until);
     // The search score only says the words are similar. Taking the top hit when
     // nothing scored well is how a song came back with another song's samples,
     // so a recording has to BE the one asked for, or it is not used.
@@ -111,26 +107,24 @@ export async function GET(req: NextRequest) {
         (r: any) =>
           (r.score ?? 0) >= 80 &&
           sameSong(r.title ?? "", title) &&
-          sameArtist(creditToName(r["artist-credit"]) ?? "", artist)
+          sameArtist(creditName(r["artist-credit"]) ?? "", artist)
       )
       .slice(0, 5);
-    if (!targets.length) return NextResponse.json({ samples }); // curated hits still stand
+    if (!targets.length) return answer(samples, true); // curated hits still stand
 
-    // 2) Pull sample/cover/remix relationships from each, in parallel.
+    // 2) Pull sample/cover/remix relationships from each. One it wouldn't
+    //    answer about isn't one with none.
+    let whole = true;
     const relLists = await Promise.all(
-      targets.map(async (rec: any) => {
-        try {
-          const relRes = await fetch(
-            `https://musicbrainz.org/ws/2/recording/${rec.id}?inc=recording-rels+work-rels+artist-credits&fmt=json`,
-            { headers, signal: AbortSignal.timeout(8000), next: { revalidate: 604800 } }
-          );
-          if (!relRes.ok) return [];
-          const d = await relRes.json();
-          return d.relations ?? [];
-        } catch {
-          return [];
-        }
-      })
+      targets.map((rec: any) =>
+        musicbrainz<any>(`recording/${rec.id}?inc=recording-rels+work-rels+artist-credits&fmt=json`, until).then(
+          (d) => (d.relations ?? []) as any[],
+          () => {
+            whole = false;
+            return [];
+          }
+        )
+      )
     );
 
     for (const rel of relLists.flat()) {
@@ -139,7 +133,7 @@ export async function GET(req: NextRequest) {
       if (!role) continue;
       const target = rel.recording ?? rel.work;
       if (!target?.title) continue;
-      const tArtist = creditToName(rel.recording?.["artist-credit"] ?? rel.work?.["artist-credit"]);
+      const tArtist = creditName(rel.recording?.["artist-credit"] ?? rel.work?.["artist-credit"]);
       const year =
         (rel.recording?.["first-release-date"] || rel.begin || "")?.slice(0, 4) || null;
       const attrs: string[] = Array.isArray(rel.attributes) ? rel.attributes : [];
@@ -165,7 +159,8 @@ export async function GET(req: NextRequest) {
               ? lookupTiming(tArtist ?? "", target.title, artist, title)
               : null,
         description: describe(role, target.title, tArtist),
-        mbid: target.id ?? null,
+        // Its cover is looked up by recording: a work's id would find nothing.
+        mbid: rel.recording?.id ?? null,
       });
     }
 
@@ -176,12 +171,9 @@ export async function GET(req: NextRequest) {
     };
     samples.sort((a, b) => order[a.role] - order[b.role]);
 
-    return NextResponse.json(
-      { samples },
-      { headers: { "Netlify-Vary": "query", "Cache-Control": "public, max-age=604800", "CDN-Cache-Control": "public, max-age=604800" } }
-    );
+    return answer(samples, whole);
   } catch {
-    // MusicBrainz unreachable — still return the curated hits.
-    return NextResponse.json({ samples }, { status: 200 });
+    // MusicBrainz wouldn't say: the curated hits still stand.
+    return answer(samples, false);
   }
 }

@@ -1,5 +1,6 @@
 import { getReleases } from "@/lib/supabase";
 import { getLiveFeed } from "@/lib/feed";
+import { recordKey } from "@/lib/match";
 import { HeroSection } from "@/components/HeroSection";
 import { TapeShelf } from "@/components/mixtapes/Tapes";
 import { RoomDoor } from "@/components/room/RoomDoor";
@@ -11,17 +12,9 @@ import type { Release } from "@/lib/types";
 
 export const revalidate = 300; // ISR — revalidate every 5 minutes
 
-// Normalized dedupe key: ignore "(Remastered)", "[Deluxe]", "- Single",
-// punctuation and a leading "the" so the same record never appears twice.
-const norm = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/\(.*?\)|\[.*?\]/g, "")
-    .replace(/\s*-\s*(single|ep|deluxe.*|remaster.*|anniversary.*)$/i, "")
-    .replace(/^the\s+/, "")
-    .replace(/[^a-z0-9]/g, "");
-
-const key = (r: Release) => `${norm(r.artist)}::${norm(r.title)}`;
+// So "(Remastered)", "[Deluxe]", "- Single" and a leading "the" never show the
+// same record twice.
+const key = (r: Release) => recordKey(r.artist, r.title);
 
 /** Merge sources newest-first, removing duplicates (first occurrence wins).
  *  Chart data (popularity) from a dropped duplicate is backfilled onto the

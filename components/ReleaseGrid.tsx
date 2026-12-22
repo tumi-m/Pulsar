@@ -12,6 +12,8 @@ import { SearchBar } from "./SearchBar";
 import { Segmented } from "./Segmented";
 import { FloatingDock } from "./FloatingDock";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
+import { recordKey } from "@/lib/match";
+import { searchLocal } from "@/lib/search";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
 import {
   buildAllSectionHeaders,
@@ -646,6 +648,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   const hasCharts = useMemo(() => releases.some((r) => (r.popularity ?? 0) > 0), [releases]);
 
   const filtered = useMemo(() => {
+    // What the filters let through, of the page's records and the archive's alike.
+    const kept = (r: Release) =>
+      (activeType === "all" || r.type === activeType) && (!activeGenre || genreBucket(r.genre) === activeGenre) && (!activeLabel || r.label === activeLabel);
     let list = releases;
     if (view === "streamed") {
       list = list.filter((r) => (r.popularity ?? 0) > 0).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
@@ -656,30 +661,14 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         .sort((a, b) => b.s - a.s)
         .map(({ r }) => r);
     }
-    if (activeType !== "all") list = list.filter((r) => r.type === activeType);
-    if (activeGenre) list = list.filter((r) => genreBucket(r.genre) === activeGenre);
-    if (activeLabel) list = list.filter((r) => r.label === activeLabel);
-    const q = query.trim().toLowerCase();
-    if (q) {
-      // Local results first…
-      const local = list.filter(
-        (r) =>
-          r.artist.toLowerCase().includes(q) ||
-          r.title.toLowerCase().includes(q) ||
-          (r.genre ?? "").toLowerCase().includes(q) ||
-          (r.label ?? "").toLowerCase().includes(q)
-      );
-      // …then merge in server-only matches (deduped by id) so the deep
-      // catalogue — beyond the homepage payload — is reachable.
-      if (serverResults.length) {
-        const have = new Set(local.map((r) => r.id));
-        const extra = serverResults.filter((r) => !have.has(r.id));
-        list = [...local, ...extra];
-      } else {
-        list = local;
-      }
-    }
-    return list;
+    if (activeType !== "all" || activeGenre || activeLabel) list = list.filter(kept);
+    if (!query.trim()) return list;
+    // The page's own records first, then the archive's, which reaches beyond
+    // them. By record, not id: the two can hold one record under two ids.
+    const local = searchLocal(list, query);
+    if (!serverResults.length) return local;
+    const have = new Set(local.map((r) => recordKey(r.artist, r.title)));
+    return [...local, ...serverResults.filter((r) => kept(r) && !have.has(recordKey(r.artist, r.title)))];
   }, [releases, activeGenre, activeType, activeLabel, view, taste, query, serverResults]);
 
   // The grid's list is the queue a plain play(r) of one of its records adopts

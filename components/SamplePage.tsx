@@ -99,7 +99,7 @@ function writeMark(key: string, mark: SampleMark) {
  * so the same record shows as playing wherever it appears.
  */
 function previewRelease(artist: string, title: string, artwork: string, year: string | null): Release {
-  const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const slug = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-");
   return {
     id: `sample:${slug(artist)}:${slug(title)}`,
     artist,

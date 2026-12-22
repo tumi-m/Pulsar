@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { searchTerms } from "./search";
 import type { Release, AgentRelease } from "./types";
 
 // Chainable no-op stub for build-time static generation (no env vars available)
@@ -230,20 +231,15 @@ export async function releaseExists(artist: string, title: string): Promise<bool
  * /api/search so a query reaches beyond what's currently rendered.
  */
 export async function searchReleases(q: string, limit = 60): Promise<Release[]> {
-  const term = q.trim().slice(0, 120);
-  if (!term) return [];
-  // PostgREST .or() grammar uses commas and parentheses as control characters,
-  // and % / _ are LIKE wildcards. Strip ALL of them: the term is a search
-  // substring, so punctuation carries no signal and a crafted query like
-  // "a),title.eq.pwned(" could otherwise inject extra filter clauses.
-  // (Parentheses are the injection vector — commas split clauses.)
-  const esc = term.replace(/[%_\\,()"']/g, " ").trim();
-  if (!esc) return [];
+  // Nothing the filter's grammar gives a meaning to survives searchTerms: a
+  // crafted "a),title.eq.pwned(" could otherwise add clauses of its own.
+  const terms = searchTerms(q);
+  if (!terms.length) return [];
   const safeLimit = clampLimit(limit, MAX_SEARCH_LIMIT) ?? MAX_SEARCH_LIMIT;
-  const { data, error } = await supabase
-    .from("releases")
-    .select("*")
-    .or(`artist.ilike.%${esc}%,title.ilike.%${esc}%,genre.ilike.%${esc}%`)
+  let found = supabase.from("releases").select("*");
+  // Each word somewhere, all of them present.
+  for (const w of terms) found = found.or(`artist.ilike.%${w}%,title.ilike.%${w}%,genre.ilike.%${w}%`);
+  const { data, error } = await found
     .order("release_date", { ascending: false })
     .limit(safeLimit);
   if (error) return [];
