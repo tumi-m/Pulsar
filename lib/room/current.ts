@@ -16,7 +16,7 @@ import { Spring } from "@/lib/beat/spring";
 import { BANDS, STEP } from "@/lib/beat/analyse";
 import { cap, plate, ring, rounded, turned } from "@/lib/orbit/parts";
 import { canvas, colourTexture, grainTexture } from "@/lib/orbit/textures";
-import { clamp, damp, mix, scrap, sequence, smooth, TAU, type Act, type Feed, type Look, type View } from "./kit";
+import { clamp, damp, mix, ROUND, scrap, sequence, smooth, TAU, type Act, type Feed, type Look, type View } from "./kit";
 
 /** Where each part of the way round begins, 0 to 1. */
 const VIA = 0.26;
@@ -29,17 +29,19 @@ const PATHS = 14;
 const POINTS = 128;
 
 /** Heights when it is open, and when it is shut. */
-const OPEN = { shell: -3.5, board: -2.62, switches: -1.72, numbers: -0.72, sound: 0.14, core: 1.02, driver: 1.86, top: 2.62 };
+const OPEN = { shell: -3.62, board: -2.7, switches: -1.76, numbers: -0.78, sound: 0.1, core: 1.08, driver: 2.12, top: 2.95 };
 const SHUT = { shell: -0.42, board: -0.2, switches: -0.12, numbers: -0.09, sound: -0.06, core: -0.02, driver: 0.02, top: 0.12 };
 type Layer = keyof typeof OPEN;
 const LAYERS = Object.keys(OPEN) as Layer[];
 
 const BODY = { w: 5, d: 3.5 };
+/** How big the core is. */
+const HEART = 0.43;
 const BOARD = { w: 4.4, d: 3, px: 340 };
 
 /** A wire, or a run of copper: any stretch of a path, as a tube. */
 const WIRE_VERT = /* glsl */ `
-uniform sampler2D uPath; uniform float uFrom, uTo, uR;
+uniform sampler2D uPath; uniform float uFrom, uTo, uR, uLead;
 attribute float aPath; attribute vec3 aOff;
 varying vec3 vN, vV; varying float vS;
 vec3 at(float s){ float x = clamp(s, 0.0, 1.0) * ${(POINTS - 1).toFixed(1)}; int i = int(x); int p = int(aPath + 0.5);
@@ -47,7 +49,8 @@ vec3 at(float s){ float x = clamp(s, 0.0, 1.0) * ${(POINTS - 1).toFixed(1)}; int
 void main(){
   float s = mix(uFrom, uTo, uv.x); vS = s;
   vec3 a = at(s); vec3 t = normalize(at(min(uTo, s + 0.012)) - at(max(uFrom, s - 0.012)) + 1e-5);
-  vec3 u = normalize(cross(t, abs(t.y) > 0.9 ? vec3(1,0,0) : vec3(0,1,0))); vec3 v = cross(t, u);
+  // A lead goes up and out and never round, so round is always square to it: nothing to turn over halfway.
+  vec3 u = normalize(cross(t, uLead > 0.5 ? vec3(-a.z, 0.0, a.x) : abs(t.y) > 0.9 ? vec3(1,0,0) : vec3(0,1,0))); vec3 v = cross(t, u);
   float k = uv.y * 6.28318; vec3 n = u * cos(k) + v * sin(k);
   vec4 mv = modelViewMatrix * vec4(a + aOff + n * uR, 1.0);
   vN = normalize(normalMatrix * n); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`;
@@ -101,39 +104,52 @@ void main(){
   gl_FragColor = vec4(c * a + halo, a); }`;
 
 const CORE_FRAG = /* glsl */ `
-uniform vec3 uHot, uCool, uSun; uniform float uGlow, uRound; varying vec3 vN, vV, vP;
+uniform vec3 uHot, uCool, uSun; uniform float uGlow, uRound; varying vec3 vN, vV, vP, vE;
 float h(vec3 p){ p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f); return mix(mix(mix(h(i), h(i+vec3(1,0,0)), f.x), mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y), mix(mix(h(i+vec3(0,0,1)), h(i+vec3(1,0,1)), f.x), mix(h(i+vec3(0,1,1)), h(i+vec3(1,1,1)), f.x), f.y), f.z); }
-void main(){ vec3 n = normalize(vN), v = normalize(vV); float nv = max(dot(n, v), 0.0);
-  float a = uRound * 6.28318; vec3 q = vP * 5.0 + vec3(cos(a), sin(a), cos(a + 2.0)) * 2.2;
-  float c = n3(q) * 0.6 + n3(q * 2.1 + 3.0) * 0.4; float vein = pow(1.0 - abs(c - 0.5) * 2.0, 5.0);
-  vec3 body = mix(uCool * 0.5, uHot, smoothstep(0.1, 1.0, nv)) * (0.35 + 0.5 * c); body += uSun * vein * (0.5 + 1.8 * uGlow);
-  body += uHot * pow(nv, 3.0) * (0.3 + 2.2 * uGlow); body += mix(uCool, vec3(1.0), 0.5) * pow(1.0 - nv, 3.5) * 1.6;
-  body += vec3(1.0) * smoothstep(0.93, 0.97, dot(reflect(-v, n), normalize(vec3(-0.35, 0.85, 0.4)))) * 1.4;
+void main(){ vec3 n = normalize(vN), v = normalize(vV); float nv = max(dot(n, v), 0.0); float a = uRound * 6.28318; vec3 turn = vec3(cos(a), sin(a), cos(a + 2.0)) * 1.6;
+  // A glass ball with weather in it: walk through, front to back, and add up what glows.
+  vec3 p = vP / RADIUS, d = refract(normalize(vP - vE), normalize(vP), 0.72); float far = -2.0 * dot(p, d); vec3 sum = vec3(0.0); float k = far / STEPS; p += d * k * 0.5;
+  for (float i = 0.0; i < STEPS; i++) { float r = length(p); vec3 q = p * 2.3 + turn; q += (n3(q * 1.7 + 5.0) - 0.5) * 1.3; float c = n3(q) * 0.65 + n3(q * 2.3 + 3.0) * 0.35;
+    // Threads of it, reaching from the middle for the glass; and the middle.
+    float thread = pow(1.0 - abs(c - 0.5) * 2.0, 11.0) * smoothstep(1.0, 0.3, r); float heart = exp(-r * r * 11.0);
+    sum += k * (mix(uHot, uCool, smoothstep(0.45, 1.0, r)) * thread * (1.5 + 3.4 * uGlow) + mix(uHot, uSun, 0.6) * heart * (3.0 + 7.0 * uGlow) + uHot * 0.12 * (1.0 - r)); p += d * k; }
+  vec3 body = sum + uHot * 0.05; body += mix(uCool, vec3(1.0), 0.4) * pow(1.0 - nv, 3.2) * 1.5;
+  body += vec3(1.0) * smoothstep(0.93, 0.965, dot(reflect(-v, n), normalize(vec3(-0.35, 0.85, 0.4)))) * 1.6 + uCool * 0.8 * smoothstep(0.86, 0.97, dot(reflect(-v, n), normalize(vec3(-0.9, -0.1, 0.35))));
   gl_FragColor = vec4(body, 1.0); }`;
 
-const RING_VERT = /* glsl */ `
-attribute vec4 aWave; attribute vec4 aLow; attribute vec4 aHigh;
-varying float vA, vK;
-void main(){
-  float age = aWave.x; float a = uv.x * 6.28318; float k = uv.y * 6.28318;
-  // Each is a skein: one thread that says it, and finer ones either side that nearly do.
-  float th = aWave.w; float far = abs(th);
-  float R = 1.0 + 2.5 * (1.0 - exp(-age * 1.15));
-  // The song's own shape at the moment it left, wound once round.
-  float w = aLow.x * sin(a * 3.0 + aWave.z) + aLow.y * sin(a * 5.0 - aWave.z * 1.7) + aLow.z * sin(a * 8.0 + aWave.z * 0.6) + aLow.w * sin(a * 13.0 + 1.0)
-    + 0.4 * (aHigh.x * sin(a * 21.0 + aWave.z) + aHigh.y * sin(a * 34.0) + aHigh.z * sin(a * 48.0 + aWave.z));
-  float sit = (0.4 + 0.6 * smoothstep(0.0, 0.5, age)) * (1.0 - far * 0.2);
-  R += th * (0.02 + 0.03 * age) * (0.4 + 0.6 * aWave.y);
-  R += w * 0.05 * aWave.y * sit; float y = age * 1.75 + w * 0.075 * aWave.y * sit - far * far * 0.012;
-  float thin = (0.0045 + 0.0075 * aWave.y) / (1.0 + far * 0.55);
-  vec3 dir = vec3(cos(a), 0.0, sin(a)); vec3 p = dir * (R + cos(k) * thin) + vec3(0.0, y + sin(k) * thin, 0.0);
-  vK = age; vA = smoothstep(0.0, 0.1, age) * smoothstep(2.5, 0.7, age) * aWave.y / (1.0 + far * far * 0.9);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`;
-const RING_FRAG = `uniform vec3 uHot, uCool; varying float vA, vK; void main(){ vec3 c = mix(uHot, uCool, smoothstep(0.1, 1.5, vK)); gl_FragColor = vec4(c * vA * (1.75 - vK * 0.35), vA); }`;
+/** Seconds a sound can be seen for after it has left. */
+const LASTS = 2.5;
+const PAST = 100;
+/** The horn: every sound still in the air, oldest at the rim, in one piece of silk. */
+const HORN_VERT = /* glsl */ `
+uniform sampler2D uPast; uniform float uAt, uRound; varying float vAge, vA, vLoud, vKick; varying vec3 vN, vV;
+vec4 past(float age, int row){ float x = clamp(age / ${LASTS.toFixed(1)}, 0.0, 1.0) * ${(PAST - 1).toFixed(1)}; int i = int(x); return mix(texelFetch(uPast, ivec2(i, row), 0), texelFetch(uPast, ivec2(min(i + 1, ${PAST - 1}), row), 0), fract(x)); }
+vec3 silk(float a, float age){
+  float t = age / ${LASTS.toFixed(1)}; float s = 1.0 - pow(1.0 - t, 1.5), k = 1.0 - s;
+  // Up out of the grille, out, and over: the line of a gramophone's horn.
+  vec2 p = k * k * k * vec2(0.86, -0.12) + 3.0 * k * k * s * vec2(0.88, 0.95) + 3.0 * k * s * s * vec2(1.15, 1.85) + s * s * s * vec2(2.95, 1.62);
+  vec4 low = past(age, 0), high = past(age, 1), more = past(age, 2); float turn = uRound * 6.28318, b = uAt - age;
+  // Folds, like cloth or a flower, deeper towards the rim; and on them the song's own shape at the moment it left.
+  float fold = sin(a * 5.0 + turn * 2.0 + s * 1.6) * 0.6 + sin(a * 8.0 - turn * 3.0 - s * 2.2) * 0.4; float grown = s * s;
+  float w = low.x * sin(a * 3.0 + b * 1.309) + low.y * sin(a * 7.0 - b * 1.8326) + low.z * sin(a * 12.0 + b * 2.0944) + (low.w * sin(a * 17.0 - b * 1.0472) + 0.5 * (high.x * sin(a * 24.0 + b * 2.618) + high.y * sin(a * 37.0))) * (1.0 - 0.65 * s);
+  float out_ = fold * 0.2 * grown + w * (0.012 + 0.055 * s) + more.y * 0.13 * (0.5 + s); vec2 dir = normalize(vec2(1.0 - 0.55 * s, 0.25 + s));
+  p += dir * out_; return vec3(cos(a) * p.x, p.y, sin(a) * p.x); }
+void main(){ float a = uv.x * 6.28318, age = uv.y * uv.y * ${LASTS.toFixed(1)}; vec3 p = silk(a, age), da = silk(a + 0.012, age) - p, dt = silk(a, age + 0.012) - p;
+  vec4 more = past(age, 2); vAge = age; vA = a; vLoud = more.x; vKick = more.y; vN = normalMatrix * normalize(cross(da, dt)); vec4 mv = modelViewMatrix * vec4(p, 1.0); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`;
+const HORN_FRAG = /* glsl */ `
+uniform float uAt; uniform vec3 uHot, uCool, uSun; varying float vAge, vA, vLoud, vKick; varying vec3 vN, vV;
+void main(){ float t = vAge / ${LASTS.toFixed(1)}; float facing = abs(dot(normalize(vN), normalize(vV)));
+  // Silk is brightest where you look along it.
+  float sheen = 0.07 + 0.2 * exp(-vAge * 2.6) + 0.75 * pow(1.0 - facing, 2.6);
+  // Threads across it, twenty a second, each leaving with a moment of the song and keeping its place in it.
+  float b = (uAt - vAge) * 20.0, fw = fwidth(b); float line = smoothstep(0.5 - 0.09 - fw * 1.2, 0.5, abs(fract(b) - 0.5)) * (1.0 - smoothstep(0.35, 0.9, fw)); float c = vA * 57.2958 * 0.8, cw = fwidth(c); float warp = smoothstep(0.5 - 0.06 - cw * 1.2, 0.5, abs(fract(c) - 0.5)) * (1.0 - smoothstep(0.3, 0.8, cw));
+  float loud = 0.14 + 1.05 * vLoud * vLoud + 1.7 * vKick; float a = (sheen + line * (0.16 + 0.55 * vLoud) + warp * 0.05) * loud;
+  a *= smoothstep(0.0, 0.16, vAge) * pow(1.0 - t, 1.25) * smoothstep(1.0, 0.8, t);
+  vec3 col = mix(mix(uHot, uSun, 0.35), mix(uHot, uCool, 0.55), smoothstep(0.04, 0.38, t)); col = mix(col, uCool, smoothstep(0.3, 0.8, t)); gl_FragColor = vec4(col * a * 1.5, 1.0); }`;
 
 const PLAIN_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const LIT_VERT = `varying vec3 vN, vV, vP; void main(){ vP = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`;
+const LIT_VERT = `varying vec3 vN, vV, vP, vE; void main(){ vP = position; vE = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`;
 
 /** Lying down: parts are cut in the plane of the screen. */
 const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
@@ -162,7 +178,10 @@ export class Current implements Act {
   private core!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private halo!: THREE.Group;
   private cone!: THREE.Group;
-  private rings!: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  private horn!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private past = new Float32Array(PAST * 3 * 4);
+  private pastMap = new THREE.DataTexture(this.past, PAST, 3, THREE.RGBAFormat, THREE.FloatType);
+  private lamp = new THREE.PointLight("#fff", 0, 4.2, 1.7);
   private meter!: THREE.ShaderMaterial;
   private dye: { mat: THREE.MeshStandardMaterial; of: (l: Look) => THREE.Color }[] = [];
   private push = new Spring(4.2, 0.34);
@@ -206,12 +225,14 @@ export class Current implements Act {
       this.layer[on].add(p);
       this.marks.set(name, p);
     };
-    mark("Electrons", "board", 2.2, 0, 1.2);
-    mark("Switches", "switches", 1.3, 0, 0.9);
-    mark("Numbers", "numbers", 1.1, 0, 0.7);
-    mark("Sound", "sound", 0.95, 0, 0.5);
-    mark("Core", "core", 0.45, 0, 0);
-    mark("Music", "top", 1.9, 1.2, 0);
+    mark("Electrons", "board", 2.05, 0.05, -0.35);
+    mark("Switches", "switches", 1.25, 0, -0.5);
+    mark("Numbers", "numbers", 1.06, 0, -0.4);
+    mark("Sound", "sound", 0.9, 0, -0.35);
+    mark("Core", "core", 1.04, 0.05, -0.3);
+    mark("Music", "top", 2.5, 1.55, -0.6);
+    // Clear of everything, the leads too: where the names stand in a line.
+    mark("edge", "sound", 3.55, 0, -0.6);
     this.lay();
   }
 
@@ -330,6 +351,19 @@ export class Current implements Act {
     const wall = rounded(BODY.w - 0.22, BODY.d - 0.22, 0.44, 0, 0, new THREE.Path());
     this.put("shell", flat(plate(BODY.w, BODY.d, 0.55, 0.62, { bevel: 0.06, holes: [wall] })), cream, 0, -0.32, 0);
     this.put("shell", flat(plate(BODY.w - 0.12, BODY.d - 0.12, 0.5, 0.12, { bevel: 0.04 })), cream, 0, -0.34, 0);
+    // The tongue the lid snaps over, and what is let into the end: a socket for headphones, one for power.
+    const tongue = rounded(BODY.w - 0.24, BODY.d - 0.24, 0.43, 0, 0, new THREE.Path());
+    this.put("shell", flat(plate(BODY.w - 0.12, BODY.d - 0.12, 0.49, 0.12, { bevel: 0.015, holes: [tongue] })), this.plastic(() => new THREE.Color("#bfa58b"), 0.5), 0, 0.24, 0);
+    const gilt = std("#e6b978", 0.24, 1);
+    const pit = std("#0a0712", 0.7);
+    const jack = this.put("shell", turned([[0.075, -0.03], [0.075, 0.012], [0.09, 0.022], [0.115, 0.02], [0.125, 0.004], [0.125, -0.03]], 48), gilt, BODY.w / 2 - 0.004, -0.04, 0.72);
+    jack.rotation.y = Math.PI / 2;
+    const well = this.put("shell", new THREE.CircleGeometry(0.078, 32), pit, BODY.w / 2 + 0.002, -0.04, 0.72);
+    well.rotation.y = Math.PI / 2;
+    const port = this.put("shell", new THREE.ShapeGeometry(rounded(0.36, 0.13, 0.064) as THREE.Shape, 12), pit, BODY.w / 2 + 0.002, -0.04, 0.12);
+    port.rotation.y = Math.PI / 2;
+    const lip = this.put("shell", plate(0.42, 0.19, 0.093, 0.03, { bevel: 0.008, holes: [rounded(0.35, 0.12, 0.059, 0, 0, new THREE.Path())] }), gilt, BODY.w / 2 - 0.012, -0.04, 0.12);
+    lip.rotation.y = Math.PI / 2;
     // Two cells in the bottom, where it all starts.
     const steel = std("#d8d4d2", 0.24, 1);
     const tip = std("#e9c98d", 0.3, 1);
@@ -339,6 +373,8 @@ export class Current implements Act {
       const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.392, 0.392, 2.42, 48, 1, true).rotateX(Math.PI / 2), std(colour as string, 0.36, 0.15, { map: this.sleeveOf(i) }));
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.394, 0.394, 0.4, 48, 1, true).rotateX(Math.PI / 2), tip);
       wrap.position.z = -0.05;
+      // Rolled over so its printing can be read from here.
+      wrap.rotation.z = i ? -1.05 : 1.05;
       band.position.z = 0.98;
       cell.add(can, wrap, band);
       cell.rotation.y = i ? -Math.PI / 2 : Math.PI / 2;
@@ -359,7 +395,7 @@ export class Current implements Act {
     g.textBaseline = "middle";
     g.save();
     g.translate(512, 256);
-    g.rotate(-Math.PI / 2);
+    g.rotate(Math.PI / 2);
     g.textAlign = "center";
     g.fillText("1.5 V", 0, 0);
     g.font = `600 44px Archivo, sans-serif`;
@@ -483,7 +519,10 @@ export class Current implements Act {
     const mat = std("#fff", 1, 1, { map, roughnessMap: rough, metalnessMap: rough });
     const edge = std("#c9a56a", 0.6);
     this.put("board", flat(plate(BOARD.w, BOARD.d, 0.2, 0.07, { bevel: 0.012 })), edge, 0, -0.04, 0);
-    const face = this.put("board", flat(new THREE.PlaneGeometry(BOARD.w - 0.03, BOARD.d - 0.03)), mat, 0, 0.0315, 0);
+    const skin = new THREE.ShapeGeometry(rounded(BOARD.w - 0.03, BOARD.d - 0.03, 0.19) as THREE.Shape, 16);
+    const [sp, su] = [skin.attributes.position, skin.attributes.uv];
+    for (let i = 0; i < sp.count; i++) su.setXY(i, sp.getX(i) / BOARD.w + 0.5, sp.getY(i) / BOARD.d + 0.5);
+    const face = this.put("board", flat(skin), mat, 0, 0.0315, 0);
     face.receiveShadow = true;
 
     // What stands on it.
@@ -534,6 +573,12 @@ export class Current implements Act {
     // Where the leads plug in.
     const plug = this.plastic(() => new THREE.Color("#d9c6ae"), 0.5);
     for (const x of [-1, 1]) for (const z of [-1, 1]) this.put("board", flat(plate(0.2, 0.44, 0.04, 0.17, { bevel: 0.025 })), plug, x * 2.1, 0.03, z * 1.05);
+    const boot = std("#2a2238", 0.6);
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        const b = this.put("board", new THREE.CylinderGeometry(0.047, 0.07, 0.22, 20).translate(0, 0.11, 0), boot, x * 2.13, 0.06, z * 1.073);
+        b.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x * 0.5, 0.13, z * 0.15).normalize());
+      }
     this.meter = new THREE.ShaderMaterial();
   }
 
@@ -638,13 +683,14 @@ export class Current implements Act {
 
   private middle() {
     this.core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.33, 64, 40),
-      new THREE.ShaderMaterial({ vertexShader: LIT_VERT, fragmentShader: CORE_FRAG, uniforms: { uHot: { value: this.hot }, uCool: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uGlow: { value: 0 }, uRound: { value: 0 } } })
+      new THREE.SphereGeometry(HEART, 72, 48),
+      new THREE.ShaderMaterial({ defines: { STEPS: this.o.light ? "9.0" : "16.0", RADIUS: HEART.toFixed(3) }, vertexShader: LIT_VERT, fragmentShader: CORE_FRAG, uniforms: { uHot: { value: this.hot }, uCool: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uGlow: { value: 0 }, uRound: { value: 0 } } })
     );
-    this.layer.core.add(this.core);
+    // It is what lights the rest.
+    this.layer.core.add(this.core, this.lamp);
     // A record round it, the way a planet has rings; and what holds it.
     this.halo = new THREE.Group();
-    const wax = ring(0.47, 0.8, 128);
+    const wax = ring(0.62, 1.04, 160);
     const [c, g] = canvas(8, 256);
     const rnd = sequence(8);
     for (let y = 0; y < 256; y++) {
@@ -654,8 +700,8 @@ export class Current implements Act {
     }
     const disc = new THREE.Mesh(wax, std("#fff", 0.24, 0.55, { map: colourTexture(c, 16), side: THREE.DoubleSide, envMapIntensity: 1.5 }));
     const gold = std("#e6b978", 0.22, 1);
-    const inner = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.014, 12, 96), gold);
-    const outer = new THREE.Mesh(new THREE.TorusGeometry(0.81, 0.011, 12, 128), gold);
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(0.61, 0.015, 12, 96), gold);
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.012, 12, 160), gold);
     this.halo.add(disc, inner, outer);
     this.halo.rotation.x = -Math.PI / 2 + 0.3;
     this.layer.core.add(this.halo);
@@ -676,6 +722,14 @@ export class Current implements Act {
       const screw = this.put("driver", up(turned([[0.05, 0], [0.045, 0.02], [0.01, 0.028]], 16)), gold, Math.cos(a) * 1.11, 0.21, Math.sin(a) * 1.11);
       screw.castShadow = false;
     }
+    // Four tags on the rim, and a bead of solder on each: where the leads begin.
+    const solder = std("#e4dfe6", 0.2, 1);
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        const tag = this.put("driver", new THREE.BoxGeometry(0.34, 0.022, 0.13), gold, x * 0.93, -0.095, z * 0.455);
+        tag.rotation.y = -x * z * Math.atan2(0.3, 0.69);
+        this.put("driver", new THREE.SphereGeometry(0.072, 24, 16).scale(1.25, 0.72, 1), solder, x * 0.88, -0.07, z * 0.43);
+      }
     this.cone = new THREE.Group();
     const [c, g] = canvas(8, 512);
     const rnd = sequence(3);
@@ -741,6 +795,23 @@ export class Current implements Act {
     [["#ff9b80", 0], ["#fbeede", 1], ["#a99bff", 2]].forEach(([colour, i]) => {
       const z = keys[i as number];
       this.put("top", cap(0.47, 0.31, 0.12, 0.3, 0.075, 0.028), std(colour as string, 0.4, 0, { bumpMap: this.grain, bumpScale: 0.12 }), 1.86, -0.02, z);
+      const [kc, k] = canvas(128, 128);
+      k.fillStyle = k.strokeStyle = "rgba(48,24,48,0.78)";
+      k.lineJoin = "round";
+      k.lineWidth = 10;
+      const tri = (x: number) => {
+        k.beginPath();
+        k.moveTo(x, 36);
+        k.lineTo(x + 46, 64);
+        k.lineTo(x, 92);
+        k.closePath();
+        k.fill();
+        k.stroke();
+      };
+      if (i === 0) tri(44);
+      else if (i === 1) for (const x of [40, 72]) k.fillRect(x, 32, 17, 64);
+      else for (const x of [22, 66]) tri(x);
+      this.put("top", flat(new THREE.PlaneGeometry(0.17, 0.17)), new THREE.MeshBasicMaterial({ map: colourTexture(kc), transparent: true, depthWrite: false }), 1.86, 0.262, z).renderOrder = 5;
     });
     const [lc, l] = canvas(512, 96);
     l.fillStyle = "rgba(52,28,50,0.94)";
@@ -764,7 +835,7 @@ export class Current implements Act {
       vertexShader: WIRE_VERT,
       fragmentShader: WIRE_FRAG,
       side: THREE.DoubleSide,
-      uniforms: { uPath: { value: this.path }, uFrom: { value: from }, uTo: { value: to }, uR: { value: r }, uBody: { value: new THREE.Color(body) }, uHot: { value: this.hot }, uKey: { value: new THREE.Color("#ffeedd") }, uCool: { value: new THREE.Color() }, uLit: { value: 1 }, uIdle: { value: idle }, uSurge: { value: this.surges } },
+      uniforms: { uPath: { value: this.path }, uFrom: { value: from }, uTo: { value: to }, uR: { value: r }, uLead: { value: r > 0.03 ? 1 : 0 }, uBody: { value: new THREE.Color(body) }, uHot: { value: this.hot }, uKey: { value: new THREE.Color("#ffeedd") }, uCool: { value: new THREE.Color() }, uLit: { value: 1 }, uIdle: { value: idle }, uSurge: { value: this.surges } },
     });
     this.wires.push(mat);
     const m = new THREE.Mesh(g, mat);
@@ -819,25 +890,16 @@ export class Current implements Act {
     return p;
   }
 
-  private readonly out = 22;
-  /** Threads in each ring. */
-  private readonly ply = this.o.light ? 3 : 5;
   private waves() {
-    const g = new THREE.InstancedBufferGeometry();
-    const base = new THREE.PlaneGeometry(1, 1, this.o.light ? 220 : 360, 4);
-    g.index = base.index;
-    g.setAttribute("position", base.attributes.position);
-    g.setAttribute("uv", base.attributes.uv);
-    g.instanceCount = this.out * this.ply;
-    for (const n of ["aWave", "aLow", "aHigh"]) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(this.out * this.ply * 4), 4).setUsage(THREE.DynamicDrawUsage));
-    this.rings = new THREE.Mesh(
+    const g = new THREE.PlaneGeometry(1, 1, this.o.light ? 160 : 288, this.o.light ? 70 : 130);
+    this.horn = new THREE.Mesh(
       g,
-      new THREE.ShaderMaterial({ vertexShader: RING_VERT, fragmentShader: RING_FRAG, uniforms: { uHot: { value: this.hot }, uCool: { value: new THREE.Color() } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+      new THREE.ShaderMaterial({ vertexShader: HORN_VERT, fragmentShader: HORN_FRAG, uniforms: { uPast: { value: this.pastMap }, uAt: { value: 0 }, uRound: { value: 0 }, uHot: { value: this.hot }, uSun: { value: new THREE.Color() }, uCool: { value: new THREE.Color() } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
     );
-    this.rings.frustumCulled = false;
-    this.rings.renderOrder = 55;
-    this.rings.position.y = 0.2;
-    this.layer.top.add(this.rings);
+    this.horn.frustumCulled = false;
+    this.horn.renderOrder = 55;
+    this.horn.position.y = 0.16;
+    this.layer.top.add(this.horn);
   }
 
   // ── What moves it ───────────────────────────────────────────
@@ -848,7 +910,9 @@ export class Current implements Act {
     this.glint.copy(l.cool).lerp(new THREE.Color("#ffffff"), 0.15);
     this.core.material.uniforms.uCool.value.copy(l.cool);
     this.core.material.uniforms.uSun.value.copy(l.sun);
-    this.rings.material.uniforms.uCool.value.copy(l.cool);
+    this.horn.material.uniforms.uCool.value.copy(l.cool);
+    this.horn.material.uniforms.uSun.value.copy(l.sun);
+    this.lamp.color.copy(this.hot).lerp(l.sun, 0.4);
     for (const w of this.wires) w.uniforms.uCool.value.copy(l.cool);
   }
 
@@ -856,16 +920,17 @@ export class Current implements Act {
     const o = smooth(this.open);
     const tall = aspect < 0.85;
     return {
-      at: [tall ? 0.15 : 0.1, mix(0.25, tall ? 0.45 : 0.3, o), 0],
+      at: [tall ? 0.1 : 0.1, mix(0.25, 0.32, o), 0],
       yaw: 0.5,
       pitch: mix(0.5, 0.2, o),
-      high: mix(2.7, tall ? 5.1 : 5.3, o),
-      wide: mix(3.3, tall ? 3.15 : 4.2, o),
+      high: mix(2.7, 5.4, o),
+      wide: mix(3.3, tall ? 3.45 : 4.2, o),
       fov: 24,
       yaws: 1.5,
       pitches: [-0.3, 0.55],
       sky: [-0.42, 0.5, 0.72],
       place: [0, 0.8, 1, 0.35],
+      lens: { on: [0.4, 0.6, 1.2], wide: 0.0028 },
     };
   }
 
@@ -914,13 +979,14 @@ export class Current implements Act {
     const u = this.core.material.uniforms;
     u.uGlow.value = clamp(0.12 + m.level * 0.25 + Math.max(0, this.coreHit.x) * 1.1, 0, 1.6);
     u.uRound.value = f.round;
-    this.core.scale.setScalar(1 + this.coreHit.x * 0.16);
+    this.core.scale.setScalar(1 + this.coreHit.x * 0.12);
+    this.lamp.intensity = 2.4 + 9 * u.uGlow.value;
     this.halo.rotation.z = f.round * TAU * 6;
     this.halo.rotation.x = -Math.PI / 2 + 0.3 + Math.sin(f.round * TAU * 3) * 0.06;
     this.meter.uniforms.uL.value = damp(this.meter.uniforms.uL.value, m.level * 0.96, m.level > this.meter.uniforms.uL.value ? 40 : 7, dt);
 
     this.think(f);
-    this.pour(f, hits, score ? at : 0);
+    this.pour(f);
     this.tilt.rotation.y = Math.sin(f.round * TAU) * 0.05;
     this.tilt.position.y = Math.sin(f.round * TAU * 2 + 1) * 0.05;
     this.lay();
@@ -992,47 +1058,42 @@ export class Current implements Act {
     if (this.blades.instanceColor) this.blades.instanceColor.needsUpdate = true;
   }
 
-  /** Rings of air. Where they are depends only on when the drum was, so nothing has to be kept. */
-  private pour(f: Feed, _hits: unknown, _at: number) {
-    const g = this.rings.geometry;
-    const wave = g.attributes.aWave as THREE.InstancedBufferAttribute;
-    const low = g.attributes.aLow as THREE.InstancedBufferAttribute;
-    const high = g.attributes.aHigh as THREE.InstancedBufferAttribute;
-    // A ring for every drum, and faint ones between for everything else that is sounding.
-    const gone: { t: number; k: number }[] = f.hits(-2.5, 0.02).map((h) => ({ t: h.t, k: 0.35 + h.strength * 0.65 }));
-    const every = 0.24;
-    const n = f.score?.frames ?? 0;
-    const s = f.score;
-    if (s)
-      for (let k = Math.floor(f.at / every); k * every > f.at - 2.5; k--) {
-        const t = k * every - f.at;
-        if (gone.some((g) => Math.abs(g.t - t) < 0.1)) continue;
-        gone.push({ t, k: 0.06 + 0.3 * s.level[((Math.round((k * every) / STEP) % n) + n) % n] });
+  /** What the horn is made of: the last few seconds, every fortieth of one. Read back from the song each time, so nothing has to be kept. */
+  private pour({ score: s, at, round, moment: m }: Feed) {
+    const u = this.horn.material.uniforms;
+    u.uAt.value = at;
+    u.uRound.value = round;
+    if (!s || !m.running && !s.frames) return;
+    const n = s.frames;
+    for (let i = 0; i < PAST; i++) {
+      const x = (at - (i / (PAST - 1)) * LASTS) / STEP;
+      // Before the song there was nothing; a round one was always going.
+      const was = s.duration === ROUND || x >= 0;
+      const f0 = ((Math.floor(x) % n) + n) % n;
+      const f1 = (f0 + 1) % n;
+      const k = x - Math.floor(x);
+      for (let b = 0; b < 8; b++) {
+        const v = (f: number) => (s.bands[(f * BANDS) + b * 3] + s.bands[f * BANDS + b * 3 + 1] + s.bands[f * BANDS + b * 3 + 2]) / 765;
+        this.past[(b < 4 ? i : PAST + i) * 4 + (b % 4)] = was ? v(f0) + (v(f1) - v(f0)) * k : 0;
       }
-    const b = s?.bands;
-    for (let i = 0; i < this.out * this.ply; i++) {
-      const h = gone[Math.floor(i / this.ply)];
-      const thread = (i % this.ply) - (this.ply - 1) / 2;
-      // The faint ones between are a single thread.
-      if (!h || (h.k < 0.3 && thread)) {
-        wave.setXYZW(i, 0, 0, 0, 0);
-        continue;
+      const o = (PAST * 2 + i) * 4;
+      this.past[o] = was ? s.level[f0] + (s.level[f1] - s.level[f0]) * k : 0;
+      let hit = 0;
+      for (const h of s.kicks) {
+        let d = x * STEP - h.t;
+        if (s.duration === ROUND) d -= Math.round(d / ROUND) * ROUND;
+        if (d > -0.09 && d < 0.3) hit = Math.max(hit, h.strength * Math.exp(-((d / (d < 0 ? 0.03 : 0.09)) ** 2)));
       }
-      const when = f.at + h.t;
-      wave.setXYZW(i, Math.max(0, -h.t), h.k, when * 3.7, thread);
-      if (!b || !n) continue;
-      const at = (((Math.round((when + 0.05) / STEP) % n) + n) % n) * BANDS;
-      const v = (k: number) => (b[at + k * 3] + b[at + k * 3 + 1] + b[at + k * 3 + 2]) / 765;
-      low.setXYZW(i, v(0), v(1), v(2), v(3));
-      high.setXYZW(i, v(4), v(5), v(6), v(7));
+      this.past[o + 1] = was ? hit : 0;
     }
-    wave.needsUpdate = low.needsUpdate = high.needsUpdate = true;
+    this.pastMap.needsUpdate = true;
   }
 
   dispose() {
     scrap(this.group);
     this.grain.dispose();
     this.path.dispose();
+    this.pastMap.dispose();
     this.bitMap.dispose();
   }
 }
