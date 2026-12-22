@@ -20,7 +20,7 @@
  * this module, and nothing here logs or returns the key.
  */
 
-import { aiConfig, aiConfigured, type AiConfig } from "./config";
+import { aiConfig, aiConfigured, modelName, type AiConfig } from "./config";
 
 /** A JSON Schema object, passed to the model untouched. */
 export type JSONSchema = Record<string, unknown>;
@@ -281,7 +281,7 @@ export async function chatJSON(opts: ChatJSONOptions): Promise<ChatJSONResult> {
   const posted = await postChat(
     cfg,
     {
-      model: opts.model ?? cfg.model,
+      model: opts.model ?? modelName(cfg),
       stream: false,
       format: opts.format ?? "json",
       ...(opts.think !== undefined ? { think: opts.think } : {}),
@@ -565,7 +565,7 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult
 
   const ask = async (round: number): Promise<Posted> => {
     const payload = {
-      model: opts.model ?? cfg.model,
+      model: opts.model ?? modelName(cfg),
       messages: transcript,
       tools: wireTools,
       stream: false,

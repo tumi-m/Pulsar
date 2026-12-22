@@ -39,3 +39,18 @@ export function aiConfigured(cfg: AiConfig = aiConfig()): boolean {
   if (!cfg.baseUrl) return false;
   return Boolean(cfg.apiKey) || isLocal(cfg.baseUrl);
 }
+
+/**
+ * The model's name as this host knows it. A `-cloud` tag tells a local Ollama
+ * to run the model on Ollama Cloud; Ollama Cloud itself lists the same model
+ * without it (docs.ollama.com/cloud), and answers 404 to the tagged name.
+ */
+export function modelName(cfg: AiConfig): string {
+  let host = "";
+  try {
+    host = new URL(cfg.baseUrl).hostname;
+  } catch {
+    /* not a URL: the request itself will say so */
+  }
+  return /(^|\.)ollama\.com$/i.test(host) ? cfg.model.replace(/[:-]cloud$/i, "") : cfg.model;
+}
