@@ -151,7 +151,7 @@ export function PairRow({
   return (
     <div className="flex items-center gap-3 px-3 py-2.5" data-flip-row={slot}>
       <div
-        className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl ring-1 ring-white/10"
+        className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-[3px] ring-1 ring-white/10"
         data-flip-cover=""
         data-playing={playingThis ? "true" : undefined}
       >
@@ -958,7 +958,7 @@ export function SamplePage({
 
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-5 sm:px-6">
         <div className="flex items-center gap-4 sm:gap-5">
-          <div className="album-sleeve relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-xl sm:h-32 sm:w-32">
+          <div className="album-sleeve relative h-24 w-24 flex-shrink-0 overflow-hidden rounded-[4px] sm:h-32 sm:w-32">
             <Artwork src={subject.artwork_url} artist={subject.artist} title={subject.title} sizes="128px" />
           </div>
           <div className="min-w-0">

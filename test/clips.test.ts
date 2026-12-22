@@ -19,7 +19,7 @@ describe("linesOf", () => {
   it("never runs long, and never strands a word", () => {
     for (const r of pool) {
       const lines = linesOf(r.curator_note, 99);
-      expect(Math.max(...lines.map((l) => l.length)), lines.join(" / ")).toBeLessThanOrEqual(42);
+      expect(Math.max(...lines.map((l) => l.length)), lines.join(" / ")).toBeLessThanOrEqual(64);
     }
   });
   it("has nothing to say about nothing", () => {

@@ -53,7 +53,7 @@
   height: 42px;
   border-radius: 50%;
   transform: translateX(-17px);
-  transition: transform 520ms var(--ease-out);
+  transition: transform var(--spring-pop-ms) var(--spring-pop);
   background:
     conic-gradient(from 24deg, transparent 0 8%, rgb(255 255 255 / 0.32) 14%, transparent 21% 50%, rgb(255 255 255 / 0.2) 59%, transparent 67%),
     repeating-radial-gradient(closest-side, #171029 0 5%, #2a2145 5% 7%);
@@ -72,8 +72,7 @@
   animation: discTurn 1.8s linear infinite;
   animation-play-state: paused;
 }
-.np-art[data-out] .np-disc::after { animation-play-state: running; }
-html[data-hidden] .np-disc::after { animation-play-state: paused; }
+/* Started, stopped and brought up to speed by usePlatter (lib/physics.ts). */
 @keyframes discTurn { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: reduce) {
   .np-disc::after { animation: none; }

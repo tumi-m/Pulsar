@@ -14,9 +14,10 @@
      .tile-btn               the cover button
      .tile-cover             the artwork box inside it
      .tile-ctrl              an overlay control: .tile-ctrl-play (the play
-                             key), .tile-quick (share · favourite · crate),
-                             .tile-dsp (the streaming links)
-     .tile[data-hover]       a mouse resting on it ([data-dsp] after 1.5 s)
+                             key), .tile-quick (favourite · crate)
+     .tile[data-hover]       a mouse resting on it
+     --lean-x, --lean-y      which way it leans to face the pointer
+                             (useLean, lib/physics.ts)
      .tile[data-held]        a touch held for 450 ms
      .tile[data-revealed]    that touch lifted: the controls show
      .tile-enter             appended after hydration (--enter-i staggers)
@@ -36,10 +37,12 @@
    to the wrapper, and a tap on a phone did nothing (test/e2e/touch.spec.ts). */
 .tile-btn {
   transition:
-    transform var(--dur-fast) var(--ease-out),
+    transform var(--spring-pop-ms) var(--spring-pop),
     box-shadow var(--dur-fast) var(--ease-out);
 }
 .tile-btn:active {
+  transition-duration: var(--dur-instant);
+  transition-timing-function: var(--ease-out);
   transform: scale(0.96);
 }
 /* A finger landing mid-scroll is catching the scroll, not pressing a tile:
@@ -49,8 +52,7 @@ html[data-scrolling] .tile-btn:active {
 }
 
 /* ── Controls ──────────────────────────────────────────────────
-   The play key, the quick keys (share · favourite · crate) and the DSP row
-   sit over the cover, hidden. Hidden means untouchable as well as invisible:
+   The play key and the quick keys (favourite · crate) sit over the cover, hidden. Hidden means untouchable as well as invisible:
    an opacity-0 button still takes taps, and on a phone that played a tile
    instead of opening it, or silently favourited it.
 
@@ -60,7 +62,6 @@ html[data-scrolling] .tile-btn:active {
      [data-hover]          a mouse resting on the tile (set by ReleaseCard on
                            pointerenter from anything but a touch)
      [data-revealed]       a long-press, once the finger lifts
-     [data-dsp]            the streaming links, after a 1.5 s hover
      :focus-visible        keyboard focus anywhere in the tile — never a tap's
                            focus, which put the play key under the finger
                            between press and release and lost the tap */
@@ -79,22 +80,11 @@ html[data-scrolling] .tile-btn:active {
 .tile-quick {
   transform: translateY(-6px);
 }
-.tile-dsp {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  justify-items: center;
-  align-items: center;
-  background: linear-gradient(0deg, rgb(var(--deck-900-rgb) / 0.95), rgb(var(--deck-900-rgb) / 0.74) 58%, transparent);
-  transform: translateY(8px);
-  transition-duration: var(--dur-base);
-}
 .tile[data-current] .tile-ctrl-play,
 .tile[data-hover] .tile-ctrl-play,
 .tile[data-hover] .tile-quick,
 .tile[data-revealed] .tile-ctrl-play,
 .tile[data-revealed] .tile-quick,
-.tile[data-dsp] .tile-dsp,
 .tile:has(:focus-visible) .tile-ctrl {
   opacity: 1;
   transform: translateY(var(--lifted, 0px));
@@ -109,7 +99,7 @@ html[data-scrolling] .tile-btn:active {
    the horizon behind it. */
 .tile-cover {
   transition:
-    transform var(--dur-base) var(--ease-out),
+    translate var(--spring-pop-ms) var(--spring-pop),
     box-shadow var(--dur-base) var(--ease-out);
 }
 /* And over its neighbours, for whatever slides out from behind it. */
@@ -117,9 +107,12 @@ html[data-scrolling] .tile-btn:active {
 .tile:has(.slip) { z-index: 2; }
 .tile[data-hover] .tile-cover,
 .tile[data-revealed] .tile-cover {
-  transform: translateY(var(--lift));
+  translate: 0 var(--lift);
   box-shadow: 0 16px 34px -10px rgb(4 2 16 / 0.85), 0 0 14px rgb(4 2 16 / 0.35);
 }
+/* Only while it leans: a cover standing square needs no layer of its own. */
+.tile[data-lean] .tile-btn { perspective: 820px; }
+.tile[data-lean] .tile-cover { transform: rotateX(var(--lean-x)) rotateY(var(--lean-y)); }
 /* The horizon's glow is behind everything, the record included. */
 .tile[data-hover] .tile-btn,
 .tile[data-revealed] .tile-btn { box-shadow: 0 10px 70px -6px color-mix(in srgb, var(--sky-low) 62%, transparent); }
@@ -174,8 +167,8 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
 }
 
 /* ── What is behind the cover ──────────────────────────────────
-   A three-second rest and the record slides out from behind its sleeve, on the
-   side with room; it goes back in when the pointer leaves. It is drawn before
+   Rest on it and the record slides a little way out from behind its sleeve, on
+   the side with room; it goes back in when the pointer leaves. It is drawn before
    the cover, so the cover's own shadow falls across it, and takes no pointer:
    the tile beside it is still there to be pointed at. */
 .slip {
@@ -191,7 +184,7 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
   background: center / contain no-repeat;
   filter: drop-shadow(0 10px 16px rgb(4 2 16 / 0.6));
   transform: translateX(var(--out));
-  animation: slipOut 720ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+  animation: slipOut var(--spring-pop-ms) var(--spring-pop) backwards;
 }
 .slip[data-side="left"] .slip-thing { --out: calc(-1 * var(--far)); }
 .slip[data-side="right"] .slip-thing { --out: var(--far); }
@@ -201,11 +194,11 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
 }
 @keyframes slipOut { from { transform: translateX(0) scale(0.94); } }
 @keyframes slipIn { from { transform: translateX(var(--out)); } to { transform: translateX(0) scale(0.94); } }
-.slip-thing[data-format="vinyl"] { --far: 43%; width: 96%; aspect-ratio: 1; background-image: url("/cards/vinyl.webp"); }
-.slip-thing[data-format="cd"] { --far: 45%; width: 90%; aspect-ratio: 1; background-image: url("/objects/cd.webp"); }
-.slip-thing[data-format="cassette"] { --far: 49%; width: 97%; aspect-ratio: 10.2 / 6.6; }
-.slip-thing[data-format="floppy"] { --far: 45%; width: 88%; aspect-ratio: 9.7 / 9.3; background-image: url("/objects/floppy.webp"); }
-.slip-thing[data-format="usb"] { --far: 58%; width: 88%; aspect-ratio: 10 / 3.5; background-image: url("/objects/usb.webp"); }
+.slip-thing[data-format="vinyl"] { --far: 21%; width: 96%; aspect-ratio: 1; background-image: url("/cards/vinyl.webp"); }
+.slip-thing[data-format="cd"] { --far: 22%; width: 90%; aspect-ratio: 1; background-image: url("/objects/cd.webp"); }
+.slip-thing[data-format="cassette"] { --far: 22%; width: 97%; aspect-ratio: 10.2 / 6.6; }
+.slip-thing[data-format="floppy"] { --far: 24%; width: 88%; aspect-ratio: 9.7 / 9.3; background-image: url("/objects/floppy.webp"); }
+.slip-thing[data-format="usb"] { --far: 30%; width: 88%; aspect-ratio: 10 / 3.5; background-image: url("/objects/usb.webp"); }
 /* The plug, the shutter and the light are on the end that comes out first. */
 .slip[data-side="left"] .slip-thing:is([data-format="usb"], [data-format="floppy"]) { scale: -1 1; --out: var(--far); }
 
@@ -216,7 +209,7 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
   inset: 32%;
   overflow: hidden;
   border-radius: 50%;
-  animation: slipRoll 720ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+  animation: slipRoll var(--spring-pop-ms) var(--spring-pop) backwards;
 }
 .slip-label::after {
   content: "";
@@ -234,10 +227,10 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
   aspect-ratio: 1;
   background: url("/objects/hub.webp") center / contain;
   translate: -50% -50%;
-  animation: slipRoll 720ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+  animation: slipRoll var(--spring-pop-ms) var(--spring-pop) backwards;
 }
 .slip-hub + .slip-hub { left: 70.8%; rotate: 24deg; }
-@keyframes slipRoll { from { transform: rotate(-150deg); } }
+@keyframes slipRoll { from { transform: rotate(-28deg); } }
 @keyframes slipTurn { to { transform: rotate(360deg); } }
 .tile[data-playing] .slip-label { animation: slipTurn 1.8s linear infinite; }
 .tile[data-playing] .slip-hub { animation: slipTurn 3.4s linear infinite; }

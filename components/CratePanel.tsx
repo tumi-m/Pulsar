@@ -16,6 +16,7 @@ import { useTrackState } from "@/lib/playerStore";
 import { useSheetModule } from "@/lib/useSheetModule";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { Artwork } from "./Artwork";
+import { CrateFlip } from "./crate/CrateFlip";
 import { Segmented } from "./Segmented";
 import { preloadCrateVideo } from "./CrateVideoFrame";
 
@@ -79,7 +80,7 @@ function CrateRow({
         type="button"
         onClick={() => (track ? actions.toggle() : actions.playFrom(queue, index))}
         aria-label={playing ? `Pause ${release.title}` : `Play ${release.title}`}
-        className="press-key group relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl"
+        className="press-key group relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-[3px]"
       >
         <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} sizes="56px" />
         <span
@@ -137,7 +138,7 @@ function EmptyCrate({ tab, suggestions }: { tab: CrateTab; suggestions: readonly
           <ul className="divide-y divide-white/[0.08]">
             {suggestions.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2.5">
-                <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl">
+                <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-[3px]">
                   <Artwork src={r.artwork_url} artist={r.artist} title={r.title} genre={r.genre} sizes="56px" />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -346,6 +347,18 @@ export function CratePanel(props: CratePanelProps) {
                     )}
                   </div>
                 </div>
+              )}
+
+              {n > 1 && (
+                <CrateFlip
+                  key={shown === "favorites" ? "favorites" : crate?.id}
+                  items={items}
+                  queue={queue}
+                  onOpen={(r) => {
+                    onClose();
+                    onOpen(r);
+                  }}
+                />
               )}
 
               {n === 0 ? (

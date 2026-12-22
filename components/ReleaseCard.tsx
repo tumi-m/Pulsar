@@ -2,14 +2,13 @@
 
 import { useState, useEffect, useRef, useCallback, memo, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { motion } from "motion/react";
-import { Heart, Play, Pause, Share2, Sparkles } from "lucide-react";
+import { Heart, Play, Pause, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
 import type { Release } from "@/lib/types";
 import { isToday, isYesterday } from "@/lib/utils";
 import type { MediaFormat } from "@/lib/format";
 import { PhysicalMedia } from "./PhysicalMedia";
 import { Artwork } from "./Artwork";
-import { PLATFORMS } from "./platforms";
 import { toggleFavorite } from "@/lib/collection";
 import { request } from "@/lib/events";
 import { useCollectionMember } from "@/lib/useCollectionState";
@@ -71,7 +70,7 @@ interface Press {
  * Hover, scroll, press, compact, keyboard focus and the held state are CSS on
  * classes and attributes (app/styles/tiles.css), so none of them render at
  * all: the only renders a pointer causes are a long-press's reveal and the
- * record that slides out after a three-second rest.
+ * record that slides out after a rest.
  */
 function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, format, onOpen, enter }: ReleaseCardProps) {
   const { play, toggle } = usePlayerActions();
@@ -210,15 +209,14 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
     setPressRevealed(true);
   };
 
-  // Rest on a tile for three seconds and its record slides out from behind the
+  // Rest on a tile and its record slides a little way out from behind the
   // cover (.slip, tiles.css), so the wall stays calm until someone lingers. It
   // goes to whichever side has room.
   const [slip, setSlip] = useState<{ going: "out" | "in"; side: "left" | "right" } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dspTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearHoverTimers = () => {
-    for (const t of [hoverTimer, armTimer, dspTimer]) {
+    for (const t of [hoverTimer, armTimer]) {
       if (t.current) clearTimeout(t.current);
       t.current = null;
     }
@@ -229,29 +227,24 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
 
   // Hover is attributes, not state: a mouse crossing the grid (or leaving a
   // tile for the player bar) used to render every tile it touched, twice.
-  // `data-hover` (after HOVER_INTENT_MS) shows the play key and quick keys;
-  // `data-dsp`, after a 1.5 s rest, the streaming links. Only the record
+  // `data-hover` (after HOVER_INTENT_MS) shows the play key and quick keys. Only the record
   // sliding out renders, because it is mounted then.
   const hoverStart = () => {
     clearHoverTimers();
     hoverTimer.current = setTimeout(() => rootRef.current?.setAttribute("data-hover", ""), HOVER_INTENT_MS);
-    dspTimer.current = setTimeout(() => rootRef.current?.setAttribute("data-dsp", ""), 1500); // DSP links: 1.5s
     armTimer.current = setTimeout(() => {
       const box = rootRef.current?.getBoundingClientRect();
-      if (box) setSlip({ going: "out", side: box.right + box.width * 0.5 > window.innerWidth ? "left" : "right" });
-    }, 3000);
+      if (box) setSlip({ going: "out", side: box.right + box.width * 0.25 > window.innerWidth ? "left" : "right" });
+    }, 900);
   };
   const hoverEnd = () => {
     clearHoverTimers();
     rootRef.current?.removeAttribute("data-hover");
-    rootRef.current?.removeAttribute("data-dsp");
     if (slip?.going === "out") setSlip({ ...slip, going: "in" });
   };
 
   const isFresh = isToday(release.release_date) || isYesterday(release.release_date);
   const big = size === 2;
-  // DSP deep links available for this release (shown in full colour after a rest).
-  const dsps = PLATFORMS.filter((p) => Boolean(release[p.key]));
 
   const rootStyle: CSSProperties = {
     contentVisibility: "auto",
@@ -321,7 +314,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
           onOpen(release);
         }}
         aria-label={`${release.artist} — ${release.title}. Open album`}
-        className="tile-btn block w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
+        className="tile-btn block w-full rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ink/40"
       >
         {slip && (
           <PhysicalMedia
@@ -341,7 +334,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
         <div
           // Always square: a sleeve is square, and a 2:1 tile cut every cover
           // in half. Size 1 is a taste signal (the sparkle), not a shape.
-          className="tile-cover relative aspect-square w-full overflow-hidden rounded-lg ring-1 ring-ink/[0.06]"
+          className="tile-cover relative aspect-square w-full overflow-hidden rounded-[3px] ring-1 ring-ink/[0.06]"
         >
           <Artwork
             src={release.artwork_url}
@@ -415,31 +408,12 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
       </div>
 
       {/* quick actions — one pill across the top of the tile:
-          Share · Favourite · Crate. Opaque deck, no blur. */}
+          Favourite · Crate. Opaque deck, no blur. */}
       {/* Hidden means untouchable (tiles.css). Invisible, these took taps: on
           a phone, tapping near the top of any tile silently favourited it. */}
       <div
         className={`tile-ctrl tile-quick absolute inset-x-2 top-2 z-20 flex items-stretch overflow-hidden rounded-full on-art`}
       >
-        <button
-          type="button"
-          onClick={async (e) => {
-            e.stopPropagation();
-            const url = typeof window !== "undefined" ? window.location.href : "";
-            const data = { title: `${release.title} — ${release.artist}`, text: "Found on Pulsar", url };
-            try {
-              if (navigator.share) await navigator.share(data);
-              else await navigator.clipboard.writeText(url);
-            } catch {
-              /* cancelled */
-            }
-          }}
-          aria-label="Share"
-          className={`press-key flex flex-1 items-center justify-center hover:bg-lilac/15 ${big ? "h-12" : "h-10"}`}
-        >
-          <Share2 size={big ? 20 : 17} className="text-lilac" aria-hidden />
-        </button>
-        <span className="my-2 w-px bg-ink/20" aria-hidden />
         <button
           type="button"
           onClick={(e) => {
@@ -481,40 +455,6 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
           </motion.span>
         </button>
       </div>
-
-      {/* after a 1.5-second rest: full-colour DSP logos across the bottom,
-          each linking straight to this release on that service. Keyboard
-          focus in the tile shows them at once (tiles.css). */}
-      {dsps.length > 0 && (
-        <div className="tile-ctrl tile-dsp absolute inset-x-0 bottom-0 z-30 rounded-b-lg px-2 pb-2 pt-5">
-          {dsps.map((p) => (
-            <a
-              key={p.key}
-              href={release[p.key]!}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              aria-label={p.hint}
-              title={p.label}
-              // Six share the row, each a circle as big as its share allows.
-              className={`relative flex aspect-square w-full items-center justify-center rounded-full before:absolute before:inset-[-8px] before:content-[''] ${
-                big ? "max-w-9" : "max-w-7"
-              }`}
-              style={{ backgroundColor: `${p.color}2e`, color: p.color }}
-            >
-              <span
-                className={
-                  big
-                    ? "[&>svg]:h-5 [&>svg]:w-5"
-                    : "[&>svg]:h-3.5 [&>svg]:w-3.5 sm:[&>svg]:h-4 sm:[&>svg]:w-4"
-                }
-              >
-                <p.Icon />
-              </span>
-            </a>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

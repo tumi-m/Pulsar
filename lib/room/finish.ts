@@ -25,14 +25,23 @@ void main(){ vec3 c = texture2D(uMap, vUv).rgb * 4.0;
   gl_FragColor = vec4(c / 16.0 * uGain, 1.0); }`;
 const LAST = `varying vec2 vUv; uniform sampler2D uMap, uGlow; uniform float uGrain, uBloom, uSeed, uDim; uniform vec2 uSize;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-void main(){
-  vec3 c = texture2D(uMap, vUv).rgb + texture2D(uGlow, vUv).rgb * uBloom;
-  vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.62;
-  c *= uDim;
-  // Straight up to about 0.6, then a long shoulder; colour kept as it goes.
-  vec3 x = max(c, 0.0); float l = max(x.r, max(x.g, x.b));
+vec3 glow;
+// Straight up to about 0.6, then a long shoulder; colour kept as it goes.
+vec3 film(vec2 uv){
+  vec3 x = max((texture2D(uMap, uv).rgb + glow) * uDim, 0.0); float l = max(x.r, max(x.g, x.b));
   float t = l < 0.6 ? l : 0.6 + 0.4 * (1.0 - exp(-(l - 0.6) / 0.62));
-  c = x * (t / max(l, 1e-4)); c = mix(c, vec3(t), smoothstep(1.6, 7.0, l) * 0.8);
+  return mix(x * (t / max(l, 1e-4)), vec3(t), smoothstep(1.6, 7.0, l) * 0.8); }
+float lum(vec3 c){ return sqrt(dot(c, vec3(0.25, 0.6, 0.15))); }
+void main(){
+  glow = texture2D(uGlow, vUv).rgb * uBloom; vec2 px = 1.0 / uSize;
+  // The samples soften an edge in light; this softens it in the picture, where a
+  // bright thing on a dark sky still had steps (after Lottes' FXAA).
+  vec3 c = film(vUv); float m = lum(c), a = lum(film(vUv + vec2(-0.5, -0.5) * px)), b = lum(film(vUv + vec2(0.5, -0.5) * px)), d = lum(film(vUv + vec2(-0.5, 0.5) * px)), e = lum(film(vUv + vec2(0.5, 0.5) * px));
+  float lo = min(m, min(min(a, b), min(d, e))), hi = max(m, max(max(a, b), max(d, e)));
+  if (hi - lo > max(0.022, hi * 0.07)) {
+    vec2 w = vec2(-((a + b) - (d + e)), (a + d) - (b + e)); w = clamp(w / (min(abs(w.x), abs(w.y)) + max((a + b + d + e) * 0.03, 0.0078)), -6.0, 6.0) * px;
+    vec3 n = 0.5 * (film(vUv - w / 6.0) + film(vUv + w / 6.0)), f = n * 0.5 + 0.25 * (film(vUv - w * 0.5) + film(vUv + w * 0.5)); float lf = lum(f); c = lf < lo || lf > hi ? n : f; }
+  vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.62; float t = max(c.r, max(c.g, c.b));
   c = mix(c * 12.92, 1.055 * pow(max(c, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   vec2 g = floor(vUv * uSize); float n = h(g + uSeed) + h(g * 1.31 + uSeed + 17.0) - 1.0;
   c += n * uGrain * (0.6 + 0.4 * (1.0 - t));

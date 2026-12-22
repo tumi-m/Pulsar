@@ -865,6 +865,7 @@ export class Current implements Act {
       yaws: 1.5,
       pitches: [-0.3, 0.55],
       sky: [-0.42, 0.5, 0.72],
+      place: [0, 0.8, 1, 0.35],
     };
   }
 

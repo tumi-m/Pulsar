@@ -3,7 +3,7 @@
  * Breaks fall where a reader would breathe: after a comma, before a joining
  * word, never leaving a word on its own.
  */
-const MAX = 34;
+const MAX = 58;
 const JOINS = /^(and|but|or|with|for|from|into|that|which|while|where|when|as|in|on|to|of|by|like|over|under|through|before|after)$/i;
 
 export function linesOf(note: string | null | undefined, most = 9): string[] {
@@ -16,8 +16,8 @@ export function linesOf(note: string | null | undefined, most = 9): string[] {
     const len = (w: string[]) => w.join(" ").length;
     words.forEach((w, i) => {
       const left = words.length - i;
-      const breath = /[,;:–—]$/.test(line[line.length - 1] ?? "") && len(line) > 14;
-      const joint = JOINS.test(w) && len(line) > 18;
+      const breath = /[,;:–—]$/.test(line[line.length - 1] ?? "") && len(line) > 26;
+      const joint = JOINS.test(w) && len(line) > 34;
       const full = len([...line, w]) > MAX;
       // Don't strand the last word or two: let the line run a little long.
       if (line.length && (full ? !(left === 1 && len([...line, w]) <= MAX + 6) : (breath || joint) && left > 2)) {

@@ -3,6 +3,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import { Artwork } from "../Artwork";
+import { Disc } from "./Disc";
 import { usePlayerActions, usePlayerState, useTransport, type PlayerState } from "./PlayerProvider";
 import { TransportKeys } from "./TransportKeys";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
@@ -144,7 +145,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
               className="flex h-11 w-full min-w-0 items-center gap-3"
             >
               <span className="np-art" data-out={playing || undefined}>
-                <span className="np-disc" aria-hidden />
+                <Disc playing={playing} />
                 <span className="np-cover">
                   <Artwork src={current.artwork_url} artist={current.artist} title={current.title} genre={current.genre} sizes="44px" />
                   {artOverlay}

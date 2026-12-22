@@ -3,156 +3,258 @@
  *
  * The surface of a ball in our space can't be covered in circles that never
  * cross. The surface of a ball in four dimensions can (Heinz Hopf, 1931), and
- * each circle is linked once through every other. That is what this is: a few
- * hundred of those circles, all the same size, turned in four dimensions and
- * only then cast into three, the way a globe is cast onto a map. They look
- * bigger as they come round because that is where the map stretches.
+ * each circle is linked once through every other. These are sixty of them, in
+ * three rings of rings, turned in four dimensions and only then cast into ours,
+ * the way a globe is cast onto a map. That cast turns circles into circles, so
+ * each is found exactly, from three of its points, and drawn round.
  *
- * Bands of the spectrum lie on it from the middle out. A kick gives it a shove
- * through two planes at once, which is a thing only four dimensions have room for.
+ * On a kick they are shoved through a turn our space has no room for. A light
+ * runs along every one at the same speed in four dimensions; it looks uneven in
+ * ours because that is where the map stretches.
  */
 import * as THREE from "three";
 import { BANDS } from "@/lib/beat/analyse";
-import { clamp, damp, DUSK, duskUniforms, paintDusk, scrap, TAU, type Act, type Feed, type Look, type View } from "./kit";
+import { Spring } from "@/lib/beat/spring";
+import { clamp, damp, mix, scrap, smooth, TAU, type Act, type Feed, type Look, type View } from "./kit";
 
-const VERT = /* glsl */ `
-uniform mat4 uTurn; uniform float uBand[${BANDS}]; uniform float uWide, uRun, uKick; uniform vec2 uSize;
-attribute vec4 aF; // latitude, longitude, band, chance
-varying float vX, vE, vD, vS, vFade; varying vec3 vC, vP, vT;
-vec4 on(float a){ float e = aF.x; return uTurn * vec4(cos(e) * cos(a), cos(e) * sin(a), sin(e) * cos(a + aF.y), sin(e) * sin(a + aF.y)); }
-vec3 cast_(vec4 q){ return q.xyz / max(1.0 - q.w, 0.02); }
-void main(){
-  float a = position.x * 6.2831853; vec4 q = on(a); vec3 p = cast_(q); vec3 t = cast_(on(a + 0.02)) - cast_(on(a - 0.02));
-  int b = int(aF.z); float e = uBand[b]; vE = e; vS = a;
-  // As thick as each other in four dimensions; the map does the rest.
-  float k = 1.0 / max(1.0 - q.w, 0.02); float wide = uWide * (0.4 + 1.1 * e) * min(k, 4.0);
-  // Where the map runs away to nowhere, they thin to a thread and are gone.
-  float near = smoothstep(3.5, 1.9, sqrt((1.0 + q.w) / max(1.0 - q.w, 1e-4))); wide *= near;
-  vec4 mv = modelViewMatrix * vec4(p, 1.0); vec3 tv = normalize(mat3(modelViewMatrix) * t + 1e-6); vec3 v = normalize(-mv.xyz); vec3 s = normalize(cross(tv, v));
-  // Never thinner than a pixel, only fainter.
-  float px = 2.0 * -mv.z / (projectionMatrix[1][1] * uSize.y); float w = max(wide, px * 0.75); vFade = min(1.0, wide / w); if (near <= 0.0) w = 0.0;
-  mv.xyz += s * position.y * w; vX = position.y; vP = -mv.xyz; vT = tv; vD = length(p); vC = vec3(aF.y / 6.2831853, aF.x, aF.w);
-  gl_Position = projectionMatrix * mv; }`;
-const FRAG = /* glsl */ `
-${DUSK}
-uniform float uRun, uKick, uGlow, uMidst; uniform vec3 uHot; varying float vX, vE, vD, vS, vFade; varying vec3 vC, vP, vT;
-vec3 tone(float t){ vec3 a = uSun, b = uLow, c = uCool, d = mix(uCool, vec3(0.12, 0.7, 0.72), 0.5), e = mix(uSun, vec3(1.0, 0.9, 0.75), 0.6); t = fract(t) * 5.0;
-  vec3 k = mix(a, b, smoothstep(0.0, 1.0, t)); k = mix(k, c, smoothstep(1.0, 2.0, t)); k = mix(k, d, smoothstep(2.0, 3.0, t)); k = mix(k, e, smoothstep(3.0, 4.0, t)); return mix(k, a, smoothstep(4.0, 5.0, t)); }
-void main(){
-  float z = sqrt(max(1.0 - vX * vX, 0.0)); vec3 v = normalize(vP); vec3 s = normalize(cross(normalize(vT), v)); vec3 n = normalize(s * vX + v * z);
-  // Into the room's own axes, so the light stays put as you go round it.
-  vec3 nw = normalize((vec4(n, 0.0) * viewMatrix).xyz), vw = normalize((vec4(v, 0.0) * viewMatrix).xyz);
-  vec3 base = tone(vC.x + 0.04 * sin(vC.y * 3.0)); float f = 0.05 + 0.95 * pow(1.0 - z, 4.0);
-  base = base * base * 0.55 + base * 0.45; vec3 c = base * (0.03 + 0.2 * max(nw.y * 0.5 + 0.5, 0.0) + 0.55 * max(dot(nw, normalize(vec3(-0.4, 0.8, 0.45))), 0.0)); c += dusk(reflect(-vw, nw), 0.25) * f * 0.7;
-  // The sound runs along each circle, lit where it is.
-  float r = fract((vS / 6.2831853) - uRun + vC.x * 2.0 + vC.y * 0.25); float comet = exp(-r * 7.0) + exp(-(1.0 - r) * 60.0);
-  c += mix(base, uHot, 0.35) * (vE * vE * (0.35 + 2.6 * comet) + uKick * comet * 1.3) * uGlow;
-  // Air between you and the far side of it; and it shades itself toward the middle.
-  c *= 0.42 + 0.58 * smoothstep(0.35, 1.5, vD); float back = smoothstep(uMidst - 1.6, uMidst + 2.6, length(vP)); c = mix(c, mix(uMid, uLow, 0.35) * 0.32, back * 0.72);
-  float a = vFade * smoothstep(1.0, 0.86, abs(vX));
-  gl_FragColor = vec4(c, a); }`;
+/** The three rings of rings: how far out in 4D, how many circles, and how much of the way round they go (so you can see in). */
+const SHELLS = [
+  { e: 0.27, n: 12, arc: 1, from: 0 },
+  { e: 0.56, n: 19, arc: 0.74, from: 0.05 },
+  { e: 0.86, n: 25, arc: 0.6, from: 0.12 },
+];
+const THICK = 0.036;
 
-type Plane = [number, number];
-/** One turn in one plane of four. */
-function turn(m: THREE.Matrix4, [a, b]: Plane, by: number, tmp: THREE.Matrix4) {
-  const e = tmp.identity().elements;
-  const [c, s] = [Math.cos(by), Math.sin(by)];
-  e[a * 5] = e[b * 5] = c;
-  e[a * 4 + b] = s;
-  e[b * 4 + a] = -s;
-  m.premultiply(tmp);
-}
-const PLANES: Plane[] = [[0, 3], [1, 2], [1, 3], [0, 2], [2, 3], [0, 1]];
-/** What it does when nobody touches it, in radians a second. */
-const REST = [0.17, 0.11, 0.0, 0.0, 0.07, 0.0];
+/** A turn that keeps the family of circles a family: a unit quaternion, or a pair of complex numbers. */
+type Q = [number, number, number, number];
+const mul = (a: Q, b: Q): Q => [
+  a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+  a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+  a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+  a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+];
+/** `v` is an axis times half an angle. */
+const exp = (x: number, y: number, z: number): Q => {
+  const h = Math.hypot(x, y, z);
+  const s = h < 1e-6 ? 1 : Math.sin(h) / h;
+  return [Math.cos(h), x * s, y * s, z * s];
+};
+
+const HEAD = /* glsl */ `
+attribute vec4 iMid; attribute vec4 iU; attribute vec4 iV; attribute vec3 iTint;
+varying vec2 vRun; varying vec3 vTint; varying float vLoud, vIn; uniform mat4 uBack;
+`;
+const NORMAL = /* glsl */ `
+float th = position.x * 6.2831853, ro = position.y * 6.2831853; vec3 rad = iU.xyz * cos(th) + iV.xyz * sin(th), up = cross(iU.xyz, iV.xyz);
+vec3 objectNormal = rad * cos(ro) + up * sin(ro);
+`;
+const PLACE = /* glsl */ `
+vec3 on = iMid.xyz + rad * iMid.w; vec3 transformed = on + objectNormal * iU.w;
+#ifdef TINTED
+  // Back up into four dimensions, to ask how far along its circle this is.
+  float k = dot(on, on); vec4 q = uBack * (vec4(2.0 * on.x, 2.0 * on.z, 2.0 * on.y, k - 1.0) / (k + 1.0)); vRun = q.xy / max(length(q.xy), 1e-4); vTint = iTint; vLoud = iV.w; vIn = cos(ro);
+#endif
+`;
 
 export class Fourth implements Act {
   readonly group = new THREE.Group();
-  private mat: THREE.ShaderMaterial;
-  private state = new THREE.Matrix4();
-  private tmp = new THREE.Matrix4();
-  private speed = REST.map((v) => v);
+  private mat: THREE.MeshPhysicalMaterial;
+  private rings: { a: [number, number]; phase: number; shell: number; band: number }[] = [];
+  private geo = new THREE.InstancedBufferGeometry();
+  private mid: THREE.InstancedBufferAttribute;
+  private u: THREE.InstancedBufferAttribute;
+  private v: THREE.InstancedBufferAttribute;
+  private tint: THREE.InstancedBufferAttribute;
+  /** What the hand and the drums have added to the slow turn, and how fast it is going. */
+  private off: Q = [1, 0, 0, 0];
+  private speed: [number, number, number] = [0, 0, 0];
   private band = new Float32Array(BANDS);
-  private run = 0;
+  private swell = new Spring(2.3, 0.32);
+  private touched = 0;
+  /** Where the middle of it is, and how far it goes from there: it opens to one side. */
+  private mean = new THREE.Vector3();
+  private reach = 2.4;
   private side = 1;
+  private uni = { uBack: { value: new THREE.Matrix4() }, uRun: { value: 0 }, uKick: { value: 0 }, uHot: { value: new THREE.Color() } };
 
   constructor(o: { light: boolean }) {
-    const lat = o.light ? 14 : 20;
-    const lon = o.light ? 26 : 34;
-    const seg = o.light ? 110 : 170;
-    const g = new THREE.InstancedBufferGeometry();
-    const pos = new Float32Array((seg + 1) * 6);
+    const seg = o.light ? 110 : 180;
+    const sides = o.light ? 8 : 12;
+    const pos = new Float32Array((seg + 1) * (sides + 1) * 3);
     const idx: number[] = [];
-    for (let i = 0; i <= seg; i++) {
-      pos.set([i / seg, -1, 0, i / seg, 1, 0], i * 6);
-      if (i < seg) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-    }
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    const f = new Float32Array(lat * lon * 4);
-    let k = 0;
-    for (let i = 0; i < lat; i++) {
-      const p = (i + 0.5) / lat;
-      // A slice taken out, further round on each shell, so you can see in.
-      const from = p * 1.5;
-      for (let j = 0; j < lon; j++) f.set([0.16 + p * 1.2, from + (j / lon) * TAU * 0.7, Math.min(BANDS - 1, Math.floor(p * BANDS)), ((i * 7 + j * 13) % 17) / 17], k++ * 4);
-    }
-    g.setAttribute("aF", new THREE.InstancedBufferAttribute(f, 4));
-    g.instanceCount = k;
-    this.mat = new THREE.ShaderMaterial({
-      vertexShader: VERT,
-      fragmentShader: FRAG,
-      side: THREE.DoubleSide,
-      transparent: true,
-      alphaToCoverage: true,
-      uniforms: { ...duskUniforms(), uTurn: { value: this.state }, uBand: { value: this.band }, uWide: { value: o.light ? 0.0135 : 0.0115 }, uRun: { value: 0 }, uKick: { value: 0 }, uGlow: { value: 1 }, uMidst: { value: 10 }, uHot: { value: new THREE.Color() }, uSize: { value: new THREE.Vector2(1, 1) } },
+    for (let i = 0; i <= seg; i++)
+      for (let j = 0; j <= sides; j++) {
+        const k = i * (sides + 1) + j;
+        pos.set([i / seg, j / sides, 0], k * 3);
+        if (i < seg && j < sides) idx.push(k, k + sides + 1, k + 1, k + 1, k + sides + 1, k + sides + 2);
+      }
+    this.geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    this.geo.setIndex(idx);
+    SHELLS.forEach((s, shell) => {
+      for (let j = 0; j < s.n; j++) {
+        const phase = (s.from + (j / s.n) * s.arc) * TAU;
+        this.rings.push({ a: [Math.cos(s.e), Math.sin(s.e)], phase, shell, band: Math.floor(((shell + j / s.n) / SHELLS.length) * BANDS) });
+      }
     });
-    const m = new THREE.Mesh(g, this.mat);
-    m.frustumCulled = false;
-    m.onBeforeRender = (r, _s, cam) => {
-      this.mat.uniforms.uMidst.value = cam.position.length();
-      const t = r.getRenderTarget();
-      this.mat.uniforms.uSize.value.set(t ? t.width : r.domElement.width, t ? t.height : r.domElement.height);
+    const n = this.rings.length;
+    const make = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage);
+    [this.mid, this.u, this.v, this.tint] = [make(4), make(4), make(4), make(3)];
+    this.geo.setAttribute("iMid", this.mid);
+    this.geo.setAttribute("iU", this.u);
+    this.geo.setAttribute("iV", this.v);
+    this.geo.setAttribute("iTint", this.tint);
+    this.geo.instanceCount = n;
+
+    // Mother-of-pearl: a colour of its own, and a skin that has others.
+    this.mat = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.3, metalness: 0, clearcoat: 0.55, clearcoatRoughness: 0.16, iridescence: o.light ? 0 : 0.5, iridescenceIOR: 1.35, iridescenceThicknessRange: [180, 420], envMapIntensity: 1.1 });
+    const bend = (s: { vertexShader: string; uniforms: Record<string, THREE.IUniform> }, flat: boolean) => {
+      Object.assign(s.uniforms, this.uni);
+      // The depth pass only asks for normals if there is something to push along them.
+      s.vertexShader = HEAD + s.vertexShader.replace("#include <beginnormal_vertex>", flat ? "" : NORMAL).replace("#include <begin_vertex>", (flat ? NORMAL : "") + PLACE);
     };
+    this.mat.onBeforeCompile = (s) => {
+      bend(s, false);
+      s.vertexShader = "#define TINTED\n" + s.vertexShader;
+      s.fragmentShader =
+        "varying vec2 vRun; varying vec3 vTint; varying float vLoud, vIn; uniform float uRun, uKick; uniform vec3 uHot;\n" +
+        s.fragmentShader
+          // The side of a circle that faces in sees less sky.
+          .replace("#include <color_fragment>", "diffuseColor.rgb = vTint * (0.62 + 0.38 * smoothstep(-1.0, 0.7, vIn));")
+          .replace(
+            "#include <emissivemap_fragment>",
+            /* glsl */ `
+            float r = fract(atan(vRun.y, vRun.x) / 6.2831853 - uRun); float comet = exp(-(1.0 - r) * 9.0) * smoothstep(0.0, 0.03, 1.0 - r);
+            totalEmissiveRadiance += mix(vTint, uHot, 0.55) * comet * (0.05 + 0.75 * vLoud + 0.95 * uKick);`
+          );
+    };
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    depth.onBeforeCompile = (s) => bend(s, true);
+    const m = new THREE.Mesh(this.geo, this.mat);
+    m.customDepthMaterial = depth;
+    m.castShadow = m.receiveShadow = true;
+    m.frustumCulled = false;
     this.group.add(m);
-    turn(this.state, [0, 3], 0.6, this.tmp);
-    turn(this.state, [1, 2], 0.9, this.tmp);
+    this.lay(0);
   }
 
   paint(l: Look) {
-    paintDusk(this.mat.uniforms, l);
-    this.mat.uniforms.uHot.value.copy(l.sun).lerp(new THREE.Color(1, 0.3, 0.12), 0.4);
+    // Round the ball below, so rings beside each other in colour are beside each other in truth.
+    const stops = [l.sun, new THREE.Color("#ff8a7a").lerp(l.low, 0.4), l.low.clone().lerp(l.cool, 0.35), l.cool, new THREE.Color("#8fc6d2"), new THREE.Color("#ffe6c4")].map((c) => new THREE.Color().copy(c));
+    const c = new THREE.Color();
+    this.rings.forEach((r, i) => {
+      const t = ((((r.phase / TAU) * 1.25 + r.shell * 0.1) % 1) + 1) % 1;
+      const at = t * stops.length;
+      c.copy(stops[Math.floor(at) % stops.length]).lerp(stops[(Math.floor(at) + 1) % stops.length], smooth(at % 1));
+      this.tint.setXYZ(i, c.r, c.g, c.b);
+    });
+    this.tint.needsUpdate = true;
+    this.uni.uHot.value.copy(l.sun).lerp(new THREE.Color(1, 0.32, 0.12), 0.4);
   }
+
   view(aspect: number): View {
-    return { at: [0, 0, 0], yaw: 0.4, pitch: 0.32, high: aspect < 0.85 ? 3.6 : 3.1, wide: 2.9, fov: 30, yaws: 3, pitches: [-0.6, 0.8], sky: [-0.55, 0.4, 0.6] };
+    const tall = aspect < 0.85;
+    return { at: [this.mean.x, this.mean.y, this.mean.z], yaw: 0.5, pitch: 0.62, high: this.reach * 1.02, wide: this.reach * (tall ? 0.98 : 1.1), fov: 28, yaws: 3, pitches: [-0.6, 0.8], sky: [-1.25, 0.35, 0.66], place: [41.7, 0.55, 1.5, 1] };
   }
+
   /** A hand turns it through the fourth dimension, and it goes on turning when let go. */
   drag(dx: number, dy: number) {
-    this.speed[0] = clamp(this.speed[0] + dx * 5, -5, 5);
-    this.speed[2] = clamp(this.speed[2] - dy * 5, -5, 5);
+    this.speed[0] = clamp(this.speed[0] - dy * 3.4, -3.4, 3.4);
+    this.speed[1] = clamp(this.speed[1] + dx * 3.4, -3.4, 3.4);
+    this.touched = 1.6;
     return true;
   }
-  step({ moment: m, dt }: Feed) {
+
+  /** Find every circle for this moment of the slow turn. */
+  private lay(round: number, follow = 1) {
+    const a = round * TAU;
+    // Tipping toward the point the map is cast from is what makes them open like a flower, and it stops short of going through it.
+    const rest = mul(exp(0.27 * Math.sin(a) + 0.06 * Math.sin(3 * a), 0.23 * Math.cos(a * 2 + 0.6), 0), exp(0, 0, a));
+    const q = mul(this.off, rest);
+    // As it acts on a pair of complex numbers: p = (q0 + i q3), r = (q2 + i q1).
+    const [p0, p1, r0, r1] = [q[0], q[3], q[2], q[1]];
+    const turned = (c: number, s: number, at: number, ph: number, out: number[]) => {
+      const [x0, x1, y0, y1] = [c * Math.cos(at), c * Math.sin(at), s * Math.cos(at + ph), s * Math.sin(at + ph)];
+      // [ p  -r* ]
+      // [ r   p* ]
+      out[0] = p0 * x0 - p1 * x1 - (r0 * y0 + r1 * y1);
+      out[1] = p0 * x1 + p1 * x0 - (r0 * y1 - r1 * y0);
+      out[2] = r0 * x0 - r1 * x1 + (p0 * y0 + p1 * y1);
+      out[3] = r0 * x1 + r1 * x0 + (p0 * y1 - p1 * y0);
+    };
+    // Its inverse, for the shader: columns of the 4 by 4 are where each axis goes; the inverse of a turn is its transpose.
+    this.uni.uBack.value.set(p0, p1, r0, r1, -p1, p0, -r1, r0, -r0, r1, p0, -p1, -r1, -r0, p1, p0);
+    const o: number[] = [];
+    const three = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const [ab, ac, n, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    this.rings.forEach((g, i) => {
+      for (let k = 0; k < 3; k++) {
+        turned(g.a[0], g.a[1], (k / 3) * TAU + 0.3, g.phase, o);
+        const w = 1 / Math.max(1e-4, 1 - o[3]);
+        // The circle in the middle lies flat, like a record.
+        three[k].set(o[0] * w, o[2] * w, o[1] * w);
+      }
+      ab.subVectors(three[1], three[0]);
+      ac.subVectors(three[2], three[0]);
+      n.crossVectors(ab, ac);
+      const nn = Math.max(1e-9, n.lengthSq());
+      c.copy(n).cross(ab).multiplyScalar(ac.lengthSq());
+      c.add(ac.clone().cross(n).multiplyScalar(ab.lengthSq())).multiplyScalar(0.5 / nn);
+      const size = c.length();
+      const loud = this.band[g.band];
+      // Where the map runs away to nowhere they get too big to see: out of the picture, thinner and gone.
+      const seen = smooth(mix(1, 0, clamp((size - 4.5) / 4)));
+      c.add(three[0]);
+      this.mid.setXYZW(i, c.x, c.y, c.z, size);
+      ab.subVectors(three[0], c).normalize();
+      n.normalize();
+      ac.crossVectors(n, ab);
+      this.u.setXYZW(i, ab.x, ab.y, ab.z, THICK * (0.86 + 0.75 * loud) * (1 + this.swell.x) * seen);
+      this.v.setXYZW(i, ac.x, ac.y, ac.z, loud);
+    });
+    // The camera keeps the ones you can see all of in the middle.
+    n.set(0, 0, 0);
+    let all = 0;
+    for (let i = 0; i < this.rings.length; i++) {
+      const w = this.u.getW(i) ? 1 / (1 + this.mid.getW(i) ** 2 * 0.12) : 0;
+      n.addScaledVector(c.fromBufferAttribute(this.mid, i), w);
+      all += w;
+    }
+    n.multiplyScalar(1 / Math.max(all, 1e-6)).clampLength(0, 1.6);
+    let far = 0;
+    for (let i = 0; i < this.rings.length; i++) if (this.mid.getW(i) < 3.6) far = Math.max(far, c.fromBufferAttribute(this.mid, i).distanceTo(n) + this.mid.getW(i));
+    this.mean.lerp(n, follow);
+    this.reach = mix(this.reach, clamp(far, 2, 4.2), follow);
+    this.mid.needsUpdate = this.u.needsUpdate = this.v.needsUpdate = true;
+  }
+
+  step({ moment: m, dt, round }: Feed) {
     if (m.beat >= 0) this.side = m.beat % 2 ? -1 : 1;
     if (m.kick) {
-      // Both planes at once: a shove, and a twist one way and then the other.
-      this.speed[0] += m.kick * 0.85;
-      this.speed[1] += m.kick * 0.65;
-      this.speed[4] += m.kick * 0.5 * this.side;
+      // Two turns at once, at right angles to each other in every direction there is.
+      this.speed[0] += m.kick * 0.34 * this.side;
+      this.speed[2] += m.kick * 0.5;
+      this.swell.hit(m.kick * 0.16);
     }
-    for (let i = 0; i < 6; i++) {
-      this.speed[i] = damp(this.speed[i], REST[i] * (0.6 + m.level * 0.9), 2.1, dt);
-      if (this.speed[i]) turn(this.state, PLANES[i], this.speed[i] * dt, this.tmp);
-    }
+    this.swell.step(dt);
+    this.touched = Math.max(0, this.touched - dt);
+    // It swings back to where it was going, unless a hand has just been at it.
+    const q = this.off;
+    const h = Math.acos(clamp(Math.abs(q[0]), 0, 1));
+    const back = (q[0] < 0 ? -1 : 1) * (h < 1e-5 ? 1 : h / Math.sin(h)) * (this.touched ? 0 : 3.2);
+    const slow = Math.exp(-dt * (this.touched ? 1.1 : 1.7));
+    for (let i = 0; i < 3; i++) this.speed[i] = this.speed[i] * slow - q[i + 1] * back * dt;
+    const to = mul(exp((this.speed[0] * dt) / 2, (this.speed[1] * dt) / 2, (this.speed[2] * dt) / 2), q);
+    const len = Math.hypot(...to);
+    this.off = to.map((v) => v / len) as Q;
     for (let b = 0; b < BANDS; b++) {
       const v = m.bands ? m.bands[b] / 255 : 0;
-      this.band[b] = damp(this.band[b], v * v, v * v > this.band[b] ? 34 : 6, dt);
+      this.band[b] = damp(this.band[b], v * v, v * v > this.band[b] ? 30 : 5.5, dt);
     }
-    this.run = (this.run + dt * (0.1 + m.level * 0.22)) % 1;
-    const u = this.mat.uniforms;
-    u.uRun.value = this.run;
-    u.uKick.value = damp(u.uKick.value, m.kick, m.kick ? 80 : 6, dt);
+    this.uni.uRun.value = (round * 6) % 1;
+    this.uni.uKick.value = damp(this.uni.uKick.value, m.kick, m.kick ? 80 : 5, dt);
+    this.lay(round, 1 - Math.exp(-dt * 1.6));
   }
+
   dispose() {
     scrap(this.group);
   }

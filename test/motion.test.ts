@@ -13,6 +13,7 @@ import {
   SPRING_SOFT,
   SPRING_CSS,
   SPRING_SOFT_CSS,
+  SPRING_POP_CSS,
   fadeUp,
   pop,
   staggerParent,
@@ -348,6 +349,15 @@ describe("the CSS custom properties are lib/motion's values", () => {
     const root = rootTokens();
     expect(cssVar(root, "--spring")).toBe(SPRING_CSS.easing);
     expect(cssVar(root, "--spring-ms")).toBe(`${SPRING_CSS.ms}ms`);
+  });
+
+  it("--spring-pop is SPRING_POP_CSS exactly, and passes its place once, a little", () => {
+    const root = rootTokens();
+    expect(cssVar(root, "--spring-pop")).toBe(SPRING_POP_CSS.easing);
+    expect(cssVar(root, "--spring-pop-ms")).toBe(`${SPRING_POP_CSS.ms}ms`);
+    const most = Math.max(...SPRING_POP_CSS.easing.match(/[\d.]+/g)!.map(Number));
+    expect(most).toBeGreaterThan(1.05);
+    expect(most).toBeLessThan(1.25);
   });
 
   it("--dur-* are DUR, in ms", () => {

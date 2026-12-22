@@ -377,7 +377,7 @@ function DiscographyTile({
         className="press-surface block w-full rounded-2xl p-1 text-left"
       >
         <div
-          className={`relative aspect-square w-full overflow-hidden rounded-xl ring-1 transition-colors duration-fast ${
+          className={`relative aspect-square w-full overflow-hidden rounded-[3px] ring-1 transition-colors duration-fast ${
             state ? "ring-peach/70" : "ring-white/10"
           }`}
         >
@@ -654,7 +654,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
       {/* The sheet ends at the transport's top, so nothing here runs under the bar. */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8 lg:px-8">
         <div className="flex items-end gap-4 lg:gap-7">
-          <div className="album-sleeve relative w-[38%] max-w-[240px] flex-shrink-0 overflow-hidden rounded-2xl">
+          <div className="album-sleeve relative w-[38%] max-w-[240px] flex-shrink-0 overflow-hidden rounded-[4px]">
             <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} sizes="240px" />
           </div>
           <div className="min-w-0 flex-1">

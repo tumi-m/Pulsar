@@ -26,6 +26,7 @@ import {
 } from "@/lib/grid";
 import { createVisibleTracker, measure, play as playFlip } from "@/lib/flipGrid";
 import { DUR, SPRING, useReducedMotion } from "@/lib/motion";
+import { useLean } from "@/lib/physics";
 import { on, onRequest, request } from "@/lib/events";
 import { lazyPanel } from "@/lib/lazyPanel";
 import { loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
@@ -204,6 +205,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
 
   /* Live values for the handlers below, which are registered once. */
   const gridRef = useRef<HTMLDivElement | null>(null);
+  useLean(gridRef);
   const reducedRef = useRef(reduced);
   const viewRef = useRef<ViewMode>(view);
   const searchingRef = useRef(searching);

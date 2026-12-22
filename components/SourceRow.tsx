@@ -41,7 +41,7 @@ export function SourceRow({
         aria-busy={busy || undefined}
         className="press-surface flex w-full items-center gap-3.5 rounded-2xl p-2 text-left transition-colors duration-instant hover:bg-white/[0.06]"
       >
-        <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl">
+        <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-[3px]">
           <Artwork
             src={artwork ?? `/api/artwork?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`}
             artist={artist}

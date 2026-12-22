@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import type { Sound } from "@/lib/beat/ear";
+import { Disc } from "./Disc";
 import { usePlayerActions, usePlayerState, useTransport, type QueueInfo } from "./PlayerProvider";
 import { serviceLabel, type ServiceId } from "@/lib/connect/store";
 import { TransportKeys } from "./TransportKeys";
@@ -94,7 +95,7 @@ export function TitleStandIn() {
         {current && (
           <span data-np-title={current.id} className="flex h-11 w-full min-w-0 items-center gap-3">
             <span className="np-art" data-out={playing || undefined}>
-              <span className="np-disc" aria-hidden />
+              <Disc playing={playing} />
               <span className="np-cover">
                 <span className="absolute inset-0 bg-deck-600" />
               </span>

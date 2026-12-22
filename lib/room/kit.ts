@@ -36,6 +36,8 @@ export interface View {
   pitches: [number, number];
   /** The sky behind it: where the horizon is (-1 the foot of the frame, 1 the top), how lit, and how bright over all. */
   sky: [number, number, number];
+  /** Which evening it is: where in the clouds, how many of them, how many stars, and whether the galaxy is up. */
+  place: [number, number, number, number];
 }
 
 export interface Act {
@@ -131,35 +133,45 @@ export class Sky {
         depthTest: false,
         depthWrite: false,
         vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
-        fragmentShader: `varying vec2 vP; uniform vec3 uTop, uMid, uLow, uSun, uCool; uniform float uAspect, uRound, uLine, uGlow, uFlare; uniform vec2 uLook;
+        fragmentShader: `varying vec2 vP; uniform vec3 uTop, uMid, uLow, uSun, uCool; uniform float uAspect, uRound, uLine, uGlow, uFlare, uGlowAll; uniform vec2 uLook; uniform vec4 uPlace;
 ${NOISE}
+// One size of star: a few to a patch of sky, most of them faint, and each its own colour.
+vec3 stars(vec2 p, float cell, float some, float size, float a){
+  vec2 g = p * cell, id = floor(g), o = vec2(h21(id + uPlace.x), h21(id + 7.7)) - 0.5; float r = length(fract(g) - 0.5 - o * 0.7) / cell;
+  float has = step(1.0 - some, h21(id + 3.3)), big = pow(h21(id + 9.1), 5.0), hue = h21(id + 5.5); float s = size * (0.5 + big);
+  float core = smoothstep(s, s * 0.25, r) * (0.22 + big * 2.4), air = big * 0.16 * exp(-r / (s * 2.6));
+  return mix(mix(vec3(1.0, 0.8, 0.66), vec3(1.0, 0.97, 0.92), smoothstep(0.0, 0.3, hue)), vec3(0.72, 0.8, 1.0), smoothstep(0.6, 1.0, hue)) * has * (core + air) * (0.75 + 0.25 * sin(a * (3.0 + floor(hue * 9.0)) + hue * 40.0)); }
 void main(){
-  vec2 p = vec2(vP.x * uAspect, vP.y) + uLook;
-  float y = p.y - uLine;
-  float a = uRound * 6.28318;
+  vec2 p = vec2(vP.x * uAspect, vP.y) + uLook; float y = p.y - uLine, a = uRound * 6.28318; vec2 s = vec2(uPlace.x, uPlace.x * 0.37);
   // Drifts on a circle, so it comes back to where it was.
   vec2 d = vec2(cos(a), sin(a)) * 0.35;
-  float c = fbm(p * vec2(0.8, 1.25) + d + 3.1);
-  float c2 = fbm(p * vec2(1.7, 2.6) - d * 1.3 + c * 1.6);
+  float c = fbm(p * vec2(0.8, 1.25) + d + s + 3.1);
   vec3 k = mix(uMid, uTop, smoothstep(0.05, 1.25, y));
   k = mix(uLow, k, smoothstep(-0.02, 0.62, y + (c - 0.5) * 0.35));
-  k = mix(k, uTop * 0.42, smoothstep(0.05, -0.85, y + (c2 - 0.5) * 0.2));
   float band = exp(-pow(y * 3.2, 2.0)) * exp(-pow(p.x * 0.55, 2.0));
   k += uSun * band * uGlow * (0.55 + uFlare * 0.5);
-  // Cloud: lit from below near the horizon, only just there above it.
-  float cl = smoothstep(0.46, 0.86, c2);
-  k += (mix(uCool, uLow, smoothstep(0.7, 0.0, y)) * 0.2) * cl * smoothstep(1.4, 0.2, abs(y));
-  k *= 1.0 - 0.32 * smoothstep(0.5, 0.2, c) * smoothstep(0.0, 0.8, y);
-  // Stars, thinning toward the light. No grid to them: each cell may or may not have one.
-  vec2 g = p * 15.0; vec2 id = floor(g); vec2 o = vec2(h21(id), h21(id + 7.7)) - 0.5;
-  float r = length(fract(g) - 0.5 - o * 0.8);
-  float has = step(0.86, h21(id + 3.3)); float big = h21(id + 9.1);
-  k += vec3(1.0, 0.95, 0.9) * has * smoothstep(0.045 + big * 0.03, 0.0, r) * (0.25 + big * 0.75) * smoothstep(0.1, 0.9, y) * (0.7 + 0.3 * sin(a * (3.0 + floor(big * 9.0)) + big * 40.0));
+  // The arm of a galaxy, where the night is deep enough for one.
+  float along = dot(p, vec2(0.83, 0.56)) + 0.1, across = dot(p, vec2(-0.56, 0.83)) - 0.12 + (c - 0.5) * 0.5; float arm = exp(-across * across * 5.0) * uPlace.w;
+  float lane = fbm(vec2(along * 2.2, across * 4.4) + s + 20.0); arm *= smoothstep(0.24, 0.72, lane) * (1.0 - 0.75 * exp(-pow((across + (lane - 0.5) * 0.35) * 7.0, 2.0)));
+  k += (mix(uCool, uLow, smoothstep(-0.6, 0.9, along + (lane - 0.5))) * 0.34 + uSun * 0.05) * arm;
+  float high = smoothstep(0.05, 0.75, y); vec3 st = stars(p, 9.0, 0.3 * uPlace.z, 0.0062, a) + stars(p + 3.7, 23.0, (0.16 + arm * 0.4) * uPlace.z, 0.0028, a);
+  k += st * high;
+  // Cloud: banks with the light under them, so the lower edge is the bright one.
+  vec2 q = p * vec2(0.95, 2.3) - d * 1.2 + s * 1.3; float c2 = fbm(q + c * 1.5), lift = fbm(q + vec2(0.0, 0.2) + c * 1.5);
+  float bank = smoothstep(0.47, 0.8, c2) * uPlace.y * smoothstep(1.25, 0.15, y); float edge = clamp((c2 - lift) * 3.2 + 0.32, 0.0, 1.0);
+  vec3 lit = mix(uCool * 0.42 + uMid * 0.3, mix(uLow, uSun, 0.35) * 0.95, smoothstep(0.75, 0.05, y)); vec3 shade = mix(uMid, uTop, 0.45) * 0.8;
+  k = mix(k, mix(shade, lit, edge), bank * (y > 0.0 ? 0.72 : 0.0) * smoothstep(0.0, 0.14, y));
+  // Under the horizon, a sea of it, lying down: the farther the finer, tops catching what light there is.
+  float under = smoothstep(0.03, -0.05, y + (c - 0.5) * 0.05); if (under > 0.0) {
+    float z = 0.34 / (max(-y, 0.0) + 0.09); vec2 f = vec2(p.x * z * 1.15, z * 2.1) + d * 0.8 + s; float h = fbm(f), h2 = fbm(f + vec2(0.05, 0.24));
+    float top = clamp((h2 - h) * 3.4 + 0.42, 0.0, 1.0) * smoothstep(0.28, 0.66, h); float far = exp(y * 2.6);
+    vec3 deep = mix(uTop * 0.55, mix(uMid, uLow, 0.45), far * 0.8); vec3 sea = mix(deep, mix(mix(uCool, uLow, 0.45) * 0.55, mix(uLow, uSun, 0.4), far), top * (0.3 + 0.7 * far));
+    k = mix(k, sea, under); }
   gl_FragColor = vec4(k * uGlowAll, 1.0);
-}`.replace("uniform vec2 uLook;", "uniform vec2 uLook; uniform float uGlowAll;"),
+}`,
         uniforms: {
           uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uCool: { value: new THREE.Color() },
-          uAspect: { value: 1 }, uRound: { value: 0 }, uLine: { value: -0.35 }, uGlow: { value: 0.6 }, uFlare: { value: 0 }, uLook: { value: new THREE.Vector2() }, uGlowAll: { value: 1 },
+          uAspect: { value: 1 }, uRound: { value: 0 }, uLine: { value: -0.35 }, uGlow: { value: 0.6 }, uFlare: { value: 0 }, uLook: { value: new THREE.Vector2() }, uGlowAll: { value: 1 }, uPlace: { value: new THREE.Vector4(0, 1, 1, 0) },
         },
       })
     );

@@ -246,6 +246,7 @@ export class Groove implements Act {
       yaws: 0.75,
       pitches: [-0.17, 0.6],
       sky: [tall ? 0.42 : 0.52, 0.8, 0.95],
+      place: [7.3, 1.15, 0.35, 0],
     };
   }
 

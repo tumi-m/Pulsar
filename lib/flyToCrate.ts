@@ -1,6 +1,6 @@
 "use client";
 
-import { EASE, ms } from "./motion";
+import { knock, throwPath } from "./physics";
 import { playSfx } from "./sfx";
 
 /**
@@ -77,15 +77,20 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
 
   const img = imageUrl ?? source.querySelector("img")?.getAttribute("src") ?? null;
 
+  // A sleeve is square whatever it was thrown from: a row's is at its left.
+  const side = Math.min(from.width, from.height, 220);
+  const left = from.width > from.height * 1.5 ? from.left : from.left + (from.width - side) / 2;
+  const top = from.top + (from.height - side) / 2;
+
   const ghost = document.createElement("div");
   ghost.setAttribute("aria-hidden", "true");
   Object.assign(ghost.style, {
     position: "fixed",
-    left: `${from.left}px`,
-    top: `${from.top}px`,
-    width: `${from.width}px`,
-    height: `${from.height}px`,
-    borderRadius: "12px",
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${side}px`,
+    height: `${side}px`,
+    borderRadius: "3px",
     // Above every panel, below nothing — it is a transient overlay.
     zIndex: "90",
     pointerEvents: "none",
@@ -98,34 +103,31 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
   } as CSSStyleDeclaration);
   document.body.appendChild(ghost);
 
-  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
-  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
-  const scale = Math.max(0.12, to.width / Math.max(from.width, 1));
+  const dx = to.left + to.width / 2 - (left + side / 2);
+  const dy = to.top + to.height / 2 - (top + side / 2);
+  const end = Math.max(0.1, Math.min(0.5, (to.height * 0.7) / side));
 
-  // An arc, not a straight line: the midpoint lifts, so it reads as a thrown
-  // object rather than a linear tween.
-  const lift = Math.min(120, Math.abs(dy) * 0.35 + 40);
-
-  const flight = ms(0.62);
+  // Thrown: across at one speed, up until gravity wins, then down into the
+  // crate faster and faster, turning at the rate it left the hand with.
+  const path = throwPath(dx, dy, 46 + Math.min(70, Math.abs(dx) * 0.12));
+  const spin = Math.sign(dx || 1) * (24 + Math.min(40, Math.abs(dx) * 0.05));
+  const flight = path.ms;
   const anim = ghost.animate(
-    [
-      { transform: "translate(0,0) scale(1)", opacity: 1, offset: 0 },
-      {
-        transform: `translate(${dx * 0.5}px, ${dy * 0.5 - lift}px) scale(${(1 + scale) / 2})`,
-        opacity: 0.95,
-        offset: 0.55,
-      },
-      { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0.1, offset: 1 },
-    ],
-    {
-      duration: flight,
-      easing: `cubic-bezier(${EASE.inOut.join(",")})`,
-      fill: "forwards",
-    }
+    path.points.map(({ at, x, y }) => {
+      // It gets smaller as a thing going away does: quickly at first.
+      const size = 1 / (1 + (1 / end - 1) * at);
+      const flop = Math.sin(at * Math.PI) * 38;
+      return {
+        offset: at,
+        opacity: at > 0.94 ? 0 : 1,
+        transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(3)}) perspective(600px) rotateX(${flop.toFixed(1)}deg) rotate(${(spin * at).toFixed(1)}deg)`,
+      };
+    }),
+    { duration: flight, easing: "linear", fill: "forwards" }
   );
 
-  // In flight, the thunk waits for the arrival, where the crate's recoil
-  // (below) also lands. Waiting is safe: lib/sfx resumed its AudioContext on
+  // In flight, the thunk waits for the arrival, where the crate gives under
+  // it. Waiting is safe: lib/sfx resumed its AudioContext on
   // the click that started this flight. A finish that comes seconds later —
   // the tab was hidden mid-flight — is stale, and a late thunk would be about
   // nothing.
@@ -141,21 +143,7 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
   anim.addEventListener("cancel", cleanup);
   // Belt and braces: a backgrounded tab can leave the animation unfinished,
   // and an orphaned fixed-position node would sit over the UI forever.
-  window.setTimeout(cleanup, 1500);
+  window.setTimeout(cleanup, flight + 900);
 
-  pulseCrate(target);
-}
-
-/** A short recoil on the crate itself, so the arrival lands. */
-function pulseCrate(target: Element) {
-  const el = target as HTMLElement;
-  el.animate(
-    [
-      { transform: "scale(1)" },
-      { transform: "scale(0.9)", offset: 0.45 },
-      { transform: "scale(1.08)", offset: 0.72 },
-      { transform: "scale(1)" },
-    ],
-    { duration: ms(0.42), easing: `cubic-bezier(${EASE.out.join(",")})`, delay: ms(0.42) }
-  );
+  knock(target, 5, flight * 0.95);
 }

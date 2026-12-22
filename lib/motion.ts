@@ -240,6 +240,9 @@ export const SPRING_CSS: SpringCurve = /* @__PURE__ */ springLinear(SPRING);
 /** SPRING_SOFT as CSS, for CSS-driven motion that should match a soft panel. */
 export const SPRING_SOFT_CSS: SpringCurve = /* @__PURE__ */ springLinear(SPRING_SOFT);
 
+/** A light thing let go of: it passes its place once, comes back, and stops. `--spring-pop` / `--spring-pop-ms`. */
+export const SPRING_POP_CSS: SpringCurve = /* @__PURE__ */ springLinear({ stiffness: 260, damping: 14.5 }, 44);
+
 /* ── variants ────────────────────────────────────────────────────
    Each factory takes `reduced` and returns variants that simply don't move
    when motion is unwelcome — the element still appears, it just arrives

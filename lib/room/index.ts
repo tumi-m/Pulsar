@@ -264,6 +264,7 @@ export class Room {
     u.uLine.value = first ? line : damp(u.uLine.value, line, 3, dt);
     u.uGlow.value = first ? glow : damp(u.uGlow.value, glow, 3, dt);
     u.uGlowAll.value = first ? all : damp(u.uGlowAll.value, all, 3, dt);
+    (u.uPlace.value as THREE.Vector4).set(...v.place);
     u.uFlare.value = damp(u.uFlare.value, f.moment.bass * 0.5 + f.moment.kick, f.moment.kick ? 60 : 5, dt);
     (u.uLook.value as THREE.Vector2).set(yaw * 0.55, (pitch - 0.3) * -0.6);
     this.finish.last.uniforms.uDim.value = smooth(this.shown);

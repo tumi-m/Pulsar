@@ -193,7 +193,7 @@ export function ExportCenter() {
               {build && (
                 <>
                   <div className="flex items-center gap-3.5">
-                    <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-xl bg-black/40">
+                    <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-[3px] bg-black/40">
                       <AnimatePresence initial={false}>
                         {build.current && (
                           <motion.span
