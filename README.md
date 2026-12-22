@@ -124,42 +124,49 @@ reads pictures, plays records and makes crates on any page
 below. On a deployed site set `OLLAMA_BASE_URL=https://ollama.com` and
 `OLLAMA_API_KEY`. Without them everything still works, matched by keyword.
 
-### Curator notes
+### Sleeve notes
 
-The ingest job can enrich each release with an editorial **curator note** and
-**mood** using an open model via Ollama — no paid API. It only generates
-text about releases we already have (artwork + links come from the feed), so
-there is zero risk of hallucinated links.
+`npm run notes` (`agent/notes.ts`) writes the line on every sleeve that hasn't
+got one, with its mood and the words the Selector and the search find it by. The
+model is shown the cover and the songs, has to say how well it knows the record,
+can't describe the sound of one it doesn't know, and has every note read again
+before it is kept. Newest first, a few hundred a night, until the archive is
+done; a record is written about once.
 
 ```bash
 # Local Ollama
 ollama signin         # the default model is a -cloud one; or name one you've pulled
 export OLLAMA_BASE_URL=http://localhost:11434
-npm run ingest        # releases are saved with AI curator notes + mood
+npm run notes
 
-# Ollama Cloud / Turbo instead of local
+# Ollama Cloud instead
 export OLLAMA_BASE_URL=https://ollama.com
 export OLLAMA_API_KEY=your-ollama-key
-export OLLAMA_MODEL=deepseek-v4.1-flash:1214-cloud   # or any model your plan offers
-npm run ingest
+npm run notes
 ```
 
-Tuning: `ENRICH_LIMIT` (newest N releases to enrich, default 30) and
-`ENRICH_CONCURRENCY` (parallel requests, default 3). If Ollama is
-unreachable the job saves releases without notes — it never fails.
+| Variable | Default | |
+|---|---|---|
+| `NOTES_LIMIT` | 300 | records in one run; each is two or three requests |
+| `NOTES_MINUTES` | 45 | and how long it may take |
+| `NOTES_CONCURRENCY` | 2 | records at once. Ollama's Pro plan runs three requests at a time, and one is for whoever is on the site |
+| `ENRICH_LIMIT` | 12 | how many `npm run ingest` writes by itself, in the time left to it |
+| `AI_DAILY_REQUESTS` | 3000 | requests a day from one server, everything included; 0 for no limit |
 
-> **Note on GitHub Actions:** a local Ollama isn't reachable from GitHub's
-> runners. For enrichment in the daily cloud job, use **Ollama Cloud/Turbo**
-> (set `OLLAMA_BASE_URL=https://ollama.com` + `OLLAMA_API_KEY` as repo
-> secrets). To enrich with a *local* model, run `npm run ingest` on your own
-> machine / a box where Ollama is running.
+The last is a brake. Past it the model is "off" until midnight UTC and everything
+falls back as it does with no model. Each server counts its own, so it isn't an
+exact bill: if your Ollama account is set to buy more when it runs out, that
+setting is the real limit.
 
 ---
 
 ## Daily Scheduled Run
 
-The GitHub Actions workflow runs `npm run ingest` daily at 08:00 UTC
-(needs only the Supabase secrets). You can also run a local scheduler:
+The GitHub Actions workflow runs daily at 08:23 UTC: `npm run ingest`, then the
+daily quests, then the sleeve notes. It needs the Supabase secrets, and
+`OLLAMA_BASE_URL` + `OLLAMA_API_KEY` for the last two (a local Ollama can't be
+reached from GitHub). GitHub takes a schedule from the repository's **default
+branch**, so keep `main` the default. You can also run a local scheduler:
 
 ```bash
 # Start the scheduler (runs the Claude agent daily at 08:00 UTC)

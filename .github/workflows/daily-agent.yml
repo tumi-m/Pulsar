@@ -1,21 +1,52 @@
 name: Pulsar — Daily Ingest
 
+# GitHub runs a schedule from the copy of this file on the repository's DEFAULT
+# branch, and checks that branch out. While the default is not `main`, the
+# nightly work ran code that was months old: hence the `ref` below, and the same
+# file on both branches. Make `main` the default and neither is needed.
+
 on:
-  # Run daily at 08:00 UTC
+  # Daily at 08:23 UTC: after Vercel's own small ingest at 08:00 (vercel.json),
+  # which asks the same model.
   schedule:
-    - cron: '0 8 * * *'
+    - cron: '23 8 * * *'
   # Allow manual trigger from the GitHub Actions tab
   workflow_dispatch:
+    inputs:
+      notes:
+        description: 'Sleeve notes to write (0 for none)'
+        default: '300'
+
+# Two at once would write about the same records, and take each other's turn.
+concurrency:
+  group: pulsar-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+  # Ollama Cloud. A local Ollama can't be reached from here; unset, the notes
+  # and the quests are skipped and the releases are saved all the same.
+  # The model is the code's own default, DeepSeek-V4.1-Flash-1214
+  # (lib/ai/config.ts). It is not read from the OLLAMA_MODEL secret: that still
+  # named an older one, and had it writing every night after the site moved on.
+  OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
+  OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
 jobs:
   ingest:
     name: Ingest new releases
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 90
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -45,30 +76,25 @@ jobs:
         if: steps.cfg.outputs.configured == 'true'
         run: npm run ingest
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          # Optional open-model curation via Ollama Cloud/Turbo. A local
-          # Ollama is NOT reachable from GitHub runners; leave these unset to
-          # skip enrichment (releases are still saved), or set them to a cloud
-          # endpoint to enrich in the daily job.
-          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
-          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
-          OLLAMA_MODEL: ${{ secrets.OLLAMA_MODEL }}
+          # The notes have a step of their own.
+          ENRICH_LIMIT: '0'
 
-      # Writes today's and tomorrow's daily quest (supabase/migrations/0005).
-      # Runs even if the ingest failed — the two are independent — and skips
-      # itself cleanly when no model is configured.
+      # Today's and tomorrow's daily quest (supabase/migrations/0005). Before the
+      # notes: there are two of them, and somebody plays each. Runs even if the
+      # ingest failed, and skips itself when there is no model.
       - name: Write daily quests
         if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' }}
         run: npm run quests:daily
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          # The quest master: DeepSeek-V4.1-Flash-1214 on Ollama Cloud by
-          # default (lib/ai/config.ts). Unset, the job skips and the site
-          # serves template quests.
-          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
-          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
-          OLLAMA_MODEL: ${{ secrets.OLLAMA_MODEL }}
+
+      # Every record with nothing on its sleeve, newest first, a few hundred a
+      # night until the archive is done (agent/notes.ts).
+      - name: Write sleeve notes
+        if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' }}
+        run: npm run notes
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NOTES_LIMIT: ${{ inputs.notes || '300' }}
+          NOTES_MINUTES: '60'

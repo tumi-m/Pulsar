@@ -4,8 +4,7 @@
  * Every AI feature reaches DeepSeek through Ollama's POST /api/chat, configured
  * in lib/ai/config.ts. There are three shapes of conversation, two of them here:
  *
- *  • chatJSON — one request, one JSON answer. The ingest curator
- *    (agent/llm.ts) and the quests' second try use it.
+ *  • chatJSON — one request, one JSON answer. The quests' second try.
  *  • runToolLoop — the agent loop the quest master runs. The model calls
  *    read-only tools, reads their results, and finishes by calling a terminal
  *    tool (submit_quest) whose answer the SERVER judges. DeepSeek-V4.1-Flash-
@@ -23,6 +22,7 @@
  */
 
 import { aiConfig, aiConfigured, modelName, type AiConfig } from "./config";
+import { refusal, refusedBy, spent } from "./meter";
 
 /** A JSON Schema object, passed to the model untouched. */
 export type JSONSchema = Record<string, unknown>;
@@ -30,6 +30,8 @@ export type JSONSchema = Record<string, unknown>;
 export interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
+  /** Base64, with no `data:` in front. For a model that can see. */
+  images?: string[];
 }
 
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -133,6 +135,8 @@ async function postChat(
   signal?: AbortSignal
 ): Promise<Posted> {
   if (signal?.aborted) return { ok: false, kind: "aborted", detail: "aborted" };
+  const no = refusal();
+  if (no) return { ok: false, kind: "http", status: 402, detail: no };
   const ctl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -162,6 +166,7 @@ async function postChat(
       } catch {
         /* not JSON — keep the text */
       }
+      refusedBy(res.status, detail);
       return {
         ok: false,
         kind: "http",
@@ -171,7 +176,9 @@ async function postChat(
       };
     }
     try {
-      return { ok: true, body: JSON.parse(text) };
+      const body: unknown = JSON.parse(text);
+      spent(body);
+      return { ok: true, body };
     } catch {
       return { ok: false, kind: "parse", detail: "response body was not JSON" };
     }
@@ -370,6 +377,8 @@ export interface ToolLoopOptions {
   model?: string;
   /** Default aiConfig(). */
   config?: AiConfig;
+  /** As chatJSON's: false makes a base URL enough. */
+  requireKey?: boolean;
   /** Diagnostics. A throwing handler is ignored. */
   onEvent?: (e: LoopEvent) => void;
 }
@@ -431,7 +440,7 @@ export interface WireToolCall {
 }
 
 type WireMessage =
-  | { role: "system" | "user"; content: string }
+  | { role: "system" | "user"; content: string; images?: string[] }
   | { role: "assistant"; content: string; thinking?: string; tool_calls?: WireToolCall[] }
   | { role: "tool"; tool_name: string; tool_call_id?: string; content: string };
 
@@ -533,7 +542,7 @@ export async function runToolLoop(opts: ToolLoopOptions): Promise<ToolLoopResult
     }
   };
 
-  if (!aiConfigured(cfg)) return done("unconfigured");
+  if (opts.requireKey === false ? !cfg.baseUrl : !aiConfigured(cfg)) return done("unconfigured");
 
   // One controller for the run: the deadline and the caller's signal both
   // abort it, and every request and every tool sees it.

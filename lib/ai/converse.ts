@@ -16,6 +16,7 @@
  */
 
 import { aiConfig, aiConfigured, modelName, type AiConfig } from "./config";
+import { refusal, refusedBy, spent } from "./meter";
 import {
   RETRYABLE,
   RETRY_DELAY_CAP_MS,
@@ -124,6 +125,8 @@ async function* linesOf(body: ReadableStream<Uint8Array>, signal: AbortSignal, h
 /** One turn of the model's, handed over as it comes. */
 async function listen(cfg: AiConfig, payload: unknown, silenceMs: number, signal: AbortSignal, onEvent: (e: TalkEvent) => void): Promise<Heard> {
   const turn: Turn = { text: "", thinking: "", calls: [] };
+  const no = refusal();
+  if (no) return { ok: false, status: 402, error: no, turn };
   const ctl = new AbortController();
   const stop = () => ctl.abort(signal.reason);
   if (signal.aborted) stop();
@@ -141,6 +144,7 @@ async function listen(cfg: AiConfig, payload: unknown, silenceMs: number, signal
     );
     if (!res.ok || !res.body) {
       const detail = await abortable(res.text(), ctl.signal).catch(() => "");
+      refusedBy(res.status, detail);
       return { ok: false, status: res.status, retryMs: retryAfterMs(res.headers.get("retry-after")), error: `HTTP ${res.status}: ${redact(detail, cfg).replace(/\s+/g, " ").slice(0, 200)}`, turn };
     }
     let over = false;
@@ -165,6 +169,7 @@ async function listen(cfg: AiConfig, payload: unknown, silenceMs: number, signal
       }
       turn.calls.push(...readCalls(m));
       if (part.done === true) {
+        spent(part);
         over = true;
         break;
       }

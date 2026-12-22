@@ -12,7 +12,7 @@ import { saveRelease } from "@/lib/supabase";
  * reproduces that, which is what makes the first test meaningful.
  */
 
-type Row = { id: string; artist: string; title: string; created_at: string };
+type Row = { id: string; artist: string; title: string; created_at: string; tags?: string[]; curator_note?: string; mood?: string };
 
 function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row } = {}) {
   const rows = [...seed];
@@ -30,9 +30,9 @@ function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row } = {}) {
       limit: async () => {
         calls.push("find");
         const hit = rows
-          .filter((r) => filters.every(([c, v]) => lower((r as Record<string, string>)[c]) === lower(v)))
+          .filter((r) => filters.every(([c, v]) => lower(String(r[c as keyof Row] ?? "")) === lower(v)))
           .sort((a, b) => a.created_at.localeCompare(b.created_at));
-        return { data: hit.slice(0, 1).map((r) => ({ id: r.id })), error: null };
+        return { data: hit.slice(0, 1).map((r) => ({ id: r.id, tags: r.tags, curator_note: r.curator_note })), error: null };
       },
       upsert: (_payload: unknown, o: unknown) => {
         q.op = "upsert";
@@ -112,5 +112,13 @@ describe("saveRelease on the post-0003 schema", () => {
     const saved = await saveRelease(release, db);
     expect(saved.id).toBe("raced");
     expect(rows).toHaveLength(1);
+  });
+
+  it("keeps the words and the mood somebody listened for when the feed brings it back", async () => {
+    const { db } = fakeDb([{ id: "old", artist: "Burial", title: "Untrue", created_at: "2025-01-01", tags: ["dubstep", "3am rain"], curator_note: "Rain on a night bus.", mood: "tender" }]);
+    const saved = await saveRelease({ ...release, tags: ["dubstep", "electronic"], mood: "hypnotic" }, db);
+    expect(saved.tags).toEqual(["dubstep", "3am rain", "electronic"]);
+    expect(saved.mood).toBe("tender");
+    expect(saved.curator_note).toBe("Rain on a night bus.");
   });
 });

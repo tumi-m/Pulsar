@@ -17,7 +17,7 @@
 
 import { getLiveFeed } from "../lib/feed";
 import { saveRelease, supabaseAdmin } from "../lib/supabase";
-import { enrichReleases } from "./llm";
+import { writeNotes } from "./notes";
 import { config } from "./env";
 
 config();
@@ -54,10 +54,7 @@ export async function runIngest(): Promise<IngestResult> {
   const feed = await getLiveFeed();
   console.log(`Fetched ${feed.length} releases from the live feed.`);
 
-  // Optional editorial layer: an open model (Ollama) writes a curator note
-  // + mood for the newest releases. Skipped gracefully if Ollama is absent.
-  const { releases, enriched } = await enrichReleases(feed);
-
+  const releases = feed;
   let saved = 0;
   let failed = 0;
   const errors: string[] = [];
@@ -87,6 +84,20 @@ export async function runIngest(): Promise<IngestResult> {
       if (errors.length < 5) errors.push(`${r.artist} — ${r.title}: ${msg}`);
     }
   }
+
+  // Then a few of the ones with nothing written on them, in whatever time is
+  // left. The nightly job sets ENRICH_LIMIT=0 and leaves it to `npm run notes`,
+  // which has the hour this may not have: a Vercel function is stopped at five
+  // minutes. A model that isn't there costs nothing but the notes.
+  const limit = Number(process.env.ENRICH_LIMIT ?? "12");
+  const minutes = Math.min(2, (240_000 - (Date.now() - start)) / 60_000);
+  const enriched = await writeNotes({ limit: Number.isFinite(limit) ? limit : 12, minutes }).then(
+    (n) => n.written,
+    (err) => {
+      console.warn(`   No notes: ${err instanceof Error ? err.message : err}`);
+      return 0;
+    }
+  );
 
   const durationMs = Date.now() - start;
   console.log(`\n${"─".repeat(56)}`);

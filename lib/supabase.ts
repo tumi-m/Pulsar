@@ -115,7 +115,7 @@ export async function getTodaysReleases(): Promise<Release[]> {
  * EXCLUDED.col` for those columns and no others — so leaving a key out means
  * "keep whatever is already stored".
  *
- * That matters because the ingest pipeline enriches only ENRICH_LIMIT releases
+ * That matters because the notes desk (agent/notes.ts) writes about only so many
  * per run and then saves ALL of them. Writing `curator_note: null` and
  * `tags: []` for the unenriched majority wiped the curator notes and sonic
  * descriptors of every release enriched on a previous run — so enrichment
@@ -150,24 +150,42 @@ export function upsertPayload(release: AgentRelease): Record<string, unknown> {
 
 type Db = ReturnType<typeof supabaseAdmin>;
 
+interface Stored {
+  id: string;
+  tags?: string[] | null;
+  curator_note?: string | null;
+}
+
 /** The oldest row matching case-insensitively, or null. Errors read as "none". */
-async function findExistingId(db: Db, release: AgentRelease): Promise<string | null> {
+async function findExisting(db: Db, release: AgentRelease): Promise<Stored | null> {
   const { data, error } = await db
     .from("releases")
-    .select("id")
+    .select("id,tags,curator_note")
     .ilike("artist", release.artist)
     .ilike("title", release.title)
     .order("created_at", { ascending: true })
     .limit(1);
   if (error) return null;
-  return (data as { id: string }[] | null)?.[0]?.id ?? null;
+  return (data as Stored[] | null)?.[0] ?? null;
 }
 
-async function updateById(db: Db, id: string, release: AgentRelease): Promise<Release> {
+/**
+ * The feed has every record's genre for a tag and a mood guessed from it, and
+ * brings the same records back every night. Written over what was there, they
+ * undid the words and the mood somebody had listened for.
+ */
+function onTopOf(stored: Stored, release: AgentRelease): Record<string, unknown> {
+  const payload = upsertPayload(release);
+  if (Array.isArray(payload.tags) && stored.tags?.length) payload.tags = [...new Set([...stored.tags, ...(payload.tags as string[])])];
+  if (stored.curator_note && !release.curator_note) delete payload.mood;
+  return payload;
+}
+
+async function update(db: Db, stored: Stored, release: AgentRelease): Promise<Release> {
   const { data, error } = await db
     .from("releases")
-    .update(upsertPayload(release))
-    .eq("id", id)
+    .update(onTopOf(stored, release))
+    .eq("id", stored.id)
     .select()
     .single();
   if (error) throw new Error(`Failed to save release: ${error.message}`);
@@ -195,8 +213,8 @@ async function updateById(db: Db, id: string, release: AgentRelease): Promise<Re
  * whether or not 0003 has been applied.
  */
 export async function saveRelease(release: AgentRelease, db: Db = supabaseAdmin()): Promise<Release> {
-  const existing = await findExistingId(db, release);
-  if (existing) return updateById(db, existing, release);
+  const existing = await findExisting(db, release);
+  if (existing) return update(db, existing, release);
 
   const { data, error } = await db
     .from("releases")
@@ -206,8 +224,8 @@ export async function saveRelease(release: AgentRelease, db: Db = supabaseAdmin(
   if (!error) return data as Release;
 
   if ((error as { code?: string }).code === "23505") {
-    const raced = await findExistingId(db, release);
-    if (raced) return updateById(db, raced, release);
+    const raced = await findExisting(db, release);
+    if (raced) return update(db, raced, release);
   }
   throw new Error(`Failed to save release: ${error.message}`);
 }
