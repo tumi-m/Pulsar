@@ -57,7 +57,8 @@ export async function gather(record: Release): Promise<Facts> {
     coverOf(record.artwork_url),
     articleOn({ artist: record.artist, title: record.title, song }).catch(() => null),
   ]);
-  const songs = album?.tracks.map((t) => t.title) ?? [];
+  // "(2019 Remaster)" is the shelf it came off, not the song.
+  const songs = album?.tracks.map((t) => t.title.replace(/\s*(?:[([][^()[\]]*\bremaster(?:ed)?\b[^()[\]]*[)\]]|-\s[^-]*\bremaster(?:ed)?\b.*$)/gi, "").trim() || t.title) ?? [];
   const samples = links.flatMap((t) => t.samples.slice(0, 4).map((s) => `"${t.title}": ${sampleSaid(s)}`)).slice(0, 24);
   const near = shelfFor(record, 40);
   const said = [
@@ -83,9 +84,12 @@ THE PAGE. Two or three paragraphs, 120 to 220 words in all. Each does one job:
 - What went into it: the people, the place, the time, what it is built from.
 - What it did to the music after it, or where it sits among their others.
 Leave out a paragraph you have nothing certain for. One good paragraph is a page.
-- If you don't know the record, write about what you do know: the artist, what they made
-  before, who they sit near, the cover, the titles. Say plainly that it is new to you.
-  Never describe the sound of something you haven't heard.
+- If you don't know the record and there is an article, write from the article, and say how
+  it sounds only as far as the article does. With no article, write about what you do know:
+  the artist, what they made before, who they sit near, the cover, the titles. Never describe
+  the sound of something you haven't heard.
+- The page is about the record. Nothing about you, what you know or don't, the facts, the
+  article, or whether there was a picture: the bottom of the card says all that.
 - Begin with whatever is most worth knowing about this one. That is never the time of day
   to play it. Most music isn't for a late night with the lights low and the window open,
   and nor is most writing about it.
@@ -125,6 +129,8 @@ const PARAMETERS: JSONSchema = {
 
 type Draft = Omit<LinerNotes, "from" | "by">;
 const WORN = /boundary[- ]pushing|genre[- ](?:defying|bending|blending)|sonic (?:journey|landscape|tapestry)|soundscape|testament to|masterclass|tour de force|timeless|must[- ]listen|lights (?:down )?low|(?:late|slow)[- ](?:night|evening)|after midnight/i;
+/** The page is about the record, and not about whoever wrote it. */
+const SELF = /\bnew to me\b|\bI (?:can(?:no|['’])t|don['’]t|haven['’]t|know|am not)\b|\bnot pictured\b|\b(?:the|its) (?:encyclopedia|wikipedia|article|facts)\b/i;
 const MOST_WORDS = 290;
 
 const wordsOf = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -155,6 +161,8 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
   if (worn) errors.push(`"${worn[0]}" is on the back of every sleeve. Say something only true of this one instead.`);
   const taken = facts.article && paragraphs.map((p) => borrowed(p, facts.article!.text)).find(Boolean);
   if (taken) errors.push(`"${taken}" is the encyclopedia's sentence. Say it your own way, or leave it out.`);
+  const self = paragraphs.join(" ").match(SELF);
+  if (self) errors.push(`"${self[0]}": the page is about the record, not about you or what you were given.`);
   const rows = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []);
   const listen =
     knows === "record"
@@ -210,8 +218,15 @@ export function strayNames(page: string, said: string): string[] {
   return [...new Set([...page.matchAll(NAME)].map((m) => m[0].replace(/['’]s$|[.'’-]+$/g, "")))].filter((n) => n.length > 2 && !known.includes(` ${wordsOf(n)} `) && !known.includes(` ${wordsOf(n)}s `));
 }
 
-/** The page with its doubtful lines gone, or null when nobody could read it over. */
-async function strike(facts: Facts, draft: Draft, signal?: AbortSignal): Promise<Draft | null> {
+interface Struck {
+  /** The page with its doubtful lines gone. */
+  page: Draft;
+  /** Those lines, and what was wrong with each. */
+  lines: { line: string; why: string }[];
+}
+
+/** Null when nobody could read it over. `quick` is for a page that has been read carefully once. */
+async function strike(facts: Facts, draft: Draft, signal?: AbortSignal, quick = false): Promise<Struck | null> {
   const lines: string[] = [];
   const page = draft.paragraphs.map((p) => sentences(p).map((s) => lines.push(s) - 1));
   const listen = draft.listen.map((l) => lines.push(`${l.song}: ${l.line}`) - 1);
@@ -221,7 +236,7 @@ async function strike(facts: Facts, draft: Draft, signal?: AbortSignal): Promise
     stray.length ? `These names aren't in what is known: ${stray.slice(0, 20).join(", ")}. A comparison may use one. A fact may not.` : "",
   ].filter(Boolean);
   const read = (think: boolean, ms: number) =>
-    answerWith<Set<number>>({
+    answerWith<Map<number, string>>({
       system: CHECKER,
       user: `What is known:\n${facts.said}\n\nThe page:\n${lines.map((l, i) => `${i + 1}. ${l}`).join("\n")}${rule.length ? `\n\n${rule.join("\n")}` : ""}`,
       answer: {
@@ -231,7 +246,7 @@ async function strike(facts: Facts, draft: Draft, signal?: AbortSignal): Promise
       },
       read: (args) => {
         if (!isRecord(args) || !Array.isArray(args.lines)) return { ok: false, errors: ["lines must be a list, empty if every line stands."] };
-        return { ok: true, value: new Set(args.lines.map((l) => Number(isRecord(l) ? l.number : l) - 1)) };
+        return { ok: true, value: new Map(args.lines.map((l) => [Number(isRecord(l) ? l.number : l) - 1, isRecord(l) ? line(l.why, 200) : ""])) };
       },
       think,
       temperature: 0.1,
@@ -241,16 +256,22 @@ async function strike(facts: Facts, draft: Draft, signal?: AbortSignal): Promise
       signal,
     });
   // Slowly if there is time. A quick look is still a look, and a page nobody read isn't printed.
-  let got = await read(true, 62_000);
-  if (!got.ok && !signal?.aborted) got = await read(false, 25_000);
-  if (!got.ok) return null;
+  let got = quick ? null : await read(true, 62_000);
+  if (!got?.ok && !signal?.aborted) got = await read(false, 25_000);
+  if (!got?.ok) return null;
   const out = got.value;
   // A year needs no second opinion.
-  lines.forEach((l, i) => strayYears(l, facts.said).length && out.add(i));
+  lines.forEach((l, i) => {
+    const [year] = strayYears(l, facts.said);
+    if (year) out.set(i, `${year} isn't in what is known`);
+  });
   return {
-    ...draft,
-    paragraphs: page.map((p) => p.filter((i) => !out.has(i)).map((i) => lines[i]).join(" ")).filter(Boolean),
-    listen: draft.listen.filter((_, i) => !out.has(listen[i])),
+    page: {
+      ...draft,
+      paragraphs: page.map((p) => p.filter((i) => !out.has(i)).map((i) => lines[i]).join(" ")).filter(Boolean),
+      listen: draft.listen.filter((_, i) => !out.has(listen[i])),
+    },
+    lines: [...out].filter(([i]) => lines[i]).map(([i, why]) => ({ line: lines[i], why })),
   };
 }
 
@@ -261,6 +282,18 @@ export class NotWritten extends Error {
   }
 }
 
+const lengthOf = (d: Draft) => d.paragraphs.join(" ").length;
+
+const sentBack = (d: Draft, struck: Struck["lines"]) => `You wrote this:
+${[...d.paragraphs, ...d.listen.map((l) => `${l.song}: ${l.line}`)].join("\n\n")}
+
+It came back with these struck out:
+${struck.map((s) => `- ${s.line}${s.why ? ` (${s.why})` : ""}`).join("\n")}
+
+Send the whole page again. What the facts let you put right, put right. What they don't, leave
+out. Keep the rest as it was, and join it up so that it reads as if nothing had been cut: nobody
+is mentioned by half a name, and nothing leans on a line that is gone. Two paragraphs are plenty.`;
+
 /**
  * Null when it was looked at properly and nothing could be said for certain.
  * `twice`: read over by two, for a page that will be kept. Throws NotWritten.
@@ -270,17 +303,18 @@ export async function writeLiner(record: Release, tell: (text: string) => void, 
   const facts = await gather(record);
   tell(facts.songs.length ? `Going through its ${facts.songs.length} songs` : "Writing");
   const shelf = facts.near.map((r, i) => `${i + 1}. ${r.artist}, ${r.title}${r.release_date.startsWith("1900") ? "" : ` (${r.release_date.slice(0, 4)})`}: ${r.curator_note ?? r.genre ?? ""}`).join("\n");
-  const ask = (images: string[]) =>
+  const known = `${facts.said}\n${facts.cover ? "Its cover is attached." : ""}\n\nTo file next to it, choose from:\n${shelf}`;
+  const ask = (images: string[], more = "", think = true, ms = 75_000) =>
     answerWith<Draft>({
       system: SYSTEM,
-      user: `${facts.said}\n${images.length ? "Its cover is attached." : "There is no picture of its cover."}\n\nTo file next to it, choose from:\n${shelf}`,
+      user: known + more,
       images,
       answer: { name: "print_sleeve", description: "Hand over the page.", parameters: PARAMETERS },
       read: (args) => readLiner(args, facts),
-      think: true,
-      temperature: 0.8,
-      requestTimeoutMs: 75_000,
-      deadlineMs: 95_000,
+      think,
+      temperature: think ? 0.8 : 0.5,
+      requestTimeoutMs: ms,
+      deadlineMs: ms + 20_000,
       signal,
     });
   let got = await ask(facts.cover ? [facts.cover] : []);
@@ -290,9 +324,17 @@ export async function writeLiner(record: Release, tell: (text: string) => void, 
     throw new NotWritten("failed");
   }
   tell("Checking every line");
-  let page = await strike(facts, got.value, signal);
-  if (page && twice) page = await strike(facts, page, signal);
-  if (!page) throw new NotWritten("failed");
+  const read = await strike(facts, got.value, signal);
+  if (!read) throw new NotWritten("failed");
+  let { page } = read;
+  // A page with lines gone from it reads like one. It goes back with what was wrong, and is read again.
+  if (read.lines.length) {
+    tell("Putting it right");
+    const mended = await ask([], `\n\n${sentBack(got.value, read.lines)}`, false, 25_000);
+    const again = mended.ok ? await strike(facts, mended.value, signal, !twice) : null;
+    if (again && lengthOf(again.page) >= lengthOf(page) * 0.8) page = again.page;
+  }
+  if (twice) page = (await strike(facts, page, signal, true))?.page ?? page;
   if (page.paragraphs.join(" ").length < 60) return null;
   return { ...page, from: facts.from, by: plainName(modelName(aiConfig())), ...(facts.article ? { article: { title: facts.article.title, url: facts.article.url } } : {}) };
 }

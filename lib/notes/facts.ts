@@ -1,4 +1,5 @@
 import { discography } from "../lookup/artist";
+import { coversFor } from "../covers";
 import { articleOn } from "../lookup/article";
 import { nameKey } from "../match";
 import type { Release } from "../types";
@@ -9,10 +10,18 @@ import type { NoteFacts } from "./note";
 const COVER_HOSTS = /(^|\.)(mzstatic\.com|dzcdn\.net|coverartarchive\.org|archive\.org|wikimedia\.org|scdn\.co)$/i;
 const LARGEST_COVER = 1_500_000;
 
+/** Where a cover is. The shop's own records have an address of Pulsar's that goes and looks. */
+async function found(address: string | null | undefined): Promise<string | null | undefined> {
+  if (!address?.startsWith("/api/artwork?")) return address;
+  const q = new URLSearchParams(address.slice(address.indexOf("?")));
+  for await (const url of coversFor(q.get("artist") ?? "", q.get("title") ?? "")) return url;
+  return null;
+}
+
 /** The cover as the model takes it, or undefined. */
 export async function coverOf(address: string | null | undefined): Promise<string | undefined> {
   try {
-    const url = new URL(address ?? "");
+    const url = new URL((await found(address)) ?? "");
     if (url.protocol !== "https:" || !COVER_HOSTS.test(url.hostname)) return undefined;
     // Big enough to read the lettering, and no bigger.
     const res = await fetch(url.href.replace(/\/\d+x\d+(bb)?(-\d+)?\.(jpg|png|webp)$/i, "/600x600bb.jpg"), { signal: AbortSignal.timeout(10_000) });

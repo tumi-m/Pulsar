@@ -13,6 +13,7 @@
  *                        requests at a time, and one is for whoever is on the site.
  */
 import { readFileSync, writeFileSync } from "fs";
+import { balance, shape } from "../lib/ai/allowance";
 import { aiConfigured } from "../lib/ai/config";
 import { soFar } from "../lib/ai/meter";
 import { CATALOG } from "../lib/catalog";
@@ -32,6 +33,7 @@ export async function writeSleeves(range: string, minutes: number, atOnce: numbe
   const rows = CATALOG.slice(from || 0, to || CATALOG.length).filter((r) => !have[recordKey(r.artist, r.title)]);
   const until = Date.now() + minutes * 60_000;
   console.log(`${rows.length} to write.`);
+  console.log(`The plan is told as: ${JSON.stringify(shape(await balance()))}`);
   let next = 0;
   let written = 0;
   let row = 0;

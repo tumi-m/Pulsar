@@ -64,6 +64,10 @@ describe("reading a page", () => {
     expect(readLiner({ knows: "record", paragraphs: [text] }, { ...facts, article: { title: "", url: "", text } })).toMatchObject({ ok: false, errors: [expect.stringContaining("the encyclopedia's sentence")] });
   });
 
+  it("sends back a page about whoever wrote it", () => {
+    expect(readLiner({ knows: "neither", paragraphs: ["This record is new to me, so I can’t tell you how it plays."] }, facts)).toMatchObject({ ok: false, errors: [expect.stringContaining("not about you")] });
+  });
+
   it("notices years and names that came from nowhere", () => {
     const said = "Zombie, out 1976. Fela Kuti recorded it with Tony Allen in Lagos.";
     expect(strayYears("Made in 1976, raided in 1977, an album for the 1970s.", said)).toEqual(["1977"]);
@@ -134,8 +138,10 @@ describe("GET /api/liner", () => {
     expect(first.at(-1)).toEqual({ t: "end", how: "done" });
     expect(second.find((e) => e.t === "notes")).toEqual(page);
     await get("Miles Davis", "Kind of Blue", "3.3.3.3");
-    expect(asked.map((a) => a.tool)).toEqual(["print_sleeve", "strike"]);
     expect(asked[1].user).toContain("3. It was made on the moon in 1959.");
+    // Sent back once with what was wrong, and read again.
+    expect(asked.map((a) => a.tool)).toEqual(["print_sleeve", "strike", "print_sleeve", "strike"]);
+    expect(asked[2].user).toContain("- It was made on the moon in 1959. (It wasn't)");
   });
 
   it("has it read quickly when a careful reading doesn't come back", async () => {

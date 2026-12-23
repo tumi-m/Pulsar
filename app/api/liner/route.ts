@@ -26,7 +26,7 @@ const PER_HOUR = 12;
 const PLAIN_PER_HOUR = 60;
 const PULSE_MS = 8_000;
 /** Goes up when the writing changes enough to be done again. */
-const EDITION = "4";
+const EDITION = "5";
 const KEEP_S = 180 * 86_400;
 
 type Writing = { done: Promise<LinerNotes | null>; heard: Set<(text: string) => void>; last: string };
