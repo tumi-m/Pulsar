@@ -1,5 +1,5 @@
 import { aiConfig, aiConfigured, modelName, type AiConfig } from "./config";
-import { isRecord, requestHeaders } from "./ollama";
+import { isRecord, post } from "./ollama";
 
 /**
  * What the configured model can do. Ollama lists it (`capabilities` in
@@ -32,23 +32,21 @@ const KEEP_MS = 3_600_000;
 /** Null when there is no model here. */
 export async function modelCan(cfg: AiConfig = aiConfig(), now = Date.now()): Promise<ModelCan | null> {
   if (!aiConfigured(cfg)) return null;
-  const key = `${cfg.baseUrl} ${cfg.model}`;
-  if (known?.key === key && now - known.at < KEEP_MS) return known.can;
-  const guess = byName(cfg.model);
-  let can: ModelCan = { name: plainName(cfg.model), ...guess };
-  let sure = false;
+  const keyFor = () => `${cfg.baseUrl} ${modelName(cfg)}`;
+  if (known?.key === keyFor() && now - known.at < KEEP_MS) return known.can;
+  let body: unknown = null;
   try {
-    const res = await fetch(`${cfg.baseUrl}/api/show`, { method: "POST", headers: requestHeaders(cfg), body: JSON.stringify({ model: modelName(cfg) }), signal: AbortSignal.timeout(4_000) });
-    const body: unknown = res.ok ? await res.json() : null;
-    if (isRecord(body) && Array.isArray(body.capabilities)) {
-      can = { ...can, picture: body.capabilities.includes("vision"), deep: body.capabilities.includes("thinking") };
-      sure = true;
-    }
+    const res = await post(cfg, "/api/show", { model: modelName(cfg) }, AbortSignal.timeout(4_000));
+    if (res.ok) body = await res.json();
   } catch {
     /* the name will do */
   }
+  // Read after asking: the host may just have said that the one that was set has gone.
+  const model = modelName(cfg);
+  const said = isRecord(body) && Array.isArray(body.capabilities) ? body.capabilities : null;
+  const can: ModelCan = { name: plainName(model), ...(said ? { picture: said.includes("vision"), deep: said.includes("thinking") } : byName(model)) };
   // A guess is asked about again soon.
-  known = { key, at: sure ? now : now - KEEP_MS + 300_000, can };
+  known = { key: keyFor(), at: said ? now : now - KEEP_MS + 300_000, can };
   return can;
 }
 

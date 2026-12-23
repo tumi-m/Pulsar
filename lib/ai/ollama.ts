@@ -21,7 +21,7 @@
  * this module, and nothing here logs or returns the key.
  */
 
-import { aiConfig, aiConfigured, modelName, type AiConfig } from "./config";
+import { aiConfig, aiConfigured, insteadOf, modelName, retire, type AiConfig } from "./config";
 import { refusal, refusedBy, spent } from "./meter";
 
 /** A JSON Schema object, passed to the model untouched. */
@@ -53,6 +53,31 @@ export function requestHeaders(cfg: AiConfig): Record<string, string> {
   // plain-http localhost port: it goes only to the host it was issued for.
   if (cfg.apiKey && !isLocal(cfg)) headers.Authorization = `Bearer ${cfg.apiKey}`;
   return headers;
+}
+
+const NO_SUCH_MODEL = new Set([404, 410]);
+/** What is sent: a model by name, and whatever else. */
+export type Naming = { model: string } & Record<string, unknown>;
+
+/**
+ * One request that names a model. When the host has retired that one, the same
+ * request goes to the current one, and so does everything after it. If none of
+ * them is there the fault is somewhere else, and the first refusal is the answer.
+ */
+export async function post(cfg: AiConfig, path: "/api/chat" | "/api/show", payload: Naming, signal: AbortSignal): Promise<Response> {
+  const send = (body: Naming) => fetch(`${cfg.baseUrl}${path}`, { method: "POST", headers: requestHeaders(cfg), body: JSON.stringify(body), signal });
+  const first = await send(payload);
+  if (!NO_SUCH_MODEL.has(first.status)) return first;
+  const missing = [payload.model];
+  for (const model of insteadOf(payload.model, cfg)) {
+    const res = await send({ ...payload, model });
+    if (!NO_SUCH_MODEL.has(res.status)) {
+      missing.forEach(retire);
+      return res;
+    }
+    missing.push(model);
+  }
+  return first;
 }
 
 /**
@@ -130,7 +155,7 @@ type Posted =
  */
 async function postChat(
   cfg: AiConfig,
-  payload: unknown,
+  payload: Naming,
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<Posted> {
@@ -148,12 +173,7 @@ async function postChat(
 
   try {
     const res = await abortable(
-      fetch(`${cfg.baseUrl}/api/chat`, {
-        method: "POST",
-        headers: requestHeaders(cfg),
-        body: JSON.stringify(payload),
-        signal: ctl.signal,
-      }),
+      post(cfg, "/api/chat", payload, ctl.signal),
       ctl.signal
     );
     const text = await abortable(res.text(), ctl.signal);

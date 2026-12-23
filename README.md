@@ -123,7 +123,11 @@ reads pictures, plays records and makes crates on any page
 ([docs/look.md](docs/look.md#the-selector)); **quests** are written by it
 ([docs/quests.md](docs/quests.md)); and stations, liner notes and sleeve notes
 are its work too, below. On a deployed site set `OLLAMA_BASE_URL=https://ollama.com` and
-`OLLAMA_API_KEY`. Without them everything still works, matched by keyword.
+`OLLAMA_API_KEY`, and leave `OLLAMA_MODEL` out: Ollama retires its cloud models,
+and a setting outlives them. One that names a retired model is passed over for the
+current one (`lib/ai/config.ts`). Without the URL and the key everything still works,
+matched by keyword. After every push `scripts/ai/live.mjs` puts a question to the
+deployed site and fails if the model doesn't answer it.
 
 ### Stations
 

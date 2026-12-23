@@ -24,15 +24,16 @@ import {
   abortable,
   errorText,
   isRecord,
+  post,
   readArgs,
   readCalls,
   redact,
-  requestHeaders,
   retryAfterMs,
   sleep,
   timerMs,
   toContent,
   type Call,
+  type Naming,
   type ToolSpec,
   type WireToolCall,
 } from "./ollama";
@@ -123,7 +124,7 @@ async function* linesOf(body: ReadableStream<Uint8Array>, signal: AbortSignal, h
 }
 
 /** One turn of the model's, handed over as it comes. */
-async function listen(cfg: AiConfig, payload: unknown, silenceMs: number, signal: AbortSignal, onEvent: (e: TalkEvent) => void): Promise<Heard> {
+async function listen(cfg: AiConfig, payload: Naming, silenceMs: number, signal: AbortSignal, onEvent: (e: TalkEvent) => void): Promise<Heard> {
   const turn: Turn = { text: "", thinking: "", calls: [] };
   const no = refusal();
   if (no) return { ok: false, status: 402, error: no, turn };
@@ -139,7 +140,7 @@ async function listen(cfg: AiConfig, payload: unknown, silenceMs: number, signal
   heard();
   try {
     const res = await abortable(
-      fetch(`${cfg.baseUrl}/api/chat`, { method: "POST", headers: requestHeaders(cfg), body: JSON.stringify(payload), signal: ctl.signal }),
+      post(cfg, "/api/chat", payload, ctl.signal),
       ctl.signal
     );
     if (!res.ok || !res.body) {
