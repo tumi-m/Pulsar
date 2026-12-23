@@ -4,7 +4,12 @@ name: Live site
 on:
   push:
     branches: [main]
+  # By hand it can ask everything else that uses the model as well.
   workflow_dispatch:
+    inputs:
+      all:
+        description: 'Try everything that asks the model: 1, or the record to write a sleeve for: Artist | Title'
+        default: ''
 
 concurrency:
   group: live-site
@@ -18,7 +23,7 @@ jobs:
   selector:
     name: the Selector answers
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +31,8 @@ jobs:
           node-version: 22
       - run: node scripts/ai/live.mjs
         env:
-          SHA: ${{ github.sha }}
+          # A run by hand asks whatever is live now.
+          SHA: ${{ github.event_name == 'push' && github.sha || '' }}
+          ALL: ${{ inputs.all }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}

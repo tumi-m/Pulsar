@@ -128,6 +128,8 @@ and a setting outlives them. One that names a retired model is passed over for t
 current one (`lib/ai/config.ts`). Without the URL and the key everything still works,
 matched by keyword. After every push `scripts/ai/live.mjs` puts a question to the
 deployed site and fails if the model doesn't answer it.
+Run the *Live site* workflow by hand with `all` set to `1` and it tries everything
+else that asks the model: a couple of dozen requests.
 
 ### Stations
 
