@@ -2,7 +2,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getReleases } from "@/lib/supabase";
-import { getLiveFeed } from "@/lib/feed";
+import { keptFeed } from "@/lib/feed-kept";
 import { CATALOG, keptId } from "@/lib/catalog";
 import { printed } from "@/lib/liner/book";
 import { SOCIAL } from "@/lib/social";
@@ -34,7 +34,7 @@ const findRelease = cache(async (id: string): Promise<Release | null> => {
     /* ignore — try the next source */
   }
   try {
-    return byId(await getLiveFeed());
+    return byId(await keptFeed());
   } catch {
     return null;
   }

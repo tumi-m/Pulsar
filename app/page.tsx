@@ -1,5 +1,5 @@
 import { getReleases } from "@/lib/supabase";
-import { getLiveFeed } from "@/lib/feed";
+import { keptFeed } from "@/lib/feed-kept";
 import { recordKey } from "@/lib/match";
 import { HeroSection } from "@/components/HeroSection";
 import { TapeShelf } from "@/components/mixtapes/Tapes";
@@ -46,7 +46,7 @@ async function getPageData(): Promise<{
 }> {
   const [dbReleases, liveFeed] = await Promise.all([
     getReleases({ limit: 300 }).catch(() => [] as Release[]),
-    getLiveFeed().catch(() => [] as Release[]),
+    keptFeed().catch(() => [] as Release[]),
   ]);
   return { dbReleases, liveFeed };
 }

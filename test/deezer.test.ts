@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { _resetDeezer, deezer, deezerCount } from "@/lib/deezer";
+import { getLiveFeed } from "@/lib/feed";
+import { GRAMMY_ARTISTS_UNIQUE } from "@/lib/grammy-artists";
+
+/**
+ * Deezer as it is: fifty questions in five seconds, and past that a 200 that
+ * says it is too busy. The nightly job read that as "no records", for every
+ * artist on its lists, every night.
+ */
+const DAY = 86_400_000;
+let at: number[] = [];
+let turnedAway = 0;
+const strict = (answer: (path: string) => unknown) =>
+  vi.stubGlobal("fetch", async (url: string) => {
+    const u = new URL(String(url));
+    if (!u.hostname.includes("deezer")) return Response.json({});
+    const now = Date.now();
+    at.push(now);
+    if (at.filter((t) => t > now - 5_000).length > 50) return turnedAway++, Response.json({ error: { type: "Exception", message: "Quota limit exceeded", code: 4 } });
+    return Response.json(answer(u.pathname + u.search) ?? { data: [] });
+  });
+
+async function timed<T>(go: () => Promise<T>, most: number): Promise<{ got: T; ms: number }> {
+  const from = Date.now();
+  let ms = -1;
+  const all = go().then((got) => ((ms = Date.now() - from), got));
+  for (let t = 0; t < most && ms < 0; t += 1_000) await vi.advanceTimersByTimeAsync(1_000);
+  return { got: await all, ms };
+}
+
+beforeEach(() => {
+  at = [];
+  turnedAway = 0;
+  _resetDeezer();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe("asking Deezer a great deal", () => {
+  it("stays inside what it allows, and is never told it is too busy", async () => {
+    strict(() => ({ ok: 1 }));
+    const { got } = await timed(() => Promise.all(Array.from({ length: 200 }, (_, i) => deezer(`artist/${i}`, Date.now() + 60_000))), 60_000);
+    expect(got.every(Boolean)).toBe(true);
+    expect(turnedAway).toBe(0);
+  });
+
+  it("waits and asks again when it is too busy, which is not the same as having nothing", async () => {
+    const replies = [{ error: { code: 4 } }, { data: [{ id: 1 }] }, { error: { code: 800 } }];
+    vi.stubGlobal("fetch", async () => Response.json(replies.shift()));
+    expect(await timed(() => deezer("artist/1", Date.now() + 20_000), 20_000)).toMatchObject({ got: { data: [{ id: 1 }] }, ms: 5_000 });
+    // Nobody by that id: an answer, and the end of it.
+    expect((await timed(() => deezer("artist/2", Date.now() + 20_000), 20_000)).got).toBeNull();
+    expect(deezerCount()).toEqual({ asked: 3, refused: 1, late: 0 });
+  });
+
+  it("says at once when there is no time left", async () => {
+    strict(() => ({ ok: 1 }));
+    const { got, ms } = await timed(() => Promise.all(Array.from({ length: 40 }, () => deezer("x", Date.now() + 1_000))), 5_000);
+    expect(got.filter(Boolean).length).toBeLessThan(20);
+    expect(ms).toBeLessThanOrEqual(1_000);
+  });
+});
+
+describe("the feed", () => {
+  const day = (ago: number) => new Date(Date.now() - ago * DAY).toISOString().slice(0, 10);
+  const album = (id: number, artist: string, ago: number) => ({ id, title: `Record ${id}`, artist: { name: artist }, cover_xl: "https://ex/a.jpg", release_date: day(ago) });
+  const world = (path: string) => {
+    if (path.startsWith("/genre")) return { data: [{ id: 0, name: "All" }, { id: 7, name: "Jazz" }] };
+    const name = path.startsWith("/search/artist") && new URLSearchParams(path.split("?")[1]).get("q");
+    if (name) return { data: [{ id: 1_000 + GRAMMY_ARTISTS_UNIQUE.indexOf(name), name }] };
+    const id = Number(/^\/artist\/(\d+)\/albums/.exec(path)?.[1]);
+    // One new, and one from long ago.
+    if (id) return { data: [album(id * 10, GRAMMY_ARTISTS_UNIQUE[id - 1_000] ?? "Somebody", 12), album(id * 10 + 1, GRAMMY_ARTISTS_UNIQUE[id - 1_000] ?? "Somebody", 4_000)] };
+    return null;
+  };
+
+  it("hears about every artist on the long lists when it has the minutes, and brings back what is new", async () => {
+    strict(world);
+    const { got, ms } = await timed(() => getLiveFeed({ minutes: 9 }), 15 * 60_000);
+    const artists = new Set(got.map((r) => r.artist));
+    expect(GRAMMY_ARTISTS_UNIQUE.filter((n) => !artists.has(n))).toEqual([]);
+    expect(got.every((r) => r.release_date >= day(90))).toBe(true);
+    expect(turnedAway).toBe(0);
+    expect(ms).toBeLessThan(9 * 60_000);
+  });
+
+  it("is over in seconds for a page, and leaves the long lists alone", async () => {
+    strict(world);
+    const asked: string[] = [];
+    const was = globalThis.fetch;
+    vi.stubGlobal("fetch", (u: string) => (asked.push(String(u)), was(u)));
+    const { ms } = await timed(() => getLiveFeed(), 60_000);
+    expect(ms).toBeLessThanOrEqual(10_000);
+    expect(asked.some((u) => u.includes("search/artist"))).toBe(false);
+    expect(turnedAway).toBe(0);
+  });
+});

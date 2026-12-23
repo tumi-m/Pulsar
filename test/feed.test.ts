@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { stableId, mapDeezer, getLiveFeed } from "@/lib/feed";
+import { _resetDeezer } from "@/lib/deezer";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -126,7 +127,10 @@ describe("getLiveFeed — dedup / merge / Apple ranking / enrich", () => {
   });
 
   it("merges, dedups, ranks Apple per-feed, back-fills dates, sorts newest-first", async () => {
-    const feed = await getLiveFeed();
+    _resetDeezer();
+    const going = getLiveFeed();
+    await vi.advanceTimersByTimeAsync(12_000);
+    const feed = await going;
 
     // 2 Apple + 2 Deezer (one Deezer album duplicates across editorial+chart → 1)
     expect(feed).toHaveLength(4);

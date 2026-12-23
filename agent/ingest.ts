@@ -31,7 +31,19 @@ export interface IngestResult {
   reason?: string;
 }
 
-export async function runIngest(): Promise<IngestResult> {
+/** Writes at a time. One by one, a few thousand records would take the whole of the job's hour. */
+const HANDS = 4;
+
+/** What the feed finds, said and not saved: a look at it without touching the archive. */
+export async function lookOnly(minutes: number): Promise<void> {
+  const feed = await getLiveFeed({ minutes });
+  console.log(`${feed.length} releases. The newest, and some from further down:`);
+  const from = Math.max(1, Math.floor(feed.length / 25));
+  for (const r of [...feed.slice(0, 15), ...feed.slice(15).filter((_, i) => i % from === 0)]) console.log(`   ${r.release_date}  ${r.artist}, ${r.title} (${r.type}${r.genre ? `, ${r.genre}` : ""})`);
+}
+
+/** `minutes`: how long the feed may take over its long lists (lib/feed). None, where there are only seconds. */
+export async function runIngest({ minutes = 0 }: { minutes?: number } = {}): Promise<IngestResult> {
   const start = Date.now();
   console.log(`\n${"─".repeat(56)}`);
   console.log(`🎵 PULSAR — Daily Ingest`);
@@ -51,7 +63,7 @@ export async function runIngest(): Promise<IngestResult> {
     return { found: 0, saved: 0, failed: 0, enriched: 0, skipped: true, reason: "no-supabase-config" };
   }
 
-  const feed = await getLiveFeed();
+  const feed = await getLiveFeed({ minutes });
   console.log(`Fetched ${feed.length} releases from the live feed.`);
 
   const releases = feed;
@@ -59,7 +71,8 @@ export async function runIngest(): Promise<IngestResult> {
   let failed = 0;
   const errors: string[] = [];
 
-  for (const r of releases) {
+  let at = 0;
+  const save = async (r: (typeof releases)[number]) => {
     try {
       await saveRelease({
         artist: r.artist,
@@ -83,15 +96,20 @@ export async function runIngest(): Promise<IngestResult> {
       const msg = err instanceof Error ? err.message : String(err);
       if (errors.length < 5) errors.push(`${r.artist} — ${r.title}: ${msg}`);
     }
-  }
+  };
+  await Promise.all(
+    Array.from({ length: HANDS }, async () => {
+      while (at < releases.length) await save(releases[at++]);
+    })
+  );
 
   // Then a few of the ones with nothing written on them, in whatever time is
   // left. The nightly job sets ENRICH_LIMIT=0 and leaves it to `npm run notes`,
   // which has the hour this may not have: a Vercel function is stopped at five
   // minutes. A model that isn't there costs nothing but the notes.
   const limit = Number(process.env.ENRICH_LIMIT ?? "12");
-  const minutes = Math.min(2, (240_000 - (Date.now() - start)) / 60_000);
-  const enriched = await writeNotes({ limit: Number.isFinite(limit) ? limit : 12, minutes }).then(
+  const left = Math.min(2, (240_000 - (Date.now() - start)) / 60_000);
+  const enriched = await writeNotes({ limit: Number.isFinite(limit) ? limit : 12, minutes: left }).then(
     (n) => n.written,
     (err) => {
       console.warn(`   No notes: ${err instanceof Error ? err.message : err}`);
@@ -131,8 +149,18 @@ export async function runIngest(): Promise<IngestResult> {
 // FOUND releases and every single write failed is a misconfiguration — almost
 // always a bad SUPABASE URL/key or a missing schema — so surface it loudly
 // instead of reporting a green tick that hides a broken pipeline.
-if (process.argv[1] && /ingest\.ts$/.test(process.argv[1])) {
-  runIngest()
+//
+//   npm run ingest               everything, and saves it
+//   npm run ingest -- --look 3   three minutes of looking, and nothing saved
+const MINUTES = 9;
+const look = process.argv.indexOf("--look");
+if (process.argv[1] && /ingest\.ts$/.test(process.argv[1]) && look > 0) {
+  lookOnly(Number(process.argv[look + 1]) || MINUTES).then(
+    () => process.exit(0),
+    (err) => (console.error(err), process.exit(1))
+  );
+} else if (process.argv[1] && /ingest\.ts$/.test(process.argv[1])) {
+  runIngest({ minutes: MINUTES })
     .then((r) => {
       if (!r.skipped && r.found > 0 && r.saved === 0) {
         console.error(

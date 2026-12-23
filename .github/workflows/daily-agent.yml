@@ -22,6 +22,9 @@ on:
       sleeves:
         description: 'Only write the backs of these of the shop''s own records, print them, and keep nothing: 0-130 (agent/sleeves.ts)'
         default: ''
+      look:
+        description: 'Only say what the feed finds in so many minutes, and keep nothing: 9'
+        default: ''
 
 # One at a time, the next one waiting: two would write about the same records, and
 # between them leave no turn at the model for whoever is on the site.
@@ -44,6 +47,7 @@ env:
   OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
   TRYOUT: ${{ inputs.tryout }}
   SLEEVES: ${{ inputs.sleeves }}
+  LOOK: ${{ inputs.look }}
 
 jobs:
   ingest:
@@ -75,12 +79,16 @@ jobs:
         if: env.SLEEVES != ''
         run: npm run sleeves
 
+      - name: See what the feed finds
+        if: env.LOOK != ''
+        run: npm run ingest -- --look "$LOOK"
+
       # Only run the ingest when Supabase is configured. If the secret is
       # missing the step is skipped and the job still succeeds — so GitHub
       # never emails a failure for an unconfigured repo.
       - name: Check configuration
         id: cfg
-        if: env.TRYOUT == '' && env.SLEEVES == ''
+        if: env.TRYOUT == '' && env.SLEEVES == '' && env.LOOK == ''
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |

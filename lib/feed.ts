@@ -11,9 +11,15 @@
  *
  * Every source is best-effort: a dead endpoint yields fewer results,
  * never an error. Results are merged, de-duplicated, newest first.
+ *
+ * Deezer takes eight questions a second (./deezer), so there are two of these.
+ * A page has seconds: this week's records, the charts, and as much of the
+ * African and gospel lists as fits. The nightly job has minutes, and asks after
+ * every artist on the long lists for anything new.
  */
 
 import type { Release, ReleaseType, MoodTag } from "./types";
+import { deezer, deezerCount } from "./deezer";
 import { artistMatches, nameKey } from "./match";
 import { boomplaySearchUrl } from "./utils";
 import { GRAMMY_ARTISTS_UNIQUE } from "./grammy-artists";
@@ -206,29 +212,21 @@ interface DeezerAlbumDetail {
  * the visible catalogue gets true dates. Anything left undated is flagged so
  * it never masquerades as a brand-new "latest" drop.
  */
-async function enrichRealDates(list: FeedRelease[]): Promise<void> {
+async function enrichRealDates(list: FeedRelease[], until: number): Promise<void> {
   const need = list
     .filter((r) => r._noDate && r._dz)
     .sort((a, b) => (b.popularity ?? -1) - (a.popularity ?? -1));
-  const CAP = 2500;
-  const targets = need.slice(0, CAP);
-  const CONC = 32;
-  // Wall-clock budget: without this, a cold render can spend minutes inside
-  // this stage alone (up to 2,500 fetches × 8s timeout at 32-way concurrency)
-  // and time out the whole serverless render. Missed albums stay undated and
-  // are picked up on the next revalidation, when their detail responses are
-  // already in the fetch cache.
-  const DEADLINE = Date.now() + 10_000;
+  // As many as there is time for. The rest stay undated, below the dated ones.
+  const targets = need;
+  const CONC = 16;
   let idx = 0;
   let filled = 0;
 
   const worker = async () => {
     while (idx < targets.length) {
-      if (Date.now() > DEADLINE) return;
+      if (Date.now() > until) return;
       const r = targets[idx++];
-      const detail = (await fetchJSON(
-        `https://api.deezer.com/album/${r._dz}`
-      )) as DeezerAlbumDetail | null;
+      const detail = await deezer<DeezerAlbumDetail>(`album/${r._dz}`, until);
       const d = detail?.release_date;
       if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
         r.release_date = d;
@@ -246,15 +244,30 @@ async function enrichRealDates(list: FeedRelease[]): Promise<void> {
   };
 
   await Promise.all(Array.from({ length: CONC }, worker));
-  console.log(`[feed] real dates back-filled: ${filled}/${targets.length} (missing ${need.length})`);
+  console.log(`[feed] real dates back-filled: ${filled}/${targets.length} `);
 }
 
-async function fromDeezer(): Promise<Release[]> {
-  const [releases, chart, genres] = await Promise.all([
-    fetchJSON("https://api.deezer.com/editorial/0/releases") as Promise<{ data?: DeezerAlbum[] } | null>,
-    fetchJSON("https://api.deezer.com/chart/0/albums?limit=100") as Promise<{ data?: DeezerAlbum[] } | null>,
-    deezerGenres(),
-  ]);
+interface Albums {
+  data?: DeezerAlbum[];
+}
+
+/** The same list, starting somewhere else each day: what there is no time for tonight goes first another night. */
+function fromToday<T>(list: readonly T[]): T[] {
+  const at = list.length ? (Math.floor(Date.now() / 86_400_000) * 97) % list.length : 0;
+  return [...list.slice(at), ...list.slice(0, at)];
+}
+
+/** `work` on each of `list`, a few at a time, until they are done or the time is. */
+async function each<T>(list: readonly T[], atOnce: number, until: number, work: (x: T) => Promise<void>): Promise<void> {
+  let idx = 0;
+  const worker = async () => {
+    while (idx < list.length && Date.now() < until) await work(list[idx++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, list.length) }, worker));
+}
+
+async function fromDeezer(until: number): Promise<Release[]> {
+  const [releases, chart, genres] = await Promise.all([deezer<Albums>("editorial/0/releases?limit=100", until), deezer<Albums>("chart/0/albums?limit=100", until), deezerGenres(until)]);
   const nameOf = new Map(genres.map((g) => [g.id, g.name]));
   const genreOf = (a: DeezerAlbum) => (a.genre_id ? nameOf.get(a.genre_id) ?? null : null);
   const out: Release[] = [];
@@ -270,97 +283,78 @@ async function fromDeezer(): Promise<Release[]> {
   return out;
 }
 
-// ── Source 1b: every genre's chart + editorial (thousands of albums) ──
-async function fromDeezerGenres(): Promise<Release[]> {
-  const genres = (await deezerGenres()).slice(0, 29);
-  const ids = genres.map((g) => g.id);
-  const nameOf = new Map(genres.map((g) => [g.id, g.name]));
+// ── Source 1b: every genre's chart + editorial ──
+async function fromDeezerGenres(until: number, deep: boolean): Promise<Release[]> {
+  const genres = fromToday(await deezerGenres(until));
   const out: Release[] = [];
-  // Deezer caps a page at 100, so walk several pages per genre. This is what
-  // takes the catalogue from hundreds into the thousands. Bounded by a worker
-  // pool: 29 genres × 5 pages is 145 requests, and an unbounded Promise.all
-  // would spike 100+ simultaneous sockets.
-  const PAGES = [0, 100, 200, 300];
-  const CONC = 20;
-  let idx = 0;
-  const worker = async () => {
-    while (idx < ids.length) {
-      const id = ids[idx++];
-      const reqs: Promise<{ data?: DeezerAlbum[] } | null>[] = [
-        fetchJSON(`https://api.deezer.com/chart/${id}/albums?limit=100`) as Promise<{ data?: DeezerAlbum[] } | null>,
-      ];
-      for (const index of PAGES) {
-        reqs.push(
-          fetchJSON(
-            `https://api.deezer.com/editorial/${id}/releases?limit=100&index=${index}`
-          ) as Promise<{ data?: DeezerAlbum[] } | null>
-        );
-      }
-      const pages = await Promise.all(reqs);
-      for (const page of pages) {
-        for (const a of page?.data ?? []) {
-          // The page's own genre is the one we asked for.
-          const r = mapDeezer(a, null, nameOf.get(id) ?? null);
-          if (r) out.push(r);
-        }
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(CONC, ids.length) }, worker));
-  return out;
-}
-
-/** Deezer's genre list, minus id 0 ("All"). Cached by fetchJSON's revalidate. */
-async function deezerGenres(): Promise<{ id: number; name: string }[]> {
-  const genres = (await fetchJSON("https://api.deezer.com/genre")) as {
-    data?: { id: number; name: string }[];
-  } | null;
-  return (genres?.data ?? []).filter((g) => g.id > 0 && typeof g.name === "string");
-}
-
-/** Up to 29 usable genre ids. */
-async function deezerGenreIds(): Promise<number[]> {
-  return (await deezerGenres()).map((g) => g.id).slice(0, 29);
-}
-
-// ── Source 1e: top artists per genre → their catalogues ──────────────
-// Deezer exposes the leading artists in every genre; pulling each one's albums
-// adds thousands of real releases across the whole spectrum of music.
-async function fromGenreArtists(): Promise<Release[]> {
-  const ids = await deezerGenreIds();
-
-  // Collect the top artists across every genre first.
-  const artistIds = new Set<number>();
-  await Promise.all(
-    ids.map(async (id) => {
-      const chart = (await fetchJSON(
-        `https://api.deezer.com/chart/${id}/artists?limit=50`
-      )) as { data?: { id?: number }[] } | null;
-      for (const a of chart?.data ?? []) if (a.id) artistIds.add(a.id);
-    })
-  );
-
-  // Then fan out over their discographies with a bounded worker pool so we
-  // never open hundreds of sockets at once.
-  const targets = [...artistIds];
-  const out: Release[] = [];
-  const CONC = 20;
-  const DEADLINE = Date.now() + 15_000; // same wall-clock guard as the Grammy sweep
-  let idx = 0;
-  const worker = async () => {
-    while (idx < targets.length) {
-      if (Date.now() > DEADLINE) return;
-      const artistId = targets[idx++];
-      const albums = (await fetchJSON(
-        `https://api.deezer.com/artist/${artistId}/albums?limit=50`
-      )) as { data?: DeezerAlbum[] } | null;
-      for (const a of albums?.data ?? []) {
-        const r = mapDeezer(a, null);
+  // Deezer caps a page at 100. The first of each is this week's.
+  const pages = ["editorial/ID/releases?limit=100", "chart/ID/albums?limit=100", ...(deep ? [100, 200, 300].map((i) => `editorial/ID/releases?limit=100&index=${i}`) : [])];
+  await each(
+    pages.flatMap((page) => genres.map((g) => ({ page, g }))),
+    4,
+    until,
+    async ({ page, g }) => {
+      for (const a of (await deezer<Albums>(page.replace("ID", String(g.id)), until))?.data ?? []) {
+        // The page's own genre is the one we asked for.
+        const r = mapDeezer(a, null, g.name);
         if (r) out.push(r);
       }
     }
-  };
-  await Promise.all(Array.from({ length: CONC }, worker));
+  );
+  return out;
+}
+
+/** Deezer's genre list, minus id 0 ("All"). */
+let genreList: { id: number; name: string }[] = [];
+async function deezerGenres(until: number): Promise<{ id: number; name: string }[]> {
+  if (!genreList.length) {
+    const got = await deezer<{ data?: { id: number; name: string }[] }>("genre", until);
+    genreList = (got?.data ?? []).filter((g) => g.id > 0 && typeof g.name === "string").slice(0, 29);
+  }
+  return genreList;
+}
+
+// ── Source 1e: the long lists, asked for anything new ──────────────
+/** Days. The nightly look at an artist is for what they have just put out: their whole catalogue is a look-up away (lib/lookup/artist). */
+const NEW_FOR = 90;
+
+/** What an artist has put out lately. */
+async function newFrom(artistId: number, until: number): Promise<FeedRelease[]> {
+  const since = new Date(Date.now() - NEW_FOR * 86_400_000).toISOString().slice(0, 10);
+  const out: FeedRelease[] = [];
+  for (let page = 0; page < 3; page++) {
+    const rows = (await deezer<Albums>(`artist/${artistId}/albums?limit=100&index=${page * 100}`, until))?.data ?? [];
+    for (const a of rows) {
+      const r = mapDeezer(a, null);
+      if (r && !r._noDate && r.release_date >= since) out.push(r);
+    }
+    if (rows.length < 100) break;
+  }
+  return out;
+}
+
+/** The leading artists in every genre. */
+async function fromGenreArtists(until: number): Promise<Release[]> {
+  const artistIds = new Set<number>();
+  await each(await deezerGenres(until), 6, until, async (g) => {
+    for (const a of (await deezer<{ data?: { id?: number }[] }>(`chart/${g.id}/artists?limit=50`, until))?.data ?? []) if (a.id) artistIds.add(a.id);
+  });
+  const out: Release[] = [];
+  await each(fromToday([...artistIds]), 6, until, async (id) => void out.push(...(await newFrom(id, until))));
+  return out;
+}
+
+/**
+ * Artists by name: resolved to Deezer's own artist first, so that what comes
+ * back is theirs and not whatever has a title like it.
+ */
+async function fromNames(names: readonly string[], until: number): Promise<Release[]> {
+  const out: Release[] = [];
+  await each(fromToday(names), 6, until, async (name) => {
+    const hit = (await deezer<{ data?: { id?: number; name?: string }[] }>(`search/artist?q=${encodeURIComponent(name)}&limit=1`, until))?.data?.[0];
+    // Guard against a loose match ("Queen" → "Queen Naija").
+    if (hit?.id && nameKey(hit.name ?? "") === nameKey(name)) out.push(...(await newFrom(hit.id, until)));
+  });
   return out;
 }
 
@@ -388,37 +382,23 @@ const AFRICA_ARTISTS = [
   "Youssou N'Dour", "Salif Keita", "Diamond Platnumz", "Sauti Sol",
 ];
 
-/**
- * Search a fixed artist list, bounded by a worker pool — an unbounded
- * Promise.all over 100+ names opens 100+ sockets at once and invites 429s
- * that fetchJSON silently converts to holes in the catalogue.
- */
-async function searchArtistList(names: string[], transform?: (r: FeedRelease) => void): Promise<Release[]> {
+/** Search a fixed artist list for their best known records. */
+async function searchArtistList(names: string[], until: number, transform?: (r: FeedRelease) => void): Promise<Release[]> {
   const out: Release[] = [];
-  const CONC = 20;
-  let idx = 0;
-  const worker = async () => {
-    while (idx < names.length) {
-      const name = names[idx++];
-      const q = encodeURIComponent(`artist:"${name}"`);
-      const data = (await fetchJSON(
-        `https://api.deezer.com/search/album?q=${q}&limit=40&order=RANKING`
-      )) as { data?: DeezerAlbum[] } | null;
-      for (const a of data?.data ?? []) {
-        const r = mapDeezer(a, null);
-        if (r) {
-          transform?.(r);
-          out.push(r);
-        }
+  await each(fromToday(names), 4, until, async (name) => {
+    for (const a of (await deezer<Albums>(`search/album?q=${encodeURIComponent(`artist:"${name}"`)}&limit=40&order=RANKING`, until))?.data ?? []) {
+      const r = mapDeezer(a, null);
+      if (r) {
+        transform?.(r);
+        out.push(r);
       }
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(CONC, names.length) }, worker));
+  });
   return out;
 }
 
-async function fromAfrica(): Promise<Release[]> {
-  return searchArtistList(AFRICA_ARTISTS);
+async function fromAfrica(until: number): Promise<Release[]> {
+  return searchArtistList(AFRICA_ARTISTS, until);
 }
 
 // ── Source 1d: Gospel & worship (global + South African) ─────────────
@@ -440,8 +420,8 @@ const GOSPEL_ARTISTS = [
   "Zaza", "Lebo Sekgobela", "Women In Praise", "Ncandweni Christ Ambassadors",
 ];
 
-async function fromGospel(): Promise<Release[]> {
-  return searchArtistList(GOSPEL_ARTISTS, (r) => {
+async function fromGospel(until: number): Promise<Release[]> {
+  return searchArtistList(GOSPEL_ARTISTS, until, (r) => {
     r.genre = "Gospel";
     r.tags = ["gospel"];
     // Mood is deliberately NOT forced. Blanket-tagging the entire gospel
@@ -457,107 +437,6 @@ async function fromGospel(): Promise<Release[]> {
     // actually be by the artist we asked for.
     rows.filter((r) => GOSPEL_ARTISTS.some((name) => artistMatches(name, r.artist)))
   );
-}
-
-// ── Source 1f: Grammy winners' complete discographies ────────────────
-/**
- * Every Grammy-winning artist (any category, last 59 years) → their WHOLE
- * discography from Deezer.
- *
- * Two-step per artist: resolve the name to a Deezer artist id (so we get the
- * real catalogue rather than fuzzy album-title matches), then page through
- * /artist/{id}/albums until exhausted. Bounded by a worker pool so we never
- * open hundreds of sockets, and every response is cached by the fetch layer.
- */
-async function fromGrammyArtists(): Promise<Release[]> {
-  const names = GRAMMY_ARTISTS_UNIQUE;
-  const out: Release[] = [];
-  const CONC = 24;
-  const MAX_PAGES = 3; // 3 x 100 — deeper than all but the most prolific acts
-  // Hard wall-clock budget. Deezer responses are cached by the fetch layer, so
-  // each revalidation picks up where the last one left off and the catalogue
-  // fills in over successive runs rather than timing out the whole render.
-  const DEADLINE = Date.now() + 20_000;
-  let idx = 0;
-
-  const worker = async () => {
-    while (idx < names.length) {
-      if (Date.now() > DEADLINE) return;
-      const name = names[idx++];
-      // 1) resolve the artist
-      const search = (await fetchJSON(
-        `https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=1`
-      )) as { data?: { id?: number; name?: string }[] } | null;
-      const hit = search?.data?.[0];
-      if (!hit?.id) continue;
-
-      // Guard against a loose match ("Queen" → "Queen Naija").
-      if (nameKey(hit.name ?? "") !== nameKey(name)) continue;
-
-      // 2) walk the whole discography
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const albums = (await fetchJSON(
-          `https://api.deezer.com/artist/${hit.id}/albums?limit=100&index=${page * 100}`
-        )) as { data?: DeezerAlbum[] } | null;
-        const rows = albums?.data ?? [];
-        for (const a of rows) {
-          const r = mapDeezer(a, null);
-          if (r) out.push(r);
-        }
-        if (rows.length < 100) break; // last page
-      }
-    }
-  };
-
-  await Promise.all(Array.from({ length: CONC }, worker));
-  return out;
-}
-
-// ── Source 1g: regional + canonical sweeps ──────────────────────────
-/**
- * Latin America, Brazil, the Caribbean, Asia, the Arab world and Europe, plus
- * the jazz, blues and electronic canons — the parts of music the other sweeps
- * don't reach. Same shape as the Grammy sweep: resolve the name to a Deezer
- * artist id (so we get the real catalogue rather than fuzzy title matches),
- * then page through their discography.
- */
-async function fromWorldArtists(): Promise<Release[]> {
-  const names = WORLD_ARTISTS_FLAT;
-  const out: Release[] = [];
-  const CONC = 24;
-  const MAX_PAGES = 2; // up to 200 releases per artist
-  const DEADLINE = Date.now() + 20_000;
-  let idx = 0;
-
-  const worker = async () => {
-    while (idx < names.length) {
-      if (Date.now() > DEADLINE) return;
-      const name = names[idx++];
-      const search = (await fetchJSON(
-        `https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=1`
-      )) as { data?: { id?: number; name?: string }[] } | null;
-      const hit = search?.data?.[0];
-      if (!hit?.id) continue;
-
-      // Guard against a loose match ("Can" → "Canserbero").
-      if (nameKey(hit.name ?? "") !== nameKey(name)) continue;
-
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const albums = (await fetchJSON(
-          `https://api.deezer.com/artist/${hit.id}/albums?limit=100&index=${page * 100}`
-        )) as { data?: DeezerAlbum[] } | null;
-        const rows = albums?.data ?? [];
-        for (const a of rows) {
-          const r = mapDeezer(a, null);
-          if (r) out.push(r);
-        }
-        if (rows.length < 100) break;
-      }
-    }
-  };
-
-  await Promise.all(Array.from({ length: CONC }, worker));
-  return out;
 }
 
 // ── Source 2: Apple most-played albums + songs (current, popular) ────
@@ -613,25 +492,38 @@ async function fromApple(): Promise<Release[]> {
   return perFeed.flat();
 }
 
+/** What a page can wait for Deezer. It is asked once in five minutes (./feed-kept). */
+const PAGE_MS = 7_000;
+
 /**
  * Fetch the live feed. Returns a de-duplicated, newest-first Release[].
  * Never throws — on total failure it returns an empty array.
+ *
+ * `minutes`: how long it may take over the long lists. Left out, they aren't
+ * asked about at all, and it is over in seconds.
  */
-export async function getLiveFeed(): Promise<Release[]> {
-  const [deezer, apple, genres, africa, gospel, genreArtists, grammy, world] = await Promise.all([
-    fromDeezer(),
+export async function getLiveFeed({ minutes = 0 }: { minutes?: number } = {}): Promise<Release[]> {
+  const deep = minutes > 0;
+  const from = Date.now();
+  const until = from + (deep ? minutes * 60_000 : PAGE_MS);
+  deezerCount();
+  // First in the list, first in Deezer's queue.
+  const names = ["deezer", "apple", "genres", "gospel", "africa", "genreArtists", "grammy", "world"] as const;
+  const got = await Promise.all([
+    fromDeezer(until),
     fromApple(),
-    fromDeezerGenres(),
-    fromAfrica(),
-    fromGospel(),
-    fromGenreArtists(),
-    fromGrammyArtists(),
-    fromWorldArtists(),
+    fromDeezerGenres(until, deep),
+    fromGospel(until),
+    fromAfrica(until),
+    deep ? fromGenreArtists(until) : [],
+    deep ? fromNames(GRAMMY_ARTISTS_UNIQUE, until) : [],
+    deep ? fromNames(WORLD_ARTISTS_FLAT, until) : [],
   ]);
+  const [charts, apple, genres, gospel, africa, genreArtists, grammy, world] = got;
+  const { asked, refused, late } = deezerCount();
   console.log(
-    `[feed] deezer: ${deezer.length} · apple: ${apple.length} · genres: ${genres.length} · ` +
-      `africa: ${africa.length} · gospel: ${gospel.length} · genreArtists: ${genreArtists.length} · ` +
-      `grammy: ${grammy.length} · world: ${world.length}`
+    `[feed] ${names.map((n, i) => `${n}: ${got[i].length}`).join(" · ")}. ` +
+      `Deezer was asked ${asked} times in ${Math.round((Date.now() - from) / 1000)}s, was too busy for ${refused}${late ? `, and time ran out on ${late}` : ""}.`
   );
 
   const all: FeedRelease[] = [];
@@ -641,7 +533,7 @@ export async function getLiveFeed(): Promise<Release[]> {
   // album that also appears in those broader sweeps.
   for (const r of [
     ...apple,
-    ...deezer,
+    ...charts,
     ...gospel,
     ...genres,
     ...africa,
@@ -670,7 +562,7 @@ export async function getLiveFeed(): Promise<Release[]> {
   }
 
   // Back-fill true release dates for the charted albums that arrived undated.
-  await enrichRealDates(all);
+  await enrichRealDates(all, Date.now() + (deep ? 120_000 : 3_000));
 
   // Sort newest-first by REAL date; albums we still couldn't date are pushed
   // below the dated ones so they never sit at the top of "Latest".
