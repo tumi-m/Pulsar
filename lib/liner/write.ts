@@ -304,7 +304,7 @@ export class NotWritten extends Error {
 }
 
 /** Letters. A page this short had most of it struck. */
-const THIN = 320;
+export const THIN = 320;
 const lengthOf = (d: Pick<Draft, "paragraphs">) => d.paragraphs.join(" ").length;
 
 const sentBack = (d: Draft, struck: Struck["lines"]) => `You wrote this:

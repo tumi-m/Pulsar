@@ -20,7 +20,7 @@ import { aiConfigured } from "../lib/ai/config";
 import { soFar } from "../lib/ai/meter";
 import { CATALOG } from "../lib/catalog";
 import { toPrint, type Printed } from "../lib/liner/book";
-import { writeLiner } from "../lib/liner/write";
+import { THIN, writeLiner } from "../lib/liner/write";
 import { recordKey } from "../lib/match";
 
 const BOOK = "lib/liner/book.json";
@@ -66,27 +66,39 @@ export async function writeSleeves(range: string, minutes: number, atOnce: numbe
   missed.forEach((x) => console.log(`Missed: ${x}`));
 }
 
-/** A log's sleeves into the book, one to a line and in the catalogue's order so that a change reads as one. */
-export function bind(logs: string[]): number {
+/**
+ * What some logs hold, into the book: one to a line and in the catalogue's
+ * order, so that a change reads as one. Pages too thin to print are left out,
+ * and written when somebody asks.
+ */
+export function bind(logs: string[]): { bound: number; thin: string[] } {
   const all = inBook();
-  let added = 0;
+  const thin: string[] = [];
+  let bound = 0;
   for (const log of logs)
     for (const l of log.split("\n")) {
       const at = l.indexOf(MARK);
       if (at < 0) continue;
       const { key, page } = JSON.parse(l.slice(at + MARK.length)) as { key: string; page: Printed };
+      if (page.paragraphs.join(" ").length < THIN) {
+        thin.push(key);
+        continue;
+      }
       all[key] = page;
-      added++;
+      bound++;
     }
   const order = [...new Set(CATALOG.map((r) => recordKey(r.artist, r.title)))].filter((k) => all[k]);
   writeFileSync(BOOK, `{\n${order.map((k) => `${JSON.stringify(k)}: ${JSON.stringify(all[k])}`).join(",\n")}\n}\n`);
-  return added;
+  return { bound, thin };
 }
 
 if (process.argv[1] && /sleeves\.ts$/.test(process.argv[1])) {
   const n = (name: string, otherwise: number) => Number((process.env[name] ?? "").trim() || NaN) || otherwise;
   const at = process.argv.indexOf("--bind");
-  if (at > 0) console.log(`${bind(process.argv.slice(at + 1).map((f) => readFileSync(f, "utf8")))} bound.`);
+  if (at > 0) {
+    const { bound, thin } = bind(process.argv.slice(at + 1).map((f) => readFileSync(f, "utf8")));
+    console.log(`${bound} bound.${thin.length ? ` Too thin to print: ${thin.join(", ")}` : ""}`);
+  }
   else if (!aiConfigured()) console.log("No model here: set OLLAMA_BASE_URL and OLLAMA_API_KEY.");
   else void writeSleeves(process.env.SLEEVES?.trim() || "0-20", n("SLEEVES_MINUTES", 300), n("SLEEVES_CONCURRENCY", 2)).then(() => process.exit(0));
 }
