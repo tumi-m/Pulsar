@@ -17,6 +17,7 @@ test("losing the connection right after the page loads leaves the page standing,
   let gone = false;
   await page.route("**/_next/static/chunks/**", (r) => (gone ? r.abort() : r.continue()));
   await page.route("**/api/preview?*", (r) => (gone ? r.abort() : r.fulfill(SONG)));
+  await page.route("**/api/album?*", (r) => (gone ? r.abort() : r.fulfill({ json: { tracks: [{ number: 1, title: "The first one", durationMs: 61_000, previewUrl: null }], releaseDate: null } })));
   await page.addInitScript(() => {
     // Late parts wait for the browser to be idle: it never is, so they are all still to come.
     window.requestIdleCallback = () => 0;
@@ -32,7 +33,7 @@ test("losing the connection right after the page loads leaves the page standing,
   // The album's panel is code too, and it was one of the things still to come.
   gone = false;
   await context.setOffline(false);
-  await expect(page.getByRole("heading", { name: "Tracks" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("dialog").getByText("The first one")).toBeVisible({ timeout: 10_000 });
   await expect(player(page).getByRole("button", { name: "Pause" })).toBeVisible({ timeout: 10_000 });
 });
 

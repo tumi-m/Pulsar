@@ -20,7 +20,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "artist and title required" }, { status: 400 });
   }
 
-  const result = await tracklist(artist, title);
+  let result;
+  try {
+    result = await tracklist(artist, title);
+  } catch {
+    // The page says it didn't load, and has a way to ask again.
+    return NextResponse.json({ error: "nobody answered" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
   if (!result) {
     return NextResponse.json(
       { error: "no tracklist found", tracks: [], releaseDate: null },

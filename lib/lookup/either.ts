@@ -22,3 +22,34 @@ export async function either<T>(first: () => Promise<T | null>, second: () => Pr
     void Promise.all([asked, other]).then(() => done(null));
   });
 }
+
+/** Nobody could be asked: not the same as there being nothing. */
+export class Unanswered extends Error {
+  constructor() {
+    super("nobody answered");
+  }
+}
+
+/**
+ * `either`, for places that throw when they fail and give null when they looked
+ * and have nothing. Null if one of them did look. Throws Unanswered if neither.
+ */
+export async function eitherOf<T>(first: () => Promise<T | null>, second: () => Promise<T | null>, patience?: number): Promise<T | null> {
+  let answered = false;
+  const heard = (ask: () => Promise<T | null>) => async () => {
+    const got = await ask();
+    answered = true;
+    return got;
+  };
+  const found = await either(heard(first), heard(second), patience);
+  if (!found && !answered) throw new Unanswered();
+  return found;
+}
+
+/** The body of an answer, or it wasn't one. Deezer says it is too busy with a 200, and "no such thing" (800) the same way. */
+export async function answerOf<T>(res: Response): Promise<T> {
+  if (!res.ok) throw new Error(`answered ${res.status}`);
+  const body = (await res.json()) as T & { error?: { code?: number } };
+  if (typeof body?.error === "object" && body.error && body.error.code !== 800) throw new Error(`refused, ${body.error.code}`);
+  return body;
+}

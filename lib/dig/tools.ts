@@ -226,7 +226,8 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void) {
         return artist && title ? ok({ artist, title }) : no("artist and title are needed.");
       },
       run: async ({ artist, title }) => {
-        const got = await tracklist(artist, title);
+        const got = await tracklist(artist, title).catch(() => undefined);
+        if (got === undefined) return { error: "That look-up didn't answer. Go by what you know, and say so if you aren't sure." };
         if (!got) return { found: 0, note: "No track list was found for that." };
         const year = got.releaseDate?.slice(0, 4);
         const songs = got.tracks.slice(0, 40).map((t) => `${numbers.add(namedRecord(artist, t.title, year))}|${line(t.title, 160)}|${Math.floor(t.durationMs / 60_000)}:${String(Math.floor(t.durationMs / 1000) % 60).padStart(2, "0")}`);
