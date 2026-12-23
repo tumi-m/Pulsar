@@ -94,9 +94,43 @@ describe("the feed", () => {
     const artists = new Set(got.map((r) => r.artist));
     expect(GRAMMY_ARTISTS_UNIQUE.filter((n) => !artists.has(n))).toEqual([]);
     expect(artists.has("Charted Trio")).toBe(true);
-    expect(got.every((r) => r.release_date >= day(90))).toBe(true);
+    const dates = (n: string) => got.filter((r) => r.artist === n).map((r) => r.release_date);
+    expect(dates("The Beatles")).toEqual([day(12)]);
+    // The African and gospel lists bring everything, each with its own date.
+    expect(dates("Burna Boy")).toEqual([day(12), day(4_000)]);
     expect(turnedAway).toBe(0);
     expect(ms).toBeLessThan(9 * 60_000);
+  });
+
+  it("files a record under whoever made it, once, and keeps out the ones made in somebody's name", async () => {
+    const [a, b, c, mill] = GRAMMY_ARTISTS_UNIQUE;
+    const by = (n: string) => 1_000 + GRAMMY_ARTISTS_UNIQUE.indexOf(n);
+    const lists: Record<number, unknown[]> = {
+      // On three people's lists: a compilation. On two: theirs, together.
+      [by(a)]: [album(71, 5), album(72, 5), album(73, 5)],
+      [by(b)]: [album(71, 5), album(72, 5)],
+      [by(c)]: [album(71, 5)],
+      [by(mill)]: Array.from({ length: 40 }, (_, i) => album(800 + i, i)),
+    };
+    strict((path) => {
+      if (path.startsWith("/editorial/0/releases")) return { data: [album(73, 5, "Who Made It")] };
+      const id = Number(/^\/artist\/(\d+)\/albums/.exec(path)?.[1]);
+      return id ? { data: lists[id] ?? [] } : world(path);
+    });
+    const { got } = await timed(() => getLiveFeed({ minutes: 9 }), 15 * 60_000);
+    const whose = (id: number) => got.filter((r) => r.title === `Record ${id}`).map((r) => r.artist);
+    expect(whose(71)).toEqual([]);
+    expect(whose(72)).toHaveLength(1);
+    expect([a, b]).toContain(whose(72)[0]);
+    expect(whose(73)).toEqual(["Who Made It"]);
+    expect(got.some((r) => r.artist === mill)).toBe(false);
+  });
+
+  it("gives an archive nothing it has only guessed the date of", async () => {
+    strict((path) => (path.startsWith("/chart/0/albums") ? { data: [{ ...album(5, 0, "Lucky Dube"), release_date: undefined }] } : null));
+    const kept = async (dated: boolean) => (await timed(() => getLiveFeed({ dated }), 60_000)).got.length;
+    expect(await kept(false)).toBe(1);
+    expect(await kept(true)).toBe(0);
   });
 
   it("is over in seconds for a page, and leaves the long lists alone", async () => {

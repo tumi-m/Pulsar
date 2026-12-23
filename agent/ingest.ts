@@ -36,7 +36,7 @@ const HANDS = 4;
 
 /** What the feed finds, said and not saved: a look at it without touching the archive. */
 export async function lookOnly(minutes: number): Promise<void> {
-  const feed = await getLiveFeed({ minutes });
+  const feed = await getLiveFeed({ minutes, dated: true });
   console.log(`${feed.length} releases. The newest, and some from further down:`);
   const from = Math.max(1, Math.floor(feed.length / 25));
   for (const r of [...feed.slice(0, 15), ...feed.slice(15).filter((_, i) => i % from === 0)]) console.log(`   ${r.release_date}  ${r.artist}, ${r.title} (${r.type}${r.genre ? `, ${r.genre}` : ""})`);
@@ -71,7 +71,7 @@ export async function runIngest({ minutes = 0 }: { minutes?: number } = {}): Pro
     return { found: 0, saved: 0, failed: 0, enriched: 0, skipped: true, reason: "no-supabase-config" };
   }
 
-  const feed = await getLiveFeed({ minutes });
+  const feed = await getLiveFeed({ minutes, dated: true });
   console.log(`Fetched ${feed.length} releases from the live feed.`);
 
   const releases = feed;

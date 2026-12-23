@@ -317,24 +317,28 @@ async function deezerGenres(until: number): Promise<{ id: number; name: string }
 // ── Source 1e: the long lists, asked for anything new ──────────────
 /** Days. The nightly look at an artist is for what they have just put out: their whole catalogue is a look-up away (lib/lookup/artist). */
 const NEW_FOR = 90;
+/** Nobody puts out this many in that time. Beethoven has it done for them. */
+const MILL = 15;
 
 /**
- * What an artist has put out lately. Deezer's list of somebody's records doesn't
+ * What an artist has put out: lately, or `ever`. Deezer's list of somebody's records doesn't
  * say whose they are, you having asked: without `by` every one of them was
  * thrown away for having no artist.
  */
-async function newFrom(artistId: number, by: string, until: number): Promise<FeedRelease[]> {
+async function recordsBy(artistId: number, by: string, until: number, ever = false): Promise<FeedRelease[]> {
   const since = new Date(Date.now() - NEW_FOR * 86_400_000).toISOString().slice(0, 10);
   const out: FeedRelease[] = [];
   for (let page = 0; page < 3; page++) {
     const rows = (await deezer<Albums>(`artist/${artistId}/albums?limit=100&index=${page * 100}`, until))?.data ?? [];
     for (const a of rows) {
       const r = mapDeezer({ ...a, artist: { name: by } }, null);
-      if (r && !r._noDate && r.release_date >= since) out.push(r);
+      if (r && !r._noDate) out.push(r);
     }
     if (rows.length < 100) break;
   }
-  return out;
+  const lately = out.filter((r) => r.release_date >= since);
+  const before = ever ? out.filter((r) => r.release_date < since) : [];
+  return lately.length > MILL ? before : [...lately, ...before];
 }
 
 /** The leading artists in every genre. */
@@ -344,7 +348,7 @@ async function fromGenreArtists(until: number): Promise<Release[]> {
     for (const a of (await deezer<{ data?: { id?: number; name?: string }[] }>(`chart/${g.id}/artists?limit=50`, until))?.data ?? []) if (a.id && a.name) artists.set(a.id, a.name);
   });
   const out: Release[] = [];
-  await each(fromToday([...artists]), 6, until, async ([id, name]) => void out.push(...(await newFrom(id, name, until))));
+  await each(fromToday([...artists]), 6, until, async ([id, name]) => void out.push(...(await recordsBy(id, name, until))));
   return out;
 }
 
@@ -352,12 +356,12 @@ async function fromGenreArtists(until: number): Promise<Release[]> {
  * Artists by name: resolved to Deezer's own artist first, so that what comes
  * back is theirs and not whatever has a title like it.
  */
-async function fromNames(names: readonly string[], until: number): Promise<FeedRelease[]> {
+async function fromNames(names: readonly string[], until: number, ever = false): Promise<FeedRelease[]> {
   const out: FeedRelease[] = [];
   await each(fromToday(names), 6, until, async (name) => {
     const hit = (await deezer<{ data?: { id?: number; name?: string }[] }>(`search/artist?q=${encodeURIComponent(name)}&limit=1`, until))?.data?.[0];
     // Guard against a loose match ("Queen" → "Queen Naija").
-    if (hit?.id && hit.name && nameKey(hit.name) === nameKey(name)) out.push(...(await newFrom(hit.id, hit.name, until)));
+    if (hit?.id && hit.name && nameKey(hit.name) === nameKey(name)) out.push(...(await recordsBy(hit.id, hit.name, until, ever)));
   });
   return out;
 }
@@ -387,12 +391,13 @@ const AFRICA_ARTISTS = [
 ];
 
 /**
- * A fixed list of artists: their best known records, and with minutes to spare
- * their new ones. By name alone, and only what is by them: Deezer's album search
+ * A fixed list of artists: everything of theirs, dates and all, when there are
+ * minutes for it, and otherwise their best known records. Those by name alone, and only what is by them: Deezer's album search
  * doesn't know `artist:"…"`, and takes it for a word. Asked that way it brought
  * back Con Artist, Chadd The Artist and Artist Number 5, night after night.
  */
 async function searchArtistList(names: string[], until: number, deep: boolean): Promise<FeedRelease[]> {
+  if (deep) return fromNames(names, until, true);
   const out: FeedRelease[] = [];
   await each(fromToday(names), 4, until, async (name) => {
     for (const a of (await deezer<Albums>(`search/album?q=${encodeURIComponent(name)}&limit=40&order=RANKING`, until))?.data ?? []) {
@@ -400,7 +405,6 @@ async function searchArtistList(names: string[], until: number, deep: boolean): 
       if (r) out.push(r);
     }
   });
-  if (deep) out.push(...(await fromNames(names, until)));
   return out;
 }
 
@@ -477,6 +481,7 @@ async function fromApple(): Promise<Release[]> {
         const rel = baseRelease(
           artist, title, type, appleHiRes(r.artworkUrl100), date, genre, r.url ?? null
         );
+        (rel as FeedRelease)._noDate = !r.releaseDate || date !== r.releaseDate;
         // Feed order IS the chart: position 1 => 200, 2 => 199, …
         rel.popularity = 200 - i;
         rows.push(rel);
@@ -496,8 +501,10 @@ const PAGE_MS = 7_000;
  *
  * `minutes`: how long it may take over the long lists. Left out, they aren't
  * asked about at all, and it is over in seconds.
+ * `dated`: only what has a date. The others carry today's, and go last in the
+ * list for it; an archive would believe it, and have them as this morning's.
  */
-export async function getLiveFeed({ minutes = 0 }: { minutes?: number } = {}): Promise<Release[]> {
+export async function getLiveFeed({ minutes = 0, dated = false }: { minutes?: number; dated?: boolean } = {}): Promise<Release[]> {
   const deep = minutes > 0;
   const from = Date.now();
   const until = from + (deep ? minutes * 60_000 : PAGE_MS);
@@ -521,6 +528,21 @@ export async function getLiveFeed({ minutes = 0 }: { minutes?: number } = {}): P
       `Deezer was asked ${asked} times in ${Math.round((Date.now() - from) / 1000)}s, was too busy for ${refused}${late ? `, and time ran out on ${late}` : ""}.`
   );
 
+  // Whose record it is, where Deezer says so itself. The lists of one artist's
+  // records only say who was asked about, and a compilation is on the list of
+  // everybody on it: Winter Adagios came back by Beethoven, by Bach and by Mozart.
+  const lists = [gospel, africa, genreArtists, grammy, world] as FeedRelease[][];
+  const said = new Map<number, string>();
+  for (const r of [...charts, ...genres] as FeedRelease[]) if (r._dz) said.set(r._dz, r.artist);
+  const claims = new Map<number, Set<string>>();
+  for (const r of lists.flat()) if (r._dz) claims.set(r._dz, (claims.get(r._dz) ?? new Set()).add(r.artist));
+  const theirs = (r: FeedRelease) => {
+    if (!r._dz) return true;
+    const by = claims.get(r._dz)!;
+    // Two people can make a record together. It is filed under the first.
+    return said.has(r._dz) ? said.get(r._dz) === r.artist : by.size < 3 && [...by][0] === r.artist;
+  };
+
   const all: FeedRelease[] = [];
   const byKey = new Map<string, FeedRelease>();
   // Apple + deezer chart first (best popularity signal). Gospel comes before the
@@ -529,12 +551,9 @@ export async function getLiveFeed({ minutes = 0 }: { minutes?: number } = {}): P
   for (const r of [
     ...apple,
     ...charts,
-    ...gospel,
+    ...lists[0].filter(theirs),
     ...genres,
-    ...africa,
-    ...genreArtists,
-    ...grammy,
-    ...world,
+    ...lists.slice(1).flat().filter(theirs),
   ] as FeedRelease[]) {
     const key = `${r.artist.toLowerCase()}::${r.title.toLowerCase()}`;
     const existing = byKey.get(key);
@@ -557,7 +576,7 @@ export async function getLiveFeed({ minutes = 0 }: { minutes?: number } = {}): P
   }
 
   // Back-fill true release dates for the charted albums that arrived undated.
-  await enrichRealDates(all, Date.now() + (deep ? 120_000 : 3_000));
+  await enrichRealDates(all, Date.now() + (deep ? 240_000 : 3_000));
 
   // Sort newest-first by REAL date; albums we still couldn't date are pushed
   // below the dated ones so they never sit at the top of "Latest".
@@ -573,7 +592,7 @@ export async function getLiveFeed({ minutes = 0 }: { minutes?: number } = {}): P
   });
 
   // Drop the internal bookkeeping fields before handing back clean Releases.
-  return all.map(({ _dz, _noDate, ...r }) => {
+  return all.filter((r) => !dated || !r._noDate).map(({ _dz, _noDate, ...r }) => {
     void _dz;
     void _noDate;
     return r;
