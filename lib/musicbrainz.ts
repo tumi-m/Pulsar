@@ -15,6 +15,8 @@ const WEEK = 604_800;
 /** How many may be asked at once, before it is one a second. */
 const BURST = 4;
 const EACH = 1000;
+/** How often one question is put again when it was refused for coming too fast, each time after a longer wait. */
+const AGAIN = 3;
 
 export class Unanswered extends Error {}
 
@@ -36,8 +38,9 @@ async function turn(until: number): Promise<void> {
 export const quoted = (s: string): string => `"${s.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim()}"`;
 
 /**
- * Ask for `path`, by `until` (a time). One that is refused for asking too fast
- * is asked once more.
+ * Ask for `path`, by `until` (a time). It counts what comes from one address,
+ * and a server's address is shared with strangers: being refused says nothing
+ * about us, so there is no giving up on the second refusal with time in hand.
  */
 export async function musicbrainz<T = Record<string, unknown>>(path: string, until: number, keep = WEEK): Promise<T> {
   for (let tries = 0; ; tries++) {
@@ -52,8 +55,9 @@ export async function musicbrainz<T = Record<string, unknown>>(path: string, unt
     if (res?.ok) return (await res.json().catch(() => Promise.reject(new Unanswered("MusicBrainz sent half an answer")))) as T;
     // It has nothing under that id: an answer.
     if (res?.status === 404) return {} as T;
-    if (tries || !res || (res.status !== 503 && res.status !== 429)) throw new Unanswered(`MusicBrainz ${res?.status ?? "did not answer"}`);
-    next = Math.max(next, Date.now() + EACH);
+    if (tries >= AGAIN || !res || (res.status !== 503 && res.status !== 429)) throw new Unanswered(`MusicBrainz ${res?.status ?? "did not answer"}`);
+    const told = Number(res.headers.get("retry-after")) * 1000;
+    next = Math.max(next, Date.now() + Math.max(EACH * (tries + 1), told || 0));
   }
 }
 

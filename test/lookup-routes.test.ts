@@ -121,18 +121,29 @@ describe("asking MusicBrainz", () => {
     expect((out[7] as PromiseRejectedResult).reason).toBeInstanceOf(Unanswered);
   });
 
-  it("asks once more when it was too fast, and not again after that", async () => {
+  it("waits longer each time it is refused for asking too fast, and stops after four", async () => {
     vi.useFakeTimers();
-    const replies = [503, 200, 503, 503];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("{}", { status: replies.shift() }));
-    const until = Date.now() + 20_000;
-    const one = musicbrainz("x", until);
-    await vi.advanceTimersByTimeAsync(3000);
+    const replies = [503, 503, 429, 200, 503, 503, 503, 503, 200];
+    const at: number[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => (at.push(Date.now()), new Response("{}", { status: replies.shift() })));
+    const from = Date.now();
+    const one = musicbrainz("x", from + 20_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     await expect(one).resolves.toEqual({});
-    const two = expect(musicbrainz("x", until)).rejects.toBeInstanceOf(Unanswered);
-    await vi.advanceTimersByTimeAsync(5000);
+    expect(at.map((t) => t - from)).toEqual([0, 1000, 3000, 6000]);
+    const two = expect(musicbrainz("x", from + 30_000)).rejects.toBeInstanceOf(Unanswered);
+    await vi.advanceTimersByTimeAsync(10_000);
     await two;
-    expect(replies).toHaveLength(0);
+    expect(replies).toEqual([200]);
+  });
+
+  it("waits as long as it is told to, or says at once that there isn't time", async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => (n++ ? Response.json({ ok: 1 }) : new Response("", { status: 503, headers: { "retry-after": "5" } })));
+    const from = Date.now();
+    await expect(musicbrainz("x", from + 4000)).rejects.toBeInstanceOf(Unanswered);
+    expect([n, Date.now() - from]).toEqual([1, 0]);
   });
 
   it("quotes a title that has quotes of its own", () => {
