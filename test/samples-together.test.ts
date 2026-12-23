@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { digTools } from "@/lib/dig/tools";
 import { Numbers } from "@/lib/dig/shop";
-import { sampleLinksOf } from "@/lib/lookup/samples";
+import { sampleLinks, sampleLinksOf } from "@/lib/lookup/samples";
 import { _resetMusicbrainz } from "@/lib/musicbrainz";
 
 /**
@@ -70,6 +70,24 @@ describe("songs traced together", () => {
     vi.stubGlobal("fetch", async () => new Response("", { status: 500 }));
     const { got } = await timed(() => sampleLinksOf(SIX.slice(0, 2), Date.now() + 7_000));
     expect(got).toEqual([{ samples: [], whole: false }, { samples: [], whole: false }]);
+  });
+});
+
+describe("one song", () => {
+  const takes = [...Array.from({ length: 6 }, (_, i) => recording(`live${i}`, "Nobody Known", "Song One", 1, 100)), recording("album", "Nobody Known", "Song One", 14, 70)];
+
+  it("is asked about by its best known recording first, wherever the search put it", async () => {
+    world(takes, { album: samples("Old Hymn", "A Choir") });
+    const { got } = await timed(() => sampleLinks("Nobody Known", "Song One"));
+    expect(got).toMatchObject({ whole: true, samples: [{ title: "Old Hymn", role: "samples" }] });
+    expect(asked[1]).toContain("recording/album?");
+    expect(asked).toHaveLength(6);
+  });
+
+  it("has what the book says first, once, and what MusicBrainz adds to it", async () => {
+    world([recording("rl", "Mary J. Blige", "Real Love", 30)], { rl: { relations: [...samples("Top Billin'", "Audio Two").relations, ...samples("Something Else", "Somebody").relations] } });
+    const { got } = await timed(() => sampleLinks("Mary J. Blige", "Real Love"));
+    expect(got.samples.map((s) => s.title)).toEqual(["Top Billin'", "Clean Up Woman", "Something Else"]);
   });
 });
 

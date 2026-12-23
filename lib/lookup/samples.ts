@@ -77,78 +77,24 @@ export interface Links {
   whole: boolean;
 }
 
-export async function sampleLinks(artist: string, title: string): Promise<Links> {
-  const samples: SampleRef[] = [];
-  const seen = new Set<string>();
-
-  // Seed with hand-checked connections first: MusicBrainz's sample graph misses
-  // a great many famous, exhaustively-documented samples, and these entries are
-  // richer (they say what was actually taken).
-  for (const hit of knownSamples(artist, title)) {
-    seen.add(keyOf(hit.role, hit.artist, hit.title));
-    samples.push(hit);
-  }
-
-  try {
-    // 1) Find matching recordings. A song exists in MusicBrainz as MANY
-    //    recordings (album cut, single edit, remaster, compilation appearance),
-    //    and relationships are attached per-recording — often to only one.
-    //    Checking just the top hit was the main reason coverage looked thin;
-    //    we now merge relationships across several.
-    const until = Date.now() + 8000;
-    const query = encodeURIComponent(`artist:${quoted(artist)} AND recording:${quoted(title)}`);
-    const searchData = await musicbrainz<any>(`recording/?query=${query}&fmt=json&limit=12`, until);
-    // The search score only says the words are similar. Taking the top hit when
-    // nothing scored well is how a song came back with another song's samples,
-    // so a recording has to BE the one asked for, or it is not used.
-    const targets: any[] = (searchData.recordings ?? [])
-      .filter(
-        (r: any) =>
-          (r.score ?? 0) >= 80 &&
-          sameSong(r.title ?? "", title) &&
-          sameArtist(creditName(r["artist-credit"]) ?? "", artist)
-      )
-      .slice(0, 5);
-    if (!targets.length) return { samples, whole: true }; // curated hits still stand
-
-    // 2) Pull sample/cover/remix relationships from each. One it wouldn't
-    //    answer about isn't one with none.
-    let whole = true;
-    const relLists = await Promise.all(
-      targets.map((rec: any) =>
-        musicbrainz<any>(`recording/${rec.id}?${RELS}`, until).then(
-          (d) => (d.relations ?? []) as any[],
-          () => {
-            whole = false;
-            return [];
-          }
-        )
-      )
-    );
-
-    addLinks(relLists.flat(), { artist, title }, samples, seen);
-    samples.sort((a, b) => ORDER[a.role] - ORDER[b.role]);
-
-    return { samples, whole };
-  } catch {
-    // MusicBrainz wouldn't say: the curated hits still stand.
-    return { samples, whole: false };
-  }
-}
-
 const RELS = "inc=recording-rels+work-rels+artist-credits&fmt=json";
 
 /**
- * The same for several songs, by `until` (a time), in the order they came.
+ * What several songs sample, by `until` (a time), in the order they came.
+ *
+ * The book goes first: MusicBrainz misses a great many famous samples, and the
+ * book says what was taken. Then a song is in MusicBrainz as many recordings
+ * (album cut, single edit, remaster), and what it samples is written beside one
+ * of them, often only one, so up to `each` of them are asked about.
  *
  * Six songs asked for one by one want thirty-six questions, and there is time
  * for ten: none of them was ever answered whole. Together they share a search,
  * and then take turns, the likeliest recording of each before anybody's second.
- * One that is in the book already is answered from it.
+ * One that is in the book is answered from it, unless `all` is wanted.
  */
-export async function sampleLinksOf(songs: readonly { artist: string; title: string }[], until: number): Promise<Links[]> {
+export async function sampleLinksOf(songs: readonly { artist: string; title: string }[], until: number, { each = 2, all = false } = {}): Promise<Links[]> {
   const out = songs.map(({ artist, title }): Links => ({ samples: knownSamples(artist, title), whole: true }));
-  const rest = songs.map((song, i) => ({ song, to: out[i] })).filter(({ to }) => !to.samples.length);
+  const rest = songs.map((song, i) => ({ song, to: out[i] })).filter(({ to }) => all || !to.samples.length);
   if (!rest.length) return out;
   let recordings: any[];
   try {
@@ -158,19 +104,21 @@ export async function sampleLinksOf(songs: readonly { artist: string; title: str
     for (const { to } of rest) to.whole = false;
     return out;
   }
-  // The scores are no use here: they are out of the best match for any of the
-  // songs. The one on the most releases is the one people have written about.
+  // The search's own order is no use: it goes by the words, and they all have
+  // the same words. By its first five, "Never Let Me Down" samples nothing. The
+  // recording on the most releases is the one people have written about. It has
+  // to BE the song, all the same.
   const turns = rest.map((r) => ({
     ...r,
     ids: recordings
       .filter((x) => sameSong(x.title ?? "", r.song.title) && sameArtist(creditName(x["artist-credit"]) ?? "", r.song.artist))
       .sort((a, b) => (b.releases?.length ?? 0) - (a.releases?.length ?? 0))
-      .slice(0, 2)
+      .slice(0, each)
       .map((x) => x.id as string),
-    seen: new Set<string>(),
+    seen: new Set(r.to.samples.map((k) => keyOf(k.role, k.artist, k.title))),
   }));
   await Promise.all(
-    [0, 1].flatMap((n) =>
+    Array.from({ length: each }).flatMap((_, n) =>
       turns
         .filter((t) => t.ids[n])
         .map(({ song, to, ids, seen }) =>
@@ -184,6 +132,9 @@ export async function sampleLinksOf(songs: readonly { artist: string; title: str
   for (const { to } of rest) to.samples.sort((a, b) => ORDER[a.role] - ORDER[b.role]);
   return out;
 }
+
+/** One song, as fully as there is time for. */
+export const sampleLinks = async (artist: string, title: string): Promise<Links> => (await sampleLinksOf([{ artist, title }], Date.now() + 8_000, { each: 5, all: true }))[0];
 
 export interface TrackLinks {
   title: string;
