@@ -7,6 +7,8 @@
  *   SHA=… GH_TOKEN=… REPO=o/r node …    waits for that commit to be live first
  *   ALL=1 node …                        everything else that asks the model, too:
  *                                       a couple of dozen requests, so not every time
+ *   ALL=station node …                  only those with that in their name
+ *   ALL='Artist | Title' node …         all of it, and that record's sleeve
  */
 const SITE = (process.env.SITE || "https://pulsar-ten-sigma.vercel.app").replace(/\/$/, "");
 const { SHA, GH_TOKEN, REPO, ALL } = process.env;
@@ -81,6 +83,8 @@ if (!ALL) process.exit(0);
 /** Everything else, one at a time: visitors need the model as well. */
 const RECORD = (ALL.includes("|") ? ALL : "Television | Marquee Moon").split("|").map((s) => s.trim());
 const tries = {
+  // None of the three is in the sample book, so they have to be looked up.
+  "The Selector, tracing samples": () => ask("What do Two Words, Spaceship and Never Let Me Down by Kanye West sample?"),
   "The Selector, about a record": () => ask("How was Blackwater Park made? One or two things worth knowing."),
   "The Selector, digging deeper": () => ask("Something for a long drive at night, nothing obvious", { deep: true }),
   "The Selector, shown a picture": async () => {
@@ -128,7 +132,10 @@ const tries = {
   },
 };
 const bad = [];
-for (const [name, go] of Object.entries(tries)) {
+const only = ALL === "1" || ALL.includes("|") ? "" : ALL.toLowerCase();
+const chosen = Object.entries(tries).filter(([name]) => name.toLowerCase().includes(only));
+if (!chosen.length) bad.push(`nothing here is called “${ALL}”`);
+for (const [name, go] of chosen) {
   console.log(`\n${name}`);
   if (!(await go().catch((err) => console.log(`fell over: ${err.message}`)))) bad.push(name);
 }

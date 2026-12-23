@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       all:
-        description: 'Try everything that asks the model: 1, or the record to write a sleeve for: Artist | Title'
+        description: 'Try everything that asks the model: 1, part of one name (station), or a record to write a sleeve for (Artist | Title)'
         default: ''
 
 concurrency:
