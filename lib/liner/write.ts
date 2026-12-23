@@ -186,11 +186,11 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
 
 const NOT_AN_END = /(?:^|[\s("“])(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|No|Vol|Pt|feat|ft|(?:[A-Z]\.)*[A-Z])\.$/;
 
-/** A paragraph's sentences, with "Dr." and "J. Dilla" left whole. */
+/** A paragraph's sentences, with "Dr.", "J. Dilla" and "After DAMN. and a rest" left whole. */
 export function sentences(p: string): string[] {
   const out: string[] = [];
   let from = 0;
-  for (const m of p.matchAll(/[.!?…]+["”’')]*\s+/g)) {
+  for (const m of p.matchAll(/[.!?…]+["”’')]*\s+(?!\p{Ll})/gu)) {
     const s = p.slice(from, m.index + m[0].length).trim();
     if (NOT_AN_END.test(s)) continue;
     out.push(s);
