@@ -16,8 +16,18 @@ on:
       notes:
         description: 'Sleeve notes to write (0 for none)'
         default: '300'
+      tryout:
+        description: 'Only print what the model says about these, and keep nothing: Artist | Title; Artist | Title'
+        default: ''
+      sleeves:
+        description: 'Only write the backs of these of the shop''s own records, print them, and keep nothing: 0-130 (agent/sleeves.ts)'
+        default: ''
+      look:
+        description: 'Only say what the feed finds in so many minutes, and keep nothing: 9'
+        default: ''
 
-# Two at once would write about the same records, and take each other's turn.
+# One at a time, the next one waiting: two would write about the same records, and
+# between them leave no turn at the model for whoever is on the site.
 concurrency:
   group: pulsar-daily
   cancel-in-progress: false
@@ -35,12 +45,15 @@ env:
   # named an older one, and had it writing every night after the site moved on.
   OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
   OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+  TRYOUT: ${{ inputs.tryout }}
+  SLEEVES: ${{ inputs.sleeves }}
+  LOOK: ${{ inputs.look }}
 
 jobs:
   ingest:
     name: Ingest new releases
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.sleeves && 330 || 90 }}
 
     steps:
       - name: Checkout
@@ -57,11 +70,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # A station and a few liner notes from the real model, for reading (agent/tryout.ts).
+      - name: Try the model
+        if: env.TRYOUT != ''
+        run: npm run tryout
+
+      - name: Write the backs of sleeves
+        if: env.SLEEVES != ''
+        run: npm run sleeves
+
+      - name: See what the feed finds
+        if: env.LOOK != ''
+        run: npm run ingest -- --look "$LOOK"
+
       # Only run the ingest when Supabase is configured. If the secret is
       # missing the step is skipped and the job still succeeds — so GitHub
       # never emails a failure for an unconfigured repo.
       - name: Check configuration
         id: cfg
+        if: env.TRYOUT == '' && env.SLEEVES == '' && env.LOOK == ''
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
