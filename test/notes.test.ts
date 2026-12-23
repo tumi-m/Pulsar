@@ -129,13 +129,16 @@ describe("where an artist sits", () => {
 
 describe("the notes desk", () => {
   const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, artist: `Artist ${i}`, title: `Title ${i}`, type: "single", genre: "Soul", release_date: "2026-12-18", artwork_url: i ? "https://elsewhere.example/a.jpg" : "https://is1-ssl.mzstatic.com/image/thumb/a/100x100bb.jpg", tags: ["soul"], mood: null }));
-  const archive = (waiting: unknown[]) => {
+  const archive = (waiting: unknown[], old: unknown[] = []) => {
     const saved: { id: string; values: Record<string, unknown> }[] = [];
     vi.doMock("@/lib/supabase", () => ({
       supabaseAdmin: () => ({
         from: () => ({
-          select: () => ({ is: () => ({ order: () => ({ limit: async (n: number) => ({ data: waiting.slice(0, n), error: null }) }) }) }),
-          update: (values: Record<string, unknown>) => ({ eq: (_: string, id: string) => ({ is: async () => (saved.push({ id, values }), { error: null }) }) }),
+          select: () => ({
+            is: () => ({ order: () => ({ limit: async (n: number) => ({ data: waiting.slice(0, n), error: null }) }) }),
+            like: () => ({ order: () => ({ limit: async () => ({ data: old, error: null }) }) }),
+          }),
+          update: (values: Record<string, unknown>) => ({ eq: (_: string, id: string) => ({ is: async () => (saved.push({ id, values }), { error: null }), eq: async (_c: string, was: string) => (saved.push({ id, values: { ...values, was } }), { error: null }) }) }),
         }),
       }),
     }));
@@ -149,7 +152,7 @@ describe("the notes desk", () => {
     const asked: string[] = [];
     const sent = model(
       Array.from({ length: 6 }, () => () => calls("write_note", { knows: "artist", note: "The quiet one, by the look of the titles.", mood: "tender", sonics: ["late night"] })),
-      (url) => (url.includes("deezer") ? null : asked.push(url), new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }))
+      (url) => (/deezer|wikipedia/.test(url) ? null : asked.push(url), new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }))
     );
     // One at a time, so the readings come between the notes.
     let i = 0;
@@ -161,6 +164,22 @@ describe("the notes desk", () => {
     expect(saved[0].values).toEqual({ curator_note: "The quiet one, by the look of the titles.", mood: "tender", tags: ["soul", "late night"] });
     // The cover only from where covers are kept, at a size worth reading.
     expect(asked).toEqual(["https://is1-ssl.mzstatic.com/image/thumb/a/600x600bb.jpg"]);
+  });
+
+  it("spends a quiet night on worn ones, and leaves the good and the unbetterable alone", async () => {
+    const [a, b, c] = rows(3);
+    const saved = archive([], [{ ...a, curator_note: "A mesmerizing sonic journey." }, { ...b, curator_note: "Songs for drying dishes to." }, { ...c, curator_note: "Three songs, all of them long." }]);
+    const says = (title: string) => (title === "Title 0" ? "The quiet one, by the look of the titles." : "");
+    vi.stubEnv("OLLAMA_BASE_URL", "https://ollama.example");
+    vi.stubEnv("OLLAMA_API_KEY", "sk-notes-test");
+    vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
+      if (!String(u).endsWith("/api/chat")) return Response.json({});
+      const b = JSON.parse(String(init?.body));
+      return b.tools[0].function.name === "print" ? passes() : calls("write_note", { knows: "artist", note: says(/Title \d/.exec(b.messages[1].content)![0]) });
+    }));
+    const { writeNotes } = await import("@/agent/notes");
+    expect(await writeNotes({ limit: 5, minutes: 1, concurrency: 1 })).toEqual({ waiting: 2, written: 1, missed: 0 });
+    expect(saved).toEqual([{ id: "r0", values: { curator_note: "The quiet one, by the look of the titles.", was: "A mesmerizing sonic journey." } }]);
   });
 
   it("stops asking when nobody is there", async () => {

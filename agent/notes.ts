@@ -5,7 +5,8 @@
  * Every record in the archive that has nothing written on its sleeve gets a
  * note, a mood and the words for how it sounds (lib/notes/note.ts), newest
  * first, until the time or the number runs out. The rest wait for tomorrow. A
- * record is written about once.
+ * record is written about once. A quiet night's turns go to notes from before
+ * there were rules: the ones that call a record a journey, or count its songs.
  *
  * Run:        npm run notes
  * Scheduled:  GitHub Actions, after the ingest (.github/workflows/daily-agent.yml)
@@ -19,8 +20,8 @@
 import { aiConfig, type AiConfig } from "../lib/ai/config";
 import { soFar } from "../lib/ai/meter";
 import { tracklist } from "../lib/lookup/album";
-import { coverOf, placeOf } from "../lib/notes/facts";
-import { writeNote } from "../lib/notes/note";
+import { aboutIt, coverOf, placeOf } from "../lib/notes/facts";
+import { isWorn, writeNote } from "../lib/notes/note";
 import { supabaseAdmin } from "../lib/supabase";
 import type { Release } from "../lib/types";
 import { config } from "./env";
@@ -33,7 +34,7 @@ function deskConfig(): AiConfig {
   return { ...cfg, baseUrl: cfg.baseUrl || "http://localhost:11434" };
 }
 
-type Row = Pick<Release, "id" | "artist" | "title" | "type" | "genre" | "release_date" | "artwork_url" | "tags" | "mood">;
+type Row = Pick<Release, "id" | "artist" | "title" | "type" | "genre" | "release_date" | "artwork_url" | "tags" | "mood"> & { curator_note?: string | null };
 
 export interface NotesResult {
   waiting: number;
@@ -44,6 +45,10 @@ export interface NotesResult {
 }
 
 const IN_A_ROW = 6;
+const COLUMNS = "id,artist,title,type,genre,release_date,artwork_url,tags,mood,curator_note";
+/** One request's worth of old notes to look through. */
+const LOOKED_AT = 1_000;
+const shuffled = <T>(xs: T[]): T[] => xs.map((x) => ({ x, at: Math.random() })).sort((a, b) => a.at - b.at).map(({ x }) => x);
 
 export async function writeNotes(o: { limit: number; minutes: number; concurrency?: number }): Promise<NotesResult> {
   if (o.limit <= 0 || o.minutes <= 0) return { waiting: 0, written: 0, missed: 0 };
@@ -53,12 +58,18 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
   const db = supabaseAdmin();
   const { data, error } = await db
     .from("releases")
-    .select("id,artist,title,type,genre,release_date,artwork_url,tags,mood")
+    .select(COLUMNS)
     .is("curator_note", null)
     .order("release_date", { ascending: false })
     .limit(Math.min(1000, o.limit));
   if (error) throw new Error(`Failed to read the archive: ${error.message}`);
   const rows = (data as Row[] | null) ?? [];
+  const fresh = rows.length;
+  if (fresh < o.limit) {
+    const old = await db.from("releases").select(COLUMNS).like("curator_note", "_%").order("release_date", { ascending: false }).limit(LOOKED_AT);
+    // Not the same few every night: one that can't be bettered keeps what it has.
+    if (!old.error) rows.push(...shuffled(((old.data as Row[] | null) ?? []).filter((r) => isWorn(r.curator_note ?? ""))).slice(0, o.limit - fresh));
+  }
 
   const cfg = deskConfig();
   const out: NotesResult = { waiting: rows.length, written: 0, missed: 0 };
@@ -66,14 +77,16 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
   let row = 0;
   let last = "";
   let blank = 0;
+  let again = 0;
+  let kept = 0;
   const knew = { record: 0, artist: 0, neither: 0 };
 
   const desk = async () => {
     while (next < rows.length && !out.stopped) {
       if (Date.now() > until) return void (out.stopped = "time");
       const r = rows[next++];
-      const [songs, cover, place] = await Promise.all([r.type === "single" ? null : tracklist(r.artist, r.title).catch(() => null), coverOf(r.artwork_url), placeOf(r)]);
-      const got = await writeNote({ record: r, tracks: songs?.tracks.map((t) => t.title) ?? [], ...place, cover }, { config: cfg, requireKey: false, signal });
+      const [songs, cover, place, about] = await Promise.all([r.type === "single" ? null : tracklist(r.artist, r.title).catch(() => null), coverOf(r.artwork_url), placeOf(r), aboutIt(r)]);
+      const got = await writeNote({ record: r, tracks: songs?.tracks.map((t) => t.title) ?? [], ...place, ...about, cover }, { config: cfg, requireKey: false, signal });
       if (!got.ok) {
         out.missed++;
         last = got.why;
@@ -83,13 +96,18 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
       }
       row = 0;
       const { note, mood, sonics, knows } = got.value;
-      const { error: failed } = await db
+      // Nothing to say is no reason to take away what is there.
+      if (r.curator_note && !note) {
+        kept++;
+        continue;
+      }
+      const saving = db
         .from("releases")
         // Nothing worth saying is an answer too: empty isn't asked about again.
         .update({ curator_note: note, ...(mood ? { mood } : {}), ...(sonics.length ? { tags: [...new Set([...(r.tags ?? []), ...sonics])] } : {}) } as never)
-        .eq("id", r.id)
-        // Somebody else may have got there first, and theirs stands.
-        .is("curator_note", null);
+        .eq("id", r.id);
+      // Somebody else may have got there first, and theirs stands.
+      const { error: failed } = await (r.curator_note ? saving.eq("curator_note", r.curator_note) : saving.is("curator_note", null));
       if (failed) {
         out.missed++;
         last = failed.message;
@@ -97,6 +115,7 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
       }
       knew[knows]++;
       out.written++;
+      if (r.curator_note) again++;
       if (!note) blank++;
       if (out.written <= 5 || out.written % 25 === 0) console.log(`   ${out.written}. ${r.artist}, ${r.title} (${knows}): ${note || "nothing worth saying"}`);
     }
@@ -104,7 +123,7 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
   await Promise.all(Array.from({ length: Math.max(1, Math.min(o.concurrency ?? 2, 8)) }, desk));
 
   const m = soFar();
-  console.log(`   Wrote ${out.written} of ${rows.length} (knew ${knew.record}, knew the artist of ${knew.artist}, knew neither for ${knew.neither}), left ${blank} blank, missed ${out.missed}${last ? `, last because: ${last.slice(0, 160)}` : ""}.`);
+  console.log(`   Wrote ${out.written} of ${rows.length} (knew ${knew.record}, knew the artist of ${knew.artist}, knew neither for ${knew.neither}), left ${blank} blank, ${again} of them in place of a worn one, ${kept} old ones not bettered, missed ${out.missed}${last ? `, last because: ${last.slice(0, 160)}` : ""}.`);
   console.log(`   Model: ${cfg.model}. ${m.requests} requests, ${m.read.toLocaleString("en-GB")} tokens read, ${m.written.toLocaleString("en-GB")} written${out.stopped ? `. Stopped early: ${out.stopped}` : ""}.`);
   return out;
 }

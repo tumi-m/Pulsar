@@ -1,4 +1,5 @@
 import { discography } from "../lookup/artist";
+import { articleOn } from "../lookup/article";
 import { nameKey } from "../match";
 import type { Release } from "../types";
 import type { NoteFacts } from "./note";
@@ -21,6 +22,13 @@ export async function coverOf(address: string | null | undefined): Promise<strin
   } catch {
     return undefined;
   }
+}
+
+const ENOUGH_ABOUT = 1_600;
+/** What the encyclopedia opens with, if it has the record. */
+export async function aboutIt(r: Pick<Release, "artist" | "title" | "type">): Promise<Pick<NoteFacts, "about">> {
+  const article = await articleOn({ artist: r.artist, title: r.title, song: r.type === "single" }).catch(() => null);
+  return article ? { about: article.text.slice(0, ENOUGH_ABOUT).replace(/\s+/g, " ").replace(/[^.]*$/, "") } : {};
 }
 
 /** Where the artist sits, when the artist Deezer has by that name is this one: they made this record. */

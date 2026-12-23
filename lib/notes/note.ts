@@ -29,6 +29,8 @@ export interface NoteFacts {
   /** Who the artist's listeners also play, and what the artist made before. */
   near?: readonly string[];
   before?: readonly { title: string; year: string }[];
+  /** How the encyclopedia introduces it, for the few that are in one. */
+  about?: string;
   /** The cover, base64. */
   cover?: string;
 }
@@ -38,6 +40,8 @@ const LONGEST = 170;
 const WORN = /boundary[- ]pushing|genre[- ](?:defying|bending|blending)|sonic (?:journey|landscape|tapestry)|must[- ]listen|soundscape|testament to|masterclass|tour de force|effortlessly|captivating|mesmeri[sz]ing|takes? (?:you|listeners) on|elevates?|showcas/i;
 /** A count and a date, which the sleeve says already. */
 const COUNTED = /^(?:an?|the|\w+) (?:[\w-]+ )?(?:songs?|tracks?|titles?|single|album|ep|record|release)\b/i;
+/** Whether a note already on a sleeve would be sent back today. An older model wrote most of them, and wrote them all alike. */
+export const isWorn = (note: string): boolean => WORN.test(note) || COUNTED.test(note.trim());
 /** What only somebody who had heard it could say. */
 const HEARD = /\b(?:sounds?|builds?|drops?|soars?|swells?|bassline|falsetto|riffs?|hooks?|choruse?s?|tempo|drums?|synths?|vocals?|beats?)\b/i;
 
@@ -94,12 +98,13 @@ export function readNote(args: unknown): Read<Note> {
   return { ok: true, value: { knows: knows!, note, mood: knows === "neither" ? null : (MOODS.find((m) => m === args.mood) ?? null), sonics } };
 }
 
-export function factsOf({ record: r, tracks, near, before }: NoteFacts): string {
+export function factsOf({ record: r, tracks, near, before, about }: NoteFacts): string {
   const kind = { album: "an album", ep: "an EP", single: "a single" }[r.type] ?? "a record";
   const out = [`${r.artist}, "${r.title}": ${kind}${r.genre ? `, ${r.genre}` : ""}${r.release_date && !r.release_date.startsWith("1900") ? `, out ${r.release_date}` : ""}${r.label ? `, on ${r.label}` : ""}.`];
   if (tracks.length) out.push(`Its songs: ${tracks.slice(0, 40).join("; ")}.`);
   if (near?.length) out.push(`People who play ${r.artist} also play: ${near.slice(0, 10).join(", ")}.`);
   if (before?.length) out.push(`${r.artist} made before it: ${before.slice(0, 8).map((b) => `${b.title} (${b.year})`).join(", ")}.`);
+  if (about) out.push(`The encyclopedia on it: ${about}`);
   return out.join("\n");
 }
 
