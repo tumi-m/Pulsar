@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
+import { CATALOG } from "../../lib/catalog";
+import { recordKey } from "../../lib/match";
 
 /** A station from a record, and the back of its sleeve. The model's answers are canned; everything they are done with is real. */
 const SIZES = [
@@ -11,12 +15,18 @@ const song = (n: number) => ({
   why: `Because of number ${n}`,
 });
 
-async function open(page: Page) {
+/** The backs already printed (lib/liner/book.json): one is on its page from the start, and has no button to press. */
+const book = JSON.parse(readFileSync(join(__dirname, "../../lib/liner/book.json"), "utf8")) as Record<string, { paragraphs: string[] }>;
+const pageOf = (r: { artist: string; title: string }) => book[recordKey(r.artist, r.title)];
+const PUNISHER = CATALOG.find((r) => r.id === "exp-139")!;
+const UNPRINTED = CATALOG.find((r) => !pageOf(r))!;
+
+async function open(page: Page, record = PUNISHER) {
   let n = 0;
   await page.addInitScript(() => localStorage.setItem("pulsar_quiz_skipped", "1"));
   await page.route("**/api/preview?*", (r) => r.fulfill({ json: { previewUrl: `/sfx/recap-bed.mp3?n=${n++}` } }));
-  await page.goto("/release/exp-139");
-  await expect(page.getByRole("heading", { level: 1, name: "Punisher" })).toBeVisible();
+  await page.goto(`/release/${record.id}`);
+  await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeVisible();
 }
 
 for (const { name, viewport } of SIZES) {
@@ -52,13 +62,23 @@ for (const { name, viewport } of SIZES) {
     test("a sleeve turns over", async ({ page }) => {
       const notes = { knows: "record", paragraphs: ["Quiet, and not calm. Best with the window open and nobody else in."], listen: [{ song: "Garden Song", line: "The guitar has been left out in the rain." }], next: [], from: ["its track list"], by: "A model" };
       await page.route("**/api/liner?*", (r) => r.fulfill({ contentType: "application/x-ndjson", body: [{ t: "step", text: "Writing" }, { t: "notes", notes }, { t: "end", how: "done" }].map((e) => JSON.stringify(e)).join("\n") + "\n" }));
-      await open(page);
+      await open(page, UNPRINTED);
       await page.getByRole("button", { name: "Turn it over and read the back" }).click();
-      const back = page.getByRole("article", { name: "Liner notes for Punisher" });
+      const back = page.getByRole("article", { name: `Liner notes for ${UNPRINTED.title}` });
       await expect(back.getByText("Quiet, and not calm.")).toBeVisible();
       await back.getByRole("button", { name: /^Play Garden Song/ }).click();
-      await expect(page.getByRole("button", { name: /^Garden Song by Phoebe Bridgers/ })).toBeVisible();
+      await expect(page.getByRole("button", { name: `Garden Song by ${UNPRINTED.artist}` })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    });
+
+    test("one already printed is there to read, and nobody is asked for it", async ({ page }) => {
+      let asked = 0;
+      await page.route("**/api/liner?*", (r) => (asked++, r.abort()));
+      await open(page);
+      const back = page.getByRole("article", { name: "Liner notes for Punisher" });
+      await expect(back.getByText(pageOf(PUNISHER).paragraphs[0].slice(0, 60))).toBeVisible();
+      await expect(page.getByRole("button", { name: "Turn it over and read the back" })).toHaveCount(0);
+      expect(asked).toBe(0);
     });
   });
 }
