@@ -84,7 +84,17 @@ if (!ALL) process.exit(0);
 const RECORD = (ALL.includes("|") ? ALL : "Television | Marquee Moon").split("|").map((s) => s.trim());
 const tries = {
   // None of the three is in the sample book, so they have to be looked up.
-  "The Selector, tracing samples": () => ask("What do Two Words, Spaceship and Never Let Me Down by Kanye West sample?"),
+  "The Selector, tracing samples": async () => {
+    const songs = ["Two Words", "Spaceship", "Never Let Me Down"];
+    const good = await ask(`What do ${songs.slice(0, 2).join(", ")} and ${songs[2]} by Kanye West sample?`);
+    // The samples page takes longer over one song: whatever it has, the Selector should.
+    for (const title of songs) {
+      const from = Date.now();
+      const { samples, whole } = await fetch(`${SITE}/api/samples?${new URLSearchParams({ artist: "Kanye West", title })}`, { signal: AbortSignal.timeout(20_000) }).then((r) => r.json());
+      console.log(`  the samples page on ${title}, ${Date.now() - from} ms${whole ? "" : ", not all of it"}: ${samples.map((s) => `${s.role} ${s.title} by ${s.artist}`).join("; ") || "nothing"}`);
+    }
+    return good;
+  },
   "The Selector, about a record": () => ask("How was Blackwater Park made? One or two things worth knowing."),
   "The Selector, digging deeper": () => ask("Something for a long drive at night, nothing obvious", { deep: true }),
   "The Selector, shown a picture": async () => {
