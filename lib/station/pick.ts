@@ -3,8 +3,8 @@ import { isRecord, type JSONSchema } from "../ai/ollama";
 import { CATALOG } from "../catalog";
 import { line } from "../dig/ask";
 import { theShop } from "../dig/shop";
-import { songOutside } from "../lookup/records";
-import { recordKey } from "../match";
+import { songOn, songOutside } from "../lookup/records";
+import { nameKey, recordKey } from "../match";
 import { shelfFor } from "../shelf-near";
 import type { Release } from "../types";
 import { HANDFUL, type StationAsk, type StationReply, type StationSong } from "./types";
@@ -121,9 +121,15 @@ export function readPicks(args: unknown, not: ReadonlySet<string>, strict = fals
 /** The song itself, once somebody says there is one. */
 async function find(p: Pick): Promise<StationSong | null> {
   const why = p.why ? { why: p.why } : {};
-  // A song in the shop, or a record chosen whole.
-  if (p.record && recordKey(p.record.artist, p.record.title) === recordKey(p.artist, p.title)) return { release: p.record, ...why };
-  const song = await songOutside(p.artist, p.title).catch(() => null);
+  const { record } = p;
+  let { title } = p;
+  if (record && recordKey(record.artist, record.title) === recordKey(p.artist, title)) {
+    // A single is a song. An album is a shelf of them, and a station plays one.
+    const best = record.type === "single" ? null : await songOn(record).catch(() => null);
+    if (!best || nameKey(best) === nameKey(record.title)) return { release: record, ...why };
+    title = best;
+  }
+  const song = await songOutside(p.artist, title).catch(() => null);
   if (song) {
     const { record: r } = p;
     return { release: r ? { ...song, artwork_url: r.artwork_url ?? song.artwork_url, genre: r.genre, mood: r.mood, release_date: `${r.release_date.slice(0, 4)}-01-01` } : song, ...why };

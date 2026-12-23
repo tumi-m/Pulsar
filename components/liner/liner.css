@@ -49,6 +49,15 @@
 .liner-said p {
   max-width: 34ch;
 }
+/* A printed one is here before anybody needs telling anything. */
+.liner-said[data-late] {
+  animation: liner-late 0.4s ease-out 0.7s backwards;
+}
+@keyframes liner-late {
+  from {
+    opacity: 0;
+  }
+}
 .liner-said ol {
   margin-top: 14px;
   display: grid;
@@ -172,6 +181,65 @@
 .liner-text p:first-child {
   font-size: clamp(17.5px, 2.5cqi, 20px);
   line-height: 1.52;
+}
+.liner-text blockquote > p {
+  font-size: clamp(17.5px, 2.5cqi, 20px);
+  line-height: 1.52;
+}
+.liner-text cite {
+  display: block;
+  margin-top: 8px;
+  font-style: normal;
+  font-size: 13px;
+  color: rgb(var(--print) / 0.74);
+}
+.liner-back a:not(.liner-next) {
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--print) / 0.4);
+  text-underline-offset: 3px;
+}
+.liner-back a:not(.liner-next):hover {
+  text-decoration-color: currentColor;
+}
+.liner-songs {
+  columns: 2 250px;
+  column-gap: 34px;
+}
+.liner-songs li {
+  break-inside: avoid;
+}
+.liner-songs .liner-song {
+  align-items: baseline;
+  padding-block: 8px;
+  font-size: 15.5px;
+  color: rgb(var(--print));
+}
+.liner-songs i {
+  flex: none;
+  width: 1.5em;
+  font-style: normal;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--print) / 0.74);
+}
+.liner-songs time {
+  margin-left: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--print) / 0.74);
+}
+@media (pointer: coarse) {
+  .liner-songs .liner-song {
+    padding-block: 11px;
+  }
+}
+.liner-again {
+  display: block;
+  min-height: 44px;
+  font-weight: 600;
+  color: rgb(var(--print));
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .liner-side {
   display: grid;

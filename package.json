@@ -20,6 +20,7 @@
     "ingest": "tsx agent/ingest.ts",
     "notes": "tsx agent/notes.ts",
     "tryout": "tsx agent/tryout.ts",
+    "sleeves": "tsx agent/sleeves.ts",
     "seed": "tsx scripts/seed-music.ts",
     "grammy": "tsx scripts/fetch-grammy-artists.ts",
     "motion:skills": "node scripts/motion/sync-agent-skills.mjs",

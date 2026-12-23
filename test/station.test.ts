@@ -77,9 +77,11 @@ describe("what it chooses", () => {
           const q = decodeURIComponent(new URL(url).searchParams.get("q") ?? "");
           // Deezer has everything but Forest Swords.
           if (url.includes("/search/track") && !q.includes("Forest")) {
-            const [artist, title] = q.startsWith("Portishead") ? ["Portishead", "Roads"] : q.startsWith("Clams") ? ["Clams Casino", "Motivation"] : ["Balam Acab", "Oh, Why"];
+            const [artist, title] = q.includes("Lazuli") ? ["Beach House", "Lazuli"] : q.startsWith("Portishead") ? ["Portishead", "Roads"] : q.startsWith("Clams") ? ["Clams Casino", "Motivation"] : ["Balam Acab", "Oh, Why"];
             return Response.json({ data: [{ title, artist: { name: artist }, album: { cover_xl: "https://c.example/x.jpg" } }] });
           }
+          if (url.includes("/search/album") && q.startsWith("Beach House")) return Response.json({ data: [{ id: 7, title: "Bloom", artist: { name: "Beach House" } }] });
+          if (url.endsWith("/album/7")) return Response.json({ tracks: { data: [{ title: "Myth", rank: 5 }, { title: "Lazuli", rank: 9 }, { title: "Wild", rank: 1 }] } });
           return Response.json({ data: [] });
         })
       );
@@ -91,6 +93,12 @@ describe("what it chooses", () => {
       expect(got.songs.map((s) => [s.release.artist, s.release.title, s.why])).toEqual([["Portishead", "Roads", "Same rain, slower"], ["Clams Casino", "Motivation", "A voice behind a wall"], ["Balam Acab", "Oh, Why", "Underwater"]]);
       // A song off a record in the shop wears that record's sleeve.
       expect(got.songs[0].release.artwork_url).toBe(CATALOG.find((r) => r.title === "Dummy")!.artwork_url);
+    });
+
+    it("plays an album's best known song when it is given an album", async () => {
+      answers([...four, { number: number("Beach House", "Bloom"), song: "Bloom", why: "Bigger rooms" }]);
+      const { release, why } = (await pickNext(none)).songs.find((s) => s.release.artist === "Beach House")!;
+      expect([release.title, why, release.artwork_url]).toEqual(["Lazuli", "Bigger rooms", CATALOG.find((r) => r.title === "Bloom")!.artwork_url]);
     });
 
     it("never stops for want of a model", async () => {

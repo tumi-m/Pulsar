@@ -4,7 +4,7 @@ import { _resetMeter } from "@/lib/ai/meter";
 import { CATALOG } from "@/lib/catalog";
 import type { LinerEvent, LinerNotes as Notes } from "@/lib/liner/types";
 import { _forgetLiner } from "@/lib/liner/useLiner";
-import { readLiner, sentences, theRecord } from "@/lib/liner/write";
+import { borrowed, readLiner, sentences, strayNames, strayYears, theRecord } from "@/lib/liner/write";
 import { shelfFor } from "@/lib/shelf-near";
 import type { Release } from "@/lib/types";
 
@@ -21,6 +21,11 @@ vi.mock("next/cache", () => {
     },
   };
 });
+
+// The real one fills up. In here only one record is printed.
+vi.mock("@/lib/liner/book.json", () => ({
+  default: { "beachhouse::bloom": { knows: "record", paragraphs: ["Printed already."], listen: [], next: [{ id: "cw-002", why: "The one before" }, { id: "gone", why: "?" }], from: ["its cover"], by: "DeepSeek V4.1 Flash" } },
+}));
 
 const blue = CATALOG.find((r) => r.title === "Kind of Blue")!;
 const facts = { record: blue, songs: ["So What", "Blue in Green"], near: shelfFor(blue, 10) };
@@ -50,6 +55,19 @@ describe("reading a page", () => {
     expect(readLiner({ knows: "record", paragraphs: ["word ".repeat(320)] }, facts)).toMatchObject({ ok: false });
     expect(readLiner({ knows: "record", paragraphs: ["A timeless record, they say, and they do say it."] }, facts)).toMatchObject({ ok: false, errors: [expect.stringContaining('"timeless"')] });
     expect(readLiner({ knows: "record", paragraphs: ["One for a slow night in, with the lights low."] }, facts)).toMatchObject({ ok: false });
+  });
+
+  it("sends back a sentence that is the encyclopedia's", () => {
+    const text = "Kind of Blue was recorded on March 2 and April 22, 1959, at Columbia's 30th Street Studio in New York City.";
+    expect(borrowed("They say it was recorded on March 2, and April 22, 1959, and leave it there.", text)).toBe("was recorded on march 2 and april 22 1959");
+    expect(borrowed("Recorded over two days in 1959, at Columbia's 30th Street Studio.", text)).toBeNull();
+    expect(readLiner({ knows: "record", paragraphs: [text] }, { ...facts, article: { title: "", url: "", text } })).toMatchObject({ ok: false, errors: [expect.stringContaining("the encyclopedia's sentence")] });
+  });
+
+  it("notices years and names that came from nowhere", () => {
+    const said = "Zombie, out 1976. Fela Kuti recorded it with Tony Allen in Lagos.";
+    expect(strayYears("Made in 1976, raided in 1977, an album for the 1970s.", said)).toEqual(["1977"]);
+    expect(strayNames("Horns first. Then Tony Allen's drums, and somebody like Ginger Baker, in Lagos. It ends.", said)).toEqual(["Ginger Baker"]);
   });
 
   it("takes the dashes out", () => {
@@ -143,14 +161,25 @@ describe("GET /api/liner", () => {
     for (let i = 0; i < 12; i++) rateLimit("liner:9.9.9.9", { limit: 12, windowMs: 3_600_000 });
     await get("Massive Attack", "Mezzanine", "8.8.8.8");
     expect((await get("Massive Attack", "Mezzanine", "9.9.9.9")).at(-1)).toEqual({ t: "end", how: "done" });
-    expect(await get("Portishead", "Dummy", "9.9.9.9")).toEqual([{ t: "end", how: "busy" }]);
+    expect((await get("Portishead", "Dummy", "9.9.9.9")).at(-1)).toEqual({ t: "end", how: "busy" });
   });
 
-  it("is off without a model", async () => {
+  it("strikes a year it wasn't told, whatever the checker thinks", async () => {
+    const page = (await get("Beck", "Odelay")).find((e) => e.t === "notes") as { notes: Notes };
+    expect(page.notes.paragraphs[1]).toBe("Hardly anything was written down. They had an afternoon.");
+  });
+
+  it("hands over a printed one at once, and without a model a plain one", async () => {
     vi.stubEnv("OLLAMA_BASE_URL", "");
     vi.stubEnv("OLLAMA_API_KEY", "");
-    vi.stubEnv("ANTHROPIC_API_KEY", "");
-    expect(await get("Portishead", "Third")).toEqual([{ t: "end", how: "off" }]);
+    const [first, end] = await get("Beach House", "Bloom");
+    expect(first).toMatchObject({ t: "notes", notes: { paragraphs: ["Printed already."], next: [{ release: { title: "Teen Dream" }, why: "The one before" }] } });
+    expect(end).toEqual({ t: "end", how: "done" });
+    const plain = await get("Portishead", "Third");
+    expect(plain[0]).toMatchObject({ t: "notes", notes: { by: "", paragraphs: [], plain: { songs: [] } } });
+    expect((plain[0] as { notes: Notes }).notes.next).toHaveLength(3);
+    expect(plain.at(-1)).toEqual({ t: "end", how: "off" });
+    expect(asked).toEqual([]);
   });
 });
 

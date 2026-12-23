@@ -43,10 +43,9 @@ describe("genreBucket — specific buckets beat generic (first match wins)", () 
     expect(genreBucket("synth")).toBe("Electronic");
   });
 
-  it("dubstep buckets to Reggae (matches 'dub' before Electronic)", () => {
-    // Documenting existing first-match behaviour: 'dubstep' contains 'dub',
-    // a Reggae keyword, and Reggae is listed before Electronic.
-    expect(genreBucket("dubstep")).toBe("Reggae");
+  it("dubstep is electronic, though it begins with dub", () => {
+    expect(genreBucket("dubstep")).toBe("Electronic");
+    expect(genreBucket("dub")).toBe("Reggae");
   });
 
   it("maps reggae / dancehall", () => {

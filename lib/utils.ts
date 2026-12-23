@@ -101,30 +101,36 @@ export const GENRE_BUCKETS = [
 export type GenreBucket = (typeof GENRE_BUCKETS)[number];
 
 // Ordered keyword rules — first match wins, so more specific buckets come first.
-const GENRE_RULES: { bucket: GenreBucket; keywords: string[] }[] = [
+// A pattern is for a word that is also half of another: dub isn't dubstep, reggae
+// isn't reggaeton, and spiritual jazz was never gospel.
+const GENRE_RULES: { bucket: GenreBucket; keywords: (string | RegExp)[] }[] = [
   { bucket: "Amapiano", keywords: ["amapiano", "yanos", "private school piano"] },
   { bucket: "Afrobeats", keywords: ["afrobeat", "afrobeats", "afro-pop", "afropop", "afro-fusion", "naija", "highlife"] },
-  { bucket: "Gospel", keywords: ["gospel", "worship", "praise", "christian", "spiritual", "hymn"] },
+  { bucket: "Gospel", keywords: ["gospel", "worship", "praise", "christian", "spirituals", "hymn"] },
+  { bucket: "Latin", keywords: ["reggaeton", "corridos", "norteño", "regional mexican", "flamenco"] },
   { bucket: "Hip-Hop", keywords: ["hip-hop", "hip hop", "rap", "trap", "drill", "boom bap"] },
-  { bucket: "Reggae", keywords: ["reggae", "dancehall", "ragga", "dub", "ska"] },
+  { bucket: "Reggae", keywords: ["reggae", "dancehall", "ragga", /\bdub\b/, /\bska\b/] },
   { bucket: "Metal", keywords: ["metal", "doom", "sludge", "stoner", "hardcore"] },
   { bucket: "House", keywords: ["house", "gqom", "kwaito", "afro house", "afro tech", "deep house", "soulful house"] },
   { bucket: "Electronic", keywords: ["electronic", "techno", "idm", "ambient", "dance", "disco", "synth", "edm", "trance", "dubstep", "drum and bass", "dnb", "electro"] },
   { bucket: "Soul / R&B", keywords: ["soul", "r&b", "rnb", "funk", "neo-soul", "motown"] },
   { bucket: "Latin", keywords: ["latin", "reggaeton", "salsa", "bachata", "cumbia", "bossa", "samba", "tango", "merengue"] },
-  { bucket: "Blues", keywords: ["blues"] },
-  { bucket: "Jazz", keywords: ["jazz", "bebop", "swing", "fusion", "big band"] },
-  { bucket: "Classical", keywords: ["classical", "orchestra", "symphony", "opera", "baroque", "concerto", "chamber"] },
+  { bucket: "Blues", keywords: [/^(?!.*rock).*blues/] },
+  { bucket: "Jazz", keywords: ["jazz", "bebop", /(?<!new jack )\bswing\b/, "big band"] },
+  { bucket: "Classical", keywords: ["classical", "orchestra", "symphony", "opera", /\bbaroque(?! pop)/, "concerto", "chamber music"] },
   { bucket: "Folk / Country", keywords: ["folk", "country", "americana", "singer-songwriter", "bluegrass"] },
   { bucket: "Rock", keywords: ["rock", "punk", "grunge", "shoegaze", "psychedel", "indie", "alternative", "new wave", "art rock"] },
   { bucket: "Pop", keywords: ["pop", "k-pop", "j-pop"] },
+  // Only when nothing above has it: these are filed by whatever else they are.
+  { bucket: "Electronic", keywords: ["trip-hop", "trip hop", "chillwave", "downtempo", "uk garage", "2-step", "drum & bass", "jungle", "breakbeat", "grime"] },
+  { bucket: "Jazz", keywords: ["fusion"] },
 ];
 
 export function genreBucket(genre: string | null | undefined): GenreBucket | null {
   if (!genre) return null;
   const g = genre.toLowerCase();
   for (const rule of GENRE_RULES) {
-    if (rule.keywords.some((k) => g.includes(k))) return rule.bucket;
+    if (rule.keywords.some((k) => (typeof k === "string" ? g.includes(k) : k.test(g)))) return rule.bucket;
   }
   return null;
 }

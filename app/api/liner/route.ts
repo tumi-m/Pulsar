@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { aiConfigured } from "@/lib/ai/config";
 import { line } from "@/lib/dig/ask";
 import type { LinerEvent, LinerNotes } from "@/lib/liner/types";
+import { printed } from "@/lib/liner/book";
+import { plainBack } from "@/lib/liner/plain";
 import { NotWritten, theRecord, writeLiner } from "@/lib/liner/write";
 import { recordKey } from "@/lib/match";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
@@ -12,20 +14,31 @@ export const maxDuration = 200;
 
 /**
  * GET /api/liner?artist=&title=: the back of a record's sleeve, one LinerEvent
- * a line. Written the first time it is asked for, which takes most of a
- * minute, and kept for everybody after, for as long as the host keeps things.
+ * a line. The shop's own are printed already (lib/liner/book.ts). Any other is
+ * written the first time it is asked for, which takes most of a minute, and
+ * kept for everybody after, for as long as the host keeps things. When it can't
+ * be, there is a plain one with what is certain on it.
  */
 
 /** New ones an hour, from one visitor. Those already written don't count. */
 const PER_HOUR = 12;
+/** Plain ones cost nothing but questions to other people's catalogues. */
+const PLAIN_PER_HOUR = 60;
 const PULSE_MS = 8_000;
 /** Goes up when the writing changes enough to be done again. */
-const EDITION = "3";
+const EDITION = "4";
 const KEEP_S = 180 * 86_400;
 
 type Writing = { done: Promise<LinerNotes | null>; heard: Set<(text: string) => void>; last: string };
 /** Being written now, by record: whoever asks second listens in. */
 const writing = new Map<string, Writing>();
+
+/** A plain one, if the record can be found and there is anything to put on it. */
+async function plainFor(artist: string, title: string, who: string): Promise<LinerNotes | null> {
+  if (!rateLimit(`liner-plain:${who}`, { limit: PLAIN_PER_HOUR, windowMs: 3_600_000 }).ok) return null;
+  const record = await theRecord(artist, title).catch(() => null);
+  return record && plainBack(record).catch(() => null);
+}
 
 /** The notes, kept or new. `may` is asked only when they have to be written. */
 function notesFor(artist: string, title: string, may: () => boolean, tell: (text: string) => void): Promise<LinerNotes | null> {
@@ -74,17 +87,30 @@ export async function GET(req: NextRequest) {
         const tell = (e: LinerEvent) => put(`${JSON.stringify(e)}\n`);
         put("\n");
         const beat = setInterval(() => put("\n"), PULSE_MS);
+        const end = async (how: "off" | "busy" | "bare" | "failed") => {
+          const notes = await plainFor(artist, title, who);
+          if (notes) tell({ t: "notes", notes });
+          tell({ t: "end", how });
+        };
+        const ready = artist && title ? await printed(artist, title).catch(() => null) : null;
         if (!artist || !title) tell({ t: "end", how: "unknown" });
-        else if (off) tell({ t: "end", how: "off" });
+        else if (ready) {
+          tell({ t: "notes", notes: ready });
+          tell({ t: "end", how: "done" });
+        } else if (off) await end("off");
         else
           try {
             const may = () => rateLimit(`liner:${who}`, { limit: PER_HOUR, windowMs: 3_600_000 }).ok;
             const notes = await notesFor(artist, title, may, (t) => tell({ t: "step", text: t }));
-            if (notes) tell({ t: "notes", notes });
-            tell({ t: "end", how: notes ? "done" : "bare" });
+            if (notes) {
+              tell({ t: "notes", notes });
+              tell({ t: "end", how: "done" });
+            } else await end("bare");
           } catch (err) {
             if (!(err instanceof NotWritten)) console.error("[liner]", err instanceof Error ? err.message : err);
-            tell({ t: "end", how: err instanceof NotWritten ? err.how : "failed" });
+            const how = err instanceof NotWritten ? err.how : "failed";
+            if (how === "unknown") tell({ t: "end", how });
+            else await end(how);
           }
         clearInterval(beat);
         if (open) out.close();

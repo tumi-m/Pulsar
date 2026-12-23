@@ -1,5 +1,5 @@
 import { namedRecord } from "../clips/feed";
-import { pickBestMatch } from "../match";
+import { nameKey, pickBestMatch } from "../match";
 import type { Release, ReleaseType } from "../types";
 import { asRelease, deezer } from "./artist";
 
@@ -68,6 +68,19 @@ export async function songOutside(artist: string, title: string): Promise<Releas
   const cover = song.album?.cover_xl ?? song.album?.cover_big;
   const named = namedRecord(song.artist.name, title);
   return cover ? { ...named, artwork_url: cover } : named;
+}
+
+/**
+ * The song an album is known by: its title track, or the one Deezer's listeners
+ * play most. Null when nobody could be asked.
+ */
+export async function songOn(r: Pick<Release, "artist" | "title">): Promise<string | null> {
+  const found = ((await deezer(`https://api.deezer.com/search/album?q=${encodeURIComponent(`${r.artist} ${r.title}`)}&limit=10`)) as { data?: Album[] } | null)?.data ?? [];
+  const album = pickBestMatch(found, r, (a) => ({ artist: a.artist?.name ?? "", title: a.title ?? "" }));
+  if (!album?.id) return null;
+  const songs = ((await deezer(`https://api.deezer.com/album/${album.id}`)) as { tracks?: { data?: { title?: string; rank?: number }[] } } | null)?.tracks?.data?.filter((t) => t.title) ?? [];
+  const same = songs.find((t) => nameKey(t.title!) === nameKey(r.title));
+  return (same ?? songs.sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0))[0])?.title ?? null;
 }
 
 /** Records for a few words. Null when Deezer wouldn't answer. */

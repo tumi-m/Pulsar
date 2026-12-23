@@ -46,7 +46,8 @@ export function useLiner(artist: string, title: string): LinerState & { again: (
           const e = line as unknown as LinerEvent;
           if (e.t === "step") setState((s) => ({ ...s, steps: [...s.steps, e.text] }));
           else if (e.t === "notes") {
-            kept.set(key, e.notes);
+            // A plain one is only for now: next time somebody may be writing.
+            if (!e.notes.plain) kept.set(key, e.notes);
             setState((s) => ({ ...s, notes: e.notes }));
           } else if (e.t === "end") {
             over = true;

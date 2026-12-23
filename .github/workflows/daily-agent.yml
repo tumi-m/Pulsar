@@ -19,10 +19,14 @@ on:
       tryout:
         description: 'Only print what the model says about these, and keep nothing: Artist | Title; Artist | Title'
         default: ''
+      sleeves:
+        description: 'Only write the backs of these of the shop''s own records, print them, and keep nothing: 0-130 (agent/sleeves.ts)'
+        default: ''
 
 # Two at once would write about the same records, and take each other's turn.
 concurrency:
-  group: pulsar-daily
+  # Sleeves touch nothing the others do, and take hours.
+  group: ${{ inputs.sleeves && format('pulsar-sleeves-{0}', inputs.sleeves) || 'pulsar-daily' }}
   cancel-in-progress: false
 
 permissions:
@@ -39,12 +43,13 @@ env:
   OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
   OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
   TRYOUT: ${{ inputs.tryout }}
+  SLEEVES: ${{ inputs.sleeves }}
 
 jobs:
   ingest:
     name: Ingest new releases
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ inputs.sleeves && 330 || 90 }}
 
     steps:
       - name: Checkout
@@ -66,12 +71,16 @@ jobs:
         if: env.TRYOUT != ''
         run: npm run tryout
 
+      - name: Write the backs of sleeves
+        if: env.SLEEVES != ''
+        run: npm run sleeves
+
       # Only run the ingest when Supabase is configured. If the secret is
       # missing the step is skipped and the job still succeeds — so GitHub
       # never emails a failure for an unconfigured repo.
       - name: Check configuration
         id: cfg
-        if: env.TRYOUT == ''
+        if: env.TRYOUT == '' && env.SLEEVES == ''
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |

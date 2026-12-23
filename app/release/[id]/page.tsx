@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getReleases } from "@/lib/supabase";
 import { getLiveFeed } from "@/lib/feed";
 import { CATALOG, keptId } from "@/lib/catalog";
+import { printed } from "@/lib/liner/book";
 import { SOCIAL } from "@/lib/social";
 import type { Release } from "@/lib/types";
 import { ReleasePlate } from "@/components/ReleasePlate";
@@ -97,7 +98,7 @@ export default async function ReleasePage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <ReleasePlate release={r} />
-      <LinerSection release={r} />
+      <LinerSection release={r} notes={await printed(r.artist, r.title)} />
       <RecordMore release={r} />
     </>
   );
