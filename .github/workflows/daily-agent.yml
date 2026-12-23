@@ -23,10 +23,10 @@ on:
         description: 'Only write the backs of these of the shop''s own records, print them, and keep nothing: 0-130 (agent/sleeves.ts)'
         default: ''
 
-# Two at once would write about the same records, and take each other's turn.
+# One at a time, the next one waiting: two would write about the same records, and
+# between them leave no turn at the model for whoever is on the site.
 concurrency:
-  # Sleeves touch nothing the others do, and take hours.
-  group: ${{ inputs.sleeves && format('pulsar-sleeves-{0}', inputs.sleeves) || 'pulsar-daily' }}
+  group: pulsar-daily
   cancel-in-progress: false
 
 permissions:

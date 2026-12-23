@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { _forgetPlan, leftIn, planLeft, plentyLeft } from "@/lib/ai/allowance";
+import { _forgetPlan, leftIn, planLeft, plentyLeft, untilPlenty } from "@/lib/ai/allowance";
 import { _resetMeter, planSays, refusal } from "@/lib/ai/meter";
 
 const says = (session: number, weekly: number, resets = "2026-12-23T12:00:00Z") => ({ included: { session: { remaining_percent: session, resets_at: resets }, weekly: { remaining_percent: weekly, resets_at: "2026-12-28T00:00:00Z" } }, purchased: { balance_usd: 0 } });
@@ -40,6 +40,20 @@ describe("what is left of the plan", () => {
   it("stops nothing when nobody can say", async () => {
     host({ error: "not found" }, 404);
     expect(await plentyLeft(99, 99)).toBe(true);
+  });
+});
+
+describe("a job with hours to spend", () => {
+  const now = Date.parse("2026-12-23T11:40:00Z");
+  const hours = (n: number) => now + n * 3_600_000;
+  it("goes on, waits for the session, or stops", () => {
+    expect(untilPlenty(null, 40, 50, hours(5), now)).toBe(0);
+    expect(untilPlenty(leftIn(says(41, 51)), 40, 50, hours(5), now)).toBe(0);
+    // Twenty minutes, and one to be sure.
+    expect(untilPlenty(leftIn(says(40, 80)), 40, 50, hours(5), now)).toBe(21 * 60_000);
+    expect(untilPlenty(leftIn(says(40, 80)), 40, 50, now + 60_000, now)).toBeNull();
+    expect(untilPlenty(leftIn(says(90, 50)), 40, 50, hours(400), now)).toBeNull();
+    expect(untilPlenty(leftIn(says(40, 80, "")), 40, 50, hours(5), now)).toBeNull();
   });
 });
 

@@ -12,10 +12,11 @@
  *   SLEEVES_CONCURRENCY  records at once (2). Ollama's Pro plan runs three
  *                        requests at a time, and one is for whoever is on the site.
  *
- * It stops with plenty of the plan left (PLENTY), whatever it was asked for.
+ * It leaves plenty of the plan (PLENTY), whatever it was asked for: it waits
+ * for the next session if there is time, and stops when half the week is gone.
  */
 import { readFileSync, writeFileSync } from "fs";
-import { plentyLeft } from "../lib/ai/allowance";
+import { planLeft, untilPlenty } from "../lib/ai/allowance";
 import { aiConfigured } from "../lib/ai/config";
 import { soFar } from "../lib/ai/meter";
 import { CATALOG } from "../lib/catalog";
@@ -44,9 +45,17 @@ export async function writeSleeves(range: string, minutes: number, atOnce: numbe
   let row = 0;
   let enough = true;
   let shown = 0;
+  const room = async (): Promise<boolean> => {
+    for (;;) {
+      const wait = untilPlenty(await planLeft(), ...PLENTY, until);
+      if (!wait) return wait === 0;
+      console.log("Resting until there is more to work with.");
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  };
   const missed: string[] = [];
   const desk = async () => {
-    while (next < rows.length && Date.now() < until && row < IN_A_ROW && (enough &&= await plentyLeft(...PLENTY))) {
+    while (next < rows.length && Date.now() < until && row < IN_A_ROW && (enough &&= await room())) {
       const r = rows[next++];
       const began = Date.now();
       const page = await writeLiner(r, (_, struck) => struck && shown < SHOWN && (shown += struck.length, struck.forEach((x) => console.log(`  struck from ${r.title}: ${x.line} (${x.why})`))), undefined, true).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));

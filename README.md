@@ -197,15 +197,16 @@ back as it does with no model. Each server counts its own, so that one is a brak
 The real limit is the plan: every few minutes Pulsar asks Ollama how much of the
 session and the week is left (`lib/ai/allowance.ts`), and stops with 3% to go, so
 an account set to buy more by itself isn't made to. Jobs that can wait stop much
-sooner: the sleeve notes at 25%, the printing of backs at 40% of the session or 50%
-of the week. That needs one of Ollama's plans with a session
-and a week; any other is only counted.
+sooner: the sleeve notes at 25%, and the printing of backs with half the week to go
+(at 40% of a session it waits for the next one). That needs one of Ollama's plans
+with a session and a week; any other is only counted.
 
 ---
 
 ## Daily Scheduled Run
 
-The GitHub Actions workflow runs daily at 08:23 UTC: `npm run ingest`, then the
+The GitHub Actions workflow is set for 08:23 UTC every day (GitHub has been
+starting it anywhere from five to ten hours late): `npm run ingest`, then the
 daily quests, then the sleeve notes. It needs the Supabase secrets, and
 `OLLAMA_BASE_URL` + `OLLAMA_API_KEY` for the last two (a local Ollama can't be
 reached from GitHub). GitHub takes a schedule from the repository's **default

@@ -45,5 +45,16 @@ export async function plentyLeft(session: number, weekly: number): Promise<boole
   return !left || (left.session > session && left.weekly > weekly);
 }
 
+/**
+ * For a job with hours to spend: 0 to go on, or how long to wait for the session
+ * to come back. Null to stop: the week is used up as far as it may be, or the
+ * session won't be back before `until`.
+ */
+export function untilPlenty(left: Left | null, session: number, weekly: number, until: number, now = Date.now()): number | null {
+  if (!left || (left.session > session && left.weekly > weekly)) return 0;
+  const wait = left.back - now + 60_000;
+  return left.weekly > weekly && left.back > now && now + wait < until ? wait : null;
+}
+
 /** Tests only. */
 export const _forgetPlan = (): void => void (last = null);
