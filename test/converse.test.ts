@@ -127,6 +127,19 @@ describe("converse", () => {
     expect(sent[1].messages.at(-1)).toMatchObject({ role: "system", content: expect.stringContaining("last look-up") });
   });
 
+  it("is called in to answer when it has looked for long enough", async () => {
+    const wait = () => new Promise((r) => setTimeout(r, 12));
+    const again = (q: string) => async () => (await wait(), calls("", ["look", { q }]));
+    script(again("a"), again("b"), says("Here."));
+    const { out, heard } = await run({ lookForMs: 5 });
+    expect(out).toMatchObject({ status: "answered", text: "Here.", rounds: 3, lookups: 1 });
+    expect(sent[1].messages.at(-1)).toMatchObject({ role: "system", content: expect.stringContaining("last look-up") });
+    // One it asks for all the same isn't made, and it is told so once and not every time.
+    expect(heard.filter((e) => e.type === "step" && e.state === "on")).toHaveLength(1);
+    expect(sent[2].messages.filter((m: { role: string }) => m.role === "system")).toHaveLength(1);
+    expect(sent[2].messages.at(-1).content).toContain("No more look-ups");
+  });
+
   it("thinks when asked to, and answers without when the model can't", async () => {
     script(streamed([{ thinking: "hm" }, { thinking: "mm" }, { content: "Yes." }]));
     const a = await run({ think: true });

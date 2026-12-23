@@ -37,7 +37,10 @@ export async function dig(ask: DigAsk, tell: (e: DigEvent) => void, signal?: Abo
     think: ask.deep,
     maxRounds: ask.deep ? 9 : 6,
     maxLookups: ask.deep || ask.picture ? 36 : 20,
-    deadlineMs: ask.deep ? 110_000 : 55_000,
+    // Most of an answer is looking things up. Called in at this point it has time to
+    // finish; cut off at the deadline it has nothing to show, and reads as "can't be reached".
+    lookForMs: ask.deep ? 70_000 : 22_000,
+    deadlineMs: ask.deep ? 110_000 : 90_000,
     silenceMs: ask.deep ? 45_000 : 25_000,
     temperature: 0.7,
     signal,

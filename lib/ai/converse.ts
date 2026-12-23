@@ -74,6 +74,8 @@ export interface ConverseOptions {
   maxRounds?: number;
   /** Look-ups in the whole answer. Default 24. */
   maxLookups?: number;
+  /** When to stop looking things up and answer. Default: when the rounds run out. */
+  lookForMs?: number;
   /** The whole answer. Default 50s. */
   deadlineMs?: number;
   /** Longest silence from the model. Default 25s. */
@@ -218,6 +220,9 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
   const wire: Wire[] = [...opts.messages];
   const tools = opts.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
   let think = opts.think ?? false;
+  const from = Date.now();
+  /** It has been told to answer with what it has. */
+  let enough = false;
 
   const ask = async (): Promise<Heard> => {
     const payload = () => ({ model: modelName(cfg), messages: wire, tools, stream: true, think, options: { temperature: opts.temperature } });
@@ -242,7 +247,7 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
       const args = readArgs(call.rawArgs);
       const parsed = args.ok ? tool.parse(args.value) : args;
       if (!parsed.ok) return toContent({ error: parsed.error }, maxChars);
-      if (!tool.closing && ++lookups > (opts.maxLookups ?? 24)) return toContent({ error: "No more look-ups. Answer with what you have." }, maxChars);
+      if (!tool.closing && (enough || ++lookups > (opts.maxLookups ?? 24))) return toContent({ error: "No more look-ups. Answer with what you have." }, maxChars);
       step = tool.doing?.(parsed.value) ?? "";
       if (step) onEvent({ type: "step", id, text: step, state: "on" });
       const result = await tool.run(parsed.value, { signal: run.signal });
@@ -286,7 +291,10 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
       if (!results) return end(text.trim() || given ? "cut" : "failed", errorText(run.signal.reason));
       if (closing && given && text.trim()) return end("answered");
       turn.calls.forEach((c, i) => wire.push({ role: "tool", tool_name: c.name, ...(c.id ? { tool_call_id: c.id } : {}), content: results[i] }));
-      if (round === maxRounds - 1) wire.push({ role: "system", content: "That was the last look-up. Answer now with what you have." });
+      if (!enough && (round >= maxRounds - 1 || Date.now() - from > (opts.lookForMs ?? Infinity))) {
+        enough = true;
+        wire.push({ role: "system", content: "That was the last look-up. Answer now with what you have." });
+      }
     }
     return end(text.trim() || given ? "answered" : "failed", "it never got to an answer");
   } finally {

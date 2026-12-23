@@ -25,7 +25,7 @@ async function ask() {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages: [{ role: "user", content: "Songs built on old gospel records" }] }),
-    signal: AbortSignal.timeout(90_000),
+    signal: AbortSignal.timeout(110_000),
   });
   const events = (await res.text()).split("\n").flatMap((l) => {
     try {
