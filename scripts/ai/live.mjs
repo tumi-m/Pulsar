@@ -51,7 +51,7 @@ async function ask(content = "Songs built on old gospel records", more = {}) {
   const text = events.filter((e) => e.t === "text").map((e) => e.d).join("");
   const records = events.filter((e) => e.t === "records").flatMap((e) => e.records ?? []);
   console.log(`${can.name ?? can.on}: ${end.how}, by ${end.model ?? "nobody"}, ${end.lookups ?? 0} look-ups, ${end.ms ?? "?"} ms, ${records.length} records`);
-  if (ALL) console.log(`  ${events.filter((e) => e.t === "step" && e.state === "on").map((e) => `${e.text} (${(e.at / 1000).toFixed(1)} s)`).join(", ") || "looked nothing up"}; first word at ${((events.find((e) => e.t === "text")?.at ?? NaN) / 1000).toFixed(1)} s`);
+  console.log(`  ${events.filter((e) => e.t === "step" && e.state === "on").map((e) => `${e.text} (${(e.at / 1000).toFixed(1)} s)`).join(", ") || "looked nothing up"}; first word at ${((events.find((e) => e.t === "text")?.at ?? NaN) / 1000).toFixed(1)} s`);
   if (text) console.log(short(text, ALL ? 900 : 240));
   return end.how === "answered";
 }

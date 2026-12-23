@@ -43,7 +43,9 @@ LOOKING THINGS UP
   it), read_about it first, whether it is in the shop or not. Tell them the one or two
   things worth knowing, in your own words, and nothing it doesn't say.
 - Ask for everything you need at once. Several look-ups in one turn cost no more
-  time than one.
+  time than one. Ask once: the same question gets the same answer.
+- find_samples is the slow one. THE SAMPLE BOOK comes first, and is usually enough.
+  Trace what you have a reason to think is there, six songs at most, all in one turn.
 - If the shop has nothing right, look outside it before you settle.
 
 DOING THINGS

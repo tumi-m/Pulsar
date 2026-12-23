@@ -6,7 +6,7 @@ import { discography } from "../lookup/artist";
 import { tracklist } from "../lookup/album";
 import { articleOn } from "../lookup/article";
 import { namedOutside, wordsOutside } from "../lookup/records";
-import { sampleLinks } from "../lookup/samples";
+import { sampleLinks, sampleLinksOf, type Links } from "../lookup/samples";
 import { ROLE_SAID } from "../sample-ref";
 import { searchReleases } from "../supabase";
 import type { Release } from "../types";
@@ -43,7 +43,36 @@ function numbersIn(v: unknown): number[] {
 const yearOf = (r: Release) => (r.release_date.startsWith("1900") ? "" : r.release_date.slice(0, 4));
 const row = (n: number, r: Release) => [n, line(r.artist, 120), line(r.title, 160), yearOf(r), line(r.genre, 40)].join("|").replace(/\|+$/, "");
 
-export function digTools(numbers: Numbers, tell: (e: DigEvent) => void) {
+/** Waiting on MusicBrainz, which takes one question a second: for one turn, and for the whole answer. */
+const TRACE_MS = 7_000;
+const TRACING_MS = 11_000;
+const TRACING_DEEP_MS = 32_000;
+
+type Song = { artist: string; title: string };
+
+/** Songs traced in one turn are looked up together, and all of them inside one clock. */
+function tracer(allMs: number): (song: Song) => Promise<Links> {
+  let left = allMs;
+  let songs: Song[] = [];
+  let going: Promise<Links[]> | null = null;
+  const go = async () => {
+    // Every look-up of a turn starts before any is waited for, so they are all here.
+    await Promise.resolve();
+    const [now, from] = [songs, Date.now()];
+    [songs, going] = [[], null];
+    const ms = Math.min(TRACE_MS, left);
+    const got = now.length === 1 && ms === TRACE_MS ? [await sampleLinks(now[0].artist, now[0].title)] : await sampleLinksOf(now, from + ms);
+    left = Math.max(0, left - (Date.now() - from));
+    return got;
+  };
+  return (song) => {
+    const i = songs.push(song) - 1;
+    return (going ??= go()).then((all) => all[i]);
+  };
+}
+
+export function digTools(numbers: Numbers, tell: (e: DigEvent) => void, deep = false) {
+  const trace = tracer(deep ? TRACING_DEEP_MS : TRACING_MS);
   /** The records behind some numbers, and the numbers that have none. */
   const take = (wanted: number[]): { records: DigRecord[]; missing: number[] } => {
     const missing: number[] = [];
@@ -263,14 +292,14 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void) {
         return artist && title ? ok({ artist, title }) : no("artist and title are needed.");
       },
       run: async ({ artist, title }) => {
-        const { samples, whole } = await sampleLinks(artist, title);
+        const { samples, whole } = await trace({ artist, title });
         return {
           found: samples.length,
           links: samples.slice(0, 30).map((s) => {
             const r = namedRecord(s.artist ?? "Unknown", s.title, s.year);
             return `${ROLE_SAID[s.role]} ${row(numbers.add(r), r)}${s.partial ? " (replayed)" : ""}`;
           }),
-          ...(whole ? {} : { note: "Only part of this could be looked up just now. Say so if it matters." }),
+          ...(whole ? {} : { note: "There wasn't time to look all of this up, and asking again won't help. Go by what is here." }),
         };
       },
     }),

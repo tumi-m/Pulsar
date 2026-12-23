@@ -223,6 +223,8 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
   const from = Date.now();
   /** It has been told to answer with what it has. */
   let enough = false;
+  /** Look-ups already made, by what was asked. */
+  const made = new Set<string>();
 
   const ask = async (): Promise<Heard> => {
     const payload = () => ({ model: modelName(cfg), messages: wire, tools, stream: true, think, options: { temperature: opts.temperature } });
@@ -243,10 +245,16 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
     const tool = byName.get(call.name);
     if (!tool) return toContent({ error: `There is no tool called "${call.name}". There are: ${[...byName.keys()].join(", ")}.` }, maxChars);
     let step = "";
+    let key = "";
     try {
       const args = readArgs(call.rawArgs);
       const parsed = args.ok ? tool.parse(args.value) : args;
       if (!parsed.ok) return toContent({ error: parsed.error }, maxChars);
+      if (!tool.closing) {
+        const same = `${tool.name} ${JSON.stringify(parsed.value)}`.toLowerCase();
+        if (made.has(same)) return toContent({ error: "You have asked that already, and the answer is the same. Go by it." }, maxChars);
+        made.add((key = same));
+      }
       if (!tool.closing && (enough || ++lookups > (opts.maxLookups ?? 24))) return toContent({ error: "No more look-ups. Answer with what you have." }, maxChars);
       step = tool.doing?.(parsed.value) ?? "";
       if (step) onEvent({ type: "step", id, text: step, state: "on" });
@@ -256,6 +264,8 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
       return toContent(result, maxChars);
     } catch (err) {
       if (step) onEvent({ type: "step", id, text: step, state: "none" });
+      // It fell over, which is no answer: this may be asked again.
+      made.delete(key);
       return toContent({ error: errorText(err) }, maxChars);
     }
   };

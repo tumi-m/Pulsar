@@ -71,8 +71,13 @@ function addLinks(relations: readonly any[], song: { artist: string; title: stri
   }
 }
 
-/** `whole` is false when MusicBrainz wouldn't answer all of it. */
-export async function sampleLinks(artist: string, title: string): Promise<{ samples: SampleRef[]; whole: boolean }> {
+/** A song's connections. `whole` is false when MusicBrainz wouldn't answer all of it. */
+export interface Links {
+  samples: SampleRef[];
+  whole: boolean;
+}
+
+export async function sampleLinks(artist: string, title: string): Promise<Links> {
   const samples: SampleRef[] = [];
   const seen = new Set<string>();
 
@@ -111,7 +116,7 @@ export async function sampleLinks(artist: string, title: string): Promise<{ samp
     let whole = true;
     const relLists = await Promise.all(
       targets.map((rec: any) =>
-        musicbrainz<any>(`recording/${rec.id}?inc=recording-rels+work-rels+artist-credits&fmt=json`, until).then(
+        musicbrainz<any>(`recording/${rec.id}?${RELS}`, until).then(
           (d) => (d.relations ?? []) as any[],
           () => {
             whole = false;
@@ -129,6 +134,55 @@ export async function sampleLinks(artist: string, title: string): Promise<{ samp
     // MusicBrainz wouldn't say: the curated hits still stand.
     return { samples, whole: false };
   }
+}
+
+const RELS = "inc=recording-rels+work-rels+artist-credits&fmt=json";
+
+/**
+ * The same for several songs, by `until` (a time), in the order they came.
+ *
+ * Six songs asked for one by one want thirty-six questions, and there is time
+ * for ten: none of them was ever answered whole. Together they share a search,
+ * and then take turns, the likeliest recording of each before anybody's second.
+ * One that is in the book already is answered from it.
+ */
+export async function sampleLinksOf(songs: readonly { artist: string; title: string }[], until: number): Promise<Links[]> {
+  const out = songs.map(({ artist, title }): Links => ({ samples: knownSamples(artist, title), whole: true }));
+  const rest = songs.map((song, i) => ({ song, to: out[i] })).filter(({ to }) => !to.samples.length);
+  if (!rest.length) return out;
+  let recordings: any[];
+  try {
+    const query = encodeURIComponent(rest.map(({ song: s }) => `(artist:${quoted(s.artist)} AND recording:${quoted(s.title)})`).join(" OR "));
+    recordings = (await musicbrainz<any>(`recording/?query=${query}&fmt=json&limit=100`, until)).recordings ?? [];
+  } catch {
+    for (const { to } of rest) to.whole = false;
+    return out;
+  }
+  // The scores are no use here: they are out of the best match for any of the
+  // songs. The one on the most releases is the one people have written about.
+  const turns = rest.map((r) => ({
+    ...r,
+    ids: recordings
+      .filter((x) => sameSong(x.title ?? "", r.song.title) && sameArtist(creditName(x["artist-credit"]) ?? "", r.song.artist))
+      .sort((a, b) => (b.releases?.length ?? 0) - (a.releases?.length ?? 0))
+      .slice(0, 2)
+      .map((x) => x.id as string),
+    seen: new Set<string>(),
+  }));
+  await Promise.all(
+    [0, 1].flatMap((n) =>
+      turns
+        .filter((t) => t.ids[n])
+        .map(({ song, to, ids, seen }) =>
+          musicbrainz<any>(`recording/${ids[n]}?${RELS}`, until).then(
+            (d) => addLinks(d.relations ?? [], song, to.samples, seen),
+            () => void (to.whole = false)
+          )
+        )
+    )
+  );
+  for (const { to } of rest) to.samples.sort((a, b) => ORDER[a.role] - ORDER[b.role]);
+  return out;
 }
 
 export interface TrackLinks {

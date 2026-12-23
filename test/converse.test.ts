@@ -127,6 +127,20 @@ describe("converse", () => {
     expect(sent[1].messages.at(-1)).toMatchObject({ role: "system", content: expect.stringContaining("last look-up") });
   });
 
+  it("doesn't look the same thing up twice, unless the first time fell over", async () => {
+    let falls = 1;
+    const shaky: TalkTool<string> = { ...look, name: "shaky", run: (q) => (falls-- > 0 ? Promise.reject(new Error("fell over")) : `found ${q}`) };
+    const tried = vi.fn(look.run);
+    script(calls("", ["look", { q: "Rain" }], ["look", { q: "rain" }], ["shaky", { q: "x" }]), calls("", ["look", { q: "rain" }], ["shaky", { q: "x" }]), says("Here."));
+    const { out, heard } = await run({ tools: [{ ...look, run: tried }, shaky, show] });
+    expect(out).toMatchObject({ status: "answered", lookups: 3 });
+    expect(tried).toHaveBeenCalledTimes(1);
+    expect(heard.filter((e) => e.type === "step" && e.state === "on")).toHaveLength(3);
+    const back = sent[2].messages.filter((m: { role: string }) => m.role === "tool").map((m: { content: string }) => m.content);
+    expect(back[1]).toContain("asked that already");
+    expect(back[4]).toContain("found x");
+  });
+
   it("is called in to answer when it has looked for long enough", async () => {
     const wait = () => new Promise((r) => setTimeout(r, 12));
     const again = (q: string) => async () => (await wait(), calls("", ["look", { q }]));

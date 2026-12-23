@@ -33,7 +33,7 @@ export async function dig(ask: DigAsk, tell: (e: DigEvent) => void, signal?: Abo
   const cfg = aiConfig();
   const out = await converse({
     messages: messagesFor(ask, numbers),
-    tools: digTools(numbers, say),
+    tools: digTools(numbers, say, ask.deep),
     think: ask.deep,
     maxRounds: ask.deep ? 9 : 6,
     maxLookups: ask.deep || ask.picture ? 36 : 20,
