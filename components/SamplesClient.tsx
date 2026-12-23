@@ -9,7 +9,7 @@ import { ClearKey, SongResults } from "./SongResults";
 import { SourceRow } from "./SourceRow";
 import { usePlate } from "@/lib/usePlate";
 import { useSampleLookup } from "@/lib/useSampleLookup";
-import { useEarlyWords } from "@/lib/useEarlyWords";
+import { useOwnWords } from "@/lib/useOwnWords";
 import { useSongSearch } from "@/lib/useSongSearch";
 import { mostSampledSources, catalogSamplers } from "@/lib/samples-catalog";
 import { catalogSongs, mostSampledArtists, sourceDecades, type SongKey } from "@/lib/samples-graph";
@@ -46,7 +46,10 @@ export function SamplesClient({
   const [tab, setTab] = useState<Tab>("lookup");
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  useEarlyWords(field, setQuery);
+  const words = useOwnWords(field, query, (q) => {
+    setQuery(q);
+    if (q) setTab("lookup");
+  });
   const { viewing, looking: lookingUp, miss, lookup, close, isLooking: looking } = useSampleLookup();
 
   const leaders = useMemo(() => mostSampledSources(10), []);
@@ -105,11 +108,7 @@ export function SamplesClient({
             <input
               ref={field}
               type="search"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setTab("lookup");
-              }}
+              {...words}
               placeholder="Search a song or artist…"
               aria-label="Search a song or artist"
               className="h-full min-w-0 flex-1 bg-transparent text-[17px] font-medium text-ink placeholder:text-ink/60 focus:outline-none"

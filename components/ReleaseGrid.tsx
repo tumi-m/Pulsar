@@ -280,20 +280,20 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     let frame = 0;
     const away = () => (gridRef.current ? gridRef.current.getBoundingClientRect().top - (parseFloat(getComputedStyle(gridRef.current).scrollMarginTop) || 0) : 0);
     const bringUp = () => {
-      const top = gridRef.current?.getBoundingClientRect().top ?? 0;
+      // The first thing found, which is a heading lower than the wall it is on.
+      const top = (gridRef.current?.querySelector("[data-release-id]") ?? gridRef.current)?.getBoundingClientRect().top ?? 0;
       if (frame || top < (window.visualViewport?.height ?? window.innerHeight) * 0.45) return;
       let last = performance.now();
       const step = (now: number) => {
         const left = away();
-        const by = reducedRef.current || Math.abs(left) < 1.5 ? left : left * (1 - Math.exp(-(now - last) / 95));
-        const from = window.scrollY;
-        window.scrollTo({ top: from + by, behavior: "instant" });
+        // A busy page hands over frames that began before this did: never no time at all.
+        const by = reducedRef.current || Math.abs(left) < 1.5 ? left : left * (1 - Math.exp(-Math.max(8, now - last) / 95));
+        window.scrollTo({ top: window.scrollY + by, behavior: "instant" });
         // Landed, or as far as the page goes.
-        frame = Math.abs(by - left) < 0.01 || Math.abs(window.scrollY - from) < 0.05 ? 0 : requestAnimationFrame(step);
+        const room = left > 0 ? document.documentElement.scrollHeight - window.innerHeight - window.scrollY : window.scrollY;
+        frame = Math.abs(by - left) < 0.01 || room < 1 ? 0 : requestAnimationFrame(step);
         last = now;
       };
-      // Already a frame in, or the first one would go nowhere and look like the end.
-      last -= 16;
       frame = requestAnimationFrame(step);
     };
     const late = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(bringUp);
@@ -1025,7 +1025,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       {/* Everything the album push reflows. On lg, html[data-detail] gives the
           right half to the panel at once (grid.css; no padding transition). The
           page's footer clears the player bar. */}
-      <div className="grid-wrap pb-6">
+      {/* While searching it is never shorter than the screen: three records make
+          a page with nowhere to scroll, and they stayed half-way down it. */}
+      <div className={`grid-wrap pb-6 ${query.trim() ? "min-h-[100svh]" : ""}`}>
         <SearchBar
           query={query}
           onQuery={(q) => {

@@ -49,7 +49,18 @@ for (const viewport of [{ width: 1280, height: 860 }, { width: 390, height: 844 
     // As a hand does it: focus, then keys. `fill` would scroll to the field first.
     await field.focus();
     await page.keyboard.type("Radiohead");
-    await expect.poll(async () => (await tiles.first().boundingBox())?.y ?? 9999).toBeLessThan(viewport.height * 0.5);
+    // Every letter of it, though the page may still be waking up: it used to keep the last.
+    await expect(field).toHaveValue("Radiohead");
+    await expect(page.getByRole("status").filter({ hasText: /^\d+ releases? found/ })).toBeAttached();
+    await expect.poll(async () => (await tiles.first().boundingBox())?.y ?? 9999).toBeLessThan(viewport.height * 0.25);
+    if (viewport.width < 1024) await expect(page.getByRole("heading", { name: /^Found/ })).toBeInViewport({ ratio: 1 });
+
+    // Two records make a short page. It has to be able to scroll all the same.
+    await field.fill("");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.keyboard.type("Opeth", { delay: 40 });
+    await expect(page.getByRole("status").filter({ hasText: /^2 releases found/ })).toBeAttached();
+    await expect.poll(async () => (await tiles.first().boundingBox())?.y ?? 9999).toBeLessThan(viewport.height * 0.25);
     await page.close();
   });
 }

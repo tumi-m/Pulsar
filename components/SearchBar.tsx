@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { onRequest } from "@/lib/events";
-import { useEarlyWords } from "@/lib/useEarlyWords";
+import { useOwnWords } from "@/lib/useOwnWords";
 
 interface SearchBarProps {
   query: string;
@@ -29,7 +29,7 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
   const filterKey = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  useEarlyWords(field, onQuery);
+  const words = useOwnWords(field, query, onQuery);
   // Below lg: asked for. From lg up it is always there (search.css).
   const [asked, setAsked] = useState(false);
   const up = asked || open || filtering || query !== "";
@@ -97,9 +97,8 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
           <input
             ref={field}
             type="search"
-            value={query}
+            {...words}
             onFocus={trackKeyboard}
-            onChange={(e) => onQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
