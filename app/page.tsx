@@ -55,11 +55,9 @@ async function getPageData(): Promise<{
  * Hard ceiling on what gets serialised to the browser.
  *
  * Every release handed to <ReleaseGrid> is embedded in the RSC payload, so the
- * page weight scales linearly with the catalogue. The Grammy / genre-artist /
- * paginated-genre sweeps are cached and accumulate across revalidations, so the
- * feed grows without bound — enough of them and the browser cannot parse and
- * hydrate the payload, which surfaces as "a client-side exception has occurred"
- * and a blank page.
+ * page weight scales linearly with the catalogue. Enough of them and the browser
+ * cannot parse and hydrate the payload, which surfaces as "a client-side
+ * exception has occurred" and a blank page.
  *
  * The grid pages 60 at a time via infinite scroll, so this is far more than any
  * session actually consumes. Reaching the rest of the catalogue is a job for

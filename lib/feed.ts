@@ -20,7 +20,7 @@
 
 import type { Release, ReleaseType, MoodTag } from "./types";
 import { deezer, deezerCount } from "./deezer";
-import { artistMatches, nameKey } from "./match";
+import { nameKey } from "./match";
 import { boomplaySearchUrl } from "./utils";
 import { GRAMMY_ARTISTS_UNIQUE } from "./grammy-artists";
 import { WORLD_ARTISTS_FLAT } from "./world-artists";
@@ -318,14 +318,18 @@ async function deezerGenres(until: number): Promise<{ id: number; name: string }
 /** Days. The nightly look at an artist is for what they have just put out: their whole catalogue is a look-up away (lib/lookup/artist). */
 const NEW_FOR = 90;
 
-/** What an artist has put out lately. */
-async function newFrom(artistId: number, until: number): Promise<FeedRelease[]> {
+/**
+ * What an artist has put out lately. Deezer's list of somebody's records doesn't
+ * say whose they are, you having asked: without `by` every one of them was
+ * thrown away for having no artist.
+ */
+async function newFrom(artistId: number, by: string, until: number): Promise<FeedRelease[]> {
   const since = new Date(Date.now() - NEW_FOR * 86_400_000).toISOString().slice(0, 10);
   const out: FeedRelease[] = [];
   for (let page = 0; page < 3; page++) {
     const rows = (await deezer<Albums>(`artist/${artistId}/albums?limit=100&index=${page * 100}`, until))?.data ?? [];
     for (const a of rows) {
-      const r = mapDeezer(a, null);
+      const r = mapDeezer({ ...a, artist: { name: by } }, null);
       if (r && !r._noDate && r.release_date >= since) out.push(r);
     }
     if (rows.length < 100) break;
@@ -335,12 +339,12 @@ async function newFrom(artistId: number, until: number): Promise<FeedRelease[]> 
 
 /** The leading artists in every genre. */
 async function fromGenreArtists(until: number): Promise<Release[]> {
-  const artistIds = new Set<number>();
+  const artists = new Map<number, string>();
   await each(await deezerGenres(until), 6, until, async (g) => {
-    for (const a of (await deezer<{ data?: { id?: number }[] }>(`chart/${g.id}/artists?limit=50`, until))?.data ?? []) if (a.id) artistIds.add(a.id);
+    for (const a of (await deezer<{ data?: { id?: number; name?: string }[] }>(`chart/${g.id}/artists?limit=50`, until))?.data ?? []) if (a.id && a.name) artists.set(a.id, a.name);
   });
   const out: Release[] = [];
-  await each(fromToday([...artistIds]), 6, until, async (id) => void out.push(...(await newFrom(id, until))));
+  await each(fromToday([...artists]), 6, until, async ([id, name]) => void out.push(...(await newFrom(id, name, until))));
   return out;
 }
 
@@ -348,12 +352,12 @@ async function fromGenreArtists(until: number): Promise<Release[]> {
  * Artists by name: resolved to Deezer's own artist first, so that what comes
  * back is theirs and not whatever has a title like it.
  */
-async function fromNames(names: readonly string[], until: number): Promise<Release[]> {
-  const out: Release[] = [];
+async function fromNames(names: readonly string[], until: number): Promise<FeedRelease[]> {
+  const out: FeedRelease[] = [];
   await each(fromToday(names), 6, until, async (name) => {
     const hit = (await deezer<{ data?: { id?: number; name?: string }[] }>(`search/artist?q=${encodeURIComponent(name)}&limit=1`, until))?.data?.[0];
     // Guard against a loose match ("Queen" → "Queen Naija").
-    if (hit?.id && nameKey(hit.name ?? "") === nameKey(name)) out.push(...(await newFrom(hit.id, until)));
+    if (hit?.id && hit.name && nameKey(hit.name) === nameKey(name)) out.push(...(await newFrom(hit.id, hit.name, until)));
   });
   return out;
 }
@@ -382,23 +386,26 @@ const AFRICA_ARTISTS = [
   "Youssou N'Dour", "Salif Keita", "Diamond Platnumz", "Sauti Sol",
 ];
 
-/** Search a fixed artist list for their best known records. */
-async function searchArtistList(names: string[], until: number, transform?: (r: FeedRelease) => void): Promise<Release[]> {
-  const out: Release[] = [];
+/**
+ * A fixed list of artists: their best known records, and with minutes to spare
+ * their new ones. By name alone, and only what is by them: Deezer's album search
+ * doesn't know `artist:"…"`, and takes it for a word. Asked that way it brought
+ * back Con Artist, Chadd The Artist and Artist Number 5, night after night.
+ */
+async function searchArtistList(names: string[], until: number, deep: boolean): Promise<FeedRelease[]> {
+  const out: FeedRelease[] = [];
   await each(fromToday(names), 4, until, async (name) => {
-    for (const a of (await deezer<Albums>(`search/album?q=${encodeURIComponent(`artist:"${name}"`)}&limit=40&order=RANKING`, until))?.data ?? []) {
-      const r = mapDeezer(a, null);
-      if (r) {
-        transform?.(r);
-        out.push(r);
-      }
+    for (const a of (await deezer<Albums>(`search/album?q=${encodeURIComponent(name)}&limit=40&order=RANKING`, until))?.data ?? []) {
+      const r = nameKey(a.artist?.name ?? "") === nameKey(name) && mapDeezer(a, null);
+      if (r) out.push(r);
     }
   });
+  if (deep) out.push(...(await fromNames(names, until)));
   return out;
 }
 
-async function fromAfrica(until: number): Promise<Release[]> {
-  return searchArtistList(AFRICA_ARTISTS, until);
+async function fromAfrica(until: number, deep: boolean): Promise<Release[]> {
+  return searchArtistList(AFRICA_ARTISTS, until, deep);
 }
 
 // ── Source 1d: Gospel & worship (global + South African) ─────────────
@@ -420,23 +427,11 @@ const GOSPEL_ARTISTS = [
   "Zaza", "Lebo Sekgobela", "Women In Praise", "Ncandweni Christ Ambassadors",
 ];
 
-async function fromGospel(until: number): Promise<Release[]> {
-  return searchArtistList(GOSPEL_ARTISTS, until, (r) => {
-    r.genre = "Gospel";
-    r.tags = ["gospel"];
-    // Mood is deliberately NOT forced. Blanket-tagging the entire gospel
-    // sweep "euphoric" meant every one of these records scored a mood hit
-    // on any request mentioning joy, a party or celebration — which is
-    // exactly how a search for "euphoric house to dance to" came back
-    // full of mislabelled gospel compilations. Gospel spans jubilant
-    // praise and quiet worship; whatever mapDeezer inferred is closer to
-    // the truth than one blanket answer.
-  }).then((rows) =>
-    // Deezer's album search is FUZZY — `artist:"Zaza"` happily returns
-    // house compilations by nobody of the sort. Require the album to
-    // actually be by the artist we asked for.
-    rows.filter((r) => GOSPEL_ARTISTS.some((name) => artistMatches(name, r.artist)))
-  );
+async function fromGospel(until: number, deep: boolean): Promise<Release[]> {
+  // The mood is deliberately NOT forced. Tagging the whole list "euphoric" had
+  // a search for euphoric house to dance to come back full of gospel, and
+  // gospel is quiet worship as often as it is jubilant praise.
+  return (await searchArtistList(GOSPEL_ARTISTS, until, deep)).map((r) => ({ ...r, genre: "Gospel", tags: ["gospel"] }));
 }
 
 // ── Source 2: Apple most-played albums + songs (current, popular) ────
@@ -513,8 +508,8 @@ export async function getLiveFeed({ minutes = 0 }: { minutes?: number } = {}): P
     fromDeezer(until),
     fromApple(),
     fromDeezerGenres(until, deep),
-    fromGospel(until),
-    fromAfrica(until),
+    fromGospel(until, deep),
+    fromAfrica(until, deep),
     deep ? fromGenreArtists(until) : [],
     deep ? fromNames(GRAMMY_ARTISTS_UNIQUE, until) : [],
     deep ? fromNames(WORLD_ARTISTS_FLAT, until) : [],

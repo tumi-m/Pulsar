@@ -16,7 +16,7 @@
  */
 
 import { getLiveFeed } from "../lib/feed";
-import { saveRelease, supabaseAdmin } from "../lib/supabase";
+import { supabase, saveRelease, supabaseAdmin } from "../lib/supabase";
 import { writeNotes } from "./notes";
 import { config } from "./env";
 
@@ -40,6 +40,14 @@ export async function lookOnly(minutes: number): Promise<void> {
   console.log(`${feed.length} releases. The newest, and some from further down:`);
   const from = Math.max(1, Math.floor(feed.length / 25));
   for (const r of [...feed.slice(0, 15), ...feed.slice(15).filter((_, i) => i % from === 0)]) console.log(`   ${r.release_date}  ${r.artist}, ${r.title} (${r.type}${r.genre ? `, ${r.genre}` : ""})`);
+  // For months one of the lists was searched with the word "artist" in the
+  // question, and got what has it in its name (lib/feed). How much of that is kept.
+  const count = async (strays: boolean) => {
+    const all = supabase.from("releases").select("id", { count: "exact", head: true });
+    const { count: n, error } = await (strays ? all.or("artist.ilike.%artist%,title.ilike.%artist%").not("artist", "ilike", "various artists") : all);
+    return error ? `(${error.message})` : n;
+  };
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL) console.log(`The archive holds ${await count(false)}, and ${await count(true)} of them have "artist" in the name.`);
 }
 
 /** `minutes`: how long the feed may take over its long lists (lib/feed). None, where there are only seconds. */

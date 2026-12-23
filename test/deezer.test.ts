@@ -70,14 +70,21 @@ describe("asking Deezer a great deal", () => {
 
 describe("the feed", () => {
   const day = (ago: number) => new Date(Date.now() - ago * DAY).toISOString().slice(0, 10);
-  const album = (id: number, artist: string, ago: number) => ({ id, title: `Record ${id}`, artist: { name: artist }, cover_xl: "https://ex/a.jpg", release_date: day(ago) });
+  const album = (id: number, ago: number, by?: string) => ({ id, title: `Record ${id}`, ...(by ? { artist: { name: by } } : {}), cover_xl: "https://ex/a.jpg", release_date: day(ago) });
   const world = (path: string) => {
     if (path.startsWith("/genre")) return { data: [{ id: 0, name: "All" }, { id: 7, name: "Jazz" }] };
     const name = path.startsWith("/search/artist") && new URLSearchParams(path.split("?")[1]).get("q");
     if (name) return { data: [{ id: 1_000 + GRAMMY_ARTISTS_UNIQUE.indexOf(name), name }] };
+    if (path.startsWith("/chart/7/artists")) return { data: [{ id: 5, name: "Charted Trio" }] };
     const id = Number(/^\/artist\/(\d+)\/albums/.exec(path)?.[1]);
-    // One new, and one from long ago.
-    if (id) return { data: [album(id * 10, GRAMMY_ARTISTS_UNIQUE[id - 1_000] ?? "Somebody", 12), album(id * 10 + 1, GRAMMY_ARTISTS_UNIQUE[id - 1_000] ?? "Somebody", 4_000)] };
+    // One new, and one from long ago. Whose they are it doesn't say.
+    if (id) return { data: [album(id * 10, 12), album(id * 10 + 1, 4_000)] };
+    // Words, wherever they are. It knows nothing of fields.
+    const words = path.startsWith("/search/album") && new URLSearchParams(path.split("?")[1]).get("q");
+    if (words) {
+      const who = words.replace(/artist:|"/g, "");
+      return { data: [...(words.includes("artist") ? [album(1, 1, "Chadd The Artist")] : []), album(900_000 + words.length * 1_000 + who.charCodeAt(0), 30, who), album(2, 30, `${who} Tribute Band`)] };
+    }
     return null;
   };
 
@@ -86,6 +93,7 @@ describe("the feed", () => {
     const { got, ms } = await timed(() => getLiveFeed({ minutes: 9 }), 15 * 60_000);
     const artists = new Set(got.map((r) => r.artist));
     expect(GRAMMY_ARTISTS_UNIQUE.filter((n) => !artists.has(n))).toEqual([]);
+    expect(artists.has("Charted Trio")).toBe(true);
     expect(got.every((r) => r.release_date >= day(90))).toBe(true);
     expect(turnedAway).toBe(0);
     expect(ms).toBeLessThan(9 * 60_000);
@@ -96,9 +104,12 @@ describe("the feed", () => {
     const asked: string[] = [];
     const was = globalThis.fetch;
     vi.stubGlobal("fetch", (u: string) => (asked.push(String(u)), was(u)));
-    const { ms } = await timed(() => getLiveFeed(), 60_000);
+    const { got, ms } = await timed(() => getLiveFeed(), 60_000);
     expect(ms).toBeLessThanOrEqual(10_000);
     expect(asked.some((u) => u.includes("search/artist"))).toBe(false);
+    // The African and gospel lists by name, and nobody who only has a word in common.
+    expect(got.length).toBeGreaterThan(3);
+    expect(got.filter((r) => /artist|tribute/i.test(r.artist))).toEqual([]);
     expect(turnedAway).toBe(0);
   });
 });

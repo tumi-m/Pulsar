@@ -83,12 +83,16 @@ every revalidation. No API key required.
 To persist and grow the catalog in Supabase, run the daily ingest:
 
 ```bash
-npm run ingest      # pulls new releases from the free Apple feed → Supabase
+npm run ingest                  # pulls new releases from Apple and Deezer → Supabase
+npm run ingest -- --look 9      # says what nine minutes of looking finds, and saves nothing
 ```
 
 The ingest job:
-1. Fetches the most-recent albums + songs from Apple's RSS feeds (no key)
-2. Enriches each with hi-res artwork, genre, release date
+1. Fetches this week's records and the charts from Apple and Deezer (no key),
+   then spends up to nine minutes asking Deezer what every artist on its long
+   lists has put out in the last ninety days. Deezer takes fifty questions in
+   five seconds from one address, so they go through one queue (`lib/deezer.ts`)
+2. Fills in genre and real release date where they were missing
 3. Builds five streaming links (real Apple Music URL + search deep-links
    for Spotify, Tidal, SoundCloud, YouTube Music)
 4. Upserts into Supabase (deduped by artist + title)
