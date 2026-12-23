@@ -166,6 +166,8 @@ type Db = ReturnType<typeof supabaseAdmin>;
 
 interface Stored {
   id: string;
+  artist?: string;
+  title?: string;
   tags?: string[] | null;
   curator_note?: string | null;
 }
@@ -189,17 +191,22 @@ async function writeRow(values: Record<string, unknown>, write: (v: Record<strin
   }
 }
 
-/** The oldest row matching case-insensitively, or null. Errors read as "none". */
+/**
+ * The row this is, or null: spelled the same if there is one, or else the oldest
+ * that differs only in its capitals. A database from before 0003 has both kinds,
+ * and the oldest can't be given a name the other already has. Errors read as "none".
+ */
 async function findExisting(db: Db, release: AgentRelease): Promise<Stored | null> {
   const { data, error } = await db
     .from("releases")
-    .select("id,tags,curator_note")
+    .select("id,artist,title,tags,curator_note")
     .ilike("artist", release.artist)
     .ilike("title", release.title)
     .order("created_at", { ascending: true })
-    .limit(1);
+    .limit(8);
   if (error) return null;
-  return (data as Stored[] | null)?.[0] ?? null;
+  const rows = (data as Stored[] | null) ?? [];
+  return rows.find((r) => r.artist === release.artist && r.title === release.title) ?? rows[0] ?? null;
 }
 
 /**

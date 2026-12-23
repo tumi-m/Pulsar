@@ -32,7 +32,7 @@ function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row; absent?: string[] 
         const hit = rows
           .filter((r) => filters.every(([c, v]) => lower(String(r[c as keyof Row] ?? "")) === lower(v)))
           .sort((a, b) => a.created_at.localeCompare(b.created_at));
-        return { data: hit.slice(0, 1).map((r) => ({ id: r.id, tags: r.tags, curator_note: r.curator_note })), error: null };
+        return { data: hit.map((r) => ({ id: r.id, artist: r.artist, title: r.title, tags: r.tags, curator_note: r.curator_note })), error: null };
       },
       upsert: (_payload: unknown, o: unknown) => {
         q.op = "upsert";
@@ -65,6 +65,10 @@ function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row; absent?: string[] 
         }
         if (q.op === "update") {
           const row = rows.find((r) => r.id === q.id);
+          const p = q.payload as { artist: string; title: string };
+          // The constraint a database has from before 0003: spelled the same, capitals and all.
+          if (rows.some((r) => r.id !== q.id && r.artist === p.artist && r.title === p.title))
+            return { data: null, error: { code: "23505", message: 'duplicate key value violates unique constraint "releases_artist_title_key"' } };
           return { data: { ...row, ...(q.payload as object) }, error: null };
         }
         return { data: null, error: { message: "unexpected" } };
@@ -105,6 +109,14 @@ describe("saveRelease on the post-0003 schema", () => {
     expect(saved.id).toBe("old");
     expect(rows).toHaveLength(1);
     expect(calls).toEqual(["find", "update"]);
+  });
+
+  it("goes to the one spelled the same when the archive has it in both spellings", async () => {
+    const { db } = fakeDb([
+      { id: "old", artist: "Burial", title: "UNTRUE", created_at: "2020-01-01" },
+      { id: "same", artist: "Burial", title: "Untrue", created_at: "2024-01-01" },
+    ]);
+    expect((await saveRelease(release, db)).id).toBe("same");
   });
 
   it("recovers when a concurrent writer wins the race between lookup and insert", async () => {
