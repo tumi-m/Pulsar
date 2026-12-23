@@ -4,7 +4,7 @@ import { _resetMeter } from "@/lib/ai/meter";
 import { CATALOG } from "@/lib/catalog";
 import type { LinerEvent, LinerNotes as Notes } from "@/lib/liner/types";
 import { _forgetLiner } from "@/lib/liner/useLiner";
-import { borrowed, readLiner, sentences, strayNames, strayYears, theRecord } from "@/lib/liner/write";
+import { borrowed, falling, readLiner, sentences, strayNames, strayYears, theRecord } from "@/lib/liner/write";
 import { shelfFor } from "@/lib/shelf-near";
 import type { Release } from "@/lib/types";
 
@@ -72,6 +72,14 @@ describe("reading a page", () => {
     const said = "Zombie, out 1976. Fela Kuti recorded it with Tony Allen in Lagos.";
     expect(strayYears("Made in 1976, raided in 1977, an album for the 1970s.", said)).toEqual(["1977"]);
     expect(strayNames("Horns first. Then Tony Allen's drums, and somebody like Ginger Baker, in Lagos. It ends.", said)).toEqual(["Ginger Baker"]);
+  });
+
+  it("lets a line go when the one it leaned on has gone, and no other", () => {
+    const page = ["He spent the year on the road.", "Those shows made the next one hard to plan.", "But the band got better.", "It was cut in Tokyo.", "Those rooms are gone."];
+    expect([...falling(page, new Set([0]))]).toEqual([0, 1, 2]);
+    expect([...falling(page, new Set([2]))]).toEqual([2]);
+    expect([...falling(page, new Set())]).toEqual([]);
+    expect([...falling(["Gone.", "This is the first of them.", "That was that."], new Set([0]))]).toEqual([0]);
   });
 
   it("takes the dashes out", () => {

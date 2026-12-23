@@ -228,6 +228,14 @@ export function strayNames(page: string, said: string): string[] {
   return [...new Set([...page.matchAll(NAME)].map((m) => m[0].replace(/['’]s$|[.'’-]+$/g, "")))].filter((n) => n.length > 2 && !known.includes(` ${wordsOf(n)} `) && !known.includes(` ${wordsOf(n)}s `));
 }
 
+const LEANS = /^["“'(]*(?:Those|These|Such|Both|But|And|Also|Instead|Then|So|However|Meanwhile|Another|The (?:two|pair|same|latter|former|others?)|(?:That|This) (?!is\b|was\b|record\b|album\b|song\b))/;
+/** Which lines go when some are struck: those, and any that begins by leaning on one that has gone. */
+export function falling(paragraph: readonly string[], struck: ReadonlySet<number>): Set<number> {
+  const gone = new Set(struck);
+  paragraph.forEach((s, i) => i > 0 && gone.has(i - 1) && LEANS.test(s) && gone.add(i));
+  return gone;
+}
+
 export interface Struck {
   /** The page with its doubtful lines gone. */
   page: Draft;
@@ -275,6 +283,9 @@ async function strike(facts: Facts, draft: Draft, signal?: AbortSignal, quick = 
     const [year] = strayYears(l, facts.said);
     if (year) out.set(i, `${year} isn't in what is known`);
   });
+  for (const p of page) {
+    for (const i of falling(p.map((n) => lines[n]), new Set(p.flatMap((n, i) => (out.has(n) ? [i] : []))))) if (!out.has(p[i])) out.set(p[i], "it leaned on the line before");
+  }
   return {
     page: {
       ...draft,
