@@ -45,6 +45,8 @@ export interface Release {
   label?: string | null;
   /** Extracted credit list. Not persisted by the legacy ingest path. */
   credits?: import("./credits").Credit[];
+  /** For one song of a record: the record's title, whose sleeve it comes in. */
+  sleeve_title?: string;
   /** Title with credit fragments stripped — use for display and dedupe. */
   clean_title?: string;
 }

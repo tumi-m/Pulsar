@@ -28,6 +28,7 @@ import { LG_QUERY, useMediaQuery } from "@/lib/useMediaQuery";
 import { DUR, SPRING, fadeUp, useReducedMotion } from "@/lib/motion";
 import { emit, request } from "@/lib/events";
 import { lazyPanel } from "@/lib/lazyPanel";
+import { useSong } from "@/lib/heard";
 import { useAtHome } from "@/lib/useAtHome";
 import { baseId } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
@@ -321,7 +322,7 @@ export function NowPlayingBar() {
                   exit="exit"
                   className="np-menu absolute bottom-full left-0 mb-2.5 max-h-[calc(100dvh-var(--player-h,0px)-72px)] w-[min(100%,330px)] overflow-y-auto overscroll-contain"
                 >
-                  <MenuHeader queue={queue} current={current} />
+                  <MenuHeader queue={queue} current={current} service={Boolean(service)} />
 
                   {queue?.canNext && (
                     <MenuRow
@@ -667,8 +668,10 @@ function SourceKey({ service }: { service: ServiceId | null }) {
 /** The lists name themselves in capitals (they used to be printed on an LCD); a crate keeps the name it was given. */
 const said = (label: string) => (label === label.toUpperCase() ? label.charAt(0) + label.slice(1).toLowerCase() : label);
 
-function MenuHeader({ queue, current }: { queue: QueueInfo | null; current: Release }) {
+function MenuHeader({ queue, current, service }: { queue: QueueInfo | null; current: Release; service: boolean }) {
   const station = useStation();
+  const heard = useSong(current.id);
+  const song = service || current.type === "single" ? null : heard;
   if (queue?.source === "station") {
     const why = station.why[current.id];
     return (
@@ -682,8 +685,8 @@ function MenuHeader({ queue, current }: { queue: QueueInfo | null; current: Rele
       </div>
     );
   }
-  return (
-    <p className="truncate px-5 pb-1.5 pt-4 text-[13px] text-ink/65">
+  const place = (
+    <p className={`truncate text-[13px] text-ink/65 ${song ? "" : "px-5 pb-1.5 pt-4"}`}>
       {queue ? (
         <>
           {said(queue.label)} · {queue.pos} of {queue.len}
@@ -692,6 +695,14 @@ function MenuHeader({ queue, current }: { queue: QueueInfo | null; current: Rele
         "Preview"
       )}
     </p>
+  );
+  if (!song) return place;
+  return (
+    <div className="px-5 pb-2 pt-4">
+      {place}
+      <p className="mt-1 text-[15px] leading-snug text-ink">{song.title}</p>
+      {song.hear && <p className="mt-0.5 text-pretty text-[14px] leading-snug text-ink/75">{song.hear}</p>}
+    </div>
   );
 }
 

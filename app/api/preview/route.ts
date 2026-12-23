@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
+import { listenFor } from "@/lib/liner/book";
 import { answerOf, eitherOf } from "@/lib/lookup/either";
+import { songTitle } from "@/lib/lookup/songs";
+import { nameKey } from "@/lib/match";
 import { guard } from "@/lib/rate-limit";
 import { isCompilation, pickPreview, previewCaching, previewGoodFor } from "@/lib/preview-match";
 
@@ -118,5 +121,8 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  return NextResponse.json(preview, { headers: previewCaching(preview.goodFor) });
+  // Asked for a record, it plays one song of it: say which, unless that is what was asked for.
+  const song = songTitle(preview.track);
+  const hear = (await listenFor(artist, title))(song);
+  return NextResponse.json({ ...preview, ...(hear || nameKey(song) !== nameKey(title) ? { song, hear } : {}) }, { headers: previewCaching(preview.goodFor) });
 }

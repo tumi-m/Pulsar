@@ -46,6 +46,7 @@ import type { SessionActions } from "@/lib/mediaSession";
 import { listeningWith, serviceLabel, setConnect, useConnect, type ServiceId } from "@/lib/connect/store";
 import type { ListenEngine } from "@/lib/connect/types";
 import { WAIT, isOffline } from "@/lib/net";
+import { heard, songOf } from "@/lib/heard";
 import { cachePreview, forgetPreview, getCachedPreview, pendingPreview, prefetchPreview, previewLookupUrl } from "@/lib/previewCache";
 
 /** lib/mediaSession, loaded the first time something plays — the home page doesn't pay for it. */
@@ -850,7 +851,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           // 404 is an answer. Anything else is not having got one.
           if (res.status === 404) why = "none";
           if (!res.ok) throw new Error("no preview");
-          previewUrl = (await res.json()).previewUrl;
+          const found = await res.json();
+          previewUrl = found.previewUrl;
+          heard(release.id, found);
           if (!previewUrl) why = "none";
         }
         clearTimeout(patience);
@@ -1607,7 +1610,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     void loadMediaSession()
       .then((ms) => {
         if (!live) return; // a newer state is syncing
-        ms.syncMediaSession(state, sessionActions);
+        // By now the look-up has said which song it is. A service plays the record from the top.
+        ms.syncMediaSession({ ...state, song: engineRef.current ? null : songOf(current?.id) }, sessionActions);
         const audio = audioRef.current;
         const pos = engineRef.current?.position();
         if (pos) ms.setMediaPosition({ currentTime: pos.at, duration: pos.duration, playbackRate: 1 });

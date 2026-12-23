@@ -7,6 +7,8 @@ import { Artwork } from "@/components/Artwork";
 import { CrateIcon } from "@/components/CrateIcon";
 import { usePlayerActions, usePlayerState, useTransport } from "@/components/player/PlayerProvider";
 import type { Clip } from "@/lib/clips/feed";
+import { useSong, type Heard } from "@/lib/heard";
+import { lower } from "@/lib/lower";
 import { lineAt, linesOf, openingOf } from "@/lib/clips/lines";
 import { toggleFavorite, togglePlaylist } from "@/lib/collection";
 import { formatTimecode } from "@/lib/samples-media";
@@ -42,9 +44,9 @@ interface Props {
 
 const yearOf = (r: Release) => (r.release_date.startsWith("1900") ? null : r.release_date.slice(0, 4));
 
-/** What a clip says as it plays. */
-function wordsFor(clip: Clip, half: number): string[] {
-  if (clip.kind !== "flip") return linesOf(clip.release.curator_note);
+/** What a clip says as it plays: about the record, and then about the song of it that is on. */
+function wordsFor(clip: Clip, half: number, song: Heard | null): string[] {
+  if (clip.kind !== "flip") return [...linesOf(clip.release.curator_note), ...(song?.hear ? linesOf(`${song.title}: ${lower(song.hear)}`, 3) : [])];
   if (half === 0) {
     const y = yearOf(clip.source);
     const at = clip.at?.[1];
@@ -62,6 +64,9 @@ export function ClipView(props: Props) {
   const [answer, setAnswer] = useState<string | null>(null);
   const [hearts, setHearts] = useState<{ id: number; x: number; y: number; tilt: number }[]>([]);
   const secret = clip.kind === "guess" && !answer;
+  const known = useSong(clip.release.id);
+  const { service } = usePlayerState();
+  const song = mine && !service && clip.release.type !== "single" ? known : null;
   const [reading, setReading] = useState(false);
 
   const love = (at?: { x: number; y: number }) => {
@@ -109,11 +114,14 @@ export function ClipView(props: Props) {
                       <ArrowUpRight size={22} strokeWidth={1.5} className="inline-block align-[-0.1em]" aria-hidden />
                     </Link>
                   </h2>
-                  <p>{[clip.release.artist, yearOf(clip.release)].filter(Boolean).join(", ")}</p>
+                  <p>
+                    {[clip.release.artist, yearOf(clip.release)].filter(Boolean).join(", ")}
+                    {song && <span className="clip-song">, playing {song.title}</span>}
+                  </p>
                 </div>
               )}
               <Captions
-                lines={wordsFor(clip, half)}
+                lines={wordsFor(clip, half, song)}
                 {...props}
                 full={clip.kind === "flip" ? clip.note : clip.release.curator_note}
                 reading={reading}

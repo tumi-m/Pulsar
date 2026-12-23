@@ -217,7 +217,7 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
           live one is up, there is nothing under it to dress. */}
       <span className="hero-label" data-turning={playing || undefined}>
         <span className="hero-label-face">
-          <Artwork src={centre.artwork_url} artist={centre.artist} title={centre.title} genre={centre.genre} sizes="420px" />
+          <Artwork src={centre.artwork_url} artist={centre.artist} title={centre.sleeve_title ?? centre.title} genre={centre.genre} sizes="420px" />
         </span>
         <span className="hero-label-hole" />
       </span>

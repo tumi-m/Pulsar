@@ -149,6 +149,17 @@ USB stick. `components/PhysicalMedia.tsx` places it, `.slip` in
 `app/styles/tiles.css` moves it, and `npm run motion:objects` photographs the
 objects into `public/objects`.
 
+## Which song
+
+Press a record and a preview of one song of it plays. The look-up knows which
+(`song` from `/api/preview`, kept by `lib/heard.ts`), so everything that shows the
+record says so: "Billie Eilish, playing LUNCH" on the bar and under a clip, the
+song first where a phone cuts the line short, the song itself on the lock screen,
+and its row lit in the track list. With a service connected it is the whole
+record from the top, and none of this is said. `hear` is the line about that song
+from the back of the sleeve; it closes a clip and sits under the song in the
+track list.
+
 ## Clips
 
 `/clips` is one record at a time, a few seconds each, a swipe apart.

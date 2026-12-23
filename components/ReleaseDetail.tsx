@@ -20,6 +20,7 @@ import {
 import type { Release } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
+import { useSong } from "@/lib/heard";
 import { useTrackState } from "@/lib/playerStore";
 import type { TrackSamples } from "@/lib/albumSamples";
 import { useSheetModule, type SheetModule } from "@/lib/useSheetModule";
@@ -100,6 +101,8 @@ interface Track {
   title: string;
   durationMs: number;
   previewUrl: string | null;
+  /** What to listen for in it, from the back of the sleeve. */
+  hear?: string;
 }
 
 interface ReleaseDetailProps {
@@ -127,6 +130,7 @@ const trackDisplay = (release: Release, track: Track): Release => ({
   ...release,
   id: `${release.id}#${track.number}`,
   title: track.title,
+  sleeve_title: release.title,
 });
 
 // ── Sample lookups (WhoSampled-style) ──────────────────────────
@@ -208,11 +212,14 @@ function TrackRow({
   // This row's own state, by its exact id: a skip re-renders the row it left
   // and the row it lands on, and nothing else in the sheet.
   const state = useTrackState(display.id, { exact: true });
-  const isThis = state !== null;
-  const playingThis = state === "playing";
+  // Or the record was pressed as a whole, and this is the song it is playing.
+  const whole = useTrackState(release.id, { exact: true });
+  const chosen = useSong(release.id)?.track === track.title ? whole : null;
+  const isThis = state !== null || chosen !== null;
+  const playingThis = state === "playing" || chosen === "playing";
   return (
     <div
-      className={`group flex min-h-11 items-center gap-3 rounded-2xl px-2.5 transition-colors duration-fast ${
+      className={`group flex min-h-11 flex-wrap content-center items-center gap-x-3 gap-y-0.5 rounded-2xl px-2.5 transition-colors duration-fast ${track.hear ? "py-2.5" : ""} ${
         isThis ? "bg-white/[0.08]" : "hover:bg-white/[0.05]"
       }`}
     >
@@ -239,7 +246,7 @@ function TrackRow({
         </span>
       </button>
 
-      <span className={`flex-1 truncate text-[15px] font-medium ${isThis ? "text-peach" : track.previewUrl ? "text-ink" : "text-ink/65"}`}>{track.title}</span>
+      <span className={`min-w-0 flex-1 truncate text-[15px] font-medium ${isThis ? "text-peach" : track.previewUrl ? "text-ink" : "text-ink/65"}`}>{track.title}</span>
 
       {/* Sample indicator — only when a song actually has a documented sample */}
       {samples && samples.length > 0 && (
@@ -268,6 +275,9 @@ function TrackRow({
       </button>
 
       <span className="w-10 flex-shrink-0 text-right font-mono text-[13px] text-ink/70">{fmtDur(track.durationMs)}</span>
+
+      {/* Under all of it, so that a phone gives it the width of the row. */}
+      {track.hear && <p className="basis-full text-pretty pl-9 pr-1 text-[13.5px] leading-snug text-ink/70">{track.hear}</p>}
     </div>
   );
 }

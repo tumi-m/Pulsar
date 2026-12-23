@@ -100,6 +100,7 @@ vi.mock("@/components/VisualCanvas", () => ({
 }));
 
 import { TransportKeys, type TransportVariant } from "@/components/player/TransportKeys";
+import { heard } from "@/lib/heard";
 import { NowPlayingTitle, announcementFor, swapDirFor } from "@/components/player/NowPlayingTitle";
 import { NowPlayingBar } from "@/components/player/NowPlayingBar";
 import { MiniPlayer } from "@/components/player/MiniPlayer";
@@ -316,6 +317,21 @@ describe("NowPlayingTitle", () => {
     render(<NowPlayingTitle />);
     expect(screen.getByText("Couldn’t load this preview")).toBeInTheDocument();
     expect(screen.queryByText("Artist a")).toBeNull();
+  });
+
+  it("says which song of a record is playing, first on a phone, and not when a service has the whole record", () => {
+    heard("whole", { song: "Lunch", track: "Lunch" });
+    const second = (marks: boolean, over: object = {}) => {
+      state = { ...base, current: { ...rel("whole"), type: "album" }, ...over };
+      const { container, unmount } = render(<NowPlayingTitle marks={marks} announce={false} />);
+      const said = container.textContent;
+      unmount();
+      return said;
+    };
+    expect(second(false)).toContain("Artist whole, playing Lunch");
+    expect(second(true)).toContain("Lunch, Artist whole");
+    expect(second(false, { service: "spotify" })).not.toContain("Lunch");
+    expect(second(false, { current: { ...rel("whole"), type: "single" } })).not.toContain("Lunch");
   });
 
   it("shows the skip note while next passes over records with no preview", () => {

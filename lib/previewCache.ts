@@ -13,6 +13,7 @@
  * in flight is shared (`pendingPreview`), so a press never asks twice.
  */
 
+import { heard } from "./heard";
 import { WAIT, within } from "./net";
 import type { Release } from "./types";
 
@@ -86,6 +87,7 @@ export function prefetchPreview(
     .then((data: { previewUrl?: string | null } | null) => {
       const url = data?.previewUrl ?? null;
       if (url) cachePreview(r.id, url);
+      heard(r.id, data);
       return url;
     })
     .catch(() => null)

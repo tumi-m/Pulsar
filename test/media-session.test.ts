@@ -159,6 +159,13 @@ describe("syncMediaSession", () => {
     expect(artworkFor(r("3", "T", { artwork_url: "" }))[0].src).toMatch(/^\/api\/artwork\?artist=/);
   });
 
+  it("a record's preview is the song it is of, off that record", () => {
+    syncMediaSession({ current: r("1", "Mezzanine"), playing: true, queue: info(), song: { title: "Angel" } }, actions());
+    expect(s.session.metadata).toMatchObject({ title: "Angel", album: "Mezzanine" });
+    // A song off a track list with no picture of its own is in the record's sleeve.
+    expect(artworkFor({ artist: "A", title: "Song", sleeve_title: "Record", artwork_url: "" })[0].src).toContain("title=Record");
+  });
+
   it("doesn't rebuild the metadata (and refetch the artwork) when only play state changes", () => {
     syncMediaSession({ current: r("1"), playing: true, queue: info() }, actions());
     const m = s.session.metadata;

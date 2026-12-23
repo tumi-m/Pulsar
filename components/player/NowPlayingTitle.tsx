@@ -7,6 +7,8 @@ import { Disc } from "./Disc";
 import { RadioTower, Shuffle } from "lucide-react";
 import { usePlayerActions, usePlayerState, useTransport, type PlayerState } from "./PlayerProvider";
 import { TransportKeys } from "./TransportKeys";
+import { useSong } from "@/lib/heard";
+import { lower } from "@/lib/lower";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
 import { useStation } from "@/lib/station/store";
 
@@ -42,9 +44,6 @@ export function announcementFor(s: Pick<PlayerState, "current" | "lastMove">): s
   const moved = s.lastMove === "next" || s.lastMove === "prev" || s.lastMove === "auto";
   return moved && s.current ? `Now playing ${s.current.title} by ${s.current.artist}` : "";
 }
-
-/** Carrying on from the artist's name: "Brushed drums" is a sentence's middle now, "DJ Premier" and "I" aren't. */
-export const lower = (s: string) => (/^[A-Z][a-z]/.test(s) && !/^\S+(?:['’]s)?\s+[A-Z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
 /** No travel and no fade: a tab nobody is looking at swaps instantly. */
 const STILL: Variants = {
@@ -85,6 +84,10 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
   // On a station, what this has to do with the one before it.
   const onStation = queue?.source === "station";
   const why = onStation && current ? (station.why[current.id] ?? (station.state === "asking" && !queue.canNext ? "choosing what comes next" : "")) : "";
+
+  // A record was pressed and one song of it is playing: which one.
+  const heard = useSong(current?.id);
+  const song = !why && !state.service && current?.type !== "single" ? heard?.title : undefined;
 
   const move = announcementFor(state);
   const said = move && current && onStation && station.why[current.id] ? `${move}: ${lower(station.why[current.id])}` : move;
@@ -156,7 +159,7 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
               <span className="np-art" data-out={playing || undefined}>
                 <Disc playing={playing} />
                 <span className="np-cover">
-                  <Artwork src={current.artwork_url} artist={current.artist} title={current.title} genre={current.genre} sizes="44px" />
+                  <Artwork src={current.artwork_url} artist={current.artist} title={current.sleeve_title ?? current.title} genre={current.genre} sizes="44px" />
                   {artOverlay}
                 </span>
               </span>
@@ -183,10 +186,13 @@ export const NowPlayingTitle = memo(function NowPlayingTitle({
                     {marks && shuffle && <Shuffle size={13} strokeWidth={2.4} className="flex-shrink-0 text-peach" aria-hidden data-np-shuffle />}
                     {onStation && <RadioTower size={13} strokeWidth={2.2} className="flex-shrink-0 text-aqua" aria-hidden />}
                     {/* Keyed: Chrome keeps the name kerned to a comma that has gone, and clips its last letter. */}
-                    <span key={why ? "why" : "name"} className="truncate text-[13px] leading-tight text-ink/75">
+                    <span key={why ? "why" : song ? "song" : "name"} className="truncate text-[13px] leading-tight text-ink/75">
+                      {/* A phone's bar ends soon after a name: the song goes first there, or it is never seen. */}
+                      {song && marks && `${song}, `}
                       {current.artist}
                       {/* A phone has no room for it here: StationWhy says it over the bar. */}
                       {why && (!marks || !station.why[current.id]) && <span className="text-ink/60">, {lower(why)}</span>}
+                      {song && !marks && <span className="text-ink/60">, playing {song}</span>}
                     </span>
                   </span>
                 )}

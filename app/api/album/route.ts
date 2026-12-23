@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { listenFor } from "@/lib/liner/book";
 import { tracklist } from "@/lib/lookup/album";
 import { previewCaching } from "@/lib/preview-match";
 
@@ -9,7 +10,8 @@ export const runtime = "nodejs";
  *
  * Returns the full tracklist for an album via keyless APIs (iTunes lookup
  * primary, Deezer fallback): track number, title, duration, and a
- * same-origin proxied 30s preview URL. Powers the album view.
+ * same-origin proxied 30s preview URL, and what to listen for in it (`hear`) if
+ * the back of the record's sleeve says. Powers the album view.
  */
 
 export async function GET(req: NextRequest) {
@@ -34,8 +36,9 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const line = await listenFor(artist, title);
   return NextResponse.json(
-    { tracks: result.tracks, releaseDate: result.releaseDate },
+    { tracks: result.tracks.map((t) => ({ ...t, hear: line(t.title) })), releaseDate: result.releaseDate },
     { headers: previewCaching(result.goodFor) }
   );
 }

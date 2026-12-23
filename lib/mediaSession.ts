@@ -19,6 +19,8 @@ export interface SessionState {
   queue: QueueInfo | null;
   /** The release a `#n` track display belongs to, when known (its album). */
   record?: Release | null;
+  /** The song a record's preview is of. */
+  song?: { title: string } | null;
 }
 
 export interface SessionActions {
@@ -57,9 +59,9 @@ export function albumFor(current: Release, queue: QueueInfo | null, record?: Rel
  * requests: our own proxy as-is, anything else through the image optimiser
  * (which only serves its configured widths — 640 stands in for 512).
  */
-export function artworkFor(r: Pick<Release, "artwork_url" | "artist" | "title">): MediaImage[] {
+export function artworkFor(r: Pick<Release, "artwork_url" | "artist" | "title" | "sleeve_title">): MediaImage[] {
   const src = r.artwork_url;
-  const proxy = `/api/artwork?artist=${encodeURIComponent(r.artist)}&title=${encodeURIComponent(r.title)}`;
+  const proxy = `/api/artwork?artist=${encodeURIComponent(r.artist)}&title=${encodeURIComponent(r.sleeve_title ?? r.title)}`;
   const at = (w: number) =>
     !src ? proxy : src.startsWith("/api/") ? src : `/_next/image?url=${encodeURIComponent(src)}&w=${w}&q=75`;
   return [
@@ -89,13 +91,15 @@ export function syncMediaSession(state: SessionState, actions: SessionActions): 
     return;
   }
   const ms = navigator.mediaSession;
-  const album = albumFor(current, queue, state.record);
-  const key = [current.id, current.title, current.artist, album, current.artwork_url].join("\n");
+  // A song off a record is that song, and the record is where it is from.
+  const title = state.song?.title ?? current.title;
+  const album = state.song ? current.title : albumFor(current, queue, state.record);
+  const key = [current.id, title, current.artist, album, current.artwork_url].join("\n");
   if (key !== lastMeta) {
     try {
       if (typeof MediaMetadata !== "undefined") {
         ms.metadata = new MediaMetadata({
-          title: current.title,
+          title,
           artist: current.artist,
           album,
           artwork: artworkFor(current),

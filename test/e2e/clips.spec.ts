@@ -8,7 +8,7 @@ const SIZES = [
 
 const open = async (page: Page) => {
   await page.addInitScript(() => localStorage.setItem("pulsar_quiz_skipped", "1"));
-  await page.route("**/api/preview?*", (r) => r.fulfill({ json: { previewUrl: "/sfx/recap-bed.mp3" } }));
+  await page.route("**/api/preview?*", (r) => r.fulfill({ json: { previewUrl: "/sfx/recap-bed.mp3", track: "The One That Is On", song: "The One That Is On", hear: "A bell, late." } }));
   await page.route("**/api/dig", (r) => (r.request().method() === "GET" ? r.fulfill({ json: { on: false } }) : r.fulfill({ body: '{"t":"end","how":"off"}\n' })));
   await page.goto("/clips");
   await expect(page.locator(".clip").first()).toBeVisible();
@@ -35,6 +35,23 @@ for (const { name, viewport } of SIZES) {
       await expect(now(page)).toHaveAttribute("aria-label", first!);
       // Nothing hangs off the side of a phone.
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    });
+
+    test("a clip says which song of the record is playing", async ({ page }) => {
+      await open(page);
+      const name = now(page).locator(".clip-name p");
+      // A record by itself: not one half of a pair, and not a guess.
+      for (let i = 0; i < 8 && !(await name.count()); i++) {
+        await page.keyboard.press("ArrowDown");
+        await page.waitForTimeout(700);
+      }
+      // Being looked at by Playwright counts as a visitor's touch, so it may have
+      // started already, and a press while it is looked up calls it off.
+      await expect(async () => {
+        if (!(await name.innerText()).includes("playing")) await now(page).click({ position: { x: 120, y: 260 } });
+        await expect(name).toContainText("playing", { timeout: 1_500 });
+      }).toPass({ timeout: 12_000 });
+      await expect(name).toContainText(", playing The One That Is On");
     });
 
     test("loving and keeping a record stick", async ({ page }) => {
