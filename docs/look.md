@@ -93,6 +93,10 @@ edge folded round. The ring is where the record has rubbed through. While a page
 is being written the front rocks in somebody's hand; then it goes to edge-on
 and the back comes the rest of the way round.
 
+On a record's own page a back that is already printed is simply there, and turns
+once as it comes up the screen (`Turning` in `LinerSection.tsx`). A plain back has
+no prose: its songs in one column, what is filed beside it in the other.
+
 ## A station
 
 The aerial (`RadioTower`, in aqua) means a station is on. On the bar, the reason
@@ -170,8 +174,9 @@ there.
 - `POST /api/dig` streams one event a line: words, look-ups, records with a reason
   each, things done (`lib/dig/types.ts`). `lib/ai/converse.ts` runs the model:
   look-ups in parallel, pictures, and thinking for "Dig deeper".
-- `lib/dig/tools.ts` is what it can look up and do. It plays, makes crates and
-  opens pages. It deletes nothing, and a crate it makes can be undone.
+- `lib/dig/tools.ts` is what it can look up and do. Asked how a record was made,
+  it reads the record's article and Pulsar's own liner notes first (`read_about`).
+  It plays, makes crates and opens pages. It deletes nothing, and a crate it makes can be undone.
 - With no model, or a busy one, `lib/dig/context.ts` matches by keyword and says so.
 - `request("pulsar-ai-ask", …)` opens it from anywhere, with a question, a record
   or a crate.

@@ -175,6 +175,23 @@ describe("what it can do", () => {
   });
 });
 
+describe("reading up on a record", () => {
+  it("has the article's words, and says when there is nothing to read", async () => {
+    const text = "Bloom is the fourth studio album by American duo Beach House. " + "It was recorded in Texas. ".repeat(400);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => Response.json(String(url).includes("Bloom") || String(url).includes("pageids=7") ? { query: { pages: [{ pageid: 7, title: "Bloom (Beach House album)", extract: text }] } } : {}));
+    const read = digTools(new Numbers(), () => {}).find((t) => t.name === "read_about")!;
+    const use = async (args: unknown) => {
+      const p = read.parse(args);
+      return p.ok ? read.run(p.value as never, { signal: new AbortController().signal }) : p;
+    };
+    const got = (await use({ artist: "Beach House", title: "Bloom" })) as { found: number; article: string };
+    expect(got.found).toBe(1);
+    expect(got.article.length).toBeLessThanOrEqual(7_000);
+    expect(await use({ artist: "Nobody", title: "Nothing" })).toMatchObject({ found: 0 });
+    expect(await use({ title: "Bloom" })).toMatchObject({ ok: false });
+  });
+});
+
 describe("an answer that names records and forgets to show them", () => {
   it("shows the ones it named, in that order", () => {
     const [a, b] = [CATALOG.find((r) => r.title === "Kind of Blue") ?? CATALOG[0], CATALOG[1]];

@@ -138,11 +138,25 @@ hour from one visitor, the songs come off the shelf by genre and mood.
 ### Liner notes
 
 "Turn it over and read the back" (`lib/liner`, `GET /api/liner`) is a page about
-one record, written the first time somebody asks for it and kept for everybody
-after. It is written from what can be looked up (the cover, the track list, the
-sample books, what they made before), and then read again line by line by a
-second pass that can only strike lines out. If nothing is left it says so. A
-visitor can have twelve new ones an hour; those already written don't count.
+one record. It is written from what can be looked up: the record's Wikipedia
+article (`lib/lookup/article.ts`), the cover, the track list, the sample books,
+and what they made before. Code strikes out any year or name that isn't in there
+and any sentence copied from it, a second reading strikes what isn't true, and
+the page goes back once to be mended.
+
+The shop's own records are printed ahead of time: `lib/liner/book.json` is the
+book, and a record in it has its back on its page with nothing to wait for. Any
+other is written the first time somebody asks and kept for everybody after,
+twelve new ones an hour to a visitor. With no model, or nothing certain to say,
+the back is a plain one: its songs, and what is filed beside it.
+
+```bash
+SLEEVES=0-44 npm run -s sleeves > run.log     # by place in the catalogue
+npm run -s sleeves -- --bind run.log          # put what it wrote in the book
+```
+
+The daily workflow prints some when started by hand with `sleeves` filled in. Its
+log is the only place they go: read them, then bind them and commit the book.
 
 ### Sleeve notes
 
@@ -183,7 +197,8 @@ back as it does with no model. Each server counts its own, so that one is a brak
 The real limit is the plan: every few minutes Pulsar asks Ollama how much of the
 session and the week is left (`lib/ai/allowance.ts`), and stops with 3% to go, so
 an account set to buy more by itself isn't made to. Jobs that can wait stop much
-sooner: the sleeve notes at 25%. That needs one of Ollama's plans with a session
+sooner: the sleeve notes at 25%, the printing of backs at 40% of the session or 50%
+of the week. That needs one of Ollama's plans with a session
 and a week; any other is only counted.
 
 ---

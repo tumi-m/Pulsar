@@ -1,8 +1,10 @@
 import type { TalkTool } from "../ai/converse";
 import type { ToolParse } from "../ai/ollama";
 import { namedRecord } from "../clips/feed";
+import { printed } from "../liner/book";
 import { discography } from "../lookup/artist";
 import { tracklist } from "../lookup/album";
+import { articleOn } from "../lookup/article";
 import { namedOutside, wordsOutside } from "../lookup/records";
 import { sampleLinks } from "../lookup/samples";
 import { ROLE_SAID } from "../sample-ref";
@@ -23,6 +25,8 @@ import { DIG_PLACES, type DigEvent, type DigPlace, type DigRecord } from "./type
  */
 
 const MOST = 24;
+/** Letters of an article: the story of a record, and room left to answer in. */
+const READ = 7_000;
 
 const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const ok = <T>(value: T): ToolParse<T> => ({ ok: true, value });
@@ -227,6 +231,23 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void) {
         const year = got.releaseDate?.slice(0, 4);
         const songs = got.tracks.slice(0, 40).map((t) => `${numbers.add(namedRecord(artist, t.title, year))}|${line(t.title, 160)}|${Math.floor(t.durationMs / 60_000)}:${String(Math.floor(t.durationMs / 1000) % 60).padStart(2, "0")}`);
         return { found: songs.length, ...(year ? { year } : {}), songs };
+      },
+    }),
+    tool({
+      name: "read_about",
+      description: "What is known about one record or song: how, when and where it was made, who played on it, what happened to it. From its encyclopedia article and Pulsar's own liner notes.",
+      parameters: { type: "object", required: ["artist", "title"], properties: { artist: { type: "string" }, title: { type: "string" }, song: { type: "boolean", description: "True for a song, left out for an album." } } },
+      doing: ({ title }) => `Reading up on ${title}`,
+      found: anything,
+      parse: (v: unknown) => {
+        const artist = line(obj(v).artist, 120);
+        const title = line(obj(v).title, 160);
+        return artist && title ? ok({ artist, title, song: obj(v).song === true }) : no("artist and title are needed.");
+      },
+      run: async ({ artist, title, song }) => {
+        const [article, sleeve] = await Promise.all([articleOn({ artist, title, song }).catch(() => null), song ? null : printed(artist, title).catch(() => null)]);
+        if (!article && !sleeve) return { found: 0, note: "Nothing was found to read. Say only what you are sure of." };
+        return { found: 1, ...(sleeve ? { liner_notes: sleeve.paragraphs.join("\n") } : {}), ...(article ? { article: article.text.slice(0, READ) } : {}) };
       },
     }),
     tool({
