@@ -81,6 +81,7 @@ describe("reading a page", () => {
 
   it("knows where a sentence ends", () => {
     expect(sentences("It came out on St. Germain, with Dr. Dre, in J. Dilla's 3.5 rooms. “Did it?” It did! And then")).toEqual(["It came out on St. Germain, with Dr. Dre, in J. Dilla's 3.5 rooms.", "“Did it?”", "It did!", "And then"]);
+    expect(sentences("There is “Only Woman D.J. with Degree” on it. That is all.")).toEqual(["There is “Only Woman D.J. with Degree” on it.", "That is all."]);
   });
 });
 

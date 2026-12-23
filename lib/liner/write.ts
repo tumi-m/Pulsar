@@ -83,7 +83,8 @@ THE PAGE. Two or three paragraphs, 120 to 220 words in all. Each does one job:
 - How it sounds, so plainly that somebody who has never heard it nearly has.
 - What went into it: the people, the place, the time, what it is built from.
 - What it did to the music after it, or where it sits among their others.
-Leave out a paragraph you have nothing certain for. One good paragraph is a page.
+Leave out a paragraph you have nothing certain for. One good paragraph is a page. It is prose:
+never a list of its songs, or of everybody who played.
 - If you don't know the record and there is an article, write from the article, and say how
   it sounds only as far as the article does. With no article, write about what you do know:
   the artist, what they made before, who they sit near, the cover, the titles. Never describe
@@ -109,7 +110,8 @@ Leave out a paragraph you have nothing certain for. One good paragraph is a page
   facts. Never say who is in the picture or how they look.
 
 LISTEN FOR. Up to four of its songs, by their titles exactly as listed, and what to listen
-for in each, in fifteen words or fewer. Only if you know the record. Otherwise none.
+for in each, in fifteen words or fewer. Only if you know the record, or the article says what
+is to be heard. Otherwise none.
 
 FILE NEXT TO. Two or three from the list you are given, by number, that somebody who likes
 this one should hear, with why in ten words or fewer.
@@ -165,7 +167,7 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
   if (self) errors.push(`"${self[0]}": the page is about the record, not about you or what you were given.`);
   const rows = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []);
   const listen =
-    knows === "record"
+    knows === "record" || (facts.article && knows)
       ? rows(args.listen).flatMap((l) => {
           const said = line(l.line, 160).replace(/\s*—\s*|\s+–\s+/g, ", ");
           // By the track list's own spelling, or it isn't one of its songs.
@@ -182,7 +184,7 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
   return { ok: true, value: { knows: knows!, paragraphs, listen: once(listen, (l) => l.song).slice(0, 4), next: once(next, (n) => n.release.id).slice(0, 3) } };
 }
 
-const NOT_AN_END = /(?:^|[\s("“])(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|No|Vol|Pt|feat|ft|[A-Z])\.$/;
+const NOT_AN_END = /(?:^|[\s("“])(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|No|Vol|Pt|feat|ft|(?:[A-Z]\.)*[A-Z])\.$/;
 
 /** A paragraph's sentences, with "Dr." and "J. Dilla" left whole. */
 export function sentences(p: string): string[] {
@@ -290,7 +292,9 @@ export class NotWritten extends Error {
   }
 }
 
-const lengthOf = (d: Draft) => d.paragraphs.join(" ").length;
+/** Letters. A page this short had most of it struck. */
+const THIN = 320;
+const lengthOf = (d: Pick<Draft, "paragraphs">) => d.paragraphs.join(" ").length;
 
 const sentBack = (d: Draft, struck: Struck["lines"]) => `You wrote this:
 ${[...d.paragraphs, ...d.listen.map((l) => `${l.song}: ${l.line}`)].join("\n\n")}
@@ -306,7 +310,7 @@ is mentioned by half a name, and nothing leans on a line that is gone. Two parag
  * Null when it was looked at properly and nothing could be said for certain.
  * `twice`: read over by two, for a page that will be kept. Throws NotWritten.
  */
-export async function writeLiner(record: Release, tell: (text: string, struck?: Struck["lines"]) => void, signal?: AbortSignal, twice = false): Promise<LinerNotes | null> {
+export async function writeLiner(record: Release, tell: (text: string, struck?: Struck["lines"]) => void, signal?: AbortSignal, twice = false, oncemore = false): Promise<LinerNotes | null> {
   tell("Reading the sleeve");
   const facts = await gather(record);
   tell(facts.songs.length ? `Going through its ${facts.songs.length} songs` : "Writing");
@@ -340,9 +344,14 @@ export async function writeLiner(record: Release, tell: (text: string, struck?: 
     tell("Putting it right", read.lines);
     const mended = await ask([], `\n\n${sentBack(got.value, read.lines)}`, false, 25_000);
     const again = mended.ok ? await strike(facts, mended.value, signal, !twice) : null;
-    if (again && lengthOf(again.page) >= lengthOf(page) * 0.8) page = again.page;
+    if (again && lengthOf(again.page) >= lengthOf(page) * 0.8) page = { ...again.page, listen: again.page.listen.length ? again.page.listen : page.listen, next: again.page.next.length ? again.page.next : page.next };
   }
   if (twice) page = (await strike(facts, page, signal, true))?.page ?? page;
+  // Next to nothing, about something there is plenty to be read on: once more from the top.
+  if (twice && !oncemore && facts.article && lengthOf(page) < THIN) {
+    const better = await writeLiner(record, tell, signal, true, true).catch(() => null);
+    if (better && lengthOf(better) > lengthOf(page)) return better;
+  }
   if (page.paragraphs.join(" ").length < 60) return null;
   return { ...page, from: facts.from, by: plainName(modelName(aiConfig())), ...(facts.article ? { article: { title: facts.article.title, url: facts.article.url } } : {}) };
 }
