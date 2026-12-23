@@ -11,9 +11,11 @@
  *   SLEEVES_MINUTES      and for how long (300).
  *   SLEEVES_CONCURRENCY  records at once (2). Ollama's Pro plan runs three
  *                        requests at a time, and one is for whoever is on the site.
+ *
+ * It stops with plenty of the plan left (PLENTY), whatever it was asked for.
  */
 import { readFileSync, writeFileSync } from "fs";
-import { balance, shape } from "../lib/ai/allowance";
+import { plentyLeft } from "../lib/ai/allowance";
 import { aiConfigured } from "../lib/ai/config";
 import { soFar } from "../lib/ai/meter";
 import { CATALOG } from "../lib/catalog";
@@ -25,6 +27,10 @@ const BOOK = "lib/liner/book.json";
 const MARK = "SLEEVE ";
 /** Several in a row that fail are no model, or no more allowance. */
 const IN_A_ROW = 6;
+/** Struck lines to print, for judging the judge. */
+const SHOWN = 120;
+/** Per cent of the plan's session and week that is left for everybody else. */
+const PLENTY = [40, 50] as const;
 const inBook = (): Record<string, Printed> => JSON.parse(readFileSync(BOOK, "utf8")) as Record<string, Printed>;
 
 export async function writeSleeves(range: string, minutes: number, atOnce: number): Promise<void> {
@@ -33,16 +39,17 @@ export async function writeSleeves(range: string, minutes: number, atOnce: numbe
   const rows = CATALOG.slice(from || 0, to || CATALOG.length).filter((r) => !have[recordKey(r.artist, r.title)]);
   const until = Date.now() + minutes * 60_000;
   console.log(`${rows.length} to write.`);
-  console.log(`The plan is told as: ${JSON.stringify(shape(await balance()))}`);
   let next = 0;
   let written = 0;
   let row = 0;
+  let enough = true;
+  let shown = 0;
   const missed: string[] = [];
   const desk = async () => {
-    while (next < rows.length && Date.now() < until && row < IN_A_ROW) {
+    while (next < rows.length && Date.now() < until && row < IN_A_ROW && (enough &&= await plentyLeft(...PLENTY))) {
       const r = rows[next++];
       const began = Date.now();
-      const page = await writeLiner(r, () => {}, undefined, true).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
+      const page = await writeLiner(r, (_, struck) => struck && shown < SHOWN && (shown += struck.length, struck.forEach((x) => console.log(`  struck from ${r.title}: ${x.line} (${x.why})`))), undefined, true).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
       if (page instanceof Error || !page) {
         missed.push(`${r.artist}, ${r.title}: ${page ? page.message : "nothing certain"}`);
         row = page ? row + 1 : 0;
@@ -55,7 +62,7 @@ export async function writeSleeves(range: string, minutes: number, atOnce: numbe
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(atOnce, 3)) }, desk));
   const m = soFar();
-  console.log(`Wrote ${written} of ${rows.length}, ${rows.length - next} not begun${row >= IN_A_ROW ? ", stopped because nothing was being answered" : ""}. ${m.requests} requests, ${m.read.toLocaleString("en-GB")} tokens read, ${m.written.toLocaleString("en-GB")} written.`);
+  console.log(`Wrote ${written} of ${rows.length}, ${rows.length - next} not begun${row >= IN_A_ROW ? ", stopped because nothing was being answered" : enough ? "" : ", stopped to leave some of the plan"}. ${m.requests} requests, ${m.read.toLocaleString("en-GB")} tokens read, ${m.written.toLocaleString("en-GB")} written.`);
   missed.forEach((x) => console.log(`Missed: ${x}`));
 }
 

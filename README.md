@@ -176,11 +176,15 @@ npm run notes
 | `NOTES_CONCURRENCY` | 2 | records at once. Ollama's Pro plan runs three requests at a time, and one is for whoever is on the site |
 | `ENRICH_LIMIT` | 12 | how many `npm run ingest` writes by itself, in the time left to it |
 | `AI_DAILY_REQUESTS` | 3000 | requests a day from one server, everything included; 0 for no limit |
+| `AI_SPEND_CREDITS` | off | `1` to go on into bought credit once the plan runs out |
 
-The last is a brake. Past it the model is "off" until midnight UTC and everything
-falls back as it does with no model. Each server counts its own, so it isn't an
-exact bill: if your Ollama account is set to buy more when it runs out, that
-setting is the real limit.
+Past the daily number the model is "off" until midnight UTC and everything falls
+back as it does with no model. Each server counts its own, so that one is a brake.
+The real limit is the plan: every few minutes Pulsar asks Ollama how much of the
+session and the week is left (`lib/ai/allowance.ts`), and stops with 3% to go, so
+an account set to buy more by itself isn't made to. Jobs that can wait stop much
+sooner: the sleeve notes at 25%. That needs one of Ollama's plans with a session
+and a week; any other is only counted.
 
 ---
 

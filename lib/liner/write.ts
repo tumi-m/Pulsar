@@ -96,8 +96,8 @@ Leave out a paragraph you have nothing certain for. One good paragraph is a page
 - Write like somebody who loves records talking to a friend: plain words, short sentences,
   dry rather than grand. No "journey", "soundscape", "masterclass", "testament",
   "genre-bending", "timeless". No dashes. No lyrics. Don't open with the title or the artist's name.
-- Never say how fast or slow anything is: not slow, fast, unhurried, patient, steady or
-  rushing. You get it wrong, and somebody who has the record will know at once and believe
+- Never say how fast or slow anything is unless the article does: not slow, fast, unhurried,
+  patient, steady or rushing. You get it wrong, and somebody who has the record will know at once and believe
   nothing else you say. Say what the players do instead. Be nearly as careful with loud and
   quiet, sung and not, before and after.
 - If the encyclopedia's article is among the facts, every fact you state comes out of it, and
@@ -201,12 +201,20 @@ const CHECKER = `You read the backs of record sleeves before they are printed, l
 isn't true. You didn't write this one and owe it nothing. You are given what is known about
 the record, and the page with every line numbered.
 
-Strike a line if it states something as a fact (a name, a year, a place, who played, how it
-was made, how it did, what it samples, what it influenced) that isn't in what is known and
-that you aren't certain of yourself; if it says how fast or slow the music is; if it says how music sounds that nobody could have
-heard yet; or if it means nothing once the line before it is gone. Leave opinion and
-description alone when you know the record and they are fair. When in doubt, strike it: a
-shorter page is better than a wrong one. Give the numbers, and why for each.`;
+Strike a line if
+- it states as a fact (a name, a year, a place, who played, how it was made, how it did, what
+  it samples, what it influenced, what came first) something that what is known doesn't say,
+  and that you aren't certain of yourself. Only what is wrong: a true line in other words than
+  the facts use is true;
+- what is known says otherwise;
+- it says how fast or slow the music is, and what is known doesn't;
+- it says how music sounds that nobody could have heard yet;
+- it means nothing once the line before it is gone.
+
+How it sounds, what it is like, what it is for, and whether it is any good are the writer's to
+say. Leave them, however they are put, unless what is known says otherwise or you know the
+record and can hear that they are wrong. A page with nothing struck is an ordinary page.
+Give the numbers, and why for each in ten words or fewer.`;
 
 /** Years in a line that nothing it was written from has: remembered, then, or made up. */
 export const strayYears = (text: string, said: string): string[] => (text.match(/\b(?:1[89]|20)\d\d\b/g) ?? []).filter((y) => !said.includes(y));
@@ -218,7 +226,7 @@ export function strayNames(page: string, said: string): string[] {
   return [...new Set([...page.matchAll(NAME)].map((m) => m[0].replace(/['’]s$|[.'’-]+$/g, "")))].filter((n) => n.length > 2 && !known.includes(` ${wordsOf(n)} `) && !known.includes(` ${wordsOf(n)}s `));
 }
 
-interface Struck {
+export interface Struck {
   /** The page with its doubtful lines gone. */
   page: Draft;
   /** Those lines, and what was wrong with each. */
@@ -298,7 +306,7 @@ is mentioned by half a name, and nothing leans on a line that is gone. Two parag
  * Null when it was looked at properly and nothing could be said for certain.
  * `twice`: read over by two, for a page that will be kept. Throws NotWritten.
  */
-export async function writeLiner(record: Release, tell: (text: string) => void, signal?: AbortSignal, twice = false): Promise<LinerNotes | null> {
+export async function writeLiner(record: Release, tell: (text: string, struck?: Struck["lines"]) => void, signal?: AbortSignal, twice = false): Promise<LinerNotes | null> {
   tell("Reading the sleeve");
   const facts = await gather(record);
   tell(facts.songs.length ? `Going through its ${facts.songs.length} songs` : "Writing");
@@ -329,7 +337,7 @@ export async function writeLiner(record: Release, tell: (text: string) => void, 
   let { page } = read;
   // A page with lines gone from it reads like one. It goes back with what was wrong, and is read again.
   if (read.lines.length) {
-    tell("Putting it right");
+    tell("Putting it right", read.lines);
     const mended = await ask([], `\n\n${sentBack(got.value, read.lines)}`, false, 25_000);
     const again = mended.ok ? await strike(facts, mended.value, signal, !twice) : null;
     if (again && lengthOf(again.page) >= lengthOf(page) * 0.8) page = again.page;

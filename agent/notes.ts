@@ -17,6 +17,7 @@
  *                      requests at a time, and one is for whoever is on the site.
  */
 
+import { plentyLeft } from "../lib/ai/allowance";
 import { aiConfig, type AiConfig } from "../lib/ai/config";
 import { soFar } from "../lib/ai/meter";
 import { tracklist } from "../lib/lookup/album";
@@ -41,10 +42,12 @@ export interface NotesResult {
   written: number;
   missed: number;
   /** Why it stopped before the end, if it did. */
-  stopped?: "time" | "no-model" | "failing";
+  stopped?: "time" | "no-model" | "failing" | "plan";
 }
 
 const IN_A_ROW = 6;
+/** Per cent of the plan's session and week that is for the site, not for this. */
+const PLENTY = [25, 25] as const;
 const COLUMNS = "id,artist,title,type,genre,release_date,artwork_url,tags,mood,curator_note";
 /** One request's worth of old notes to look through. */
 const LOOKED_AT = 1_000;
@@ -84,6 +87,7 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
   const desk = async () => {
     while (next < rows.length && !out.stopped) {
       if (Date.now() > until) return void (out.stopped = "time");
+      if (!(await plentyLeft(...PLENTY))) return void (out.stopped = "plan");
       const r = rows[next++];
       const [songs, cover, place, about] = await Promise.all([r.type === "single" ? null : tracklist(r.artist, r.title).catch(() => null), coverOf(r.artwork_url), placeOf(r), aboutIt(r)]);
       const got = await writeNote({ record: r, tracks: songs?.tracks.map((t) => t.title) ?? [], ...place, ...about, cover }, { config: cfg, requireKey: false, signal });

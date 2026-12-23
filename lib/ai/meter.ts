@@ -8,12 +8,20 @@
  * When the host itself says the allowance is gone, nobody is kept waiting on it
  * for the next ten minutes.
  *
- * Each server keeps its own count, so this is a brake, not an exact bill.
+ * Each server keeps its own count, so that is a brake, not an exact bill. The
+ * host has the bill. It is asked every few minutes how much of the plan is left,
+ * and with the last few per cent of either window to go nothing more is sent
+ * until it comes back: nobody's card pays for a station. AI_SPEND_CREDITS=1 lets
+ * it go on into what has been bought.
  */
+import { planLeft, type Left } from "./allowance";
 
 /** Requests in a UTC day, per server. AI_DAILY_REQUESTS overrides it; 0 is no limit. */
 const DEFAULT_DAILY = 3_000;
 const REST_MS = 600_000;
+/** Per cent of a window that is never used: what is on its way when it is noticed still has to be paid for. */
+const RESERVE = 3;
+const ASK_EVERY_MS = 300_000;
 
 export interface Meter {
   day: string;
@@ -38,9 +46,18 @@ function daily(): number {
   return Number.isFinite(n) && n >= 0 ? (n === 0 ? Infinity : n) : DEFAULT_DAILY;
 }
 
+/** What the host says is left. Too little, and nothing is sent until the window comes back. */
+export function planSays(left: Left | null, now = Date.now()): void {
+  if (!left || Math.min(left.session, left.weekly) > RESERVE || process.env.AI_SPEND_CREDITS?.trim() === "1") return;
+  // Asked again before long all the same: a plan can be changed in the meantime.
+  restUntil = Math.max(restUntil, now + REST_MS, Math.min(left.back, now + 6 * REST_MS));
+}
+
 /** Why the model can't be asked just now, or null. Counts the request when it can. */
 export function refusal(now = Date.now()): string | null {
   roll(now);
+  // Alongside, so nobody waits for it: the few requests sent meanwhile are what the reserve is for.
+  void planLeft(ASK_EVERY_MS).then((left) => planSays(left));
   if (now < restUntil) return "the model's allowance has run out for now";
   if (meter.requests >= daily()) return "today's allowance of model requests is used up";
   meter.requests++;
