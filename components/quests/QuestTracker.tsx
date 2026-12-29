@@ -1,5 +1,6 @@
 "use client";
 
+import { ListChecks } from "lucide-react";
 import { request } from "@/lib/events";
 import { useQuests } from "@/lib/quests/store";
 import { doneCount, trackedQuest } from "@/lib/quests/track";
@@ -23,7 +24,9 @@ export function QuestTracker() {
       className="lcd press-key hidden h-10 flex-shrink-0 items-center gap-2 overflow-hidden px-3 font-mono text-[14px] font-semibold tabular-nums min-[360px]:flex"
     >
       {/* Nought out of four says nothing to anyone who hasn't begun. */}
-      <span className={done ? "hidden md:inline" : undefined}>Quest</span>
+      <span className={done ? "hidden min-[390px]:inline" : undefined}>Quest</span>
+      {/* "1/3" of what? Where the word doesn't fit, a list with ticks on it says. */}
+      {done > 0 && <ListChecks size={16} strokeWidth={2.2} className="flex-shrink-0 min-[390px]:hidden" aria-hidden />}
       {done > 0 && (
         <span key={done} className="quest-count">
           {done}/{total}

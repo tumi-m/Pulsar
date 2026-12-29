@@ -65,6 +65,9 @@ for (const { name, viewport } of SIZES) {
       await album.getByRole("button", { name: "Add to a crate" }).click();
       await expect(page.getByRole("button", { name: /^1\/2: Crate Dummy/ })).toBeVisible();
 
+      // The count says what it is a count of.
+      await expect(page.getByRole("button", { name: /^Quest: Bristol after dark, 1 of 2/, includeHidden: true })).toContainText(/Quest\s*1\/2/);
+
       await album.getByRole("button", { name: "Add to favorites" }).click();
       const strip = page.getByRole("button", { name: /^Quest complete: Bristol after dark/ });
       await strip.click();

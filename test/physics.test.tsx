@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CrateFlip, stand } from "@/components/crate/CrateFlip";
 import { shelfFor } from "@/lib/shelf-near";
 import { CATALOG } from "@/lib/catalog";
@@ -71,6 +71,37 @@ describe("the crate", () => {
     fireEvent.keyDown(view, { key: "Home" });
     fireEvent.pointerUp(view, { pointerId: 1, clientX: 130 });
   });
+});
+
+describe("one step is one step", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+  for (const frame of [8, 16, 33, 40, 90]) {
+    it(`at ${frame} ms a frame`, () => {
+      const due: FrameRequestCallback[] = [];
+      vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => due.push(f));
+      vi.stubGlobal("cancelAnimationFrame", () => {});
+      let now = 0;
+      const settle = () => {
+        for (let i = 0; i < 400 && due.length; i++) act(() => due.splice(0).forEach((f) => f((now += frame))));
+      };
+      const items = CATALOG.slice(0, 9);
+      render(<CrateFlip whole items={items} queue={{ source: "crate", label: "x", items }} onOpen={() => {}} />);
+      const view = screen.getByRole("slider", { name: "Flip through the crate" });
+      for (const at of [2, 3, 4]) {
+        fireEvent.wheel(view, { deltaY: 100 });
+        settle();
+        expect(view).toHaveAttribute("aria-valuenow", String(at));
+      }
+      // Two before the first has landed are two.
+      fireEvent.keyDown(view, { key: "ArrowRight" });
+      fireEvent.keyDown(view, { key: "ArrowRight" });
+      settle();
+      expect(view).toHaveAttribute("aria-valuenow", "6");
+    });
+  }
 });
 
 describe("filed next to it", () => {

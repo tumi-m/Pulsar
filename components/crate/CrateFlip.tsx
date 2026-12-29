@@ -50,7 +50,7 @@ export function CrateFlip({
   const [up, setUp] = useState(0);
   const at = Math.min(up, items.length - 1);
   const box = useRef<HTMLDivElement>(null);
-  const s = useRef({ p: 0, v: 0, aim: 0, held: false, raf: 0, last: 0, sway: new Spring(2.1, 0.22), n: items.length, up: 0 });
+  const s = useRef({ p: 0, v: 0, aim: 0, held: false, /* let go of at speed, and still running */ thrown: false, raf: 0, last: 0, sway: new Spring(2.1, 0.22), n: items.length, up: 0 });
 
   const draw = useCallback(() => {
     const el = box.current;
@@ -78,14 +78,15 @@ export function CrateFlip({
       const max = m.n - 1;
       if (!m.held) {
         // Friction while it runs, then the pile it is nearest to takes hold.
-        const running = Math.abs(m.v) > 3.2;
-        const out = m.p < 0 ? m.p : m.p > max ? m.p - max : 0;
-        if (running && !out) m.v *= Math.exp(-dt * 2.6);
+        // Only a hand can throw it: going by its speed alone, one step of the
+        // wheel could look like a throw on a slow frame, and went two.
+        const out = m.p < 0 || m.p > max;
+        if (m.thrown && Math.abs(m.v) > 3.2 && !out) m.v *= Math.exp(-dt * 2.6);
         else {
-          if (running || !Number.isFinite(m.aim)) m.aim = clamp(Math.round(m.p + m.v * 0.12), 0, max);
+          if (m.thrown) m.aim = clamp(Math.round(m.p + m.v * 0.12), 0, max);
+          m.thrown = false;
           m.v += ((m.aim - m.p) * 210 - m.v * 22) * dt;
         }
-        if (running && !out) m.aim = Number.NaN;
         m.p += m.v * dt;
       }
       // Against the last one said, not the last frame: a hand moves it between frames.
@@ -112,6 +113,7 @@ export function CrateFlip({
     (i: number) => {
       const m = s.current;
       m.aim = clamp(i, 0, m.n - 1);
+      m.thrown = false;
       if (reduced) {
         m.p = m.aim;
         m.v = 0;
@@ -151,6 +153,7 @@ export function CrateFlip({
     const m = s.current;
     hand.current = { id: e.pointerId, x: along(e), from: along(e), t: e.timeStamp, v: 0 };
     m.held = true;
+    m.thrown = false;
     m.v = 0;
   };
   const move = (e: Press) => {
@@ -182,6 +185,7 @@ export function CrateFlip({
     }
     if (reduced) return go(Math.round(m.p) + Math.sign(far));
     m.v = e.timeStamp - h.t > 70 ? 0 : clamp(h.v, -26, 26);
+    m.thrown = Math.abs(m.v) > 3.2;
     m.aim = clamp(Math.round(m.p + m.v * 0.08), 0, m.n - 1);
     wake();
   };
@@ -198,7 +202,7 @@ export function CrateFlip({
       e.preventDefault();
       push.current += (side ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 32 : 1);
       if (Math.abs(push.current) < 40) return;
-      go(Math.round(s.current.aim || s.current.p) + Math.sign(push.current));
+      go(s.current.aim + Math.sign(push.current));
       push.current = 0;
     };
     el.addEventListener("wheel", onWheel, { passive: false });
