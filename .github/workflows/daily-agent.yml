@@ -22,6 +22,9 @@ on:
       sleeves:
         description: 'Only write the backs of these of the shop''s own records, print them, and keep nothing: 0-130 (agent/sleeves.ts)'
         default: ''
+      strays:
+        description: 'Only say what is in the archive that shouldn''t be, and change nothing: 1'
+        default: ''
       look:
         description: 'Only say what the feed finds in so many minutes, and keep nothing: 9'
         default: ''
@@ -48,6 +51,7 @@ env:
   TRYOUT: ${{ inputs.tryout }}
   SLEEVES: ${{ inputs.sleeves }}
   LOOK: ${{ inputs.look }}
+  STRAYS: ${{ inputs.strays }}
 
 jobs:
   ingest:
@@ -79,6 +83,10 @@ jobs:
         if: env.SLEEVES != ''
         run: npm run sleeves
 
+      - name: See what doesn't belong in the archive
+        if: env.STRAYS != ''
+        run: npm run strays
+
       - name: See what the feed finds
         if: env.LOOK != ''
         run: npm run ingest -- --look "$LOOK"
@@ -88,7 +96,7 @@ jobs:
       # never emails a failure for an unconfigured repo.
       - name: Check configuration
         id: cfg
-        if: env.TRYOUT == '' && env.SLEEVES == '' && env.LOOK == ''
+        if: env.TRYOUT == '' && env.SLEEVES == '' && env.LOOK == '' && env.STRAYS == ''
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
