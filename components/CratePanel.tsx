@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
-import { ArrowUpDown, Box, Check, ChevronLeft, Clapperboard, Heart, Pause, Pencil, Play, Plus, Share2, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ArrowUpDown, Box, Check, ChevronLeft, Clapperboard, GalleryVerticalEnd, Heart, Pause, Pencil, Play, Plus, Share2, Sparkles, Trash2, Upload, X } from "lucide-react";
 import type { Release } from "@/lib/types";
 import {
   createCrate,
@@ -21,6 +21,8 @@ import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { Artwork } from "./Artwork";
 import { Arrange } from "./crate/Arrange";
 import { CrateFlip } from "./crate/CrateFlip";
+import { CrateMenu } from "./crate/CrateMenu";
+import { MenuRow } from "./ui/MenuRow";
 import { Segmented } from "./Segmented";
 import { preloadCrateVideo } from "./CrateVideoFrame";
 
@@ -170,8 +172,8 @@ function EmptyCrate({ tab, suggestions }: { tab: CrateTab; suggestions: readonly
 /**
  * Your crates and your favorites: the shared panel, on the right from lg and a
  * sheet on a phone. Records are a running order, not a shelf, so they are a
- * list: the sleeve plays from there on, in order, and every action is visible
- * without hover. Export pushes over the list; the video maker is drawn on top.
+ * list: the sleeve plays from there on, in order. Play, Export and the crate to
+ * flip through are on show; the rest is one press away in its menu. Export pushes over the list; the video maker is drawn on top.
  */
 export function CratePanel(props: CratePanelProps) {
   const { tab, onTab, onClose, onOpen, crates, crateId, onCrate, favorites, items, name, suggestions } = props;
@@ -181,7 +183,10 @@ export function CratePanel(props: CratePanelProps) {
   const [confirming, setConfirming] = useState(false);
   /** The crate being put in order, by id. */
   const [arranging, setArranging] = useState<string | null>(null);
-  const done = useRef(false);
+  /** They have just finished doing that. */
+  const [arranged, setArranged] = useState(false);
+  /** The crate itself, stood over the list to be flipped through. */
+  const [flipping, setFlipping] = useState(false);
   // What the panel shows while it slides away.
   const [last, setLast] = useState<CrateTab>("playlist");
   if (tab && tab !== last) setLast(tab);
@@ -189,7 +194,10 @@ export function CratePanel(props: CratePanelProps) {
   const [was, setWas] = useState(tab);
   if (tab !== was) {
     setWas(tab);
-    if (!was) setArranging(null);
+    if (!was) {
+      setArranging(null);
+      setArranged(false);
+    }
   }
   const shown = tab ?? last;
   if (!sheet) return null;
@@ -199,6 +207,7 @@ export function CratePanel(props: CratePanelProps) {
   const favIds = new Set(favorites.map((f) => f.id));
   const n = items.length;
   const queue: QueueInit = { source: "crate", label: name.toUpperCase(), items };
+  const here = shown === "favorites" ? "your favorites" : crate?.name ?? "this crate";
   const arrange = shown === "playlist" && crate && n > 1 && arranging === crate.id;
 
   return (
@@ -244,7 +253,7 @@ export function CratePanel(props: CratePanelProps) {
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              {shown === "playlist" && (
+              {shown === "playlist" && crates.length > 1 && (
                 <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto px-5 pt-4">
                   {crates.map((c) => (
                     <button
@@ -259,178 +268,212 @@ export function CratePanel(props: CratePanelProps) {
                       className="pick h-10 px-3.5 text-[14px]"
                     >
                       {c.name}
-                      <span className="tabular-nums opacity-75">{c.releases.length}</span>
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => onCrate(createCrate().id)}
-                    aria-label="New crate"
-                    className="pick h-10 px-3 text-[14px]"
-                  >
-                    <Plus size={16} aria-hidden /> New
-                  </button>
                 </div>
               )}
 
-              {(n > 0 || (shown === "playlist" && crates.length > 1)) && (
+              {(n > 0 || shown === "playlist") && (
                 <div className="px-5 pb-3 pt-4">
-                  {shown === "playlist" && renaming ? (
-                    <input
-                      autoFocus
-                      defaultValue={crate?.name}
-                      aria-label="Crate name"
-                      onBlur={(e) => {
-                        if (crate) renameCrate(crate.id, e.target.value);
-                        setRenaming(false);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") {
-                          // Back out of the name, not out of the panel.
-                          e.preventDefault();
-                          e.stopPropagation();
-                          e.nativeEvent.stopImmediatePropagation();
-                          e.currentTarget.value = crate?.name ?? "";
-                        }
-                        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-                      }}
-                      className="well font-wide w-full rounded-2xl px-3 py-1.5 text-[26px] font-light leading-tight text-ink outline-none"
-                    />
-                  ) : (
-                    <div className="flex items-start gap-1">
-                      <h2 className="font-wide min-w-0 text-[28px] font-light leading-[1.1] tracking-[-0.035em] [overflow-wrap:anywhere]">
-                        {shown === "favorites" ? "Favorites" : crate?.name ?? "Crate"}
-                      </h2>
-                      {shown === "playlist" && (
-                        <button type="button" onClick={() => setRenaming(true)} aria-label="Rename this crate" className="panel-key -mt-1.5">
-                          <Pencil size={15} aria-hidden />
-                        </button>
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      {shown === "playlist" && renaming ? (
+                        <input
+                          autoFocus
+                          defaultValue={crate?.name}
+                          onFocus={(e) => e.currentTarget.select()}
+                          aria-label="Crate name"
+                          onBlur={(e) => {
+                            if (crate) renameCrate(crate.id, e.target.value);
+                            setRenaming(false);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                              // Back out of the name, not out of the panel.
+                              e.preventDefault();
+                              e.stopPropagation();
+                              e.nativeEvent.stopImmediatePropagation();
+                              e.currentTarget.value = crate?.name ?? "";
+                            }
+                            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                          }}
+                          className="well font-wide w-full rounded-2xl px-3 py-1.5 text-[26px] font-light leading-tight text-ink outline-none"
+                        />
+                      ) : (
+                        <h2 className="font-wide text-[28px] font-light leading-[1.1] tracking-[-0.035em] [overflow-wrap:anywhere]">
+                          {shown === "favorites" ? "Favorites" : crate?.name ?? "Crate"}
+                        </h2>
                       )}
-                    {shown === "playlist" && crates.length > 1 && crate && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          // A crate with records in it asks first.
-                          if (crate.releases.length > 0 && !confirming) {
-                            setConfirming(true);
-                            return;
-                          }
-                          setConfirming(false);
-                          const undo = deleteCrate(crate.id);
-                          if (crate.releases.length) {
-                            request("pulsar-toast", {
-                              text: `${crate.name} deleted.`,
-                              undo: () => {
-                                undo();
-                                onCrate(crate.id);
-                              },
-                            });
-                          }
-                        }}
-                        onBlur={() => setConfirming(false)}
-                        aria-label={confirming ? `Delete ${crate.name} and its ${n} ${n === 1 ? "record" : "records"}` : "Delete this crate"}
-                        className={`press-key -mt-1.5 ml-auto flex h-11 flex-shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold ${
-                          confirming ? "bg-rose text-deck" : "text-ink/70 hover:text-ink"
-                        }`}
-                      >
-                        {confirming ? <Check size={16} aria-hidden /> : <Trash2 size={16} aria-hidden />}
-                        {confirming && "Delete crate"}
-                      </button>
-                    )}
+                      <p className="mt-1 text-[14px] text-ink/70">
+                        {arrange ? "The order they play in, and export in. Take one by its grip and move it." : n ? `${n} ${n === 1 ? "record" : "records"}` : "Nothing in it yet"}
+                      </p>
                     </div>
-                  )}
-                  <p className="mt-1 text-[14px] text-ink/70">
-                    {arrange ? "The order they play in, and export in. Take one by its grip and move it." : `${n} ${n === 1 ? "record" : "records"}`}
-                  </p>
-                  <div className="mt-4 flex flex-wrap items-center gap-2">
-                    {arrange && (
-                      <button type="button" autoFocus onClick={() => {
-                          done.current = true;
-                          setArranging(null);
-                        }} className="play-key press-key flex h-11 items-center gap-2 px-5">
-                        <Check size={17} aria-hidden />
-                        <span className="key-legend">Done</span>
-                      </button>
-                    )}
-                    {n > 0 && !arrange && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => actions.playFrom({ ...queue, mode: "cont" }, 0)}
-                          className="play-key press-key flex h-11 items-center gap-2 px-5"
-                        >
-                          <Play size={16} fill="currentColor" aria-hidden />
-                          <span className="key-legend">Play all</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={props.onExport}
-                          aria-label={`Export ${n} to a playlist`}
-                          className="deck-key press-key flex h-11 items-center gap-2 px-4"
-                        >
-                          <Upload size={16} className="text-aqua" aria-hidden />
-                          <span className="key-legend">Export</span>
-                        </button>
-                        {shown === "playlist" && crate && n > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => setArranging(crate.id)}
-                            // Back where they were before they went to change it.
-                            ref={(key) => {
-                              if (key && done.current) key.focus();
-                              if (key) done.current = false;
-                            }}
-                            aria-label={`Change the order of ${crate.name}`}
-                            className="deck-key press-key flex h-11 items-center gap-2 px-4"
-                          >
-                            <ArrowUpDown size={16} className="text-rose" aria-hidden />
-                            <span className="key-legend">Arrange</span>
-                          </button>
+                    {!arrange && (n > 0 || shown === "playlist") && (
+                      <CrateMenu label={`More for ${here}`} BackStep={sheet.BackStep} focus={arranged}>
+                        {(close) => (
+                          <>
+                            {shown === "playlist" && crate && n > 1 && (
+                              <MenuRow
+                                icon={<ArrowUpDown size={15} />}
+                                tone="bg-rose/15 text-rose"
+                                label={`Change the order of ${crate.name}`}
+                                onClick={() => {
+                                  close();
+                                  setArranging(crate.id);
+                                }}
+                              >
+                                Change the order
+                              </MenuRow>
+                            )}
+                            {shown === "playlist" && crate && (
+                              <MenuRow
+                                icon={<Pencil size={14} />}
+                                tone="bg-butter/15 text-butter"
+                                onClick={() => {
+                                  close();
+                                  setRenaming(true);
+                                }}
+                              >
+                                Rename it
+                              </MenuRow>
+                            )}
+                            {n > 0 && (
+                              <PanelLink
+                                href={`/experience?crate=${encodeURIComponent(shown === "favorites" ? "favorites" : crate?.id ?? "")}`}
+                                onLeave={onClose}
+                                prefetch={false}
+                                aria-label={`Dig through ${here} in 3D`}
+                                className="np-menu-row press-surface flex min-h-[44px] w-full items-center gap-3 px-4 py-2 text-left"
+                              >
+                                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-lilac/15 text-lilac">
+                                  <Box size={15} aria-hidden />
+                                </span>
+                                <span className="text-[14px] text-ink">Dig through it in 3D</span>
+                              </PanelLink>
+                            )}
+                            {n > 0 && (
+                              <MenuRow
+                                icon={<Clapperboard size={15} />}
+                                tone="bg-peach/15 text-peach"
+                                label={`Make a recap video of ${n} record${n === 1 ? "" : "s"}`}
+                                onPointerEnter={preloadCrateVideo}
+                                onClick={() => {
+                                  close();
+                                  props.onVideo();
+                                }}
+                              >
+                                Make a video of it
+                              </MenuRow>
+                            )}
+                            {shown === "playlist" && crate && n > 0 && (
+                              <MenuRow
+                                icon={<Sparkles size={15} />}
+                                tone="bg-peach/20 text-peach"
+                                label={`Ask the Selector about ${crate.name}`}
+                                onClick={() => {
+                                  onClose();
+                                  request("pulsar-ai-ask", { crate: crate.name });
+                                }}
+                              >
+                                Ask the Selector about it
+                              </MenuRow>
+                            )}
+                            {shown === "playlist" && (
+                              <MenuRow
+                                icon={<Plus size={16} />}
+                                tone="bg-aqua/15 text-aqua"
+                                onClick={() => {
+                                  close();
+                                  onCrate(createCrate().id);
+                                  setRenaming(true);
+                                }}
+                              >
+                                Start another crate
+                              </MenuRow>
+                            )}
+                            {shown === "playlist" && crates.length > 1 && crate && (
+                              <MenuRow
+                                icon={confirming ? <Check size={15} /> : <Trash2 size={15} />}
+                                tone={confirming ? "bg-rose text-deck" : "bg-white/[0.08] text-ink/80"}
+                                label={confirming ? `Delete ${crate.name} and its ${n} ${n === 1 ? "record" : "records"}` : `Delete ${crate.name}`}
+                                onClick={() => {
+                                  // A crate with records in it asks first.
+                                  if (n > 0 && !confirming) return setConfirming(true);
+                                  setConfirming(false);
+                                  close();
+                                  const undo = deleteCrate(crate.id);
+                                  if (n)
+                                    request("pulsar-toast", {
+                                      text: `${crate.name} deleted.`,
+                                      undo: () => {
+                                        undo();
+                                        onCrate(crate.id);
+                                      },
+                                    });
+                                }}
+                              >
+                                {confirming ? `Yes, delete it and its ${n}` : "Delete this crate"}
+                              </MenuRow>
+                            )}
+                          </>
                         )}
-                        <button
-                          type="button"
-                          onClick={props.onVideo}
-                          // Start the ~270 kB of Player and composition on the
-                          // way to the tap. Not on focus, which would fetch it
-                          // for everyone who tabs past.
-                          onPointerEnter={preloadCrateVideo}
-                          aria-label={`Make a recap video of ${n} record${n === 1 ? "" : "s"}`}
-                          className="deck-key press-key flex h-11 items-center gap-2 px-4"
-                        >
-                          <Clapperboard size={16} className="text-peach" aria-hidden />
-                          <span className="key-legend">Video</span>
-                        </button>
-                        <PanelLink
-                          href={`/experience?crate=${encodeURIComponent(shown === "favorites" ? "favorites" : crate?.id ?? "")}`}
-                          onLeave={onClose}
-                          prefetch={false}
-                          aria-label={`Dig through ${shown === "favorites" ? "your favorites" : crate?.name ?? "this crate"} in 3D`}
-                          className="deck-key press-key flex h-11 items-center gap-2 px-4"
-                        >
-                          <Box size={16} className="text-lilac" aria-hidden />
-                          <span className="key-legend">3D</span>
-                        </PanelLink>
-                        {shown === "playlist" && crate && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onClose();
-                              request("pulsar-ai-ask", { crate: crate.name });
-                            }}
-                            aria-label={`Ask the Selector about ${crate.name}`}
-                            className="deck-key press-key flex h-11 items-center gap-2 px-4"
-                          >
-                            <Sparkles size={16} className="text-peach" aria-hidden />
-                            <span className="key-legend">Ask</span>
-                          </button>
-                        )}
-                      </>
+                      </CrateMenu>
                     )}
                   </div>
+                  {n > 0 && (
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      {arrange ? (
+                        <button
+                          type="button"
+                          autoFocus
+                          onClick={() => {
+                            setArranging(null);
+                            setArranged(true);
+                          }}
+                          className="play-key press-key flex h-11 items-center gap-2 px-5"
+                        >
+                          <Check size={17} aria-hidden />
+                          <span className="key-legend">Done</span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => actions.playFrom({ ...queue, mode: "cont" }, 0)}
+                            className="play-key press-key flex h-11 items-center gap-2 px-5"
+                          >
+                            <Play size={16} fill="currentColor" aria-hidden />
+                            <span className="key-legend">Play all</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={props.onExport}
+                            aria-label={`Export ${n} to a playlist`}
+                            className="deck-key press-key flex h-11 items-center gap-2 px-4"
+                          >
+                            <Upload size={16} className="text-aqua" aria-hidden />
+                            <span className="key-legend">Export</span>
+                          </button>
+                          {n > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setFlipping(!flipping)}
+                              aria-pressed={flipping}
+                              aria-label={`Flip through ${here}`}
+                              className={`${flipping ? "pick" : "deck-key press-key flex items-center gap-2"} h-11 px-4 text-[15px]`}
+                            >
+                              <GalleryVerticalEnd size={17} aria-hidden />
+                              Flip
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
-              {n > 1 && !arrange && (
+              {n > 1 && !arrange && flipping && (
                 <CrateFlip
                   key={shown === "favorites" ? "favorites" : crate?.id}
                   items={items}

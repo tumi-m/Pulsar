@@ -1,19 +1,17 @@
 /**
- * Pulsar — FLIP for the grid (docs/redesign.md §4.3, the album "push" and pinch).
+ * Pulsar — FLIP for the grid (docs/redesign.md §4.3).
  *
- * When the grid's columns change (the desktop album opens and the grid takes
- * the left half in 3 columns, or a pinch steps the density), every tile jumps
- * to a new box in one layout. FLIP turns that jump into motion without React:
+ * When the grid's columns change (a pinch steps the density, or a view key
+ * does), every tile jumps to a new box in one layout. FLIP turns that jump into motion without React:
  *
  *   const first = measure(grid);           // First: rects of the tiles in view
- *   …change --cols / html[data-detail]…    // the one layout
+ *   …change --cols…                        // the one layout
  *   play(first, grid, { anchorId, reduced }); // Last, Invert, Play
  *
  * `play` keeps the anchor tile where the visitor was looking (an instant
  * scrollBy), re-measures the same tiles, and starts one WAAPI transform per
- * tile from its old box to its new one on the spring's curve, the same curve
- * as the panel that pushes the grid. Transform-only animations run on the
- * compositor, so the tiles move while React mounts the panel.
+ * tile from its old box to its new one on the spring's curve. Transform-only
+ * animations run on the compositor.
  *
  * The curve is lib/motion's SPRING_CSS, read from its CSS twins `--spring` and
  * `--spring-ms` on :root (app/globals.css; test/motion.test.ts keeps them

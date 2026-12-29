@@ -181,7 +181,7 @@ export function CrateRoom({ ours }: { ours: readonly Release[] }) {
 
       {state === "flat" && n > 0 && (
         <div className="shop-flat">
-          <CrateFlip items={items} queue={queue} onOpen={(r) => open(() => request("pulsar-open-release", r))} />
+          <CrateFlip whole items={items} queue={queue} onOpen={(r) => open(() => request("pulsar-open-release", r))} />
         </div>
       )}
 
@@ -209,7 +209,7 @@ export function CrateRoom({ ours }: { ours: readonly Release[] }) {
               {!pile?.own && (
                 <button type="button" onClick={() => request("pulsar-crate-picker", items[held])} className="deck-key press-key shop-key">
                   <Plus size={18} aria-hidden />
-                  Keep
+                  Add to crate
                 </button>
               )}
               <button type="button" onClick={() => open(() => request("pulsar-open-release", items[held]))} className="deck-key press-key shop-key">

@@ -59,7 +59,7 @@ export function ExportCenter() {
   const [build, setBuild] = useState<Build | null>(null);
   const [made, setMade] = useState<BuildResult | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [toast, setToast] = useState<{ text: string; undo?: () => void; n: number } | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void; back?: string; n: number } | null>(null);
   /** The build that owns the card; anything older has been cancelled. */
   const running = useRef(0);
   const busy = useRef(false);
@@ -397,7 +397,7 @@ export function ExportCenter() {
           free to move it. */}
       <div
         role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--player-h,0px)+20px)] z-toast flex justify-center px-4"
+        className="toast-stand pointer-events-none fixed inset-x-0 bottom-[calc(var(--player-h,0px)+20px)] z-toast flex justify-center px-4"
       >
         <AnimatePresence>
           {toast && (
@@ -421,7 +421,7 @@ export function ExportCenter() {
                   }}
                   className="press-key h-11 flex-shrink-0 rounded-full px-3 font-semibold underline decoration-deck/40 underline-offset-4 hover:decoration-deck"
                 >
-                  Undo
+                  {toast.back ?? "Undo"}
                 </button>
               )}
             </motion.div>

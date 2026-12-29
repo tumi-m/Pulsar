@@ -41,7 +41,7 @@ const base: PlayerState = {
   hasAudio: true,
   shuffle: false,
   error: null,
-  mode: "loop",
+  mode: "cont",
   queue: info(),
   lastMove: "jump",
   moveSeq: 1,
@@ -159,7 +159,7 @@ describe("TransportKeys", () => {
       { ...base, queue: info({ canNext: false, upNext: null }) },
       { ...base, current: null, queue: null, playing: false, hasAudio: false },
       { ...base, loading: true, hasAudio: false, playing: false },
-      { ...base, error: "No preview available", hasAudio: false, playing: false },
+      { ...base, error: "No preview", hasAudio: false, playing: false },
     ];
     for (const s of states) {
       state = s;
@@ -239,7 +239,7 @@ describe("TransportKeys", () => {
   });
 
   it("an error turns ▶ into Retry, which replays the current record; both skip keys stay lit", () => {
-    state = { ...base, error: "No preview available", hasAudio: false, playing: false };
+    state = { ...base, error: "No preview", hasAudio: false, playing: false };
     render(<TransportKeys />);
     const k = keys();
     expect(k.main).toHaveAccessibleName("Retry");
@@ -434,7 +434,7 @@ describe("NowPlayingBar", () => {
     }
   });
 
-  it("desktop: the song runs between two clocks; the place in the list and continuous play are in the menu", async () => {
+  it("desktop: the song runs between two clocks; the place in the list and repeat are in the menu", async () => {
     viewport(1280);
     render(<NowPlayingBar />);
     const bar = screen.getByRole("region", { name: "Player" });
@@ -443,7 +443,7 @@ describe("NowPlayingBar", () => {
     expect(bar.querySelector("[data-clock=now]")).toHaveTextContent("0:12");
     expect(bar.querySelector("[data-clock=whole]")).toHaveTextContent("0:30");
     expect(within(bar).getAllByRole("slider", { name: "Seek" })).toHaveLength(1);
-    expect(within(bar).queryByRole("button", { name: "Continuous play" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Repeat this one" })).toBeNull();
     // Desktop keeps Close, Shuffle, Crate and Visualise on the bar.
     expect(within(bar).getByRole("button", { name: "Close player" })).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Shuffle" })).toHaveAttribute("aria-pressed", "false");
@@ -451,36 +451,31 @@ describe("NowPlayingBar", () => {
     expect(within(bar).getByRole("button", { name: "Next track" })).toBeInTheDocument();
     fireEvent.click(within(bar).getByRole("button", { name: /open options/ }));
     const menu = screen.getByLabelText("Track options");
-    expect(menu).toHaveTextContent("Latest · 3 of 12");
-    fireEvent.click(within(menu).getByRole("button", { name: /Continuous play/ }));
-    expect(actions.setMode).toHaveBeenCalledWith("cont");
+    expect(menu).toHaveTextContent("Latest, 3 of 12");
+    fireEvent.click(within(menu).getByRole("button", { name: /Repeat this one/ }));
+    expect(actions.setMode).toHaveBeenCalledWith("loop");
   });
 
-  it("phone: title and keys only; the menu holds the rest and marks html[data-bar-menu]", async () => {
-    viewport(390);
-    // The grid is listening for "Show in grid" (see the test below for when it isn't).
+  it("desktop: the menu holds everything about the record", async () => {
+    viewport(1280);
+    // The grid is listening for "Show on the wall" (see the test below for when it isn't).
     document.documentElement.setAttribute("data-show-in-grid", "");
     render(<NowPlayingBar />);
     const bar = screen.getByRole("region", { name: "Player" });
-    expect(within(bar).queryByRole("button", { name: "Close player" })).toBeNull();
-    expect(bar.querySelector("[data-clock]")).toBeNull();
-    const track = within(bar).getByRole("button", { name: /open options/ });
-    expect(track).toHaveAttribute("data-crate-target", "4");
-
-    fireEvent.click(track);
+    fireEvent.click(within(bar).getByRole("button", { name: /open options/ }));
     expect(document.documentElement).toHaveAttribute("data-bar-menu");
     const menu = screen.getByLabelText("Track options");
-    expect(menu).toHaveTextContent("Latest · 3 of 12");
+    expect(menu).toHaveTextContent("Latest, 3 of 12");
     for (const name of [
       /See what is coming up. Next: Title b by Artist b/,
       /Add to crate/,
       /^Shuffle/,
-      /Continuous play/,
+      /Repeat this one/,
       /Visualise/,
       /Full album/,
       /discography/,
-      /Show in grid/,
-      /Stop & close player/,
+      /Show on the wall/,
+      /Stop and put it away/,
     ]) {
       expect(within(menu).getByRole("button", { name })).toBeInTheDocument();
     }
@@ -494,8 +489,31 @@ describe("NowPlayingBar", () => {
     expect(actions.next).not.toHaveBeenCalled();
   });
 
-  it("Escape closes the menu, clears html[data-bar-menu] and hands focus back to the track", async () => {
+  it("phone: title and keys on the bar, and the title opens the whole screen", async () => {
     viewport(390);
+    const { rerender } = render(<NowPlayingBar />);
+    const bar = screen.getByRole("region", { name: "Player" });
+    expect(within(bar).queryByRole("button", { name: "Close player" })).toBeNull();
+    expect(bar.querySelector("[data-clock]")).toBeNull();
+    const track = within(bar).getByRole("button", { name: "Title a by Artist a — open the player" });
+    expect(track).toHaveAttribute("data-crate-target", "4");
+    fireEvent.click(track);
+    const full = await screen.findByRole("dialog", { name: "Now playing: Title a by Artist a" });
+    expect(full).toHaveTextContent("Latest, 3 of 12");
+    fireEvent.click(await within(full).findByRole("button", { name: "Next track" }));
+    expect(actions.next).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(full).getByRole("button", { name: "Shuffle" }));
+    expect(actions.toggleShuffle).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(full).getByRole("button", { name: "Repeat this one" }));
+    expect(actions.setMode).toHaveBeenCalledWith("loop");
+    // It stays up when the record changes.
+    state = { ...base, current: rel("b"), lastMove: "next", moveSeq: 2 };
+    rerender(<NowPlayingBar />);
+    expect(screen.getByRole("dialog", { name: "Now playing: Title b by Artist b" })).toBeInTheDocument();
+  });
+
+  it("Escape closes the menu, clears html[data-bar-menu] and hands focus back to the track", async () => {
+    viewport(1280);
     render(<NowPlayingBar />);
     const track = screen.getByRole("button", { name: /open options/ });
     fireEvent.click(track);
@@ -506,7 +524,7 @@ describe("NowPlayingBar", () => {
   });
 
   it("a move to another record closes the menu, and coming back doesn't reopen it", () => {
-    viewport(390);
+    viewport(1280);
     const { rerender } = render(<NowPlayingBar />);
     fireEvent.click(screen.getByRole("button", { name: /open options/ }));
     expect(screen.getByLabelText("Track options")).toBeInTheDocument();
@@ -520,19 +538,19 @@ describe("NowPlayingBar", () => {
     expect(screen.getByRole("button", { name: /open options/ })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("Show in grid is offered only while the grid listens for it (html[data-show-in-grid])", () => {
-    viewport(390);
+  it("Show on the wall is offered only while the grid listens for it (html[data-show-in-grid])", () => {
+    viewport(1280);
     render(<NowPlayingBar />);
     const track = screen.getByRole("button", { name: /open options/ });
     fireEvent.click(track);
     // No listener (no grid on this route, or not yet shipped): a row that
     // would only close the menu is not offered.
-    expect(within(screen.getByLabelText("Track options")).queryByRole("button", { name: /Show in grid/ })).toBeNull();
+    expect(within(screen.getByLabelText("Track options")).queryByRole("button", { name: /Show on the wall/ })).toBeNull();
     expect(within(screen.getByLabelText("Track options")).getByRole("button", { name: /Full album/ })).toBeInTheDocument();
   });
 
-  it("Show in grid emits pulsar-show-in-grid with the album's id", () => {
-    viewport(390);
+  it("Show on the wall emits pulsar-show-in-grid with the album's id", () => {
+    viewport(1280);
     document.documentElement.setAttribute("data-show-in-grid", "");
     state = { ...base, current: { ...rel("alb"), id: "alb#3", title: "Track 3" } };
     const seen: unknown[] = [];
@@ -541,7 +559,7 @@ describe("NowPlayingBar", () => {
     try {
       render(<NowPlayingBar />);
       fireEvent.click(screen.getByRole("button", { name: /open options/ }));
-      fireEvent.click(screen.getByRole("button", { name: /Show in grid/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Show on the wall/ }));
       expect(seen).toEqual([{ id: "alb" }]);
     } finally {
       window.removeEventListener("pulsar-show-in-grid", on);
@@ -560,7 +578,7 @@ describe("NowPlayingBar", () => {
   });
 
   it("a row that closes the menu hands keyboard focus back to the track button, not <body>", async () => {
-    viewport(390);
+    viewport(1280);
     render(<NowPlayingBar />);
     const track = screen.getByRole("button", { name: /open options/ });
     for (const row of [/Add to crate/, /Visualise/]) {
@@ -579,7 +597,7 @@ describe("NowPlayingBar", () => {
   });
 
   it("what is coming up can be jumped to, taken out and closed, with focus handed back", async () => {
-    viewport(390);
+    viewport(1280);
     render(<NowPlayingBar />);
     const track = screen.getByRole("button", { name: /open options/ });
     fireEvent.click(track);
@@ -599,7 +617,7 @@ describe("NowPlayingBar", () => {
   });
 
   it("Shift+N moving the track while a menu row has focus hands focus back to the track button", () => {
-    viewport(390);
+    viewport(1280);
     const { rerender } = render(<NowPlayingBar />);
     fireEvent.click(screen.getByRole("button", { name: /open options/ }));
     expect(screen.getByLabelText("Track options")).toContainElement(document.activeElement as HTMLElement);
@@ -609,7 +627,7 @@ describe("NowPlayingBar", () => {
   });
 
   it("Visualise opens the panel once the menu has gone", async () => {
-    viewport(390);
+    viewport(1280);
     render(<NowPlayingBar />);
     fireEvent.click(screen.getByRole("button", { name: /open options/ }));
     fireEvent.click(within(screen.getByLabelText("Track options")).getByRole("button", { name: /Visualise/ }));
@@ -617,7 +635,7 @@ describe("NowPlayingBar", () => {
   });
 
   it("a reopen of the menu before it has gone cancels Visualise: a later close opens nothing", async () => {
-    viewport(390);
+    viewport(1280);
     render(<NowPlayingBar />);
     const track = screen.getByRole("button", { name: /open options/ });
     fireEvent.click(track);

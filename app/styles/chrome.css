@@ -13,21 +13,24 @@
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 0 0 -28px;
-  background: linear-gradient(
-    180deg,
-    var(--veil) 30%,
-    color-mix(in oklab, var(--veil) 74%, transparent) 62%,
-    transparent
-  );
+  /* Solid as far down as the keys go: a Play key used to come up behind them and read as one of them. */
+  inset: 0 0 -30px;
+  background: linear-gradient(180deg, var(--veil) calc(100% - 34px), color-mix(in oklab, var(--veil) 66%, transparent) calc(100% - 18px), transparent);
   transition: opacity var(--dur-base) var(--ease-out);
 }
 /* Over the wall the search band brings its own night. This one's came down across the first of its keys. */
 @media (min-width: 1024px) {
   html[data-wall] .site-nav::before { bottom: 0; background: var(--veil); }
 }
-html:not([data-hero-out]):has(.hero) .site-nav::before,
+/* On open sky there is nothing to hide until the words get up here (lib/usePlate). */
+html:not([data-under]):has(.hero) .site-nav::before,
 html:has(.clips) .site-nav::before { opacity: 0; }
+/* Where you are. */
+.site-nav a[aria-current="page"] {
+  color: rgb(var(--peach-rgb));
+  background: color-mix(in oklab, rgb(var(--peach-rgb)) 14%, var(--veil));
+  box-shadow: inset 0 0 0 1px rgb(var(--peach-rgb) / 0.42);
+}
 .wordmark {
   font-size: 23px;
   font-weight: 420;
@@ -59,7 +62,7 @@ html:has(.room) .site-nav::before { opacity: 0.55; }
     z-index: -1;
     inset: -26px 0 0;
     pointer-events: none;
-    background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--veil) 82%, transparent) 34%, var(--veil) 62%);
+    background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--veil) 70%, transparent) 14px, var(--veil) 30px);
   }
   html:has(.room) .tab-bar::before { opacity: 0.72; }
   html[data-overlay] .tab-bar { transform: translateY(100%); opacity: 0; pointer-events: none; }

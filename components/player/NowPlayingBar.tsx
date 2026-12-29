@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Album,
@@ -21,6 +21,8 @@ import {
 import { Disc } from "./Disc";
 import { usePlayerActions, usePlayerState, useTransport, type QueueInfo } from "./PlayerProvider";
 import { serviceLabel, type ServiceId } from "@/lib/connect/store";
+import { Clock, Scrubber } from "./Scrubber";
+import { TrackMenu } from "./TrackMenu";
 import { TransportKeys } from "./TransportKeys";
 import { CrateIcon } from "../CrateIcon";
 import { inAnyCrate } from "@/lib/collection";
@@ -29,10 +31,8 @@ import { DUR, SPRING, fadeUp, useReducedMotion } from "@/lib/motion";
 import { emit, request } from "@/lib/events";
 import { lazyPanel } from "@/lib/lazyPanel";
 import { useSong } from "@/lib/heard";
-import { useAtHome } from "@/lib/useAtHome";
 import { baseId, said } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
-import { startStation, useStation } from "@/lib/station/store";
 import type { Release } from "@/lib/types";
 
 /**
@@ -67,6 +67,10 @@ const NowPlayingTitle = lazyPanel(
   { loading: () => <TitleStandIn />, lost: () => <TitleStandIn /> },
 );
 const QueuePanel = lazyPanel(() => import(/* webpackChunkName: "queue" */ "./QueuePanel").then((m) => m.QueuePanel));
+const loadFull = () => import(/* webpackChunkName: "full-player" */ "./FullPlayer").then((m) => m.FullPlayer);
+const FullPlayer = lazyPanel(loadFull);
+/** A finger is on the bar: have the screen ready by the time it lifts. */
+const preloadFull = () => void loadFull().catch(() => {});
 const StationWhy = lazyPanel(() => import("./StationWhy").then((m) => m.StationWhy));
 const LevelMeter = lazyPanel(() => import(/* webpackChunkName: "bar-deck" */ "./LevelMeter").then((m) => m.LevelMeter));
 const Visualizer = lazyPanel(() => import("../Visualizer").then((m) => m.Visualizer));
@@ -127,16 +131,6 @@ export function TitleStandIn() {
 }
 
 /**
- * Is anything listening for the menu's "Show in grid"? The grid answers it
- * (docs/redesign.md §7.1 W2-A: scroll to the tile and pulse it), and holds
- * `html[data-show-in-grid]` for as long as that listener is mounted. The bar
- * is on every route and the grid only on the home page — and the bar shipped
- * ahead of the grid's listener — so without the flag the row would close the
- * menu and do nothing. Read when the menu renders, which is after a tap.
- */
-const gridListens = () => document.documentElement.hasAttribute("data-show-in-grid");
-
-/**
  * Is this record in any crate? One listener, for the one record the bar shows.
  * (Not `useCollectionState`: importing that from this lazy chunk splits it out
  * of the grid's concatenated module, which costs the home page's first load
@@ -161,15 +155,13 @@ const UTIL_KEY =
   "np-util press-key relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full";
 
 export function NowPlayingBar() {
-  const atHome = useAtHome();
   // A clip is its own player: the bar comes back when you leave.
   const path = usePathname();
   const away = path === "/clips";
-  const router = useRouter();
-  const { current, playing, shuffle, mode, queue, service } = usePlayerState();
+  const { current, playing, shuffle, queue, service } = usePlayerState();
   const onStation = queue?.source === "station";
   const actions = usePlayerActions();
-  const { stop, ensureGraph, getSound, toggleShuffle, setMode, next, previous } = actions;
+  const { stop, ensureGraph, getSound, toggleShuffle, next, previous } = actions;
   const swipe = useSwipe(next, previous);
   const desktop = useMediaQuery(MD_QUERY);
   const lg = useMediaQuery(LG_QUERY);
@@ -185,7 +177,7 @@ export function NowPlayingBar() {
   if (menuFor !== null && !menuOpen) setMenuFor(null);
   // What is coming, and whether the keyboard asked. It outlives a change of
   // track, unlike the menu: a skip only moves it along.
-  const [queueUp, setQueueUp] = useState<{ byKeys: boolean; fromMenu: boolean } | null>(null);
+  const [queueUp, setQueueUp] = useState<{ byKeys: boolean; fromMenu?: boolean } | null>(null);
   if (queueUp && !current) setQueueUp(null);
   const queueKey = useRef<HTMLButtonElement | null>(null);
   // While the scrubber is held: the dragged position (0..1), which the LCD
@@ -278,6 +270,9 @@ export function NowPlayingBar() {
 
   // Contract §6: other chrome (the phone search dock) steps aside for either.
   const something = menuOpen || queueUp !== null;
+  // A phone's whole screen (FullPlayer). A window made wider has the bar's own keys instead.
+  const [full, setFull] = useState(false);
+  if (full && (desktop || !current || away)) setFull(false);
   useLayoutEffect(() => {
     if (!something) return;
     const root = document.documentElement;
@@ -297,26 +292,6 @@ export function NowPlayingBar() {
 
   return (
     <>
-      {/* On a phone the page behind steps back, and a tap on it only puts the
-          menu away: it used to play whatever tile was under the finger. */}
-      <AnimatePresence>
-        {something && !desktop && current && !away && (
-          <motion.div
-            key="scrim"
-            data-bar-scrim
-            aria-hidden
-            className="np-scrim fixed inset-0 z-player"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: DUR.instant }}
-            onClick={() => {
-              setMenuFor(null);
-              setQueueUp(null);
-            }}
-          />
-        )}
-      </AnimatePresence>
       <AnimatePresence>
         {current && !away && (
           <motion.div
@@ -354,167 +329,29 @@ export function NowPlayingBar() {
                   exit="exit"
                   className="np-menu absolute bottom-full left-0 mb-2.5 max-h-[calc(100dvh-var(--player-h,0px)-72px)] w-[min(100%,330px)] overflow-y-auto overscroll-contain"
                 >
-                  <MenuHeader queue={queue} current={current} service={Boolean(service)} />
-
-                  <MenuRow
-                    icon={<ListMusic size={15} />}
-                    tone="bg-aqua/15 text-aqua"
-                    label={`See what is coming up${queue?.upNext ? `. Next: ${queue.upNext.title} by ${queue.upNext.artist}` : ""}`}
-                    onClick={(e) => {
-                      closeMenu();
-                      setQueueUp({ byKeys: e.detail === 0, fromMenu: true });
-                    }}
-                  >
-                    <span className="block truncate">
-                      Up next
-                      {queue?.canNext && <span className="text-ink/70">: {queue.upNext ? queue.upNext.title : "a shuffle pick"}</span>}
-                    </span>
-                  </MenuRow>
-
-                  <MenuRow
-                    icon={<CrateIcon size={15} filled={inCrate} />}
-                    tone="bg-peach/15 text-peach"
-                    onClick={() => {
-                      closeMenu();
-                      request("pulsar-crate-picker", current);
-                    }}
-                  >
-                    {inCrate ? "In a crate — add to another" : "Add to crate"}
-                  </MenuRow>
-
-                  <MenuRow
-                    icon={<Radio size={15} />}
-                    tone="bg-peach/20 text-peach"
-                    onClick={() => {
-                      closeMenu();
-                      request("pulsar-open-services", null);
-                    }}
-                  >
-                    {service ? `Listening with ${serviceLabel(service)}` : "Hear the whole song"}
-                  </MenuRow>
-
-                  <MenuRow
-                    icon={<RadioTower size={15} />}
-                    tone="bg-aqua/15 text-aqua"
-                    onClick={() => {
-                      closeMenu();
-                      startStation(current, actions);
-                    }}
-                  >
-                    {onStation ? "Start again from this one" : "Start a station from this"}
-                  </MenuRow>
-
-                  {!onStation && (
-                    <MenuRow
-                      icon={<Shuffle size={15} />}
-                      tone="bg-butter/15 text-butter"
-                      pressed={shuffle}
-                      onClick={toggleShuffle}
-                    >
-                      Shuffle
-                    </MenuRow>
-                  )}
-
-                  <MenuRow
-                    icon={<ArrowRight size={15} />}
-                    tone="bg-aqua/15 text-aqua"
-                    pressed={mode === "cont"}
-                    onClick={() => setMode(mode === "cont" ? "loop" : "cont")}
-                  >
-                    Continuous play
-                  </MenuRow>
-
-                  <MenuRow
-                    icon={<Sparkles size={15} />}
-                    tone="bg-peach/20 text-peach"
-                    onClick={(e) => {
-                      // The analyser is built inside the tap; the panel opens
-                      // once the menu has finished leaving.
-                      ensureGraph();
+                  <TrackMenu
+                    current={current}
+                    inCrate={inCrate}
+                    close={closeMenu}
+                    onQueue={(e) => setQueueUp({ byKeys: e.detail === 0, fromMenu: true })}
+                    onVisualise={(e) => {
                       visualiseAfterMenu.current = true;
                       // detail 0: Enter or Space, not a pointer.
                       visualiseByKeys.current = e.detail === 0;
-                      closeMenu();
                     }}
-                  >
-                    Visualise
-                  </MenuRow>
-
-                  {path !== "/listen" && (
-                    <MenuRow
-                      icon={<Orbit size={15} />}
-                      tone="bg-lilac/20 text-lilac"
-                      onClick={() => {
-                        closeMenu();
-                        router.push("/listen");
-                      }}
-                    >
-                      Look inside it, in the listening room
-                    </MenuRow>
-                  )}
-
-                  <MenuRow
-                    icon={<Album size={15} />}
-                    tone="bg-lilac/20 text-lilac"
-                    onClick={() => {
-                      closeMenu();
-                      // ReleaseGrid owns the album sheet. A track display's id
-                      // is `${albumId}#${n}` — strip the suffix so this opens
-                      // the ALBUM, not the track as a release.
-                      const albumId = baseId(current.id);
-                      const target = albumId !== current.id ? { ...current, id: albumId } : current;
-                      atHome(() => request("pulsar-open-release", target));
-                    }}
-                  >
-                    Full album
-                  </MenuRow>
-
-                  <MenuRow
-                    icon={<Disc3 size={15} />}
-                    tone="bg-peach/15 text-peach"
-                    onClick={() => {
-                      closeMenu();
-                      atHome(() => request("pulsar-open-discography", current));
-                    }}
-                  >
-                    <span className="block truncate">{current.artist}&rsquo;s discography</span>
-                  </MenuRow>
-
-                  {gridListens() && (
-                    <MenuRow
-                      icon={<LayoutGrid size={15} />}
-                      tone="bg-white/10 text-ink/80"
-                      onClick={() => {
-                        closeMenu();
-                        emit("pulsar-show-in-grid", { id: baseId(current.id) });
-                      }}
-                    >
-                      Show in grid
-                    </MenuRow>
-                  )}
-
-                  <MenuRow
-                    icon={<X size={15} />}
-                    tone="bg-white/10 text-ink/70"
-                    onClick={() => {
-                      closeMenu();
-                      stop();
-                    }}
-                  >
-                    Stop &amp; close player
-                  </MenuRow>
+                  />
                 </motion.div>
               )}
             </AnimatePresence>
 
             <AnimatePresence>
               {queueUp && (
-                <QueuePanel key="queue" wide={desktop} focus={queueUp.byKeys} opener={queueUp.fromMenu ? menuToggleRef : queueKey} onClose={() => setQueueUp(null)} />
+                <QueuePanel key="queue" place="bar" focus={queueUp.byKeys} opener={queueUp.fromMenu ? menuToggleRef : queueKey} onClose={() => setQueueUp(null)} />
               )}
             </AnimatePresence>
 
-            {!desktop && onStation && <StationWhy hidden={menuOpen || queueUp !== null} />}
-            {!desktop && <BarScrubber scrub={scrub} setScrub={setScrub} />}
+            {!desktop && onStation && <StationWhy hidden={full} />}
+            {!desktop && <Scrubber scrub={scrub} setScrub={setScrub} />}
 
             <div
               className={`flex items-center ${desktop ? "gap-2 py-2.5 pl-3 pr-2.5 lg:gap-3" : "gap-2 py-2 pl-2 pr-2.5"}`}
@@ -528,14 +365,24 @@ export function NowPlayingBar() {
                 onClick={(e) => {
                   // detail 0: Enter or Space, not a pointer.
                   if (swipe.swallow()) return;
+                  if (!desktop) {
+                    playSfx("key");
+                    return setFull(true);
+                  }
                   if (!menuOpen && e.detail === 0) focusMenu.current = true;
                   setQueueUp(null);
                   setMenuFor(menuOpen ? null : current.id);
                 }}
                 {...(desktop ? {} : swipe.handlers)}
-                aria-expanded={menuOpen}
+                onPointerDown={(e) => {
+                  if (desktop) return;
+                  preloadFull();
+                  swipe.handlers.onPointerDown(e);
+                }}
+                aria-expanded={desktop ? menuOpen : undefined}
+                aria-haspopup={desktop ? undefined : "dialog"}
                 aria-controls={menuOpen ? MENU_ID : undefined}
-                aria-label={`${current.title} by ${current.artist} — open options`}
+                aria-label={`${current.title} by ${current.artist} — ${desktop ? "open options" : "open the player"}`}
                 data-crate-target={desktop ? undefined : "4"}
                 className={`np-track group press-surface flex min-w-0 items-center gap-1.5 rounded-[28px] py-0.5 pl-0.5 pr-1.5 text-left ${
                   desktop ? `flex-initial ${onStation ? "max-w-[19rem] xl:max-w-[27rem]" : "max-w-[19rem]"}` : "flex-1 overflow-x-clip"
@@ -569,7 +416,7 @@ export function NowPlayingBar() {
                   <ChevronUp
                     size={14}
                     aria-hidden
-                    className={`np-more flex-shrink-0 text-ink/65 transition-transform duration-fast ${menuOpen ? "rotate-180" : ""}`}
+                    className="np-more flex-shrink-0 text-ink/65"
                   />
                 )}
               </button>
@@ -579,7 +426,7 @@ export function NowPlayingBar() {
               {desktop && (
                 <span className="flex min-w-[150px] flex-1 items-center gap-3 px-1.5 text-[13.5px] tabular-nums text-ink/70 lg:px-3">
                   <Clock scrub={scrub} />
-                  <BarScrubber inline scrub={scrub} setScrub={setScrub} />
+                  <Scrubber place="inline" scrub={scrub} setScrub={setScrub} />
                   <Clock whole />
                 </span>
               )}
@@ -595,7 +442,7 @@ export function NowPlayingBar() {
                     type="button"
                     onClick={(e) => {
                       playSfx("key");
-                      setQueueUp(queueUp ? null : { byKeys: e.detail === 0, fromMenu: false });
+                      setQueueUp(queueUp ? null : { byKeys: e.detail === 0 });
                     }}
                     aria-label="Up next"
                     data-queue-key
@@ -670,6 +517,8 @@ export function NowPlayingBar() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {!desktop && !away && <FullPlayer open={full} onClose={() => setFull(false)} lift={menuToggleRef} onVisualise={openVisualizer} />}
 
       {/* Follows the current track on next, previous and auto-advance:
           `expanded` is kept on whatever is playing while it is open (above),
@@ -770,177 +619,3 @@ function useSwipe(next: () => void, previous: () => void) {
   const swallow = () => swiped.current;
   return { handlers, swallow };
 }
-
-/* ── the menu ─────────────────────────────────────────────────── */
-
-function MenuHeader({ queue, current, service }: { queue: QueueInfo | null; current: Release; service: boolean }) {
-  const station = useStation();
-  const heard = useSong(current.id);
-  const song = service || current.type === "single" ? null : heard;
-  if (queue?.source === "station") {
-    const why = station.why[current.id];
-    return (
-      <div className="px-5 pb-2 pt-4">
-        <p className="truncate text-[13px] text-ink/65">A station from {queue.label}</p>
-        {(why || station.state !== "on") && (
-          <p className="mt-1 text-[14.5px] leading-snug text-ink/90">
-            {why ?? (station.state === "asking" ? "Choosing what comes next." : "Nobody answered about what comes next. It will ask again.")}
-          </p>
-        )}
-      </div>
-    );
-  }
-  const place = (
-    <p className={`truncate text-[13px] text-ink/65 ${song ? "" : "px-5 pb-1.5 pt-4"}`}>
-      {queue ? (
-        <>
-          {said(queue.label)} · {queue.pos} of {queue.len}
-        </>
-      ) : (
-        "Preview"
-      )}
-    </p>
-  );
-  if (!song) return place;
-  return (
-    <div className="px-5 pb-2 pt-4">
-      {place}
-      <p className="mt-1 text-[15px] leading-snug text-ink">{song.title}</p>
-      {song.hear && <p className="mt-0.5 text-pretty text-[14px] leading-snug text-ink/75">{song.hear}</p>}
-    </div>
-  );
-}
-
-function MenuRow({
-  icon,
-  tone,
-  label,
-  pressed,
-  onClick,
-  children,
-}: {
-  icon: ReactNode;
-  tone: string;
-  /** When the visible text is split across styled spans. */
-  label?: string;
-  /** A lamp row (Shuffle, Continuous play): toggles in place, the menu stays. */
-  pressed?: boolean;
-  onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      aria-pressed={pressed}
-      className="np-menu-row press-surface flex min-h-[44px] w-full items-center gap-3 px-4 py-2 text-left"
-    >
-      <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full ${tone}`}>{icon}</span>
-      <span className="min-w-0 flex-1 text-[14px] text-ink">{children}</span>
-      {pressed !== undefined && <span className="np-led" data-on={pressed} aria-hidden />}
-    </button>
-  );
-}
-
-/* ── the clocks ───────────────────────────────────────────────── */
-
-const clock = (s: number) =>
-  Number.isFinite(s) && s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00";
-
-/** Where the song is, or how long it is. Ticks 4×/s, so it is on its own. */
-function Clock({ scrub = null, whole = false }: { scrub?: number | null; whole?: boolean }) {
-  const { elapsed, duration } = useTransport();
-  const at = whole ? duration : scrub !== null ? scrub * duration : elapsed;
-  return (
-    <span className={`w-[34px] flex-shrink-0 ${whole ? "" : "text-right text-ink"}`} data-clock={whole ? "whole" : "now"}>
-      {duration > 0 ? clock(at) : "-:--"}
-    </span>
-  );
-}
-
-/* ── the scrubber ─────────────────────────────────────────────── */
-
-/**
- * A real drag target: between the two clocks on a desktop (`inline`), along the
- * bar's top edge on a phone. Compositor only: the fill is a
- * scaleX, the thumb a translateX, written straight to the DOM. A tick glides;
- * a jump back — a skip, a restart, the preview looping round — is written with
- * the transition off, so it resets in one frame with no travel (§5.7).
- */
-const BarScrubber = memo(function BarScrubber({
-  scrub,
-  setScrub,
-  inline = false,
-}: {
-  scrub: number | null;
-  inline?: boolean;
-  setScrub: (v: number | null) => void;
-}) {
-  const { progress } = useTransport();
-  const { seek } = usePlayerActions();
-  const shown = Math.max(0, Math.min(1, scrub ?? progress));
-  const scrubbing = scrub !== null;
-  const fillRef = useRef<HTMLDivElement | null>(null);
-  const thumbRef = useRef<HTMLSpanElement | null>(null);
-  const last = useRef(0);
-
-  useLayoutEffect(() => {
-    const jump = scrubbing || shown < last.current;
-    last.current = shown;
-    for (const [el, value] of [
-      [fillRef.current, `scaleX(${shown})`],
-      [thumbRef.current, `translateX(${shown * 100}%)`],
-    ] as const) {
-      if (!el) continue;
-      el.style.transition = jump ? "none" : "";
-      el.style.transform = value;
-    }
-  }, [shown, scrubbing]);
-
-  const fractionFrom = (e: React.PointerEvent) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-  };
-
-  return (
-    <div
-      role="slider"
-      tabIndex={0}
-      aria-label="Seek"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(shown * 100)}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowRight") seek(Math.min(1, progress + 0.05));
-        if (e.key === "ArrowLeft") seek(Math.max(0, progress - 0.05));
-      }}
-      onPointerDown={(e) => {
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        setScrub(fractionFrom(e));
-      }}
-      onPointerMove={(e) => {
-        if (scrubbing) setScrub(fractionFrom(e));
-      }}
-      onPointerUp={(e) => {
-        if (!scrubbing) return;
-        seek(fractionFrom(e));
-        setScrub(null);
-      }}
-      onPointerCancel={() => setScrub(null)}
-      className={`group cursor-pointer touch-none ${inline ? "relative h-11 min-w-0 flex-1" : "absolute -top-2.5 left-6 right-6 z-10 h-6"}`}
-    >
-      <div className={`absolute left-0 right-0 overflow-hidden rounded-full bg-ink/15 ${inline ? "top-[20px] h-1" : "top-[9px] h-[3px]"}`}>
-        <div ref={fillRef} className="np-scrub-fill h-full w-full bg-transport" />
-      </div>
-      {/* thumb — on hover, and always while dragging */}
-      <span ref={thumbRef} className="np-scrub-thumb-track pointer-events-none absolute inset-x-0 top-0 h-full">
-        <span
-          className={`absolute left-0 top-1/2 -ml-1.5 -mt-1.5 h-3 w-3 rounded-full bg-cream shadow-peach transition-opacity duration-fast ${
-            scrubbing ? "opacity-100" : "opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
-          }`}
-        />
-      </span>
-    </div>
-  );
-});

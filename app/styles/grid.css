@@ -5,16 +5,17 @@
 
    The grid is one tree (components/ReleaseGrid.tsx): tiles keyed by release
    id, with the date headers interleaved as full-width items. Everything that
-   used to rebuild it — columns, grouping, the album push — is an attribute on
+   used to rebuild it (columns, grouping) is an attribute on
    <html> that this file reacts to:
 
      --cols, data-cols   the column count: lib/prepaint.ts before the first
                          paint, then the grid on resize and pinch
      data-group          day | month | year | none: which header level shows
      data-compact        set from 5 columns under 150 px each (tiles.css hides tile controls)
-     data-detail         an album is open: on lg the grid gives the right half
-                         to the panel and drops to 3 columns (FLIP'd by
-                         lib/flipGrid.ts, so it glides rather than jumps) */
+
+   An album opens over it and moves nothing. The wall used to give up its right
+   half and fly into three columns; the one record you pressed was the only
+   one that should have moved. */
 
 /* ── Columns ─────────────────────────────────────────────────
    Fallbacks for a visit without the pre-paint script: the width's base count
@@ -97,6 +98,21 @@ html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .tile,
 html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .sec-h + .tile {
   grid-column: span 2 !important;
   grid-row: span 2 !important;
+}
+@media (min-width: 640px) {
+  html[data-group="day"] .sec-h[data-level="day"] + .tile,
+  html[data-group="month"] .sec-h[data-level="month"] + .tile,
+  html[data-group="month"] .sec-h[data-level="month"] + .sec-h + .tile,
+  html[data-group="year"] .sec-h[data-level="year"] + .tile,
+  html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .tile,
+  html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .sec-h + .tile {
+    --cap-top: 14px;
+    --cap-size: 25px;
+    --cap-line: 32px;
+    --cap-weight: 380;
+    --cap-who: 16px;
+    --cap-who-line: 24px;
+  }
 }
 
 /* ── Date headers ────────────────────────────────────────────
@@ -186,20 +202,6 @@ html[data-group="year"] .sec-h[data-level="year"] {
   font-size: 14px;
   font-weight: 500;
   color: rgb(var(--ink-400-rgb));
-}
-
-/* ── The desktop album push ──────────────────────────────────
-   On lg the album opens as the right-half panel. The grid reserves that half
-   at once (no transition on padding: animating padding lays the page out
-   every frame) and drops to 3 columns; lib/flipGrid.ts animates the tiles
-   from their old boxes with transforms in the same frame. */
-@media (min-width: 1024px) {
-  html[data-detail] .grid-wrap {
-    padding-right: 50vw;
-  }
-  html[data-detail] .release-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 /* ── Most played now (components/PlayedShelf.tsx) ────────────

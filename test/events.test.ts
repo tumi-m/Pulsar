@@ -61,14 +61,12 @@ describe("typed event bus", () => {
       "pulsar-open-crate",
       "pulsar-nav-hidden",
       "pulsar-ai-activate",
-      "pulsar-open-samples",
-      "pulsar-samples-open",
       "pulsar-format-change",
       "pulsar-type-change",
       "pulsar-retake-quiz",
       "pulsar-theme-change",
     ];
-    expect(channels.length).toBeGreaterThan(15);
+    expect(channels.length).toBeGreaterThan(14);
   });
 });
 describe("requests that open a panel", () => {
@@ -77,14 +75,14 @@ describe("requests that open a panel", () => {
   it("replays a press made before the panel was listening, once", () => {
     // The navbar hydrates before the page's Suspense boundary: a press then
     // reached no listener and was lost.
-    request("pulsar-open-samples");
+    request("pulsar-open-quests");
     const handler = vi.fn();
-    const off = onRequest("pulsar-open-samples", handler);
+    const off = onRequest("pulsar-open-quests", handler);
     expect(handler).toHaveBeenCalledTimes(1);
     off();
     // Taken: a second listener (a remount) doesn't open it again.
     const again = vi.fn();
-    const off2 = onRequest("pulsar-open-samples", again);
+    const off2 = onRequest("pulsar-open-quests", again);
     expect(again).not.toHaveBeenCalled();
     off2();
   });
@@ -119,11 +117,29 @@ describe("requests that open a panel", () => {
 
   it("drops a press that has waited too long", () => {
     vi.useFakeTimers();
-    request("pulsar-open-samples");
+    request("pulsar-open-quests");
     vi.advanceTimersByTime(REQUEST_TTL_MS + 1);
     const handler = vi.fn();
-    const off = onRequest("pulsar-open-samples", handler);
+    const off = onRequest("pulsar-open-quests", handler);
     expect(handler).not.toHaveBeenCalled();
     off();
+  });
+
+  it("what was asked for lives through a whole page load, once", async () => {
+    vi.resetModules();
+    const before = await import("@/lib/events");
+    before.request("pulsar-open-discography", { id: "r1", title: "Dummy" } as never);
+    window.dispatchEvent(new Event("pagehide"));
+    // The next page: the same code, with nothing in its memory.
+    vi.resetModules();
+    const after = await import("@/lib/events");
+    const got: unknown[] = [];
+    after.onRequest("pulsar-open-discography", (r) => got.push(r))();
+    after.onRequest("pulsar-open-discography", (r) => got.push(r))();
+    expect(got).toEqual([{ id: "r1", title: "Dummy" }]);
+    vi.resetModules();
+    const third = await import("@/lib/events");
+    third.onRequest("pulsar-open-discography", (r) => got.push(r))();
+    expect(got).toHaveLength(1);
   });
 });

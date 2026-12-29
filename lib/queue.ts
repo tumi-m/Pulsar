@@ -397,11 +397,11 @@ export function planPrevious(q: Queue | null, c: PrevContext): PrevPlan {
   return { kind: "restart" };
 }
 
-/** `ended` advances in shuffle or CONT; in LOOP the preview just keeps looping. */
-export const advanceOnEnd = (mode: PlayMode, shuffle: boolean) => shuffle || mode === "cont";
+/** `ended` goes on to the next one, unless this one is on repeat ("loop"). */
+export const advanceOnEnd = (mode: PlayMode) => mode === "cont";
 
-/** `audio.loop`: only a plain LOOP-mode preview loops. */
-export const loopAudio = (mode: PlayMode, shuffle: boolean) => mode === "loop" && !shuffle;
+/** `audio.loop`: on repeat, the browser takes it round without a gap. */
+export const loopAudio = (mode: PlayMode) => mode === "loop";
 
 /**
  * A move that landed on a record with no preview: keep going in the same

@@ -219,7 +219,7 @@ interface Back {
 }
 
 /** One re-armable history entry, and the pop stack the views register on. */
-function usePanelBack(open: boolean, onClose: () => void): Back {
+export function usePanelBack(open: boolean, onClose: () => void): Back {
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -284,6 +284,17 @@ export function PanelBackHost({ open = true, onClose, children }: PanelBackHostP
       <PanelBackContext.Provider value={back}>{children}</PanelBackContext.Provider>
     </>
   );
+}
+
+/** Something open inside a panel that is not a view of it, a menu say: Back and Escape shut that first. */
+export function BackStep({ onBack }: { onBack: () => void }) {
+  const panel = useContext(PanelBackContext);
+  const latest = useRef(onBack);
+  useEffect(() => {
+    latest.current = onBack;
+  }, [onBack]);
+  useEffect(() => panel?.push(() => latest.current()), [panel]);
+  return null;
 }
 
 interface Wiring extends Back {

@@ -3,7 +3,7 @@
  *
  * GSAP is only worth its weight where a precise, sequenced timeline earns it —
  * the sample page's "how it was flipped" choreography — but that page is
- * statically reachable from the home page (ReleaseGrid → SamplesExplorer →
+ * statically reachable from the home page (ReleaseGrid → ReleaseDetail →
  * SamplePage). A plain `import gsap from "gsap"` anywhere on that path would
  * put the core, CSSPlugin and every plugin below into "/"'s first load for an
  * animation most visits never see. So nothing imports gsap directly: callers

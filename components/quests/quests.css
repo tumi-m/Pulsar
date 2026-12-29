@@ -216,6 +216,8 @@
 @media (min-width: 1024px) {
   .quest-strip { bottom: calc(var(--player-h, 0px) + 20px); }
 }
+/* Keeping a record can finish a step: "Added to…" stands clear of this, not on it. */
+html:has(.quest-strip) .toast-stand { bottom: calc(var(--player-h, 0px) + 80px); }
 
 @media (prefers-reduced-motion: reduce) {
   .jc-tick[data-fresh] path,

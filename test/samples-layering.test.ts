@@ -8,14 +8,12 @@ import config from "../tailwind.config";
  * was never the sample data — it was that the breakdown rendered UNDERNEATH the
  * panel that opened it.
  *
- * `SamplesExplorer` was `fixed inset-0` at z-57 and (since the opacity fix) a
- * genuinely opaque 98% background. `SamplePage` was z-56 and the explorer never
- * closed, so tapping a record on a phone painted the entire breakdown behind a
- * solid sheet: nothing appeared to happen at all.
- *
- * Two independent guards, because either alone would have prevented it:
- *   1. the breakdown must outrank every panel that can open it, and
- *   2. the explorer must stand down when it opens one.
+ * There was a samples panel then, `fixed inset-0` at z-57 with a solid
+ * background. `SamplePage` was z-56 and the panel never closed, so tapping a
+ * record on a phone painted the entire breakdown behind a solid sheet: nothing
+ * appeared to happen at all. The panel has gone (/samples does all it did), but
+ * a record's own panel opens a breakdown too, so the breakdown must outrank
+ * every panel that can.
  */
 
 /** The z tokens, from the Tailwind config the classes compile with. */
@@ -24,29 +22,14 @@ const Z = { panel: Number(zIndex.panel), modal: Number(zIndex.modal) };
 
 const read = (p: string) => readFileSync(join(__dirname, "..", p), "utf8");
 
-/** Highest `z-[NN]` Tailwind class in a file. */
-function maxZ(src: string): number {
-  const hits = [...src.matchAll(/z-\[(\d+)\]/g)].map((m) => Number(m[1]));
-    return hits.length ? Math.max(...hits) : -1;
-}
-
 describe("samples panel layering", () => {
-  const explorer = read("components/SamplesExplorer.tsx");
   const breakdown = read("components/SamplePage.tsx");
 
-  it("renders the breakdown above the explorer that opens it", () => {
-    // The explorer is a shared panel (components/ui/Sheet), at z-panel; the
+  it("renders the breakdown above the panel that opens it", () => {
+    // A record is a shared panel (components/ui/Sheet), at z-panel; the
     // breakdown takes z-modal, the layer above it.
-    expect(explorer).toContain("ResponsivePanel");
-    expect(maxZ(explorer), "the explorer sets no z of its own").toBe(-1);
     expect(breakdown).toMatch(/className="[^"]*\bz-modal\b/);
     expect(Z.modal).toBeGreaterThan(Z.panel);
-  });
-
-  it("closes the explorer when it opens a breakdown", () => {
-    // Left up, a full-screen opaque panel hides the breakdown under it. The
-    // look-up calls this back whenever it opens one (test/sample-lookup.test.tsx).
-    expect(explorer).toMatch(/useSampleLookup\(\(\) => setOpen\(false\)\)/);
   });
 
   it("never leaves a sample card with no way to reach the record", () => {

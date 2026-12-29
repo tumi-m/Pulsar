@@ -85,7 +85,7 @@ Workflow({ name: "motion-loop", args: { brief: "a 15s vertical teaser of the Sam
   Anime.js, Rive, Rapier (2 MB of wasm), postprocessing, Remotion, Howler,
   Satori, dotLottie, Mediabunny and the Motion Canvas player are never
   statically imported from anything the home page renders —
-  `ReleaseGrid → SamplesExplorer → SamplePage → SampleGraph` and the player
+  `ReleaseGrid → ReleaseDetail → SamplePage → SampleGraph` and the player
   bar are all on `/`. Load them with `import()` at the moment of need or
   `next/dynamic({ ssr: false })`, and check the build's First Load line.
 - **Clean up.** Kill timelines (`ctx.revert()`), cancel rAF, dispose WebGL

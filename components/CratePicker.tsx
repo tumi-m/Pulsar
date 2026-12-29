@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Plus } from "lucide-react";
 import type { Release } from "@/lib/types";
-import { getCrates, createCrate, toggleInCrate, inCrate, type Crate } from "@/lib/collection";
-import { onRequest } from "@/lib/events";
+import { getCrates, createCrate, inAnyCrate, openCrate, toggleInCrate, inCrate, type Crate } from "@/lib/collection";
+import { onRequest, request } from "@/lib/events";
 import { coverOf, flyToCrate } from "@/lib/flyToCrate";
 import { CrateIcon } from "./CrateIcon";
 import { useScrollLock } from "@/lib/useScrollLock";
@@ -16,9 +16,9 @@ import { sheet, useReducedMotion } from "@/lib/motion";
 
 /**
  * A global "add to crate" picker. Any crate button makes a
- * `pulsar-crate-picker` request (the Release); this single instance opens,
- * lets the user toggle the release across their many crates, and create a new
- * one. Rendered once, in the layout (LazyCratePicker), so it answers the
+ * `pulsar-crate-picker` request (the Release); this single instance puts it in
+ * the crate last used, there and then. Pressed again, or asked "which?", it
+ * opens, to move the release between crates or start a new one. Rendered once, in the layout (LazyCratePicker), so it answers the
  * player bar on every page.
  */
 export function CratePicker() {
@@ -34,7 +34,20 @@ export function CratePicker() {
   const refresh = () => setCrates(getCrates());
 
   useEffect(() => {
-    return onRequest("pulsar-crate-picker", (r) => {
+    return onRequest("pulsar-crate-picker", (asked) => {
+      const which = "which" in asked;
+      const r = which ? asked.which : asked;
+      // One press keeps it. Which crate is only a question when somebody asks,
+      // or when it is in one already.
+      if (!which && !inAnyCrate(r.id)) {
+        const crate = openCrate();
+        // The key that was pressed, for a record with no cover in sight to throw.
+        const pressed = document.activeElement;
+        toggleInCrate(crate.id, r);
+        flyToCrate(coverOf(r.id) ?? (pressed === document.body ? null : pressed), r.artwork_url);
+        request("pulsar-toast", { text: `Added to ${crate.name}`, back: "Change", undo: () => request("pulsar-crate-picker", { which: r }) });
+        return;
+      }
       setRelease(r);
       refresh();
     });
@@ -73,7 +86,7 @@ export function CratePicker() {
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] p-4">
               <div className="min-w-0">
-                <p className="text-[13px] font-medium text-ink/65">Add to crate</p>
+                <p className="text-[13px] font-medium text-ink/65">Which crate?</p>
                 <p className="truncate text-sm font-semibold text-ink">{release.title}</p>
               </div>
               <button
@@ -91,6 +104,8 @@ export function CratePicker() {
                 return (
                   <button
                     key={c.id}
+                    type="button"
+                    aria-pressed={on}
                     onClick={(e) => {
                       const added = toggleInCrate(c.id, release);
                       // Only on ADD. Flying artwork into the crate to say

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, RadioTower, Shuffle, X } from "lucide-react";
+import { RadioTower, Repeat1, Shuffle, X } from "lucide-react";
 import { DUR, EASE, SPRING, fadeUp, useReducedMotion } from "@/lib/motion";
 import { said, type Upcoming } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
@@ -16,7 +16,7 @@ import { usePlayerActions, usePlayerState } from "./PlayerProvider";
  * What is coming, over the bar: press one to go straight to it, or take it out.
  * It is worked out by the rules ⏭ goes by, so it is never wrong about them.
  */
-export function QueuePanel({ onClose, opener, focus, wide }: { onClose: () => void; opener: RefObject<HTMLElement | null>; focus: boolean; wide: boolean }) {
+export function QueuePanel({ onClose, opener, focus, place }: { onClose: () => void; opener: RefObject<HTMLElement | null>; focus: boolean; place: "bar" | "page" }) {
   const { current, playing, queue, shuffle, mode } = usePlayerState();
   const actions = usePlayerActions();
   const station = useStation();
@@ -46,6 +46,13 @@ export function QueuePanel({ onClose, opener, focus, wide }: { onClose: () => vo
       if (!el?.contains(t) && !from?.contains(t) && !(t as Element).closest?.("[data-transport], [data-queue-key], [data-bar-scrim]")) onClose();
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && leave();
+    // On the full screen, Escape and Back belong to what this is over (FullPlayer):
+    // answered here as well, one press put both away.
+    if (place === "page") {
+      return () => {
+        if (el?.contains(document.activeElement)) from?.focus();
+      };
+    }
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey);
     return () => {
@@ -75,7 +82,7 @@ export function QueuePanel({ onClose, opener, focus, wide }: { onClose: () => vo
       initial="hidden"
       animate="show"
       exit="exit"
-      className={`np-menu np-queue absolute bottom-full mb-2.5 flex max-h-[min(560px,calc(100dvh-var(--player-h,0px)-72px))] flex-col ${wide ? "right-0 w-[400px]" : "inset-x-0"}`}
+      className={`np-menu np-queue flex flex-col ${place === "page" ? "np-full-over" : "absolute bottom-full right-0 mb-2.5 max-h-[min(560px,calc(100dvh-var(--player-h,0px)-72px))] w-[400px]"}`}
     >
       <div className="flex-shrink-0 px-5 pb-3 pt-4">
         <div className="flex items-start justify-between gap-3">
@@ -98,14 +105,12 @@ export function QueuePanel({ onClose, opener, focus, wide }: { onClose: () => vo
           )}
           <button
             type="button"
-            aria-pressed={mode === "cont" || shuffle}
-            disabled={shuffle}
-            onClick={() => (playSfx("key"), actions.setMode(mode === "cont" ? "loop" : "cont"))}
-            title={mode === "cont" ? "One after another" : "Each one goes round until you move on"}
+            aria-pressed={mode === "loop"}
+            onClick={() => (playSfx("key"), actions.setMode(mode === "loop" ? "cont" : "loop"))}
             className="np-switch press-key"
           >
-            <ArrowRight size={15} aria-hidden />
-            Keep going
+            <Repeat1 size={16} aria-hidden />
+            Repeat this one
           </button>
         </div>
       </div>
@@ -116,7 +121,7 @@ export function QueuePanel({ onClose, opener, focus, wide }: { onClose: () => vo
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] font-medium leading-snug">{current.title}</span>
             <span className="block truncate text-[13.5px] text-peach">
-              {mode === "cont" || shuffle || !list.length ? "On now" : "On now, round and round"}
+              {mode === "loop" ? "On now, until you move on" : "On now"}
             </span>
           </span>
         </div>

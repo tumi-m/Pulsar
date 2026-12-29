@@ -298,7 +298,7 @@ function JCard({
               onBlur={() => setConfirming(false)}
               className={`min-h-11 flex-shrink-0 px-1 font-medium underline underline-offset-4 ${confirming ? "font-semibold text-[#a82a0b]" : "decoration-black/35"}`}
             >
-              {confirming ? "Drop it and lose the progress?" : "Drop this quest"}
+              {confirming ? "Give up and lose the progress?" : "Give up this quest"}
             </button>
           </div>
         )}

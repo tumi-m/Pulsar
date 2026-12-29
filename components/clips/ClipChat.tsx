@@ -62,7 +62,6 @@ export function ClipChat({ open, onClose, clip, pool, flips }: { open: boolean; 
         else if (act.kind === "crate") return newCrate(act.name, act.records).id;
         else if (act.place === "quests") request("pulsar-open-quests");
         else if (act.place === "crates") atHome(() => request("pulsar-open-crate", "playlist"));
-        else if (act.place === "samples") atHome(() => request("pulsar-open-samples"));
         else router.push(act.place === "room" ? "/listen" : `/${act.place}`);
       },
       fallback: async (question) => {

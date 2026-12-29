@@ -13,6 +13,7 @@
   user-select: none;
 }
 .flip-view:active { cursor: grabbing; }
+.flip-view[data-whole] { touch-action: none; }
 /* The floor of the light it stands in. */
 .flip-view::before {
   content: "";
@@ -38,6 +39,12 @@
   transform-origin: 50% 100%;
 }
 .flip-pile { position: absolute; inset: 0; }
+/* A press goes to the sleeve it is on. The crate, the pile and the slats in
+   front all have a plane nearer than some of it, and used to take it. */
+.flip-crate,
+.flip-pile,
+.flip-wall { pointer-events: none; }
+.flip-sleeve { pointer-events: auto; }
 /* Slats, with the night between them. */
 .flip-wall {
   --h: 96px;

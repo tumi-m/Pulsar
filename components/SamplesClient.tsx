@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { Search, Loader2, Link2, BarChart3, Users, Mic2 } from "lucide-react";
-import { SamplePage } from "./SamplePage";
+import { SamplePage, readMarks } from "./SamplePage";
 import { ConnectPanel, CanonPanel, ArtistPanel, PeoplePanel } from "./SamplesPanels";
 import { ClearKey, SongResults } from "./SongResults";
 import { SourceRow } from "./SourceRow";
+import { lazyPanel } from "@/lib/lazyPanel";
 import { usePlate } from "@/lib/usePlate";
 import { useSampleLookup } from "@/lib/useSampleLookup";
 import { useOwnWords } from "@/lib/useOwnWords";
@@ -17,12 +18,29 @@ import { catalogSongs, mostSampledArtists, sourceDecades, type SongKey } from "@
 import type { Release } from "@/lib/types";
 import { unpack, type Packed } from "@/lib/wire";
 
+const SampleExplainer = lazyPanel(() => import("./SampleExplainer").then((m) => m.SampleExplainer), {
+  loading: () => <div className="h-[54px]" aria-hidden />,
+});
+
+/** The timings this listener has marked by ear: whose, in what, and where. */
+function ownMarks() {
+  const at = (s?: number) => (s == null ? null : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
+  return Object.entries(readMarks()).map(([k, v]) => {
+    const [subject, sample] = k.split("::");
+    return {
+      subject,
+      sample,
+      mark: [v.inSong != null && `${at(v.inSong)} in the song`, v.inSource != null && `${at(v.inSource)} in the original`].filter(Boolean).join(", "),
+    };
+  });
+}
+
 type Tab = "lookup" | "connect" | "canon" | "artist" | "people";
 
 const TABS: { id: Tab; label: string; icon: typeof Search }[] = [
   { id: "lookup", label: "Look up", icon: Search },
   { id: "connect", label: "Connect", icon: Link2 },
-  { id: "canon", label: "The canon", icon: BarChart3 },
+  { id: "canon", label: "Most sampled", icon: BarChart3 },
   { id: "artist", label: "Artist", icon: Mic2 },
   { id: "people", label: "People", icon: Users },
 ];
@@ -85,6 +103,12 @@ export function SamplesClient({
       return (hits.length ? hits : searchNear(all, q)).slice(0, 8).map((s) => s.it);
     };
   }, [releases, songs]);
+
+  // Read again when a breakdown closes: that is where they are marked.
+  const [marks, setMarks] = useState<ReturnType<typeof ownMarks>>([]);
+  useEffect(() => {
+    if (!viewing) setMarks(ownMarks());
+  }, [viewing]);
 
   // Deep link: ?artist=&title= opens the breakdown straight away.
   useEffect(() => {
@@ -217,6 +241,24 @@ export function SamplesClient({
                   ))}
                 </ol>
               </section>
+              {/* What a sample is. Its player loads only when it is opened. */}
+              <section>
+                <SampleExplainer />
+              </section>
+              {marks.length > 0 && (
+                <section>
+                  <h2 className="album-h">Timings you marked</h2>
+                  <ul>
+                    {marks.map((m) => (
+                      <li key={`${m.subject}::${m.sample}`} className="py-3">
+                        <p className="truncate text-[15px] font-medium text-ink">{m.subject}</p>
+                        <p className="truncate text-[14px] text-ink/75">Samples {m.sample}</p>
+                        <p className="mt-0.5 text-[14px] tabular-nums text-aqua">{m.mark}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </div>
           ))}
 

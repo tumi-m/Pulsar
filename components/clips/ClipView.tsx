@@ -133,11 +133,11 @@ export function ClipView(props: Props) {
           <Scrub mine={mine} active={active} onDone={props.onDone} />
         </div>
         <div className="clip-rail">
-          <button type="button" className="press-key" aria-pressed={fav} aria-label="Love" onClick={() => love()}>
+          <button type="button" className="press-key" aria-pressed={fav} aria-label="Favorite" onClick={() => love()}>
             <span data-pop={fav || undefined}>
               <Heart size={27} strokeWidth={1.7} aria-hidden className={fav ? "fill-rose text-rose" : ""} />
             </span>
-            <small aria-hidden>{fav ? "Loved" : "Love"}</small>
+            <small aria-hidden>Favorite</small>
           </button>
           <button
             type="button"

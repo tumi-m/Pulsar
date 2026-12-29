@@ -102,9 +102,9 @@ describe("the quests panel", () => {
   it("asks before dropping a quest", async () => {
     addQuest(quest());
     const panel = await openPanel();
-    fireEvent.click(within(panel).getByRole("button", { name: "Drop this quest" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Give up this quest" }));
     expect(getQuestState().active).toHaveLength(1);
-    fireEvent.click(within(panel).getByRole("button", { name: "Drop it and lose the progress?" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Give up and lose the progress?" }));
     expect(getQuestState().active).toHaveLength(0);
   });
 

@@ -501,18 +501,18 @@ describe("the end of a preview", () => {
   });
   const end = () => act(async () => void audio!.dispatchEvent(new Event("ended")));
 
-  it("LOOP: the element loops and `ended` never advances", async () => {
+  it("on repeat the element loops and `ended` never advances", async () => {
     const player = await mount();
     await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
-    expect(player.current!.mode).toBe("loop");
+    await act(async () => player.current!.setMode("loop"));
     expect(audio!.loop).toBe(true);
     await end();
     expect(player.current!.current?.id).toBe("e0");
   });
 
-  it("CONT ('Play crate'): advances on `ended`, and stops at the end of the list with ⏭ unlit", async () => {
+  it("left alone it advances on `ended`, and stops at the end of the list with ⏭ unlit", async () => {
     const player = await mount();
-    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items, mode: "cont" }, 0));
+    await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
     expect(player.current!.mode).toBe("cont");
     expect(audio!.loop).toBe(false);
     await end();
@@ -522,14 +522,16 @@ describe("the end of a preview", () => {
     expect(player.current!.current?.id).toBe("e1");
     expect(player.current!.playing).toBe(false);
     expect(player.current!.queue?.canNext).toBe(false);
-    // CONT lasts: a later plain play keeps it.
+    // And so does the next thing played.
     await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
     expect(player.current!.mode).toBe("cont");
   });
 
-  it("shuffle turns looping off and advances too", async () => {
+  it("shuffle takes it off repeat, and advances too", async () => {
     const player = await mount();
     await act(async () => player.current!.playFrom({ source: "crate", label: "C", items }, 0));
+    await act(async () => player.current!.setMode("loop"));
+    expect(audio!.loop).toBe(true);
     await act(async () => player.current!.toggleShuffle());
     expect(audio!.loop).toBe(false);
     await end();
@@ -708,7 +710,7 @@ describe("records with no preview", () => {
     // m6 is the end of the list: nothing to skip to, so the normal error and Retry.
     await act(async () => void (await vi.advanceTimersByTimeAsync(400)));
     expect(player.current!.current?.id).toBe("m6");
-    expect(player.current!.error).toBe("No preview available");
+    expect(player.current!.error).toBe("No preview");
   });
 
   it("the cap: a fourth record in a row with no preview stops there", async () => {
@@ -723,7 +725,7 @@ describe("records with no preview", () => {
     await settle();
     for (let i = 0; i < 3; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(400)));
     expect(player.current!.current?.id).toBe("n4");
-    expect(player.current!.error).toBe("No preview available");
+    expect(player.current!.error).toBe("No preview");
     await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
     expect(player.current!.current?.id).toBe("n4");
   });
@@ -737,7 +739,7 @@ describe("records with no preview", () => {
     await settle();
     await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
     expect(player.current!.current?.id).toBe("t1");
-    expect(player.current!.error).toBe("No preview available");
+    expect(player.current!.error).toBe("No preview");
     expect(player.current!.skipNote).toBeNull();
   });
 });
@@ -937,7 +939,7 @@ describe("when nobody could be asked, it doesn't say there is no preview", () =>
     const player = await mount();
     answers(status(404));
     await act(async () => player.current!.play(mk("a")));
-    expect(player.current!.error).toBe("No preview available");
+    expect(player.current!.error).toBe("No preview");
     answers(status(502));
     await act(async () => player.current!.play(mk("b")));
     expect(player.current!.error).toMatch(/^Didn’t load/);

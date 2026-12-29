@@ -27,7 +27,7 @@ import { playSfx } from "@/lib/sfx";
  * built on it, stay in the lazy "transport" chunk.
  */
 
-export type TransportVariant = "bar" | "barPhone" | "mini";
+export type TransportVariant = "bar" | "barPhone" | "mini" | "full";
 
 interface Look {
   /** The bank: the space between the keys. */
@@ -43,6 +43,8 @@ const LOOKS: Record<TransportVariant, Look> = {
   bar: { bank: "gap-1.5", side: "h-11 w-11", main: "h-[52px] w-[52px]", sideIcon: 18, mainIcon: 21 },
   // Phone bar: [⏮ 36×44][▶ 48][⏭ 36×44]; the sides get 44 px hit areas.
   barPhone: { bank: "gap-1", side: "h-11 w-9", main: "h-12 w-12", sideIcon: 17, mainIcon: 20 },
+  // The whole screen of a phone: [⏮ 60][▶ 76][⏭ 60].
+  full: { bank: "gap-5 max-[349px]:gap-3", side: "h-[60px] w-[60px]", main: "h-[76px] w-[76px]", sideIcon: 28, mainIcon: 32 },
   // MiniPlayer: [⏮ 36×40][▶ 40][⏭ 36×40], 44 px hit areas.
   mini: { bank: "gap-2", side: "h-10 w-9", main: "h-10 w-10", sideIcon: 16, mainIcon: 17 },
 };

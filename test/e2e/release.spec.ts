@@ -23,12 +23,22 @@ for (const { name, viewport } of SIZES) {
       await open(page);
       const plate = page.getByRole("region", { name: "Punisher by Phoebe Bridgers" });
       await plate.getByRole("button", { name: "Add to a crate" }).click();
-      const picker = page.getByRole("dialog", { name: "Add Punisher to a crate" });
-      await picker.getByRole("button").nth(1).click();
+      // One press keeps it, and says where. Which crate is only asked if you ask.
       await expect.poll(() => inCrates(page)).toContain("Punisher");
+      const kept = plate.getByRole("button", { name: /^In your crate/ });
+      await expect(kept).toBeVisible();
+      const picker = page.getByRole("dialog", { name: "Add Punisher to a crate" });
+      await expect(picker).toBeHidden();
+      await page.getByRole("status").getByRole("button", { name: "Change" }).click();
+      await expect(picker).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(picker).toBeHidden();
-      await expect(plate.getByRole("button", { name: /^In your crate/ })).toBeVisible();
+      // Pressed again it opens the crates, and there it can come back out.
+      await kept.click();
+      await picker.getByRole("button", { pressed: true }).click();
+      await expect.poll(() => inCrates(page)).not.toContain("Punisher");
+      await page.keyboard.press("Escape");
+      await expect(plate.getByRole("button", { name: "Add to a crate" })).toBeVisible();
       await plate.getByRole("button", { name: "Add to favorites" }).click();
       await expect(plate.getByRole("button", { name: "Remove from favorites" })).toBeVisible();
     });
@@ -40,7 +50,8 @@ for (const { name, viewport } of SIZES) {
       test(`the player bar's "${row}" opens over the home page`, async ({ page }) => {
         await open(page);
         await page.getByRole("button", { name: "Play Punisher" }).click();
-        await page.getByRole("button", { name: /Punisher by Phoebe Bridgers — open options/ }).click();
+        await page.getByRole("button", { name: /Punisher by Phoebe Bridgers — open/ }).click();
+        if (viewport.width < 768) await page.getByRole("dialog", { name: /^Now playing/ }).getByRole("button", { name: "More" }).click();
         await page.getByRole("button", { name: row }).or(page.getByRole("menuitem", { name: row })).click();
         await page.waitForURL((u) => u.pathname === "/");
         const album = page.getByRole("dialog", { name: /Punisher|Phoebe Bridgers/ });

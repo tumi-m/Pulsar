@@ -57,7 +57,7 @@ for (const { name, viewport } of SIZES) {
     test("loving and keeping a record stick", async ({ page }) => {
       await open(page);
       const clip = now(page);
-      const love = clip.getByRole("button", { name: "Love", exact: true });
+      const love = clip.getByRole("button", { name: "Favorite", exact: true });
       await love.click();
       await expect(love).toHaveAttribute("aria-pressed", "true");
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pulsar_favorites_v1") ?? localStorage.getItem("pulsar_favorites") ?? "[]").length)).toBe(1);

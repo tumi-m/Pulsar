@@ -34,7 +34,18 @@ export function stand(d: number): { lean: number; z: number; y: number; shade: n
  * towards you and let go, and it runs on through the crate, slows, and settles
  * on a record. Everything moves outside React; React hears which record is up.
  */
-export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[]; queue: QueueInit; onOpen: (r: Release) => void }) {
+export function CrateFlip({
+  items,
+  queue,
+  onOpen,
+  whole = false,
+}: {
+  items: readonly Release[];
+  queue: QueueInit;
+  onOpen: (r: Release) => void;
+  /** The page is this and nothing else, so a push up or down is meant for it too. */
+  whole?: boolean;
+}) {
   const reduced = Boolean(useReducedMotion());
   const [up, setUp] = useState(0);
   const at = Math.min(up, items.length - 1);
@@ -132,11 +143,13 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
   }, []);
 
   // ── A hand ──
+  /** How far along a hand is. Pulling one towards you is on to the next, as pushing the pile left is. */
+  const along = (e: Press) => e.clientX - (whole ? e.clientY : 0);
   const hand = useRef<{ id: number; x: number; from: number; t: number; v: number } | null>(null);
   const down = (e: Press) => {
     if (e.button) return;
     const m = s.current;
-    hand.current = { id: e.pointerId, x: e.clientX, from: e.clientX, t: e.timeStamp, v: 0 };
+    hand.current = { id: e.pointerId, x: along(e), from: along(e), t: e.timeStamp, v: 0 };
     m.held = true;
     m.v = 0;
   };
@@ -144,11 +157,12 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
     const h = hand.current;
     if (!h || h.id !== e.pointerId) return;
     const m = s.current;
-    if (Math.abs(e.clientX - h.from) > 6 && !e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
-    const dx = h.x - e.clientX;
+    const x = along(e);
+    if (Math.abs(x - h.from) > 6 && !e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
+    const dx = h.x - x;
     const dt = Math.max(1, e.timeStamp - h.t) / 1000;
     h.v += (dx / PER / dt - h.v) * 0.45;
-    h.x = e.clientX;
+    h.x = x;
     h.t = e.timeStamp;
     // Past the ends it gives, and less the further it goes.
     const over = m.p < 0 || m.p > m.n - 1 ? 0.3 : 1;
@@ -161,7 +175,7 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
     hand.current = null;
     const m = s.current;
     m.held = false;
-    const far = h.from - e.clientX;
+    const far = h.from - along(e);
     if (Math.abs(far) < 6) {
       m.aim = Math.round(m.p);
       return wake();
@@ -172,27 +186,29 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
     wake();
   };
 
-  // A trackpad's sideways push flips too.
+  // A trackpad's sideways push flips too, and with nothing to scroll, a wheel.
   const push = useRef(0);
   useEffect(() => {
     const el = box.current?.closest(".flip-view");
     if (!el) return;
     const onWheel = (ev: Event) => {
       const e = ev as WheelEvent;
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      const side = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (!side && !whole) return;
       e.preventDefault();
-      push.current += e.deltaX;
+      push.current += (side ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 32 : 1);
       if (Math.abs(push.current) < 40) return;
       go(Math.round(s.current.aim || s.current.p) + Math.sign(push.current));
       push.current = 0;
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [go]);
+  }, [go, whole]);
 
   const onKey = (e: KeyboardEvent) => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    const to = by ? at + by : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
+    // From where it is going, not where it has got to: two quick presses are two.
+    const to = by ? s.current.aim + by : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
     e.stopPropagation();
@@ -208,6 +224,7 @@ export function CrateFlip({ items, queue, onOpen }: { items: readonly Release[];
     <div className="flip">
       <div
         className="flip-view"
+        data-whole={whole || undefined}
         role="slider"
         tabIndex={0}
         aria-label="Flip through the crate"

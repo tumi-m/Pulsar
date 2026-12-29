@@ -15,8 +15,8 @@ for (const path of ["/", "/release/exp-139"]) {
     const play = page.getByRole("main").getByRole("button", { name: /^Play / }).first();
     await play.click();
     await page.waitForTimeout(400);
-    await expect(page.getByRole("button", { name: /open options/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /— open (options|the player)$/ })).toHaveCount(0);
     open();
-    await expect(page.getByRole("button", { name: /open options/ })).toBeVisible({ timeout: 9000 });
+    await expect(page.getByRole("button", { name: /— open (options|the player)$/ })).toBeVisible({ timeout: 9000 });
   });
 }

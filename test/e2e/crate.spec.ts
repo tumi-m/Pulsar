@@ -61,6 +61,13 @@ for (const { name, viewport } of SIZES) {
       await page.goto("/");
       await page.getByRole("button", { name: crateKey }).filter({ visible: true }).first().click();
       const panel = page.getByRole("dialog", { name: "Your crate" });
+      const more = panel.getByRole("button", { name: "More for Sunday" });
+      await more.click();
+      // Escape shuts the menu, and not the panel it is in.
+      await page.keyboard.press("Escape");
+      await expect(panel.getByRole("button", { name: "Rename it" })).toHaveCount(0);
+      await expect(panel).toBeVisible();
+      await more.click();
       await panel.getByRole("button", { name: "Change the order of Sunday" }).click();
 
       const grip = panel.getByRole("button", { name: /^Move Dummy/ });
@@ -86,7 +93,7 @@ for (const { name, viewport } of SIZES) {
       await expect.poll(order).toBe("bcda");
 
       await panel.getByRole("button", { name: "Done" }).click();
-      await expect(panel.getByRole("button", { name: "Change the order of Sunday" })).toBeFocused();
+      await expect(more).toBeFocused();
       await page.reload();
       expect(await order()).toBe("bcda");
     });

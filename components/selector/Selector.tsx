@@ -97,7 +97,6 @@ export function Selector() {
       setOpen(false);
       if (place === "quests") return request("pulsar-open-quests");
       if (place === "crates") return atHome(() => request("pulsar-open-crate", "playlist"));
-      if (place === "samples") return atHome(() => request("pulsar-open-samples"));
       router.push(place === "room" ? "/listen" : `/${place}`);
     },
     [atHome, router]
@@ -198,9 +197,9 @@ export function Selector() {
         </button>
         <div className="min-w-0 flex-1">
           <h2 className="panel-title leading-tight">The Selector</h2>
-          {can && <p className="text-[13px] leading-tight text-ink/75">{can.on ? can.name : "Matching by keyword"}</p>}
+          {can && <p className="text-[13px] leading-tight text-ink/75">{can.on ? `Answers by ${can.name}` : "Matching by keyword"}</p>}
         </div>
-        <button type="button" onClick={() => push("survey")} aria-label="Switch to the visual survey" title="Visual survey" className="panel-key">
+        <button type="button" onClick={() => push("survey")} aria-label="Switch to the picture quiz" title="Picture quiz" className="panel-key">
           <LayoutGrid size={18} aria-hidden />
         </button>
         {exchanges.length > 0 && (

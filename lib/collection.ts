@@ -191,6 +191,18 @@ export function inCrate(crateId: string, releaseId: string): boolean {
   return readCrates().find((c) => c.id === crateId)?.releases.some((r) => r.id === releaseId) ?? false;
 }
 
+const LAST_KEY = "pulsar_last_crate";
+
+/** Where a record goes when nobody says: the crate the last one went into, or the first. */
+export function openCrate(): Crate {
+  const crates = readCrates();
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(LAST_KEY);
+  } catch {}
+  return crates.find((c) => c.id === last) ?? crates[0];
+}
+
 /** Is this release saved in ANY crate? (drives the tile "in crate" indicator) */
 export function inAnyCrate(releaseId: string): boolean {
   return readCrates().some((c) => c.releases.some((r) => r.id === releaseId));
@@ -218,6 +230,9 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
   // The sync (lib/sync-merge → SyncBridge) bypasses it on purpose:
   // records arriving from another device aren't the listener acting now.
   if (writeCrates(crates)) emit("pulsar-crate-added", release);
+  try {
+    localStorage.setItem(LAST_KEY, crateId);
+  } catch {}
   return true;
 }
 

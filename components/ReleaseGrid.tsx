@@ -54,7 +54,6 @@ import { getFavorites, getPlaylist } from "@/lib/collection";
 // lib/events holds the request until its listener mounts (onRequest).
 const OnboardingQuiz = lazyPanel(() => import("./OnboardingQuiz").then((m) => m.OnboardingQuiz));
 const Visualizer = lazyPanel(() => import("./Visualizer").then((m) => m.Visualizer));
-const SamplesExplorer = lazyPanel(() => import("./SamplesExplorer").then((m) => m.SamplesExplorer));
 
 interface ReleaseGridProps {
   releases: Release[];
@@ -113,53 +112,6 @@ function pickAnchor(first: Map<string, DOMRect>, prefer: string | null | undefin
   if (prefer && inView(first.get(prefer))) return prefer;
   for (const [id, r] of first) if (inView(r)) return id;
   return null;
-}
-
-/**
- * The album pushes a history entry (lib/useBackClose) and closing it goes
- * back — and going back restores the scroll offset saved at the push, which
- * is from before the close's anchor: the page smooth-scrolled ~200 px away
- * from the tile the FLIP had just held still. While the album is open on lg
- * the entry under it restores nothing (the mode is per entry: it is set before
- * the push, and the album's own entry gets it back once pushed); the mode
- * comes back once the close's traversal has read it.
- */
-interface ScrollHold {
-  /** The mode to put back, while one is held. */
-  mode: ScrollRestoration | null;
-  /** A pending put-back from the last close. */
-  reset: (() => void) | null;
-}
-
-function holdScrollRestoration(hold: ScrollHold) {
-  if (hold.mode != null || typeof history === "undefined" || !("scrollRestoration" in history)) return;
-  hold.reset?.();
-  hold.mode = history.scrollRestoration;
-  history.scrollRestoration = "manual";
-}
-
-function releaseScrollRestoration(hold: ScrollHold) {
-  const mode = hold.mode;
-  if (mode == null) return;
-  hold.mode = null;
-  let frame = 0;
-  const reset = () => {
-    window.removeEventListener("popstate", onPop);
-    clearTimeout(timer);
-    cancelAnimationFrame(frame);
-    hold.reset = null;
-    history.scrollRestoration = mode;
-  };
-  // The close's history.back() lands after this; put the mode back a frame
-  // after its popstate.
-  const onPop = () => {
-    frame = requestAnimationFrame(reset);
-  };
-  window.addEventListener("popstate", onPop, { once: true });
-  // A close that came from the browser's Back has already traversed, and no
-  // second popstate follows.
-  const timer = setTimeout(reset, 1000);
-  hold.reset = reset;
 }
 
 /**
@@ -527,68 +479,11 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     return () => tracker.disconnect();
   }, []);
 
-  /* ── Album open and close: the desktop push ─────────────────────
-     On lg the album is the right half. The grid reserves that half and drops
-     to 3 columns through CSS (html[data-detail], app/styles/grid.css), and the
-     tiles in view FLIP from their old boxes in the same frame, anchored on the
-     tapped tile — all before React renders the panel. Below lg the sheet
-     covers the grid and nothing moves. */
+  /* An album opens over the wall: from lg up as the right half, below that as a
+     sheet. The wall under it doesn't move, so your place in it is still yours. */
   const detailOpen = Boolean(selectedRelease);
-  const scrollHold = useRef<ScrollHold>({ mode: null, reset: null });
-  const openRelease = useCallback((r: Release) => {
-    const root = document.documentElement;
-    if (!root.hasAttribute("data-detail")) {
-      const grid = gridRef.current;
-      if (grid && window.matchMedia(DESKTOP).matches) {
-        holdScrollRestoration(scrollHold.current);
-        const first = measure(grid, FLIP_MAX, r.id);
-        root.setAttribute("data-detail", "");
-        playFlip(first, grid, { anchorId: pickAnchor(first, r.id), reduced: reducedRef.current });
-      } else {
-        root.setAttribute("data-detail", "");
-      }
-    }
-    setSelectedRelease(r);
-  }, []);
-  const closeDetail = useCallback(() => {
-    const root = document.documentElement;
-    if (root.hasAttribute("data-detail")) {
-      const grid = gridRef.current;
-      if (grid && window.matchMedia(DESKTOP).matches) {
-        const sel = selectedRef.current?.id ?? null;
-        const first = measure(grid, FLIP_MAX, sel);
-        root.removeAttribute("data-detail");
-        playFlip(first, grid, { anchorId: pickAnchor(first, sel), reduced: reducedRef.current });
-      } else {
-        root.removeAttribute("data-detail");
-      }
-    }
-    releaseScrollRestoration(scrollHold.current);
-    setSelectedRelease(null);
-  }, []);
-  // Every open and close goes through the two above; this only keeps the
-  // attribute honest if the selection changes some other way, and clears it
-  // (and a held scroll restoration) when the grid unmounts.
-  useEffect(() => {
-    const root = document.documentElement;
-    if (detailOpen !== root.hasAttribute("data-detail")) root.toggleAttribute("data-detail", detailOpen);
-  }, [detailOpen]);
-  // Only the entry under the album is held: the album's own entry (pushed by
-  // ReleaseDetail, whose effects run before this one) restores as usual, so
-  // leaving for another page and coming back still finds your place.
-  useEffect(() => {
-    const mode = scrollHold.current.mode;
-    if (detailOpen && mode != null && history.state?.pulsarOverlay != null) history.scrollRestoration = mode;
-  }, [detailOpen]);
-  useEffect(() => {
-    const hold = scrollHold.current;
-    return () => {
-      document.documentElement.removeAttribute("data-detail");
-      hold.reset?.();
-      if (hold.mode != null) history.scrollRestoration = hold.mode;
-      hold.mode = null;
-    };
-  }, []);
+  const openRelease = useCallback((r: Release) => setSelectedRelease(r), []);
+  const closeDetail = useCallback(() => setSelectedRelease(null), []);
 
   // Other chrome still listens for this (the navbar's symmetric header, the dock).
   useEffect(() => {
@@ -1098,9 +993,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         )}
       </AnimatePresence>
 
-      {/* Everything the album push reflows. On lg, html[data-detail] gives the
-          right half to the panel at once (grid.css; no padding transition). The
-          page's footer clears the player bar. */}
+      {/* The page's footer clears the player bar. */}
       {/* While searching it is never shorter than the screen: three records make
           a page with nowhere to scroll, and they stayed half-way down it. */}
       <i ref={wallMark} aria-hidden className="pointer-events-none -mt-[57px] mb-[56px] block h-px" />
@@ -1156,7 +1049,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
               )}
               <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-4">
                 <button type="button" onClick={() => openSurvey()} className="deck-key press-key h-11 px-4 text-[14px] font-medium">
-                  {profile ? "Retake the taste quiz" : "Take the taste quiz"}
+                  {profile ? "Retake the picture quiz" : "Take the picture quiz"}
                 </button>
                 {(refineActive || activeGenre) && (
                   <button
@@ -1204,9 +1097,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         )}
 
         {/* The grid: one tree for the whole visit. Columns, grouping, search,
-            the album push and pinch never change a tile's parent or key; the
+            and pinch never change a tile's parent or key; the
             columns come from --cols (grid.css). Empty, it stays mounted. */}
-        <div ref={gridRef} className="release-grid grid" data-names={searching || undefined}>
+        <div ref={gridRef} className="release-grid grid">
           {items}
         </div>
 
@@ -1346,7 +1239,6 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       {/* AI mood/taste assistant */}
 
       {/* Samples mode — opened from the navbar */}
-      <SamplesExplorer releases={releases} />
     </>
   );
 }

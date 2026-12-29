@@ -231,7 +231,7 @@ type Miss = "none" | "lost";
  * reported as every record in the crate having nothing to play.
  */
 const sayMiss = (why: Miss): string =>
-  why === "none" ? "No preview available" : isOffline() ? "You’re offline. Tap play when you’re back" : "Didn’t load. Tap play to try again";
+  why === "none" ? "No preview" : isOffline() ? "You’re offline. Tap play when you’re back" : "Didn’t load. Tap play to try again";
 /** A press made offline is carried out if the connection returns this soon. Music long after it is a fright. */
 const PARKED_MS = 90_000;
 /** Silence this long after a play is worth a spinner. */
@@ -335,7 +335,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [hasAudio, setHasAudioState] = useState(false);
   const [shuffle, setShuffle] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setModeState] = useState<PlayMode>("loop");
+  const [mode, setModeState] = useState<PlayMode>("cont");
   const [queue, setQueueInfo] = useState<QueueInfo | null>(null);
   const [lastMove, setLastMove] = useState<Move | null>(null);
   const [moveSeq, setMoveSeq] = useState(0);
@@ -349,13 +349,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const engineRef = useRef<ListenEngine | null>(null);
   const [service, setService] = useState<ServiceId | null>(null);
   const connected = useConnect();
-  /** The listener picked Loop or Continuous themselves. */
-  const modePickedRef = useRef(false);
   const ctxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const shuffleRef = useRef(false);
-  const modeRef = useRef<PlayMode>("loop");
+  const modeRef = useRef<PlayMode>("cont");
   // Written by the actions as they act (not mirrored from state in an effect),
   // so a second press in the same frame already sees the first one's result.
   const currentRef = useRef<Release | null>(null);
@@ -586,7 +584,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const audio = new Audio();
     audio.crossOrigin = "anonymous";
     audio.preload = "auto";
-    audio.loop = true; // previews loop by default so the visuals never stop
+    audio.loop = loopAudio(modeRef.current);
     // Safari (esp. iOS): must play inline, not fullscreen.
     audio.setAttribute("playsinline", "");
     audio.setAttribute("webkit-playsinline", "");
@@ -628,7 +626,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       // Shuffle or CONT: advance (§5.2). With nothing next it simply stops at
       // the end; in LOOP the element loops and never gets here. A new run of
       // auto-skips starts from zero.
-      if (advanceOnEnd(modeRef.current, shuffleRef.current)) {
+      if (advanceOnEnd(modeRef.current)) {
         skipsRef.current = 0;
         const { source } = queueRef.current ?? {};
         if (!stepRef.current(1, "auto") && source) emit("pulsar-queue-end", { source });
@@ -991,7 +989,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       modeRef.current = m;
       setModeState(m);
       const audio = audioRef.current;
-      if (audio) audio.loop = loopAudio(m, shuffleRef.current);
+      if (audio) audio.loop = loopAudio(m);
       syncInfo();
     },
     [syncInfo]
@@ -1046,7 +1044,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             },
             ended: () => {
               if (engineRef.current !== engine) return;
-              if (advanceOnEnd(modeRef.current, shuffleRef.current)) endRef.current();
+              if (advanceOnEnd(modeRef.current)) endRef.current();
               else {
                 engine.seek(0);
                 engine.play();
@@ -1076,9 +1074,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
             noteTimerRef.current = setTimeout(() => setSkipNote(null), SKIP_NOTE_MS);
             return;
           }
-          // A preview loops because it is thirty seconds long. A whole song
-          // going round again is only right when it was asked for.
-          if (!modePickedRef.current) setMode("cont");
           setService(id);
           lookingRef.current = 0;
           setHasAudio(true);
@@ -1438,12 +1433,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       }
       if (cur.id === release.id) return "on";
       queueRef.current = askNext(q, release);
-      // On its own it went round and round: now there is something to go on to.
-      if (!modePickedRef.current && modeRef.current !== "cont") setMode("cont");
       syncInfo();
       return "next";
     },
-    [play, setMode, syncInfo]
+    [play, syncInfo]
   );
 
   const skipTo = useCallback(
@@ -1531,12 +1524,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const on = !shuffleRef.current;
     shuffleRef.current = on;
     setShuffle(on);
-    const audio = audioRef.current;
-    if (audio) audio.loop = loopAudio(modeRef.current, on);
     if (queueRef.current) queueRef.current = withShuffle(queueRef.current, on);
     forwardRef.current = [];
-    syncInfo();
-  }, [syncInfo]);
+    // Shuffled, it goes on: nobody shuffles one song.
+    if (on && modeRef.current === "loop") setMode("cont");
+    else syncInfo();
+  }, [syncInfo, setMode]);
 
   const setContextProvider = useCallback((fn: (() => QueueInit | null) | null) => {
     contextRef.current = fn;
@@ -1760,13 +1753,6 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const pickMode = useCallback(
-    (m: PlayMode) => {
-      modePickedRef.current = true;
-      setMode(m);
-    },
-    [setMode]
-  );
 
   const transportValue = { progress, elapsed, duration };
 
@@ -1788,7 +1774,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       stop,
       seek,
       toggleShuffle,
-      setMode: pickMode,
+      setMode,
       setContextProvider,
       setShufflePool,
       setNextProvider: setShufflePool,
@@ -1797,7 +1783,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       getSound,
     }),
     [
-      play, playDirect, playFrom, keepOn, playNext, coming, skipTo, dropNext, playAt, next, previous, toggle, stop, seek, toggleShuffle, pickMode,
+      play, playDirect, playFrom, keepOn, playNext, coming, skipTo, dropNext, playAt, next, previous, toggle, stop, seek, toggleShuffle, setMode,
       setContextProvider, setShufflePool, ensureGraph, getAnalyser, getSound,
     ]
   );

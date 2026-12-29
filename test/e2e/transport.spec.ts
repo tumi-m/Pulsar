@@ -164,7 +164,7 @@ async function gridRecords(page: Page): Promise<{ artist: string; title: string 
 }
 
 const bar = (page: Page) => page.getByRole("region", { name: "Player" });
-const trackButton = (page: Page) => bar(page).getByRole("button", { name: /open options$/ });
+const trackButton = (page: Page) => bar(page).getByRole("button", { name: /— open (options|the player)$/ });
 const key = (page: Page, name: "Previous track" | "Next track") => bar(page).getByRole("button", { name, exact: true });
 
 async function press(page: Page, target: Locator, touch: boolean, o: { force?: boolean } = {}) {
@@ -180,17 +180,19 @@ async function playTile(page: Page, i: number, touch: boolean) {
   await expect(key(page, "Next track")).toBeVisible({ timeout: 10_000 });
 }
 
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 async function expectPlaying(page: Page, rec: { artist: string; title: string }) {
-  await expect(trackButton(page)).toHaveAccessibleName(`${rec.title} by ${rec.artist} — open options`, { timeout: 8_000 });
+  await expect(trackButton(page)).toHaveAccessibleName(new RegExp(`^${esc(`${rec.title} by ${rec.artist}`)} — open`), { timeout: 8_000 });
 }
 
-/** The queue position, read from the track menu's header. */
+/** The queue position: the head of the track menu, or of the phone's full screen. */
 async function position(page: Page, touch: boolean): Promise<{ label: string; pos: number; len: number }> {
   await press(page, trackButton(page), touch);
-  const menu = page.getByRole("region", { name: "Player" }).locator("#np-track-menu");
+  const menu = touch ? page.locator(".np-full-head") : page.locator("#np-track-menu");
   await expect(menu).toBeVisible();
   const text = (await menu.textContent()) ?? "";
-  const m = /^\s*(.*?) · (\d+) of (\d+)/.exec(text);
+  const m = /^\s*(.*?), (\d+) of (\d+)/.exec(text);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   if (!m) throw new Error(`menu header reads "${text.slice(0, 80)}"`);
@@ -381,7 +383,7 @@ for (const L of LAYOUTS) {
       const open = async () => {
         if (L.desktop) return bar(page).getByRole("button", { name: "Up next", exact: true }).click();
         await trackButton(page).tap();
-        await page.locator("#np-track-menu").getByRole("button", { name: /^See what is coming up/ }).tap();
+        await page.getByRole("dialog", { name: /^Now playing/ }).getByRole("button", { name: "Up next" }).tap();
       };
       const panel = page.getByRole("group", { name: "Up next" });
       const row = (i: number) => panel.getByRole("button", { name: `Play ${recs[i].title} by ${recs[i].artist} now` });
@@ -403,6 +405,14 @@ for (const L of LAYOUTS) {
       await press(page, panel.getByRole("button", { name: `Take ${recs[1].title} out` }).first(), L.touch);
       await expect(row(1)).toHaveCount(0);
       await press(page, row(3), L.touch);
+      if (!L.desktop) {
+        // Escape puts the list away, then the player behind it.
+        await expect(page.getByRole("dialog", { name: `Now playing: ${recs[3].title} by ${recs[3].artist}` })).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(panel).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog", { name: /^Now playing/ })).toHaveCount(0);
+      }
       await expectPlaying(page, recs[3]);
     });
 

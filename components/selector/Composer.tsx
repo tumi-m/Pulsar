@@ -13,7 +13,7 @@ export interface ComposerHandle {
 }
 
 /**
- * Where a question is written: words, a picture, or both. "Dig deeper" asks it
+ * Where a question is written: words, a picture, or both. "Think longer" asks it
  * to think first and look up more. While it is answering, Send is Stop, and
  * the next question can be written meanwhile.
  */
@@ -132,9 +132,9 @@ export function Composer({
           </>
         )}
         {can?.deep && (
-          <button type="button" className="pick h-10 px-3.5 text-[14px]" aria-pressed={deep} title="Thinks it over first and looks up more. Takes longer." onClick={() => setDeep((d) => !d)}>
+          <button type="button" className="pick h-10 px-3.5 text-[14px]" aria-pressed={deep} title="It thinks it over first and looks more up" onClick={() => setDeep((d) => !d)}>
             <Shovel size={16} strokeWidth={1.8} aria-hidden />
-            Dig deeper
+            Think longer
           </button>
         )}
         <span className="flex-1" />

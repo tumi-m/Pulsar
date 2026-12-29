@@ -108,7 +108,7 @@ export function Door({
           <button type="button" onClick={onSurvey} className={CARD}>
             <SurveyPictures />
             <span>
-              <b>No words? Take the survey</b>
+              <b>No words? Take the picture quiz</b>
               <small>{QUIZ.length} pairs of pictures. Tap the one that feels like you.</small>
             </span>
           </button>
@@ -129,7 +129,7 @@ export function SurveyDoor({ onBack, onStart, onClose }: { onBack: () => void; o
         <button type="button" onClick={onBack} aria-label="Back" className="panel-key">
           <ChevronLeft size={20} aria-hidden />
         </button>
-        <h2 className="panel-title">Visual survey</h2>
+        <h2 className="panel-title">Picture quiz</h2>
         <button type="button" onClick={onClose} aria-label="Close" className="panel-key">
           <X size={20} aria-hidden />
         </button>
@@ -142,7 +142,7 @@ export function SurveyDoor({ onBack, onStart, onClose }: { onBack: () => void; o
           <p className="font-wide text-[28px] font-light leading-[1.08] tracking-[-0.035em] sm:text-[34px]">{QUIZ.length} pairs of pictures</p>
           <p className="mt-3 text-[16px] leading-relaxed text-ink/80">Tap the one in each pair that feels like you. Your picks rearrange the wall and choose your sky.</p>
           <button type="button" data-dialog-autofocus onClick={onStart} className="play-key press-key mt-6 flex h-12 items-center px-6">
-            <span className="key-legend text-[14px]">Start the survey</span>
+            <span className="key-legend text-[14px]">Start the quiz</span>
           </button>
         </div>
       </div>

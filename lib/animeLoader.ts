@@ -2,7 +2,7 @@
  * Anime.js, fetched the first time something actually animates with it.
  *
  * The sample graph is reachable from the home page (ReleaseGrid →
- * SamplesExplorer → SamplePage → SampleGraph), so a static `import "animejs"`
+ * ReleaseDetail → SamplePage → SampleGraph), so a static `import "animejs"`
  * there would put the engine in "/"'s First Load JS for an effect most visits
  * never see. Callers await `loadAnime()` at the moment of need instead.
  *

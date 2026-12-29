@@ -369,18 +369,14 @@ describe("missing previews", () => {
   });
 });
 
-describe("LOOP, CONT and SHUF", () => {
-  it("ended advances in CONT or shuffle; LOOP loops", () => {
-    expect(advanceOnEnd("loop", false)).toBe(false);
-    expect(advanceOnEnd("cont", false)).toBe(true);
-    expect(advanceOnEnd("loop", true)).toBe(true);
-    expect(advanceOnEnd("cont", true)).toBe(true);
+describe("what the end of one brings", () => {
+  it("goes on to the next, unless this one is on repeat", () => {
+    expect(advanceOnEnd("cont")).toBe(true);
+    expect(advanceOnEnd("loop")).toBe(false);
   });
-  it("audio.loop = mode === 'loop' && !shuffle", () => {
-    expect(loopAudio("loop", false)).toBe(true);
-    expect(loopAudio("loop", true)).toBe(false);
-    expect(loopAudio("cont", false)).toBe(false);
-    expect(loopAudio("cont", true)).toBe(false);
+  it("only on repeat does the browser take it round", () => {
+    expect(loopAudio("loop")).toBe(true);
+    expect(loopAudio("cont")).toBe(false);
   });
 });
 

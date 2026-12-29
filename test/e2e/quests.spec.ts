@@ -63,11 +63,7 @@ for (const { name, viewport } of SIZES) {
       await expect(panel).toBeHidden();
       const album = page.getByRole("dialog", { name: /^Dummy/ });
       await album.getByRole("button", { name: "Add to a crate" }).click();
-      const picker = page.getByRole("dialog", { name: "Add Dummy to a crate" });
-      await picker.getByRole("button").nth(1).click();
       await expect(page.getByRole("button", { name: /^1\/2: Crate Dummy/ })).toBeVisible();
-      if (await picker.isVisible()) await page.keyboard.press("Escape");
-      await expect(picker).toBeHidden();
 
       await album.getByRole("button", { name: "Add to favorites" }).click();
       const strip = page.getByRole("button", { name: /^Quest complete: Bristol after dark/ });

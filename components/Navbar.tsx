@@ -111,15 +111,15 @@ export function Navbar() {
             <CassetteTape size={16} strokeWidth={1.9} aria-hidden />
             <span className="key-legend">Mixtapes</span>
           </Link>
-          <button
-            type="button"
-            onClick={() => (pathname === "/samples" ? window.scrollTo({ top: 0 }) : open(() => request("pulsar-open-samples")))}
+          <Link
+            href="/samples"
             aria-label="Samples: songs built from other records"
+            aria-current={pathname === "/samples" ? "page" : undefined}
             className="alu-key press-key hidden h-10 items-center justify-center gap-2 px-4 sm:flex"
           >
             <AudioLines size={16} strokeWidth={1.9} aria-hidden />
             <span className="key-legend">Samples</span>
-          </button>
+          </Link>
           {/* data-crate-target is where flyToCrate() lands a saved record. A
               data attribute, so the animation never imports this component.
               Below lg the crate, Clips and Home are tabs (TabBar), under the thumb. */}
@@ -137,7 +137,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => request("pulsar-ai-activate")}
-            aria-label="Selector: pick music by talking, a picture or the survey"
+            aria-label="Selector: pick music by talking, a picture or a quiz"
             className="play-key press-key flex h-10 items-center gap-2 px-4"
           >
             <Sparkles size={15} strokeWidth={2} aria-hidden />

@@ -165,5 +165,5 @@ export function pileOf(kept: { crates: readonly { id: string; name: string; rele
   const full = kept.crates.filter((c) => c.releases.length);
   const all = once([...full.flatMap((c) => c.releases), ...kept.favorites]);
   if (all.length) return { name: full.length === 1 ? full[0].name : "Your records", items: all, own: true };
-  return { name: "The shop's crate", items: once(ours), own: false };
+  return { name: "The shop’s crate", items: once(ours), own: false };
 }

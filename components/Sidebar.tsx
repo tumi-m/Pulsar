@@ -47,7 +47,7 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 
 const AI = [
   { id: "chat", label: "Chat" },
-  { id: "survey", label: "Visual survey" },
+  { id: "survey", label: "Picture quiz" },
 ] as const;
 const FORMAT_OPTIONS = FORMATS.map((f) => ({ id: f.id, label: f.label, hint: f.blurb }));
 
@@ -160,24 +160,17 @@ export function Sidebar() {
           <PanelLink href="/experience" prefetch={false} onLeave={() => setOpen(false)} className="deck-key is-card press-key col-span-2 flex h-[76px] items-center gap-3 px-4 text-left">
             <Box size={23} strokeWidth={1.8} className="flex-shrink-0 text-lilac" aria-hidden />
             <span>
-              <span className="block text-[16px] font-semibold leading-tight">Zero gravity</span>
-              <span className="block text-[14px] text-ink/75">Your crate, with nothing holding it down</span>
+              <span className="block text-[16px] font-semibold leading-tight">Your crate in 3D</span>
+              <span className="block text-[14px] text-ink/75">Dig through it, or switch the gravity off</span>
             </span>
           </PanelLink>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              afterClose(() => atHome(() => request("pulsar-open-samples")));
-            }}
-            className="deck-key is-card press-key col-span-2 flex h-[76px] items-center gap-3 px-4 text-left"
-          >
+          <PanelLink href="/samples" onLeave={() => setOpen(false)} className="deck-key is-card press-key col-span-2 flex h-[76px] items-center gap-3 px-4 text-left">
             <AudioLines size={23} strokeWidth={1.8} className="flex-shrink-0 text-butter" aria-hidden />
             <span>
               <span className="block text-[16px] font-semibold leading-tight">Samples</span>
               <span className="block text-[14px] text-ink/75">Songs built from other records</span>
             </span>
-          </button>
+          </PanelLink>
           <PanelLink href="/mixtapes" onLeave={() => setOpen(false)} className="deck-key is-card press-key relative col-span-2 flex h-[76px] items-center gap-3 overflow-hidden px-4 text-left">
             <CassetteTape size={23} strokeWidth={1.8} className="flex-shrink-0 text-lilac" aria-hidden />
             <span>
@@ -259,7 +252,7 @@ export function Sidebar() {
             }}
             className="deck-key press-key mt-3 h-11 px-4 text-[14px] font-medium"
           >
-            Retake the taste quiz
+            Retake the picture quiz
           </button>
         </Section>
 

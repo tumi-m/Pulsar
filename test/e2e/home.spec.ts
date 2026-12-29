@@ -76,7 +76,7 @@ for (const viewport of [{ width: 1280, height: 860 }, { width: 390, height: 844 
   });
 }
 
-test("a first visit is not interrupted, and one picture starts the survey", async ({ page }) => {
+test("a first visit is not interrupted, and one picture starts the quiz", async ({ page }) => {
   await page.goto("/");
   const ask = page.getByRole("heading", { name: "Which one feels like you?" });
   await expect(ask).toBeVisible();
@@ -85,7 +85,7 @@ test("a first visit is not interrupted, and one picture starts the survey", asyn
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByRole("button", { name: "The moon over a calm sea" }).click();
-  const survey = page.getByRole("dialog", { name: "Visual survey" });
+  const survey = page.getByRole("dialog", { name: "Picture quiz" });
   await expect(survey.getByText("2 of 4")).toBeVisible();
   // Leaving halfway keeps the invitation.
   await page.keyboard.press("Escape");
@@ -135,7 +135,7 @@ test("on a phone the survey leaves you at the wall, and the wall says who everyb
   const page = await context.newPage();
   await page.goto("/");
   await page.getByRole("button", { name: "The moon over a calm sea" }).tap();
-  const survey = page.getByRole("dialog", { name: "Visual survey" });
+  const survey = page.getByRole("dialog", { name: "Picture quiz" });
   for (const name of ["Low sun on a record", "The Milky Way over dark hills", "Folds of silk"]) await survey.getByRole("button", { name }).tap();
   await expect(survey).toHaveCount(0);
   // The page is locked while the survey is up, and used to be left half a screen above it.

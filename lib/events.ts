@@ -39,7 +39,7 @@ export interface PulsarEventMap {
   /** Toggle the sidebar. */
   "pulsar-toggle-sidebar": undefined;
   /** Open the crate picker for a release. */
-  "pulsar-crate-picker": Release;
+  "pulsar-crate-picker": Release | { which: Release };
   /** Open the crate panel (boolean payload; legacy string accepted). */
   "pulsar-crate-open": boolean | string;
   /** Open the dock's panel on a specific crate ("favorites" | "playlist"). */
@@ -55,11 +55,8 @@ export interface PulsarEventMap {
    */
   "pulsar-ai-ask": string | { about: Release; facts?: string[] } | { crate: string };
   /** Open the samples explorer. */
-  "pulsar-open-samples": undefined;
   /** Below lg: bring the search field up, with the keyboard, or the filters. */
   "pulsar-open-search": "field" | "filters";
-  /** Samples explorer opened/closed. boolean = open state. */
-  "pulsar-samples-open": boolean;
   /** Bring the wall up in this order. */
   "pulsar-show-wall": ViewMode;
   /** Physical media format changed. */
@@ -99,7 +96,7 @@ export interface PulsarEventMap {
   /** Make a playlist on a service (components/export/ExportCenter runs it). */
   "pulsar-export": ExportJob;
   /** Say something short at the foot of the screen, with a way back if there is one. */
-  "pulsar-toast": string | { text: string; undo: () => void };
+  "pulsar-toast": string | { text: string; undo: () => void; /** What the way back is called, when it isn't "Undo". */ back?: string };
   /** Signed in to a service in order to play whole songs from it. */
   "pulsar-service-connected": string;
   /** Open "Listen with": connect a service, and then maybe play this from here. */
@@ -156,7 +153,6 @@ export type PulsarRequestName =
   | "pulsar-ai-activate"
   | "pulsar-ai-ask"
   | "pulsar-retake-quiz"
-  | "pulsar-open-samples"
   | "pulsar-open-search"
   | "pulsar-show-wall"
   | "pulsar-open-crate"
@@ -177,7 +173,37 @@ export type PulsarRequestName =
  */
 export const REQUEST_TTL_MS = 10_000;
 
-const waiting = new Map<PulsarRequestName, { detail: unknown; at: number }>();
+type Press = { detail: unknown; at: number };
+const waiting = new Map<PulsarRequestName, Press>();
+
+/*
+ * Going to another page is not always done in place. When its data doesn't come
+ * (a poor connection, or a new version of the site put up since this one was
+ * loaded) the browser loads it whole, and what was asked for went with the old
+ * page: you arrived, and nothing opened. So it is left for the next one.
+ */
+const CARRY_KEY = "pulsar_waiting";
+let carried = false;
+
+function leaveForNext() {
+  const live = [...waiting].filter(([, press]) => Date.now() - press.at <= REQUEST_TTL_MS);
+  try {
+    if (live.length) sessionStorage.setItem(CARRY_KEY, JSON.stringify(live));
+  } catch {}
+}
+
+function takeCarried() {
+  if (carried) return;
+  carried = true;
+  try {
+    const left = sessionStorage.getItem(CARRY_KEY);
+    if (!left) return;
+    sessionStorage.removeItem(CARRY_KEY);
+    for (const [name, press] of JSON.parse(left) as [PulsarRequestName, Press][]) if (!waiting.has(name)) waiting.set(name, press);
+  } catch {}
+}
+
+if (typeof window !== "undefined") window.addEventListener("pagehide", leaveForNext);
 
 /** Emit a request, and keep it until a listener has taken it. */
 export function request<K extends PulsarRequestName>(
@@ -206,6 +232,7 @@ export function onRequest<K extends PulsarRequestName>(
     call((e as CustomEvent).detail);
   };
   window.addEventListener(name, listener);
+  takeCarried();
   const press = waiting.get(name);
   waiting.delete(name);
   if (press && Date.now() - press.at <= REQUEST_TTL_MS) call(press.detail);

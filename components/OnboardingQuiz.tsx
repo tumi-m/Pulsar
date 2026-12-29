@@ -90,7 +90,7 @@ export function OnboardingQuiz({ first, onComplete, onClose }: OnboardingQuizPro
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Visual survey"
+        aria-label="Picture quiz"
         className="panel-sky fixed inset-0 z-modal flex flex-col"
       >
         <div className="flex items-center gap-4 px-4 pb-1 pt-[max(10px,env(safe-area-inset-top))] md:px-7 md:pt-5">
@@ -105,7 +105,7 @@ export function OnboardingQuiz({ first, onComplete, onClose }: OnboardingQuizPro
               />
             ))}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close the survey" className="panel-key">
+          <button type="button" onClick={onClose} aria-label="Close the quiz" className="panel-key">
             <X size={20} aria-hidden />
           </button>
         </div>
