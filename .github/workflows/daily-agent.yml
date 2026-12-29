@@ -15,7 +15,7 @@ on:
     inputs:
       notes:
         description: 'Sleeve notes to write (0 for none)'
-        default: '300'
+        default: '900'
       tryout:
         description: 'Only print what the model says about these, and keep nothing: Artist | Title; Artist | Title'
         default: ''
@@ -61,7 +61,7 @@ jobs:
   ingest:
     name: Ingest new releases
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.sleeves && 330 || 90 }}
+    timeout-minutes: ${{ inputs.sleeves && 330 || 120 }}
 
     steps:
       - name: Checkout
@@ -134,12 +134,12 @@ jobs:
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
-      # Every record with nothing on its sleeve, newest first, a few hundred a
+      # Every record with nothing on its sleeve, newest first, nine hundred a
       # night until the archive is done (agent/notes.ts).
       - name: Write sleeve notes
         if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' }}
         run: npm run notes
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          NOTES_LIMIT: ${{ inputs.notes || '300' }}
+          NOTES_LIMIT: ${{ inputs.notes || '900' }}
           NOTES_MINUTES: '60'
