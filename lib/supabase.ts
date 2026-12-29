@@ -106,6 +106,14 @@ export async function getReleases(opts?: {
   return (data as Release[]) ?? [];
 }
 
+/** One record by its id, however long ago it came out. Null for an id that isn't the archive's: Postgres refuses to look for one. */
+export async function getRelease(id: string): Promise<Release | null> {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return null;
+  const { data, error } = await supabase.from("releases").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(`Failed to fetch a release: ${error.message}`);
+  return (data as Release | null) ?? null;
+}
+
 export async function getTodaysReleases(): Promise<Release[]> {
   const today = new Date().toISOString().split("T")[0];
   const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];

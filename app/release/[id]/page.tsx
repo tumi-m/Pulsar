@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getReleases } from "@/lib/supabase";
+import { getRelease } from "@/lib/supabase";
 import { keptFeed } from "@/lib/feed-kept";
 import { CATALOG, keptId } from "@/lib/catalog";
 import { printed } from "@/lib/liner/book";
@@ -16,7 +16,9 @@ export const revalidate = 300;
 /**
  * Resolve a single release by id across every source: built-in catalog →
  * Supabase (the growing archive) → live feed. The homepage merges these the
- * same way; this route lets any release be linked, shared, and indexed.
+ * same way; this route lets any release be linked, shared, and indexed. The
+ * archive is asked for it by id: looked for among its newest five hundred, a
+ * link was dead within weeks, and so was most of what the search finds.
  *
  * Cheapest first. The catalog is in memory and its ids are its own (exp-…,
  * catalog-…), so a link to one of its records never waits on the live feed,
@@ -24,17 +26,16 @@ export const revalidate = 300;
  * same record in the same request.
  */
 const findRelease = cache(async (id: string): Promise<Release | null> => {
-  const byId = (list: Release[]) => list.find((r) => r.id === id) ?? null;
   const known = CATALOG.find((r) => r.id === keptId(id));
   if (known) return known;
   try {
-    const hit = byId(await getReleases({ limit: 500 }));
+    const hit = await getRelease(id);
     if (hit) return hit;
   } catch {
     /* ignore — try the next source */
   }
   try {
-    return byId(await keptFeed());
+    return (await keptFeed()).find((r) => r.id === id) ?? null;
   } catch {
     return null;
   }

@@ -1,6 +1,6 @@
 /**
  * Asks the deployed site a question, the way its page does, and fails unless the
- * model answers it. Nothing else would say so: without a model every page still
+ * model answers it. Then opens an old record from the archive. Nothing else would say so: without a model every page still
  * works, by keyword, and a model that had been retired went unnoticed that way.
  *
  *   node scripts/ai/live.mjs            asks now
@@ -76,6 +76,22 @@ for (let i = 0; i < 3 && !ok; i++) {
 }
 if (!ok) {
   console.error("The Selector isn't answering on the live site. The reason is in Vercel's log for /api/dig.");
+  process.exit(1);
+}
+
+/** The search looks through the whole archive, so what it finds has to have a page, however old it is. */
+async function oldRecord() {
+  const { releases = [] } = await fetch(`${SITE}/api/search?q=love`, { signal: AbortSignal.timeout(20_000) }).then((r) => r.json());
+  const oldest = releases.filter((r) => /^[0-9a-f]{8}-/.test(r.id)).at(-1);
+  // No archive to look in is another matter: the site is made to do without.
+  if (!oldest) return console.log("The archive found nothing to open."), true;
+  const res = await fetch(`${SITE}/release/${oldest.id}`, { signal: AbortSignal.timeout(30_000) });
+  const there = res.ok && (await res.text()).includes('"@type":"MusicAlbum"');
+  console.log(`An old record found by search, ${oldest.artist}, ${oldest.title} (${oldest.release_date}): ${there ? "its page opens" : `HTTP ${res.status}, and no page`}`);
+  return there;
+}
+if (!(await oldRecord().catch((err) => console.log(`An old record's page: ${err.message}`)))) {
+  console.error("The search finds records that have no page (app/release/[id]).");
   process.exit(1);
 }
 if (!ALL) process.exit(0);
