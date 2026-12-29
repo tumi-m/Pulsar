@@ -19,6 +19,9 @@ function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row; absent?: string[] 
   const calls: string[] = [];
   let n = 0;
   const lower = (s: string) => s.toLowerCase();
+  // As PostgREST and Postgres read it: a star is a per cent, and a backslash means the next one is only itself.
+  const like = (v: string) =>
+    new RegExp(`^${v.replace(/\*/g, "%").replace(/\\?[\s\S]/g, (c) => (c === "%" ? ".*" : c === "_" ? "." : c.slice(-1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))}$`, "is");
 
   const from = () => {
     const q: Record<string, unknown> = {};
@@ -30,7 +33,7 @@ function fakeDb(seed: Row[] = [], opts: { raceOnInsert?: Row; absent?: string[] 
       limit: async () => {
         calls.push("find");
         const hit = rows
-          .filter((r) => filters.every(([c, v]) => lower(String(r[c as keyof Row] ?? "")) === lower(v)))
+          .filter((r) => filters.every(([c, v]) => like(v).test(String(r[c as keyof Row] ?? ""))))
           .sort((a, b) => a.created_at.localeCompare(b.created_at));
         return { data: hit.map((r) => ({ id: r.id, artist: r.artist, title: r.title, tags: r.tags, curator_note: r.curator_note })), error: null };
       },
@@ -117,6 +120,15 @@ describe("saveRelease on the post-0003 schema", () => {
       { id: "same", artist: "Burial", title: "Untrue", created_at: "2024-01-01" },
     ]);
     expect((await saveRelease(release, db)).id).toBe("same");
+  });
+
+  it("finds a name with a backslash in it, and takes no sign in one for a wildcard", async () => {
+    const at = (title: string, i: number) => ({ id: `r${i}`, artist: "Peter Gabriel", title, created_at: `2020-01-0${i}` });
+    const by = async (title: string, seed: string[]) => (await saveRelease({ ...release, artist: "Peter Gabriel", title }, fakeDb(seed.map((t, i) => at(t, i + 1))).db)).id;
+    expect(await by("o\\i", ["oi", "o\\i"])).toBe("r2");
+    expect(await by("100%", ["100 Years", "100%"])).toBe("r2");
+    expect(await by("A_B", ["A B"])).toMatch(/^new-/);
+    expect(await by("S**t", ["Shoot"])).toMatch(/^new-/);
   });
 
   it("recovers when a concurrent writer wins the race between lookup and insert", async () => {

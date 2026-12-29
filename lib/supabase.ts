@@ -191,6 +191,9 @@ async function writeRow(values: Record<string, unknown>, write: (v: Record<strin
   }
 }
 
+/** A name for `ilike`, meaning only itself: "o\i" looked for "oi", and "100%" for anything beginning with it. */
+const literally = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+
 /**
  * The row this is, or null: spelled the same if there is one, or else the oldest
  * that differs only in its capitals. A database from before 0003 has both kinds,
@@ -200,12 +203,15 @@ async function findExisting(db: Db, release: AgentRelease): Promise<Stored | nul
   const { data, error } = await db
     .from("releases")
     .select("id,artist,title,tags,curator_note")
-    .ilike("artist", release.artist)
-    .ilike("title", release.title)
+    .ilike("artist", literally(release.artist))
+    .ilike("title", literally(release.title))
     .order("created_at", { ascending: true })
-    .limit(8);
+    .limit(50);
   if (error) return null;
-  const rows = (data as Stored[] | null) ?? [];
+  // A star is "anything" to PostgREST and nothing can be done about it there:
+  // "S**t" is found with every other S…t of theirs, and would be written over one.
+  const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
+  const rows = ((data as Stored[] | null) ?? []).filter((r) => same(r.artist, release.artist) && same(r.title, release.title));
   return rows.find((r) => r.artist === release.artist && r.title === release.title) ?? rows[0] ?? null;
 }
 
@@ -266,8 +272,8 @@ export async function releaseExists(artist: string, title: string): Promise<bool
   const { count, error } = await db
     .from("releases")
     .select("id", { count: "exact", head: true })
-    .ilike("artist", artist)
-    .ilike("title", title);
+    .ilike("artist", literally(artist))
+    .ilike("title", literally(title));
 
   if (error) return false;
   return (count ?? 0) > 0;
