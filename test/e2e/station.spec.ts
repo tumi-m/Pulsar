@@ -19,9 +19,10 @@ const song = (n: number) => ({
 const book = JSON.parse(readFileSync(join(__dirname, "../../lib/liner/book.json"), "utf8")) as Record<string, { paragraphs: string[] }>;
 const pageOf = (r: { artist: string; title: string }) => book[recordKey(r.artist, r.title)];
 const PUNISHER = CATALOG.find((r) => r.id === "exp-139")!;
-const UNPRINTED = CATALOG.find((r) => !pageOf(r))!;
+/** Not one of the shop's own, so never in the book: test/e2e/fetch-mock.cjs is where it is found. */
+const UNPRINTED = { id: "apple-1002", title: "Just Another Diamond Day", artist: "Vashti Bunyan" };
 
-async function open(page: Page, record = PUNISHER) {
+async function open(page: Page, record: { id: string; title: string } = PUNISHER) {
   let n = 0;
   await page.addInitScript(() => localStorage.setItem("pulsar_quiz_skipped", "1"));
   await page.route("**/api/preview?*", (r) => r.fulfill({ json: { previewUrl: `/sfx/recap-bed.mp3?n=${n++}` } }));
