@@ -14,8 +14,8 @@ on:
   workflow_dispatch:
     inputs:
       notes:
-        description: 'Sleeve notes to write (0 for none)'
-        default: '900'
+        description: 'Sleeve notes to write (0 for none; blank for 900, or 300 while the site has no archive to show them in)'
+        default: ''
       tryout:
         description: 'Only print what the model says about these, and keep nothing: Artist | Title; Artist | Title'
         default: ''
@@ -134,12 +134,25 @@ jobs:
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
-      # Every record with nothing on its sleeve, newest first, nine hundred a
+      # No hurry about notes nobody can read: the site shows none of the archive
+      # until it has the Supabase settings in Vercel too.
+      - name: See whether the site shows the archive
+        id: seen
+        if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' }}
+        run: |
+          if curl -sf -m 30 'https://pulsar-ten-sigma.vercel.app/api/search?q=love' | grep -q '"count":[1-9]'; then
+            echo "notes=900" >> "$GITHUB_OUTPUT"
+          else
+            echo "notes=300" >> "$GITHUB_OUTPUT"
+            echo "::warning::The live site has no archive to show. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in Vercel, and redeploy."
+          fi
+
+      # Every record with nothing on its sleeve, newest first, some hundreds a
       # night until the archive is done (agent/notes.ts).
       - name: Write sleeve notes
         if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' }}
         run: npm run notes
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          NOTES_LIMIT: ${{ inputs.notes || '900' }}
+          NOTES_LIMIT: ${{ inputs.notes || steps.seen.outputs.notes || '300' }}
           NOTES_MINUTES: '60'
