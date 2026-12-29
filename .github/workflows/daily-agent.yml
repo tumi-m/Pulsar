@@ -25,6 +25,9 @@ on:
       strays:
         description: 'Only say what is in the archive that shouldn''t be, and change nothing: 1'
         default: ''
+      dates:
+        description: 'Only find the day records really came out: look (at 300, changing nothing) or save'
+        default: ''
       look:
         description: 'Only say what the feed finds in so many minutes, and keep nothing: 9'
         default: ''
@@ -52,6 +55,7 @@ env:
   SLEEVES: ${{ inputs.sleeves }}
   LOOK: ${{ inputs.look }}
   STRAYS: ${{ inputs.strays }}
+  DATES: ${{ inputs.dates }}
 
 jobs:
   ingest:
@@ -87,6 +91,12 @@ jobs:
         if: env.STRAYS != ''
         run: npm run strays
 
+      - name: Find the day records really came out
+        if: env.DATES != ''
+        run: npm run dates -- "--$DATES"
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
       - name: See what the feed finds
         if: env.LOOK != ''
         run: npm run ingest -- --look "$LOOK"
@@ -96,7 +106,7 @@ jobs:
       # never emails a failure for an unconfigured repo.
       - name: Check configuration
         id: cfg
-        if: env.TRYOUT == '' && env.SLEEVES == '' && env.LOOK == '' && env.STRAYS == ''
+        if: env.TRYOUT == '' && env.SLEEVES == '' && env.LOOK == '' && env.STRAYS == '' && env.DATES == ''
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
