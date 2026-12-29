@@ -31,6 +31,13 @@ describe("one line a song", () => {
     expect(songTitle("Heroes - 2017 Remaster")).toBe("Heroes");
     expect(songTitle("Run This Town (feat. Rihanna & Kanye West)")).toBe("Run This Town");
     expect(songTitle("(I Can't Get No) Satisfaction")).toBe("(I Can't Get No) Satisfaction");
+    expect(songTitle("I Want You (She's So Heavy) [2019 Mix]")).toBe("I Want You (She's So Heavy)");
+    expect(songTitle("Safe From Harm (feat. Shara Nelson) [2012 Mix/Master]")).toBe("Safe From Harm");
+    expect(songTitle("Disorder (2019 Digital Master)")).toBe("Disorder");
+    expect(songTitle("Scenario (feat. Busta Rhymes, Dinco D & Charlie Brown) (LP Mix)")).toBe("Scenario");
+    expect(songTitle("Ms. Jackson (Radio Mix)")).toBe("Ms. Jackson");
+    expect(songTitle("Sungba (feat. Burna Boy) [Remix]")).toBe("Sungba [Remix]");
+    expect(songTitle("Blank Space (Taylor's Version)")).toBe("Blank Space (Taylor's Version)");
     expect(songTitle("99 Problems")).toBe("99 Problems");
   });
 

@@ -4,6 +4,7 @@ import { Play } from "lucide-react";
 import Link from "next/link";
 import { namedRecord } from "@/lib/clips/feed";
 import type { LinerEvent, LinerNotes as Notes } from "@/lib/liner/types";
+import { songTitle } from "@/lib/lookup/songs";
 import { releaseHref } from "@/lib/release-id";
 import type { Release } from "@/lib/types";
 import { Artwork } from "../Artwork";
@@ -87,10 +88,11 @@ export function Back({ ref, release, notes, how, onOpen, onAgain }: BackProps) {
                 <ul>
                   {notes.listen.map((l) => (
                     <li key={l.song}>
-                      <button type="button" className="liner-song" aria-label={`Play ${l.song}. ${l.line}`} onClick={() => song(l.song)}>
+                      <button type="button" className="liner-song" aria-label={`Play ${songTitle(l.song)}. ${l.line}`} onClick={() => song(l.song)}>
                         <Play size={13} fill="currentColor" strokeWidth={0} aria-hidden />
                         <span>
-                          <b>{l.song}</b>
+                          {/* The shop's title is what gets played; its guest lists and "[2019 Mix]" aren't for printing. */}
+                          <b>{songTitle(l.song)}</b>
                           {l.line}
                         </span>
                       </button>

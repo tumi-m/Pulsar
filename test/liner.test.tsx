@@ -217,6 +217,16 @@ describe("turning a sleeve over", () => {
     vi.unstubAllGlobals();
   });
 
+  it("prints a song's own name, and plays the one the shop has", async () => {
+    const full = "So What (feat. John Coltrane, Bill Evans & Paul Chambers) [2019 Mix]";
+    vi.stubGlobal("fetch", vi.fn(async () => reply([{ t: "notes", notes: { ...notes, listen: [{ song: full, line: "The bass asks." }] } }, { t: "end", how: "done" }])));
+    await open();
+    const key = await screen.findByRole("button", { name: "Play So What. The bass asks." });
+    expect(key.textContent).toBe("So WhatThe bass asks.");
+    fireEvent.click(key);
+    expect(play).toHaveBeenCalledWith(expect.objectContaining({ title: full }));
+  });
+
   it("prints it, plays the songs, and opens what it is filed next to", async () => {
     const fetched = vi.fn(async () => reply([{ t: "step", text: "Writing" }, { t: "notes", notes }, { t: "end", how: "done" }]));
     vi.stubGlobal("fetch", fetched);

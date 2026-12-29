@@ -399,7 +399,10 @@ for (const L of LAYOUTS) {
         // top, where the docked search is. And at once: the page glides otherwise.
         const next = tile.getByRole("button", { name: "Play next" });
         await next.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-        await tile.hover();
+        // The mouse goes to the key, as a hand does, and the tile wakes under it.
+        // Hovering the middle of a big tile made the page glide it off the mouse,
+        // and a tile nobody is on doesn't answer (app/styles/tiles.css).
+        await next.hover({ force: true });
         await next.click();
         await open();
         await expect(panel.getByRole("button", { name: /^Play .* now$/ }).first()).toHaveAccessibleName(name);

@@ -15,10 +15,11 @@ export interface FoundSong {
 /** Recordings of the song by nobody who made it. They come up first for anything famous. */
 export const IMITATION = /\b(karaoke|tribute|made famous|in the style of|originally performed|cover version|lullaby|8-?bit|workout mix|backing track|instrumental version)\b/i;
 
-/** "Juicy (2005 Remaster)" and "Juicy - Remastered" are Juicy, and are looked up as Juicy. */
+/** "Juicy (2005 Remaster)", "Juicy - Remastered" and "Juicy (Radio Edit)" are Juicy, and are looked up as Juicy. */
 export const songTitle = (title: string): string =>
   title
     .replace(/\s*[([][^)\]]*\b(remaster(ed)?|deluxe|explicit|clean|album version|single version|feat\.?|ft\.?|featuring|with)\b[^)\]]*[)\]]/gi, "")
+    .replace(/\s*[([](\d{4} (digital )?(re)?(mix|master)(\/(mix|master))?|radio (edit|mix|version)|lp (mix|version)|edited)[)\]]/gi, "")
     .replace(/\s+[-–—]\s+([\d]{4}\s+)?(remaster(ed)?|single version|album version|mono|stereo)\b.*$/i, "")
     .trim() || title.trim();
 
