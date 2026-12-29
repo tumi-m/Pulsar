@@ -246,6 +246,9 @@ export function play(first: Map<string, DOMRect>, container: Element, o: PlayOpt
     const was = first.get(id);
     if (!was) continue;
     const inv = invert(was, el.getBoundingClientRect());
+    // By its width both ways: a tile that gains or loses its name on the way is
+    // another shape, and the cover in it is still square.
+    if (inv) inv.sy = inv.sx;
     if (inv) todo.push([el, inv]);
   }
 

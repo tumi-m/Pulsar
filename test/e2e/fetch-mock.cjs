@@ -33,6 +33,19 @@
     { wrapperType: "track", kind: "song", trackNumber: 3, trackName: "Lucy in the Sky with Diamonds", trackTimeMillis: 208000, previewUrl: null },
   ];
 
+  // The album chart: records the shop has anyway, on the dates it has for them,
+  // so the wall is the same one with a "Most played now" over it.
+  const CHART = [
+    ["Fleetwood Mac", "Rumours", "1977-02-04"],
+    ["Joni Mitchell", "Blue", "1971-06-22"],
+    ["Miles Davis", "Kind of Blue", "1959-08-17"],
+    ["Radiohead", "OK Computer", "1997-05-21"],
+    ["Nas", "Illmatic", "1994-04-19"],
+    ["Kendrick Lamar", "To Pimp a Butterfly", "2015-03-15"],
+    ["The Beatles", "Abbey Road", "1969-09-26"],
+    ["Pink Floyd", "The Dark Side of the Moon", "1973-03-01"],
+  ].map(([artistName, name, releaseDate], i) => ({ artistName, name, releaseDate, kind: "albums", artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/Chart${i}/100x100bb.jpg`, url: "https://music.apple.com/us/album/1", genres: [] }));
+
   function json(body, status = 200) {
     return new Response(JSON.stringify(body), {
       status,
@@ -47,6 +60,8 @@
     if (!url || /^http:\/\/localhost/.test(url) || /^http:\/\/127\.0\.0\.1/.test(url)) {
       return real(input, init);
     }
+
+    if (url && /applemarketingtools\.com.*albums\.json/.test(url)) return json({ feed: { results: CHART } });
 
     // iTunes album search → one album that ECHOES the query term back as both
     // artist and title. /api/artwork (and friends) match strictly on BOTH

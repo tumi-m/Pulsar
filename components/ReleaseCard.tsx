@@ -363,18 +363,19 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
             </span>
           )}
         </div>
+        {/* What it is and whose. Under every cover where a finger does the
+            looking, and in a search; elsewhere it comes with the pointer
+            (tiles.css). The button says it to a screen reader already. */}
+        <span aria-hidden className="tile-cap">
+          <span>{release.title}</span> <span className="tile-who">{release.artist}</span>
+        </span>
       </button>
-      {/* Whose it is, on the sky under the lifted cover. The button says it to a
-          screen reader already. */}
-      <p aria-hidden className="tile-cap">
-        {release.title} <span>{release.artist}</span>
-      </p>
 
       {/* The play key — centre. Plays (or pauses) the preview; it never opens
           the album. Centred by a flex wrapper, not translate utilities: the
           key's own transform belongs to its scale-in, and press-key moves it
           with the separate `translate` property. */}
-      <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex aspect-square items-center justify-center">
         <button
           type="button"
           onClick={(e) => {

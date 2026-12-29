@@ -19,6 +19,7 @@ import { onAuthChange, signInWithEmail, signOut, syncConfigured } from "@/lib/sy
 import {
   loadAiMode,
   saveAiMode,
+  SHOW_TYPES,
   loadShowType,
   saveShowType,
   type AiMode,
@@ -44,12 +45,6 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-const SHOW = [
-  { id: "all", label: "All" },
-  { id: "album", label: "Albums" },
-  { id: "ep", label: "EPs" },
-  { id: "single", label: "Tracks" },
-] as const;
 const AI = [
   { id: "chat", label: "Chat" },
   { id: "survey", label: "Visual survey" },
@@ -83,13 +78,16 @@ export function Sidebar() {
     const toggle = () => setOpen((v) => !v);
     const change = () => refresh();
     const offToggle = onRequest("pulsar-toggle-sidebar", toggle);
+    const onType = (e: Event) => setShowType((e as CustomEvent<ShowType>).detail);
     window.addEventListener("pulsar-collection-change", change);
+    window.addEventListener("pulsar-type-change", onType);
     // Sync auth state (only when Supabase is configured).
     const offAuth = onAuthChange(setSyncUser);
     return () => {
       offAuth();
       offToggle();
       window.removeEventListener("pulsar-collection-change", change);
+      window.removeEventListener("pulsar-type-change", onType);
     };
   }, []);
 
@@ -237,12 +235,9 @@ export function Sidebar() {
         <Section label="Releases">
           <Segmented<ShowType>
             label="Releases"
-            options={SHOW}
+            options={SHOW_TYPES}
             value={showType}
-            onChange={(t) => {
-              setShowType(t);
-              saveShowType(t);
-            }}
+            onChange={saveShowType}
           />
         </Section>
 

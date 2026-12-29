@@ -113,9 +113,18 @@ html[data-scrolling] .tile-btn:active {
 /* Only while it leans: a cover standing square needs no layer of its own. */
 .tile[data-lean] .tile-btn { perspective: 820px; }
 .tile[data-lean] .tile-cover { transform: rotateX(var(--lean-x)) rotateY(var(--lean-y)); }
-/* The horizon's glow is behind everything, the record included. */
-.tile[data-hover] .tile-btn,
-.tile[data-revealed] .tile-btn { box-shadow: 0 10px 70px -6px color-mix(in srgb, var(--sky-low) 62%, transparent); }
+/* The horizon's glow is behind everything, the record included, and round the cover, not its name. */
+.tile[data-hover]::before,
+.tile[data-revealed]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  box-shadow: 0 10px 70px -6px color-mix(in srgb, var(--sky-low) 62%, transparent);
+}
+.tile[data-revealed] { z-index: 2; }
 
 /* ── Compact ───────────────────────────────────────────────────
    A dense pinch-zoom makes tiles too small to aim at, so they carry no
@@ -136,10 +145,8 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
    when it lifts, and the click that lift produces is swallowed. A key going
    down is a state change, so it stays under reduced motion (it just arrives
    at once: --dur-fast is 0 there). */
-.tile[data-held] .tile-btn {
-  transform: scale(0.97);
-  box-shadow: 0 0 0 2px rgb(var(--peach-rgb) / 0.5);
-}
+.tile[data-held] .tile-btn { transform: scale(0.97); }
+.tile[data-held] .tile-cover { box-shadow: 0 0 0 2px rgb(var(--peach-rgb) / 0.5); }
 
 /* ── Enter ─────────────────────────────────────────────────────
    Only tiles appended after hydration (infinite scroll) enter; server HTML
@@ -236,33 +243,53 @@ html[data-compact]:not([data-detail]) .tile[data-current] .tile-ctrl-play {
 .tile[data-playing] .slip-hub { animation: slipTurn 3.4s linear infinite; }
 html:is([data-hidden], [data-overlay], [data-scrolling]) .tile[data-playing] :is(.slip-label, .slip-hub) { animation-play-state: paused; }
 
-/* ── Whose it is ───────────────────────────────────────────────
-   One line on the sky, in the room under a lifted cover. Only where a pointer
-   can rest and the gap is tall enough to hold it. */
-.tile-cap { display: none; }
+/* ── Names ─────────────────────────────────────────────────────
+   Under every cover on a phone or a tablet, where nothing can hover: a wall of
+   records nobody has heard of has to say who they are. The same in a search,
+   whatever the screen. From lg up the wall is only pictures, and the name comes
+   out from under a lifted cover, on one line in the gap. */
+.tile-cap {
+  display: block;
+  padding: 8px 2px 0;
+  text-align: left;
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 550;
+  color: rgb(var(--ink-rgb));
+}
+.tile-cap > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-cap > .tile-who { font-weight: 420; color: rgb(var(--ink-rgb) / 0.72); }
+/* Pinched in, there is no room to say it in. */
+html[data-compact] .tile-cap { display: none; }
+@media (max-width: 639.98px) {
+  html[data-cols]:not([data-cols="1"]):not([data-cols="2"]) .tile-cap { display: none; }
+}
 @media (hover: hover) and (min-width: 1024px) {
-  .tile-cap {
+  .release-grid:not([data-names]) .tile-cap {
     position: absolute;
     top: 100%;
     left: 2px;
     right: 2px;
-    display: block;
-    padding-top: 3px;
+    padding: 3px 0 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 13.5px;
     line-height: 20px;
-    font-weight: 550;
-    color: rgb(var(--ink-rgb));
     opacity: 0;
     transform: translateY(-5px);
     pointer-events: none;
     transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
   }
-  .tile-cap span { margin-left: 4px; font-weight: 420; color: rgb(var(--ink-rgb) / 0.72); }
-  .tile[data-hover] .tile-cap,
-  .tile:has(:focus-visible) .tile-cap { opacity: 1; transform: none; }
+  .release-grid:not([data-names]) .tile-cap > span { display: inline; }
+  .release-grid:not([data-names]) .tile-cap > .tile-who { margin-left: 4px; }
+  .release-grid .tile[data-hover] .tile-cap,
+  .release-grid .tile:has(:focus-visible) .tile-cap { opacity: 1; transform: none; }
 }
 
 /* ── Show in grid ──────────────────────────────────────────────
@@ -279,8 +306,7 @@ html:is([data-hidden], [data-overlay], [data-scrolling]) .tile[data-playing] :is
     box-shadow: 0 0 0 14px rgb(var(--peach-rgb) / 0);
   }
 }
-.tile-pulse .tile-btn,
-.tile-btn.tile-pulse {
+.tile-pulse .tile-cover {
   animation: tilePulse 900ms var(--ease-out) 1;
 }
 
@@ -292,14 +318,13 @@ html:is([data-hidden], [data-overlay], [data-scrolling]) .tile[data-playing] :is
   .slip-thing { animation: tileFade var(--dur-instant) var(--ease-out) backwards; }
   .slip[data-going="in"] .slip-thing { transform: translateX(var(--out)); animation: tileFade var(--dur-instant) var(--ease-in) reverse forwards; }
   .slip-label, .slip-hub, .tile[data-playing] :is(.slip-label, .slip-hub) { animation: none; }
-  .tile-cap { transform: none; }
+  .release-grid:not([data-names]) .tile-cap { transform: none; }
   .tile-enter {
     animation-name: tileFade;
     animation-duration: var(--dur-instant);
     animation-delay: 0ms;
   }
-  .tile-pulse .tile-btn,
-  .tile-btn.tile-pulse {
+  .tile-pulse .tile-cover {
     animation: none;
     box-shadow: 0 0 0 2px rgb(var(--peach-rgb) / 0.6);
   }

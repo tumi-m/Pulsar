@@ -20,8 +20,8 @@ interface SearchBarProps {
 /**
  * The control band (app/styles/search.css). One instance, one home per
  * breakpoint: from lg up a sticky strip under the faceplate, with the genres
- * laid out in it; below lg it comes up over the player when the Search tab is
- * pressed, and stays for as long as there is something in it. It never travels
+ * laid out in it; below lg it comes up over the player when the Search tab or
+ * the wall's Filter key is pressed, and stays for as long as there is a search in it. It never travels
  * between the two and never moves on scroll.
  */
 export function SearchBar({ query, onQuery, genres, filters, filtering }: SearchBarProps) {
@@ -32,11 +32,18 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
   const words = useOwnWords(field, query, onQuery);
   // Below lg: asked for. From lg up it is always there (search.css).
   const [asked, setAsked] = useState(false);
-  const up = asked || open || filtering || query !== "";
+  // A filter alone doesn't keep it: with a song on, that was three bars over a
+  // third of a phone. The wall's own key has the lamp too.
+  const up = asked || open || query !== "";
+  /** Where the keyboard was when the filters came up. */
+  const from = useRef<HTMLElement | null>(null);
   useEffect(
     () =>
       onRequest("pulsar-open-search", (what) => {
-        if (what === "filters") return setOpen(true);
+        if (what === "filters") {
+          from.current = document.activeElement as HTMLElement | null;
+          return setOpen(true);
+        }
         // In the same press, or iOS keeps its keyboard down.
         flushSync(() => setAsked(true));
         field.current?.focus({ preventScroll: true });
@@ -54,8 +61,10 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setOpen(false);
-      if (open) filterKey.current?.focus();
-      else setAsked(false);
+      if (open) {
+        (from.current ?? filterKey.current)?.focus();
+        from.current = null;
+      } else setAsked(false);
     };
     const onDown = (e: PointerEvent) => {
       if (root.current?.contains(e.target as Node)) return;
@@ -127,7 +136,10 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
         <button
           ref={filterKey}
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => {
+            from.current = null;
+            setOpen((v) => !v);
+          }}
           aria-expanded={open}
           aria-controls="filter-panel"
           aria-label={filtering ? "Filters, on" : "Filters"}

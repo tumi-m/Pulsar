@@ -95,6 +95,9 @@ export interface GroupingInputs {
   searching: boolean;
 }
 
+/** What the wall is in order of: the date, how much it is played, or their taste. */
+export type ViewMode = "latest" | "streamed" | "foryou";
+
 /**
  * Date-section grouping coarsens as you zoom out: day → month → year.
  * Thresholds: cols >= 5 → day, >= 6 → month, >= 7 → year. Disabled outside

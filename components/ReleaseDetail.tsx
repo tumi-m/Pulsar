@@ -704,7 +704,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
             <Artwork src={release.artwork_url} artist={release.artist} title={release.title} genre={release.genre} sizes="240px" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="hero-title !line-clamp-4" style={titleFit(release.title)}>
+            <h2 className="hero-title -mb-[0.16em] !line-clamp-4 pb-[0.16em]" style={titleFit(release.title)}>
               {release.title}
             </h2>
             <button

@@ -12,6 +12,7 @@
 
 import type { Release } from "./types";
 import type { MediaFormat } from "./format";
+import type { ViewMode } from "./grid";
 import type { ShowType } from "./settings";
 import type { QueueSource } from "./queue";
 import type { ExportOptions } from "./dsp/shared";
@@ -59,6 +60,8 @@ export interface PulsarEventMap {
   "pulsar-open-search": "field" | "filters";
   /** Samples explorer opened/closed. boolean = open state. */
   "pulsar-samples-open": boolean;
+  /** Bring the wall up in this order. */
+  "pulsar-show-wall": ViewMode;
   /** Physical media format changed. */
   "pulsar-format-change": MediaFormat;
   /** Release-type filter changed. */
@@ -155,6 +158,7 @@ export type PulsarRequestName =
   | "pulsar-retake-quiz"
   | "pulsar-open-samples"
   | "pulsar-open-search"
+  | "pulsar-show-wall"
   | "pulsar-open-crate"
   | "pulsar-open-quests"
   | "pulsar-open-release"

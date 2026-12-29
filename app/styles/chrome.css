@@ -22,6 +22,10 @@
   );
   transition: opacity var(--dur-base) var(--ease-out);
 }
+/* Over the wall the search band brings its own night. This one's came down across the first of its keys. */
+@media (min-width: 1024px) {
+  html[data-wall] .site-nav::before { bottom: 0; background: var(--veil); }
+}
 html:not([data-hero-out]):has(.hero) .site-nav::before,
 html:has(.clips) .site-nav::before { opacity: 0; }
 .wordmark {

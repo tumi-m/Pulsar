@@ -118,3 +118,42 @@ test("no page is wider than the phone it is on", async ({ browser }) => {
   }
   await context.close();
 });
+
+test("on a phone the survey leaves you at the wall, and the wall says who everybody is", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("button", { name: "The moon over a calm sea" }).tap();
+  const survey = page.getByRole("dialog", { name: "Visual survey" });
+  for (const name of ["Low sun on a record", "The Milky Way over dark hills", "Folds of silk"]) await survey.getByRole("button", { name }).tap();
+  await expect(survey).toHaveCount(0);
+  // The page is locked while the survey is up, and used to be left half a screen above it.
+  await expect.poll(async () => Math.abs((await page.locator(".grid-wrap").boundingBox())!.y)).toBeLessThan(4);
+  const first = page.locator(".release-grid [data-release-id]").first();
+  const [artist, title] = (await first.locator(".tile-btn").getAttribute("aria-label"))!.replace(". Open album", "").split(" — ");
+  await expect(first.locator(".tile-cap")).toBeVisible();
+  await expect(first.locator(".tile-cap")).toHaveText(`${title} ${artist}`);
+  await context.close();
+});
+
+test("the filters filter, say so, and are remembered until they are reset", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "See all" }).click();
+  await expect(page.locator(".wall-head")).toContainText(/Most played\s*8 records/);
+  await expect(page.locator(".wall-head")).toBeInViewport();
+
+  await page.getByRole("button", { name: "Filters, on" }).click();
+  const panel = page.locator("#filter-panel");
+  await panel.getByRole("button", { name: "Latest" }).click();
+  await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+  await panel.getByRole("group", { name: "Releases" }).getByRole("button", { name: "Albums" }).click();
+  await expect(page.getByRole("button", { name: "Filters, on" })).toBeVisible();
+  const found = await page.getByRole("status").filter({ hasText: /releases? found/ }).textContent();
+
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: /releases? found/ })).toHaveText(found!);
+  await page.getByRole("button", { name: "Filters, on" }).click();
+  await panel.getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("pulsar_show_type"))).toBe("all");
+});

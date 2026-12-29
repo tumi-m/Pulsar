@@ -15,8 +15,6 @@ function settle() {
   let last: HTMLElement | null = null;
   for (const el of there) if (!last || last.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) last = el;
   for (const el of all) el.toggleAttribute("data-past", el !== last && there.has(el));
-  // The wall is up against the controls: only now is there anything to veil.
-  document.documentElement.toggleAttribute("data-wall", last !== null);
 }
 
 function start() {
@@ -42,6 +40,23 @@ const onResize = () => {
   resizing = window.setTimeout(start, 200);
 };
 
+/**
+ * Say while the wall is up against the controls (html[data-wall]), dates or no
+ * dates: only then is there anything for them to veil. `mark` stands where the
+ * controls' foot meets the wall's top. Everything over the top of the screen
+ * counts, however far, so a jump down the page can't get past unseen.
+ */
+export function watchWall(mark: HTMLElement): () => void {
+  const html = document.documentElement;
+  if (typeof IntersectionObserver === "undefined") return () => {};
+  const io = new IntersectionObserver(([e]) => html.toggleAttribute("data-wall", e.isIntersecting), { rootMargin: "100000px 0px -100% 0px" });
+  io.observe(mark);
+  return () => {
+    io.disconnect();
+    html.removeAttribute("data-wall");
+  };
+}
+
 /** Take a heading on. Returns its removal. */
 export function watchHeading(el: HTMLElement): () => void {
   if (typeof IntersectionObserver === "undefined") return () => {};
@@ -58,6 +73,5 @@ export function watchHeading(el: HTMLElement): () => void {
     clearTimeout(resizing);
     watch?.disconnect();
     watch = null;
-    document.documentElement.removeAttribute("data-wall");
   };
 }

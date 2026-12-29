@@ -50,7 +50,7 @@ html {
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   /* Ungrouped: the taste spans (2×1, 2×2) with dense packing. */
   grid-auto-flow: row dense;
-  gap: 14px;
+  gap: 20px 14px;
   padding: 14px 16px;
   /* One-finger scroll stays the browser's; two-finger pinch is the grid's
      (the page itself never pinch-zooms over the grid). */
@@ -176,7 +176,12 @@ html[data-group="year"] .sec-h[data-level="year"] {
   padding: 18px 16px 2px;
 }
 @media (min-width: 768px) { .wall-head { padding: 18px 28px 0; } }
-@media (min-width: 1024px) { .wall-head { display: none; } }
+/* With room for dates they say it, and the band has the filters. Without them (For you, a search), this still does. */
+@media (min-width: 1024px) {
+  .wall-head { display: none; padding-bottom: 2px; }
+  html[data-group="none"] .wall-head { display: flex; }
+  .wall-head button { display: none; }
+}
 .sec-h-count {
   font-size: 14px;
   font-weight: 500;
@@ -195,4 +200,40 @@ html[data-group="year"] .sec-h[data-level="year"] {
   html[data-detail] .release-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* ── Most played now (components/PlayedShelf.tsx) ────────────
+   A row that runs off the edge, like the tapes under it. */
+.played-shelf {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-left: 16px;
+  scrollbar-width: none;
+  padding: 16px 16px 8px;
+}
+.played-shelf::-webkit-scrollbar { display: none; }
+.played-shelf > li { flex: 0 0 min(38vw, 176px); scroll-snap-align: start; }
+@media (min-width: 768px) {
+  .played-shelf { gap: 24px; padding: 20px 28px 10px; scroll-padding-left: 28px; }
+}
+.played-key { display: block; width: 100%; border-radius: 3px; outline: none; transition: transform var(--dur-fast) var(--ease-out); }
+.played-key:active { transform: scale(0.97); }
+.played-key:focus-visible { box-shadow: 0 0 0 3px var(--veil), 0 0 0 5px rgb(var(--peach-rgb)); }
+.played-cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(var(--ink-rgb) / 0.06);
+  transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
+}
+@media (hover: hover) {
+  .played-key:hover .played-cover { transform: translateY(-5px); box-shadow: 0 10px 50px -6px color-mix(in srgb, var(--sky-low) 62%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .played-key, .played-key:active, .played-key .played-cover { transition: none; transform: none; }
 }

@@ -2,12 +2,13 @@ import { getReleases } from "@/lib/supabase";
 import { keptFeed } from "@/lib/feed-kept";
 import { recordKey } from "@/lib/match";
 import { HeroSection } from "@/components/HeroSection";
+import { PlayedShelf } from "@/components/PlayedShelf";
 import { TapeShelf } from "@/components/mixtapes/Tapes";
 import { RoomDoor } from "@/components/room/RoomDoor";
 import { TasteInvite } from "@/components/TasteInvite";
 import { ReleaseGrid } from "@/components/ReleaseGrid";
 import { CATALOG } from "@/lib/catalog";
-import { driftingBy, todaysRecord } from "@/lib/todaysRecord";
+import { driftingBy, mostPlayed, todaysRecord } from "@/lib/todaysRecord";
 import type { Release } from "@/lib/types";
 import { forTheWall } from "@/lib/wall";
 
@@ -19,7 +20,7 @@ const key = (r: Release) => recordKey(r.artist, r.title);
 
 /** Merge sources newest-first, removing duplicates (first occurrence wins).
  *  Chart data (popularity) from a dropped duplicate is backfilled onto the
- *  kept copy so "Most Streamed" works even when the DB copy wins. So is the
+ *  kept copy so "Most played" works even when the DB copy wins. So is the
  *  record label: only catalogue copies carry one (lib/labels), and a quest
  *  that asks for "3 records on Warp" could never tick on a DB copy without it. */
 function mergeReleases(...sources: Release[][]): Release[] {
@@ -90,6 +91,7 @@ export default async function HomePage() {
     <div className="min-h-screen">
       <HeroSection featured={featured} around={driftingBy(gridReleases, featured)} />
 
+      <PlayedShelf releases={mostPlayed(gridReleases)} />
       <TapeShelf />
       <RoomDoor />
 

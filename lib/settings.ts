@@ -6,6 +6,14 @@
 export type AiMode = "survey" | "chat";
 export type ShowType = "all" | "album" | "ep" | "single";
 
+/** As the menu and the filter panel offer them. */
+export const SHOW_TYPES: readonly { id: ShowType; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "album", label: "Albums" },
+  { id: "ep", label: "EPs" },
+  { id: "single", label: "Tracks" },
+];
+
 const AI_KEY = "pulsar_ai_mode";
 const TYPE_KEY = "pulsar_show_type";
 
@@ -36,8 +44,9 @@ export function loadShowType(): ShowType {
 export function saveShowType(t: ShowType) {
   try {
     localStorage.setItem(TYPE_KEY, t);
-    window.dispatchEvent(new CustomEvent("pulsar-type-change", { detail: t }));
   } catch {
     /* noop */
   }
+  // Said even where nothing can be kept: the wall changes for this visit.
+  window.dispatchEvent(new CustomEvent("pulsar-type-change", { detail: t }));
 }

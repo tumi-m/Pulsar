@@ -1,6 +1,6 @@
 import type { Release } from "./types";
 
-/** Room kept for what people are playing: "Most Streamed" has nothing else to go by. */
+/** Room kept for what people are playing: "Most played" has nothing else to go by. */
 const CHARTED = 150;
 
 /**

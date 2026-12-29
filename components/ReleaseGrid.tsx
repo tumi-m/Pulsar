@@ -8,7 +8,6 @@ import { ReleaseCard } from "./ReleaseCard";
 import { SectionHeader } from "./SectionHeader";
 import { ReleaseDetail } from "./ReleaseDetail";
 import { GenreFilter } from "./GenreFilter";
-import { FormatPicker } from "./FormatPicker";
 import { SearchBar } from "./SearchBar";
 import { Segmented } from "./Segmented";
 import { FloatingDock } from "./FloatingDock";
@@ -16,6 +15,7 @@ import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { recordKey } from "@/lib/match";
 import { searchLocal } from "@/lib/search";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
+import { watchWall } from "@/lib/headings";
 import {
   buildAllSectionHeaders,
   SECTION_MIN,
@@ -28,6 +28,7 @@ import {
   parseZoom,
   ZOOM_KEY,
   type Grouping,
+  type ViewMode,
 } from "@/lib/grid";
 import { createVisibleTracker, measure, play as playFlip } from "@/lib/flipGrid";
 import { DUR, SPRING, useReducedMotion } from "@/lib/motion";
@@ -36,7 +37,8 @@ import { SlidersHorizontal } from "lucide-react";
 import { on, onRequest, request } from "@/lib/events";
 import { setShelf } from "@/lib/dig/shelf";
 import { lazyPanel } from "@/lib/lazyPanel";
-import { loadFormat, saveFormat, type MediaFormat } from "@/lib/format";
+import { loadFormat, type MediaFormat } from "@/lib/format";
+import { loadShowType, saveShowType, SHOW_TYPES, type ShowType } from "@/lib/settings";
 import {
   loadProfile,
   scoreRelease,
@@ -73,13 +75,11 @@ const HUD_MS = 900;
 /** A trackpad pinch (ctrl+wheel) re-arms after this long with no wheel. */
 const WHEEL_REARM_MS = 250;
 
-type ViewMode = "latest" | "streamed" | "foryou";
 const VIEWS: readonly { id: ViewMode; label: string }[] = [
   { id: "latest", label: "Latest" },
-  { id: "streamed", label: "Most streamed" },
+  { id: "streamed", label: "Most played" },
   { id: "foryou", label: "For you" },
 ];
-type ReleaseType = "all" | "album" | "ep" | "single";
 /** A tile's entrance: its place in an appended page (true for the first), or none. */
 type Enter = number | true | undefined;
 
@@ -192,7 +192,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   const actions = usePlayerActions();
   const reduced = useReducedMotion();
   const [activeGenre, setActiveGenre] = useState<GenreBucket | null>(null);
-  const [activeType, setActiveType] = useState<ReleaseType>("all");
+  const [activeType, setActiveType] = useState<ShowType>("all");
   const [activeLabel, setActiveLabel] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>("latest");
   const [selectedRelease, setSelectedRelease] = useState<Release | null>(null);
@@ -215,6 +215,8 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
 
   /* Live values for the handlers below, which are registered once. */
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const wallMark = useRef<HTMLElement>(null);
+  useEffect(() => (wallMark.current ? watchWall(wallMark.current) : undefined), []);
   useLean(gridRef);
   const reducedRef = useRef(reduced);
   const viewRef = useRef<ViewMode>(view);
@@ -619,12 +621,14 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     profileRef.current = p;
     freezeTaste(p);
     setFormat(loadFormat());
+    // The menu showed the one chosen last time; the wall showed everything.
+    setActiveType(loadShowType());
     const onChange = () => {
       rankCache.current = null;
     };
     const onFormat = (e: Event) => setFormat((e as CustomEvent<MediaFormat>).detail);
     const onType = (e: Event) => {
-      setActiveType((e as CustomEvent<ReleaseType>).detail);
+      setActiveType((e as CustomEvent<ShowType>).detail);
       freezeTaste(profileRef.current);
       setVisible(PAGE);
     };
@@ -646,7 +650,16 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     window.addEventListener("pulsar-format-change", onFormat);
     window.addEventListener("pulsar-type-change", onType);
     const offSurvey = onRequest("pulsar-retake-quiz", (d) => openSurvey(d?.picked));
+    const offWall = onRequest("pulsar-show-wall", (v) => {
+      setQuery("");
+      setActiveGenre(null);
+      setView(v);
+      freezeTaste(profileRef.current);
+      setVisible(PAGE);
+      requestAnimationFrame(() => document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior: reducedRef.current ? "instant" : "smooth" }));
+    });
     return () => {
+      offWall();
       window.removeEventListener("pulsar-collection-change", onChange);
       window.removeEventListener("pulsar-format-change", onFormat);
       window.removeEventListener("pulsar-type-change", onType);
@@ -756,7 +769,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
           : view === "foryou"
             ? "FOR YOU"
             : view === "streamed"
-              ? "MOST STREAMED"
+              ? "MOST PLAYED"
               : "LATEST",
       items: filtered,
     };
@@ -920,8 +933,16 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   const views = VIEWS.filter((v) => v.id === "latest" || (v.id === "streamed" ? hasCharts : Boolean(profile)));
   const suggestions = useMemo(() => releases.slice(1, 6), [releases]);
 
-  const refineActive =
-    view !== "latest" || Boolean(activeLabel) || format !== "vinyl";
+  const refineActive = view !== "latest" || Boolean(activeLabel) || activeType !== "all";
+
+  const filtering = refineActive || Boolean(activeGenre);
+  /** What the wall is, where there are no dates to say it: "Gospel EPs", "Most played", "Albums for you". */
+  const only = activeType === "all" ? "" : SHOW_TYPES.find((t) => t.id === activeType)!.label;
+  const heading = searching
+    ? "Found"
+    : view === "foryou" && (activeGenre || only)
+      ? `${[activeGenre, only].filter(Boolean).join(" ")} for you`
+      : [activeGenre ?? VIEWS.find((v) => v.id === view)!.label, only].filter(Boolean).join(" ");
 
   const changeView = (v: ViewMode) => {
     setView(v);
@@ -938,8 +959,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     setActiveGenre(null);
     setActiveLabel(null);
     setView("latest");
-    setFormat("vinyl");
-    saveFormat("vinyl");
+    saveShowType("all");
     freezeTaste(profileRef.current);
     resetPage();
   };
@@ -1000,10 +1020,15 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         onExitComplete={() => {
           if (!toWall.current) return;
           toWall.current = false;
-          // The frame after next: the page is put back on the one between.
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior: "instant" }))
-          );
+          // Once the page has been put back where it was. That took a frame
+          // on a computer and several on a phone, which was left half a screen
+          // short of the wall it had just arranged.
+          let frames = 40;
+          const land = () => {
+            if (frames-- > 0 && document.body.style.position === "fixed") return void requestAnimationFrame(land);
+            document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior: "instant" });
+          };
+          requestAnimationFrame(() => requestAnimationFrame(land));
         }}
       >
         {survey && (
@@ -1027,6 +1052,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
           page's footer clears the player bar. */}
       {/* While searching it is never shorter than the screen: three records make
           a page with nowhere to scroll, and they stayed half-way down it. */}
+      <i ref={wallMark} aria-hidden className="pointer-events-none -mt-[57px] mb-[56px] block h-px" />
       <div className={`grid-wrap pb-6 ${query.trim() ? "min-h-[100svh]" : ""}`}>
         <SearchBar
           query={query}
@@ -1037,7 +1063,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
             setQuery(q);
             resetPage();
           }}
-          filtering={refineActive || Boolean(activeGenre)}
+          filtering={filtering}
           genres={
             <GenreFilter active={activeGenre} onChange={changeGenre} available={available} />
           }
@@ -1053,14 +1079,8 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                   <GenreFilter layout="panel" active={activeGenre} onChange={changeGenre} available={available} />
                 </FilterRow>
               </div>
-              <FilterRow label="Show music as">
-                <FormatPicker
-                  active={format}
-                  onChange={(f) => {
-                    setFormat(f);
-                    saveFormat(f);
-                  }}
-                />
+              <FilterRow label="Releases">
+                <Segmented label="Releases" options={SHOW_TYPES} value={activeType} onChange={saveShowType} />
               </FilterRow>
               {labels.length > 0 && (
                 <FilterRow label="Record label">
@@ -1116,7 +1136,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         {shown.length > 0 && (
           <div className="wall-head">
             <h2 className="sec-h-label">
-              <span className="sec-h-title">{query.trim() ? "Found" : activeGenre ?? VIEWS.find((v) => v.id === view)?.label ?? "Latest"}</span>
+              <span className="sec-h-title">{heading}</span>
               <span className="sec-h-count">
                 {filtered.length} {filtered.length === 1 ? "record" : "records"}
               </span>
@@ -1124,6 +1144,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
             <button type="button" onClick={() => request("pulsar-open-search", "filters")} className="deck-key press-key flex h-11 items-center gap-2 px-4 text-[14px] font-medium">
               <SlidersHorizontal size={16} strokeWidth={2.2} aria-hidden />
               Filter
+              {filtering && <span className="h-2 w-2 rounded-full bg-aqua" aria-hidden />}
             </button>
           </div>
         )}
@@ -1131,7 +1152,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         {/* The grid: one tree for the whole visit. Columns, grouping, search,
             the album push and pinch never change a tile's parent or key; the
             columns come from --cols (grid.css). Empty, it stays mounted. */}
-        <div ref={gridRef} className="release-grid grid">
+        <div ref={gridRef} className="release-grid grid" data-names={searching || undefined}>
           {items}
         </div>
 
