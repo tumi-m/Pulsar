@@ -74,7 +74,8 @@ export const supabase = new Proxy({} as ReturnType<typeof open>, {
 
 export const supabaseAdmin = () => open(process.env.SUPABASE_SERVICE_ROLE_KEY, { persistSession: false });
 
-export const MAX_RELEASES_LIMIT = 100;
+/** What the home page asks for. It was 100, which nobody was told: a page that wanted 300 got a third of them. /api/releases has a limit of its own. */
+export const MAX_RELEASES_LIMIT = 300;
 export const MAX_SEARCH_LIMIT = 60;
 
 function clampLimit(value: number | undefined, max: number): number | undefined {

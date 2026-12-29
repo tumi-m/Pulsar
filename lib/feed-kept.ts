@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { getLiveFeed } from "./feed";
 
-/** The most a page sends to the browser is six hundred (app/page.tsx), and Next keeps nothing over two megabytes. */
+/** The most a page sends to the browser is seven hundred (app/page.tsx), and Next keeps nothing over two megabytes. */
 const MOST = 800;
 
 /**

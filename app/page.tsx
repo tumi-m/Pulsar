@@ -9,6 +9,7 @@ import { ReleaseGrid } from "@/components/ReleaseGrid";
 import { CATALOG } from "@/lib/catalog";
 import { driftingBy, todaysRecord } from "@/lib/todaysRecord";
 import type { Release } from "@/lib/types";
+import { forTheWall } from "@/lib/wall";
 
 export const revalidate = 300; // ISR — revalidate every 5 minutes
 
@@ -64,7 +65,9 @@ async function getPageData(): Promise<{
  * server-side search (see docs/IMPROVEMENT_PLAN.md, P4) rather than shipping it
  * all up front.
  */
-const MAX_CLIENT_RELEASES = 600;
+const MAX_CLIENT_RELEASES = 700;
+
+const shop = new Set(CATALOG.map(key));
 
 export default async function HomePage() {
   const { dbReleases, liveFeed } = await getPageData();
@@ -74,7 +77,7 @@ export default async function HomePage() {
   const merged = mergeReleases(dbReleases, liveFeed, CATALOG).filter(
     (r) => r.artwork_url && r.artwork_url.trim().length > 0
   );
-  const gridReleases = merged.slice(0, MAX_CLIENT_RELEASES);
+  const gridReleases = forTheWall(merged, (r) => shop.has(key(r)), MAX_CLIENT_RELEASES);
   if (merged.length > MAX_CLIENT_RELEASES) {
     console.log(
       `[page] catalogue ${merged.length} → sending ${gridReleases.length} to the client`
