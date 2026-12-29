@@ -6,11 +6,12 @@ import { PlayedShelf } from "@/components/PlayedShelf";
 import { TapeShelf } from "@/components/mixtapes/Tapes";
 import { RoomDoor } from "@/components/room/RoomDoor";
 import { TasteInvite } from "@/components/TasteInvite";
-import { ReleaseGrid } from "@/components/ReleaseGrid";
+import { Wall } from "@/components/Wall";
 import { CATALOG } from "@/lib/catalog";
 import { driftingBy, mostPlayed, todaysRecord } from "@/lib/todaysRecord";
 import type { Release } from "@/lib/types";
 import { forTheWall } from "@/lib/wall";
+import { pack } from "@/lib/wire";
 
 export const revalidate = 300; // ISR — revalidate every 5 minutes
 
@@ -98,7 +99,7 @@ export default async function HomePage() {
       <TasteInvite />
 
       <section className="pb-20">
-        <ReleaseGrid releases={gridReleases} />
+        <Wall packed={gridReleases.map(pack)} />
       </section>
 
       <footer className="border-t border-ink/[0.06] px-6 pb-[calc(var(--page-foot)_+_40px)] pt-10 md:px-10">

@@ -55,16 +55,12 @@ html {
   /* One-finger scroll stays the browser's; two-finger pinch is the grid's
      (the page itself never pinch-zooms over the grid). */
   touch-action: pan-y;
-  /* Where "back to the top of the shelf" stops: under the control band. */
-  /* Where the page stops for it: under the line that says how many, and clear of a notch. */
-  scroll-margin-top: calc(64px + env(safe-area-inset-top, 0px));
 }
 @media (min-width: 1024px) {
-  .release-grid {
-    scroll-margin-top: 118px;
-  }
+  /* "Back to the top of the shelf" stops under the control band, which is under the nav. */
+  .release-grid { scroll-margin-top: 54px; }
   /* A search has its line above it here too, and that went under the band. */
-  html[data-group="none"] .release-grid { scroll-margin-top: 166px; }
+  html[data-group="none"] .release-grid { scroll-margin-top: 102px; }
 }
 @media (min-width: 768px) {
   .release-grid {

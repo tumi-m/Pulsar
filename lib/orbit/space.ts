@@ -334,6 +334,8 @@ export class Space {
   private still: boolean;
   private light: boolean;
   private aspect = 1;
+  /** A phone on its side: no height to put the words under it, so they go beside it. */
+  private lying = false;
 
   private time = 0;
   private pos = 0;
@@ -618,6 +620,7 @@ export class Space {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.aspect = w / h;
+    this.lying = h <= 500 && w > h;
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
     this.motes.material.uniforms.uScale.value = (h * this.renderer.getPixelRatio()) / (2 * Math.tan((FOV * Math.PI) / 360));
@@ -628,15 +631,16 @@ export class Space {
     const tall = this.aspect < 0.8;
     const wide = VIEW * this.aspect;
     // On a phone it fills the width; on a desk it leaves the words their room.
-    const size = tall ? Math.min(wide * 0.72, 4.6) : 4.75;
+    const size = tall ? Math.min(wide * 0.72, 4.6) : this.lying ? 5.7 : 4.75;
     // `.clip-play` in clips.css sits on this point.
-    const cy = tall ? 1.15 : 0.87;
+    const cy = tall ? 1.15 : this.lying ? -0.3 : 0.87;
+    const cx = this.lying ? -0.23 * wide : 0;
     const dist = VIEW / 2 / Math.tan((FOV * Math.PI) / 360);
     this.camera.position.set(this.at.x * 0.5, this.at.y * 0.35, dist);
     this.camera.lookAt(0, 0, 0);
     const t = this.still ? 0 : this.time;
     const u = this.backdrop.material.uniforms;
-    u.uHeart.value.set(0, (cy / VIEW) * 2);
+    u.uHeart.value.set((cx / VIEW) * 2, (cy / VIEW) * 2);
     u.uAspect.value = this.aspect;
     u.uWide.value = tall ? 0 : 1;
     u.uPos.value = this.pos;
@@ -648,7 +652,7 @@ export class Space {
       h.root.visible = far < 1.45;
       if (!h.root.visible) continue;
       const lone = h.pieces.length === 1;
-      h.root.position.set(Math.sin(off * 1.6) * 1.1 * (h.seed > 0.5 ? 1 : -1), cy + off * VIEW * 1.18, -far * far * 3.4);
+      h.root.position.set(cx + Math.sin(off * 1.6) * 1.1 * (h.seed > 0.5 ? 1 : -1), cy + off * VIEW * 1.18, -far * far * 3.4);
       h.root.rotation.set(-off * 0.95, off * 0.5 * (h.seed > 0.5 ? 1 : -1), off * 0.22);
       h.root.scale.setScalar(size * (lone ? 1 : 0.86));
       // Only what is in front of you is being played.

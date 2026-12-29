@@ -42,3 +42,17 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 700 
     expect(csv).toContain("Got to Be Real");
   });
 }
+
+for (const viewport of [{ width: 740, height: 360 }, { width: 768, height: 1024 }, { width: 820, height: 1180 }, { width: 1024, height: 768 }]) {
+  test(`a tape's keys are one row, beside the tape (${viewport.width})`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/mixtapes/roller-rink");
+    const play = (await page.getByRole("button", { name: "Play Roller rink" }).boundingBox())!;
+    const share = (await page.getByRole("button", { name: "Share this tape" }).boundingBox())!;
+    const tape = (await page.locator(".tape-stage").boundingBox())!;
+    expect(share.y).toBe(play.y);
+    expect(share.width).toBe(48);
+    expect(tape.x + tape.width).toBeLessThan(play.x);
+    expect(play.y + play.height).toBeLessThan(viewport.height);
+  });
+}

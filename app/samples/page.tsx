@@ -4,6 +4,7 @@ import { CATALOG } from "@/lib/catalog";
 import { SamplesClient } from "@/components/SamplesClient";
 import type { Release } from "@/lib/types";
 import { SOCIAL } from "@/lib/social";
+import { pack } from "@/lib/wire";
 
 export const metadata: Metadata = {
   title: "Samples on Pulsar: what songs are built from",
@@ -44,5 +45,5 @@ export default async function SamplesPage({
   }
   const releases = Array.from(byKey.values()).slice(0, PAYLOAD_CAP);
 
-  return <SamplesClient releases={releases} initial={initial} />;
+  return <SamplesClient sent={releases.map(pack)} initial={initial} />;
 }

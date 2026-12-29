@@ -216,6 +216,7 @@
 :focus-visible {
   outline: 2px solid rgba(255, 171, 143, 0.9);
   outline-offset: 3px;
+  scroll-margin-inline: 16px;
 }
 
 /* ─── Skeleton loading ─────────────────────────── */
@@ -256,6 +257,9 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
+  /* What the bars cover isn't on show: whatever the page is scrolled to, or the
+     keyboard lands on, stops clear of the nav above and the player below. */
+  scroll-padding: calc(64px + env(safe-area-inset-top, 0px)) 0 calc(var(--player-h, 0px) + 14px);
 }
 
 body {

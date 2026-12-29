@@ -9,22 +9,11 @@
  * album's REAL cover (or a letter tile, never someone else's art).
  */
 
-import { boomplaySearchUrl } from "./utils";
+import { searchLinks as links } from "./links";
 import type { Release } from "./types";
 
 const enc = encodeURIComponent;
 
-const links = (artist: string, title: string) => {
-  const q = `${artist} ${title}`;
-  return {
-    spotify: `https://open.spotify.com/search/${enc(q)}`,
-    apple_music: `https://music.apple.com/search?term=${enc(q)}`,
-    tidal: `https://tidal.com/search?q=${enc(q)}`,
-    soundcloud: `https://soundcloud.com/search?q=${enc(q)}`,
-    youtube_music: `https://music.youtube.com/search?q=${enc(q)}`,
-    boomplay: boomplaySearchUrl(q),
-  };
-};
 
 interface Entry {
   artist: string;

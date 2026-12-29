@@ -5,21 +5,10 @@
  * strict-matching /api/artwork iTunes proxy.
  */
 
-import { boomplaySearchUrl } from "./utils";
+import { searchLinks as links } from "./links";
 import type { Release } from "./types";
 
 const enc = encodeURIComponent;
-const links = (artist: string, title: string) => {
-  const q = `${artist} ${title}`;
-  return {
-    spotify: `https://open.spotify.com/search/${enc(q)}`,
-    apple_music: `https://music.apple.com/search?term=${enc(q)}`,
-    tidal: `https://tidal.com/search?q=${enc(q)}`,
-    soundcloud: `https://soundcloud.com/search?q=${enc(q)}`,
-    youtube_music: `https://music.youtube.com/search?q=${enc(q)}`,
-    boomplay: boomplaySearchUrl(q),
-  };
-};
 
 interface CWEntry { artist: string; title: string; release_date: string; genre: string; tags: string[]; mood: Release["mood"]; label: string; curator_note: string; }
 

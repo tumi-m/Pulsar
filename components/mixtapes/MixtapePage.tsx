@@ -110,14 +110,14 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
     <div className="min-h-screen pb-[calc(var(--page-foot)_+_72px)]">
       <section ref={plate} className="hero hero-page" aria-label={`${tape.title}, a mixtape`}>
         <div className="hero-dusk" aria-hidden />
-        <div className="mx-auto flex max-w-[1180px] flex-col items-center gap-3 md:flex-row md:gap-10 lg:gap-16">
+        <div className="tape-hero">
           <TapeStage slug={tape.slug} index={index} plastic={tape.plastic} playing={turning} />
-          <div className="min-w-0 flex-1 text-center md:text-left">
+          <div className="tape-words">
             <h1 className="hero-title" data-long={tape.title.length > 14 || undefined}>
               {tape.title}
             </h1>
-            <p className="mx-auto mt-4 max-w-[38ch] text-balance text-[17px] leading-relaxed text-cream/90 md:mx-0 md:text-[20px]">{tape.line}</p>
-            <div className="mt-7 flex items-center justify-center gap-2 md:justify-start md:gap-2.5">
+            <p className="mt-4 max-w-[38ch] text-balance text-[17px] leading-relaxed text-cream/90 lg:text-[20px]">{tape.line}</p>
+            <div className="tape-keys">
               <button
                 type="button"
                 onClick={() => (ours ? actions.toggle() : actions.playFrom(queue, 0))}
@@ -134,7 +134,7 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
               <button type="button" onClick={() => setExporting(true)} className="alu-key press-key flex h-12 items-center px-4 md:px-5">
                 <span className="key-legend text-[15px]">Export</span>
               </button>
-              <button type="button" onClick={share} aria-label={copied ? "Link copied" : "Share this tape"} className="alu-key press-key flex h-12 w-12 items-center justify-center">
+              <button type="button" onClick={share} aria-label={copied ? "Link copied" : "Share this tape"} className="alu-key press-key flex h-12 w-12 flex-shrink-0 items-center justify-center">
                 {copied ? <Check size={18} className="text-aqua" aria-hidden /> : <Share2 size={18} aria-hidden />}
               </button>
             </div>

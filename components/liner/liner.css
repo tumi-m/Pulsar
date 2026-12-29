@@ -8,7 +8,7 @@
   transform-style: preserve-3d;
 }
 
-.liner-open { scroll-margin: 76px 0 calc(var(--player-h, 0px) + 28px); }
+.liner-open { scroll-margin: 12px 0 14px; }
 
 /* ── the front, while the back is written ── */
 .liner-wait {

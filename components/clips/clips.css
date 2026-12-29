@@ -356,6 +356,18 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
   .clip-caption { min-height: 48px; margin-top: 8px; }
   .clip-rail { gap: 0; }
 }
+/* A phone on its side: the sleeve to the left, the words and the keys to the right of it (`lying` in lib/orbit/space.ts). */
+@media (max-width: 1023.98px) and (max-height: 500px) and (orientation: landscape) {
+  .clip-play, .clip-pull { left: 27%; top: 53%; }
+  .clip-in[data-kind="flip"] .clip-play { left: 22%; }
+  .clip-col { inset: 52px 0 0 50%; align-items: center; max-width: none; padding: 0 max(12px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) 0; }
+  .clip-rail { padding-bottom: 0; }
+  .clip-story { max-height: 40svh; }
+  .clip-in::after { inset: 0 0 0 40%; background: linear-gradient(90deg, transparent, rgb(12 7 34 / 0.86) 26%); }
+  .clip-flat { inset: 44px 50% 0 4%; }
+  .clip-flat .float-sleeve { width: min(240px, 56svh); }
+  .clip:has(.clip-flat) .clip-play { left: 27%; top: calc(22px + 50%); }
+}
 /* On a phone, a clip is the whole screen. */
 @media (max-width: 1023.98px) { html:has(.clips) .site-nav { display: none; } }
 

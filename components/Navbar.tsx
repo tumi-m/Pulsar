@@ -80,7 +80,7 @@ export function Navbar() {
         >
           <Menu size={18} strokeWidth={1.9} aria-hidden />
         </button>
-        <Link href="/" className="wordmark px-2">
+        <Link href="/" className="wordmark reach px-2">
           Pulsar
         </Link>
 

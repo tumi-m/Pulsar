@@ -537,7 +537,7 @@ export function NowPlayingBar() {
                 aria-controls={menuOpen ? MENU_ID : undefined}
                 aria-label={`${current.title} by ${current.artist} — open options`}
                 data-crate-target={desktop ? undefined : "4"}
-                className={`group press-surface flex min-w-0 items-center gap-1.5 rounded-[28px] py-0.5 pl-0.5 pr-1.5 text-left ${
+                className={`np-track group press-surface flex min-w-0 items-center gap-1.5 rounded-[28px] py-0.5 pl-0.5 pr-1.5 text-left ${
                   desktop ? `flex-initial ${onStation ? "max-w-[19rem] xl:max-w-[27rem]" : "max-w-[19rem]"}` : "flex-1 overflow-x-clip"
                 }`}
               >
@@ -569,7 +569,7 @@ export function NowPlayingBar() {
                   <ChevronUp
                     size={14}
                     aria-hidden
-                    className={`flex-shrink-0 text-ink/65 transition-transform duration-fast ${menuOpen ? "rotate-180" : ""}`}
+                    className={`np-more flex-shrink-0 text-ink/65 transition-transform duration-fast ${menuOpen ? "rotate-180" : ""}`}
                   />
                 )}
               </button>

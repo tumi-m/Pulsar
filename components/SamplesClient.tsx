@@ -15,6 +15,7 @@ import { useSongSearch } from "@/lib/useSongSearch";
 import { mostSampledSources, catalogSamplers } from "@/lib/samples-catalog";
 import { catalogSongs, mostSampledArtists, sourceDecades, type SongKey } from "@/lib/samples-graph";
 import type { Release } from "@/lib/types";
+import { unpack, type Packed } from "@/lib/wire";
 
 type Tab = "lookup" | "connect" | "canon" | "artist" | "people";
 
@@ -36,12 +37,13 @@ const TABS: { id: Tab; label: string; icon: typeof Search }[] = [
  *   - Canon: most-sampled artists and source decades from the curated graph.
  */
 export function SamplesClient({
-  releases,
+  sent,
   initial,
 }: {
-  releases: Release[];
+  sent: Packed[];
   initial: { artist: string; title: string } | null;
 }) {
+  const releases = useMemo(() => sent.map(unpack), [sent]);
   const plate = useRef<HTMLElement>(null);
   usePlate(plate);
   const [tab, setTab] = useState<Tab>("lookup");

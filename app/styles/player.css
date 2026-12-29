@@ -81,6 +81,12 @@
   .np-disc::after { animation: none; }
 }
 
+/* The smallest phones: the name comes before the record slipping out of its sleeve. */
+@media (max-width: 349px) {
+  .np-track .np-art { width: 44px; }
+  .np-track .np-disc, .np-more { display: none; }
+}
+
 /* ── The key bank (components/player/TransportKeys.tsx) ─────────────
    ⏮ ▶ ⏭ never move except the 1 px press (.press-key). Dimmed keys keep their
    place and their focus: they carry aria-disabled, never `disabled`, so a

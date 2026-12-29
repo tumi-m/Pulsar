@@ -20,7 +20,7 @@ export function PlayedShelf({ releases }: { releases: Release[] }) {
         <h2 id="played" className="font-wide text-[25px] font-light tracking-[-0.03em]">
           Most played now
         </h2>
-        <button type="button" onClick={() => request("pulsar-show-wall", "streamed")} className="panel-link text-[14px]">
+        <button type="button" onClick={() => request("pulsar-show-wall", "streamed")} className="reach panel-link text-[14px]">
           See all
         </button>
       </div>

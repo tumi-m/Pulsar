@@ -8,25 +8,8 @@
  * Grammy winners (recent years, major categories)
  */
 
-import { boomplaySearchUrl } from "./utils";
+import { searchLinks as links } from "./links";
 import type { Release } from "./types";
-
-const sp = (q: string) =>
-  `https://open.spotify.com/search/${encodeURIComponent(q)}`;
-const am = (q: string) =>
-  `https://music.apple.com/search?term=${encodeURIComponent(q)}`;
-const td = (q: string) =>
-  `https://tidal.com/search?q=${encodeURIComponent(q)}`;
-const sc = (q: string) =>
-  `https://soundcloud.com/search?q=${encodeURIComponent(q)}`;
-const yt = (q: string) =>
-  `https://music.youtube.com/search?q=${encodeURIComponent(q)}`;
-const bp = (q: string) => boomplaySearchUrl(q);
-
-function links(artist: string, title: string) {
-  const q = `${artist} ${title}`;
-  return { spotify: sp(q), apple_music: am(q), tidal: td(q), soundcloud: sc(q), youtube_music: yt(q), boomplay: bp(q) };
-}
 
 const wiki = (path: string) =>
   `https://upload.wikimedia.org/wikipedia/en/${path}`;

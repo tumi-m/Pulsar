@@ -157,6 +157,10 @@
   .panel-link:hover { text-decoration-color: currentColor; }
 }
 
+/* Words you can press, with room round them for a finger. */
+.reach { position: relative; }
+.reach::after { content: ""; position: absolute; inset: -12px -10px; }
+
 /* A sky in the menu: the sky itself, with a record coming up over the edge. */
 .sky-swatch {
   position: relative;

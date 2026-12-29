@@ -23,7 +23,7 @@ export function TapeShelf() {
         <h2 id="mixtapes" className="font-wide text-[25px] font-light tracking-[-0.03em]">
           Mixtapes
         </h2>
-        <Link href="/mixtapes" className="panel-link text-[14px]">
+        <Link href="/mixtapes" className="reach panel-link text-[14px]">
           All twelve
         </Link>
       </div>

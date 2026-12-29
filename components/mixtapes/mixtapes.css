@@ -67,6 +67,25 @@
   aspect-ratio: 760 / 540;
   flex: none;
 }
+/* The tape over its words; beside them wherever there is width for both, or no height for one on the other. */
+.tape-hero { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 1180px; margin: 0 auto; }
+.tape-words { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
+.tape-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 28px; }
+@media (min-width: 768px), (orientation: landscape) and (max-height: 500px) {
+  .tape-hero { flex-direction: row; gap: clamp(24px, 4.6vw, 64px); }
+  /* Leaves the keys one row, down to 740 across. */
+  .tape-hero .tape-stage { width: min(40vw, 118svh); }
+  .tape-words { flex: 1; align-items: flex-start; text-align: left; }
+  .tape-keys { justify-content: flex-start; gap: 6px; }
+}
+@media (min-width: 1024px) {
+  .tape-hero .tape-stage { width: min(46vw, 560px); }
+  .tape-keys { gap: 10px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .hero-page:has(.tape-hero) { padding: 68px 20px 20px; }
+  .tape-keys { margin-top: 18px; }
+}
 .tape-stage > * {
   position: absolute;
   inset: 0;
