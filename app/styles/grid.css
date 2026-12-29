@@ -45,6 +45,8 @@ html {
   }
 }
 
+/* The wall has its own room at the top for the nav, so it goes all the way up: this takes back html's scroll-padding. */
+.grid-wrap { scroll-margin-top: calc(-64px - env(safe-area-inset-top, 0px)); }
 .release-grid {
   display: grid;
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));

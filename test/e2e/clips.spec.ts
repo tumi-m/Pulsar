@@ -98,11 +98,12 @@ test("on a phone turned on its side, the words are beside the sleeve, not on it"
   await page.setViewportSize({ width: 740, height: 360 });
   await page.addInitScript(() => localStorage.setItem("pulsar_quiz_skipped", "1"));
   await page.goto("/clips");
-  const clip = page.locator(".clip:not([inert])").first();
-  const play = (await clip.locator(".clip-play").boundingBox())!;
-  const name = (await clip.locator(".clip-name").boundingBox())!;
-  const rail = (await clip.locator(".clip-rail").boundingBox())!;
-  expect(play.x + play.width).toBeLessThan(name.x);
-  expect(name.y).toBeGreaterThan(48);
-  expect(rail.y + rail.height).toBeLessThanOrEqual(360);
+  const at = (part: string) => page.locator(".clip:not([inert])").first().locator(part).boundingBox({ timeout: 1500 });
+  // The play key comes and goes while the clip gets ready.
+  await expect(async () => {
+    const [play, name, rail] = [(await at(".clip-play"))!, (await at(".clip-name"))!, (await at(".clip-rail"))!];
+    expect(play.x + play.width).toBeLessThan(name.x);
+    expect(name.y).toBeGreaterThan(48);
+    expect(rail.y + rail.height).toBeLessThanOrEqual(360);
+  }).toPass({ timeout: 15_000 });
 });

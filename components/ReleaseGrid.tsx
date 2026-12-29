@@ -317,7 +317,10 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   useEffect(() => {
     if (!query.trim()) return;
     let frame = 0;
-    const away = () => (gridRef.current ? gridRef.current.getBoundingClientRect().top - (parseFloat(getComputedStyle(gridRef.current).scrollMarginTop) || 0) : 0);
+    // Where the browser would stop: under what covers the top of the page (html, scroll-padding), and the wall's own margin.
+    const px = (v: string) => parseFloat(v) || 0;
+    const covered = () => px(getComputedStyle(document.documentElement).scrollPaddingTop) + (gridRef.current ? px(getComputedStyle(gridRef.current).scrollMarginTop) : 0);
+    const away = () => (gridRef.current ? gridRef.current.getBoundingClientRect().top - covered() : 0);
     const bringUp = () => {
       // The first thing found, which is a heading lower than the wall it is on.
       const top = (gridRef.current?.querySelector("[data-release-id]") ?? gridRef.current)?.getBoundingClientRect().top ?? 0;

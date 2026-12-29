@@ -24,6 +24,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     const shelf = page.locator(".played-shelf button");
     await shelf.first().click();
     await expect(page.getByRole("region", { name: "Player" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await shelf.first().focus();

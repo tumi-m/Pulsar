@@ -53,7 +53,18 @@ for (const viewport of [{ width: 1280, height: 860 }, { width: 390, height: 844 
     await expect(field).toHaveValue("Radiohead");
     await expect(page.getByRole("status").filter({ hasText: /^\d+ releases? found/ })).toBeAttached();
     await expect.poll(async () => (await tiles.first().boundingBox())?.y ?? 9999).toBeLessThan(viewport.height * 0.25);
-    if (viewport.width < 1024) await expect(page.getByRole("heading", { name: /^Found/ })).toBeInViewport({ ratio: 1 });
+    // The line that says how many: on the screen, and under neither the nav nor the search bar.
+    const said = page.getByRole("heading", { name: /^Found/ });
+    await expect(said).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() =>
+        said.evaluate((e) => {
+          const at = e.getBoundingClientRect();
+          const on = document.elementFromPoint(at.left + 6, at.top + at.height / 2);
+          return Boolean(on && (e.contains(on) || on.contains(e)));
+        })
+      )
+      .toBe(true);
 
     // Two records make a short page. It has to be able to scroll all the same.
     await field.fill("");
