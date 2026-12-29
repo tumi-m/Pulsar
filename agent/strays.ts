@@ -4,16 +4,15 @@
  *
  * Reads all of it and changes none of it: it goes in with the public key, which
  * can't. For months one of the feed's lists was searched with the word "artist"
- * in the question, and saved whatever has it in its name; and what had no date
- * was saved with the day it was found (lib/feed). Both are over, and this says
- * what they left behind.
+ * in the question, and saved whatever has it in its name (lib/feed). That is
+ * over, and this says what it left behind.
  *
  *   npm run strays
  */
 
 import { deezer } from "../lib/deezer";
 import { nameKey } from "../lib/match";
-import { supabase } from "../lib/supabase";
+import { everything } from "./archive";
 import { config } from "./env";
 
 config();
@@ -28,24 +27,8 @@ interface Row {
   curator_note: string | null;
 }
 
-const PAGE = 1_000;
-
-async function everything(): Promise<Row[]> {
-  const rows: Row[] = [];
-  for (;;) {
-    const { data, error } = await supabase
-      .from("releases")
-      .select("id,artist,title,type,release_date,created_at,curator_note")
-      .order("id")
-      .range(rows.length, rows.length + PAGE - 1);
-    if (error) throw new Error(`Failed to read the archive: ${error.message}`);
-    rows.push(...((data as Row[] | null) ?? []));
-    if (!data || data.length < PAGE) return rows;
-  }
-}
-
 async function main() {
-  const rows = await everything();
+  const rows = await everything<Row>("id,artist,title,type,release_date,created_at,curator_note");
   const strays = rows.filter((r) => /artist/i.test(`${r.artist} ${r.title}`) && !/^various artists$/i.test(r.artist));
   const theirs = new Map<string, number>();
   for (const r of rows) if (!/artist/i.test(`${r.artist} ${r.title}`)) theirs.set(nameKey(r.artist), (theirs.get(nameKey(r.artist)) ?? 0) + 1);
@@ -66,15 +49,9 @@ async function main() {
     })
   );
 
-  // Saved as out on the very day it was found. Some were.
-  const sameDay = rows.filter((r) => r.release_date === r.created_at.slice(0, 10));
-  const months = new Map<string, number>();
-  for (const r of sameDay) months.set(r.release_date.slice(0, 7), (months.get(r.release_date.slice(0, 7)) ?? 0) + 1);
-
   console.log(`The archive holds ${rows.length}. ${rows.filter((r) => r.curator_note === null).length} have nothing written on them yet.`);
-  console.log(`${strays.length} have "artist" in the name. ${sameDay.length} are dated the day they were found: ${[...months].sort().map(([m, n]) => `${m} ${n}`).join(", ")}.`);
+  console.log(`${strays.length} have "artist" in the name.`);
   for (const r of strays) console.log(`STRAY ${JSON.stringify([r.id, r.artist, r.title, r.type, r.release_date, r.created_at.slice(0, 10), r.curator_note ? 1 : 0, fans.get(r.artist) ?? null, theirs.get(nameKey(r.artist)) ?? 0])}`);
-  for (const r of sameDay) console.log(`SAMEDAY ${JSON.stringify([r.id, r.artist, r.title, r.type, r.release_date])}`);
 }
 
 main().then(
