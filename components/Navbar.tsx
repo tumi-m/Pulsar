@@ -36,6 +36,8 @@ export function Navbar() {
     /** Where the current run in one direction started. */
     let from = last;
     let down = false;
+    // Reloaded over a search: as it was, or it covers the line saying what was found.
+    if (!wide?.matches && last > MIN_Y && new URLSearchParams(window.location.search).has("q")) setHidden(true);
     const onScroll = () => {
       const y = window.scrollY;
       if (wide?.matches || document.documentElement.hasAttribute("data-scroll-locked")) {

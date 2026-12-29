@@ -46,6 +46,7 @@ import { relatedSongs } from "@/lib/samples-graph";
 import { parseCredits, type Credit } from "@/lib/credits";
 import { emit, request } from "@/lib/events";
 import { WAIT, within } from "@/lib/net";
+import { releaseHref } from "@/lib/release-id";
 import type { Release } from "@/lib/types";
 
 export type { RelationRole, SampleRef };
@@ -737,7 +738,7 @@ function SampleCard({
           </a>
           {catalogHit && (
             <Link
-              href={`/release/${catalogHit.id}`}
+              href={releaseHref(catalogHit)}
               className="deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-medium"
             >
               <Disc3 size={16} aria-hidden /> Open its page

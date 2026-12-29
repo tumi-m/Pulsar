@@ -18,6 +18,7 @@
  * every artist on the long lists for anything new.
  */
 
+import { stableId } from "./release-id";
 import type { Release, ReleaseType, MoodTag } from "./types";
 import { deezer, deezerCount } from "./deezer";
 import { nameKey } from "./match";
@@ -84,22 +85,6 @@ function moodFor(genre: string): MoodTag {
     if (g.includes(key)) return GENRE_MOOD[key];
   }
   return "cinematic";
-}
-
-export function stableId(artist: string, title: string): string {
-  // Two independent hashes (different multipliers/seeds) plus the input length.
-  // A single 32-bit hash collides at a realistic rate once the catalogue runs to
-  // tens of thousands of releases, and a collision means two different albums
-  // share a React key — one tile silently disappears.
-  const s = `${artist}::${title}`.toLowerCase();
-  let h1 = 0;
-  let h2 = 0x9e3779b9 | 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    h1 = (Math.imul(31, h1) + c) | 0;
-    h2 = (Math.imul(0x85ebca6b, h2 ^ c) + 1) | 0;
-  }
-  return `feed-${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}${s.length.toString(36)}`;
 }
 
 function baseRelease(
@@ -440,6 +425,7 @@ async function fromGospel(until: number, deep: boolean): Promise<Release[]> {
 
 // ── Source 2: Apple most-played albums + songs (current, popular) ────
 interface AppleFeedResult {
+  id?: string;
   artistName?: string;
   name?: string;
   releaseDate?: string;
@@ -484,6 +470,7 @@ async function fromApple(): Promise<Release[]> {
         (rel as FeedRelease)._noDate = !r.releaseDate || date !== r.releaseDate;
         // Feed order IS the chart: position 1 => 200, 2 => 199, …
         rel.popularity = 200 - i;
+        if (type === "album" && /^\d+$/.test(r.id ?? "")) rel.found = `apple-${Number(r.id)}`;
         rows.push(rel);
       });
       return rows;
@@ -593,8 +580,7 @@ export async function getLiveFeed({ minutes = 0, dated = false }: { minutes?: nu
 
   // Drop the internal bookkeeping fields before handing back clean Releases.
   return all.filter((r) => !dated || !r._noDate).map(({ _dz, _noDate, ...r }) => {
-    void _dz;
     void _noDate;
-    return r;
+    return _dz && !r.found ? { ...r, found: `deezer-${_dz}` } : r;
   });
 }

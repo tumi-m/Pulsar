@@ -4,6 +4,7 @@ import { Play } from "lucide-react";
 import Link from "next/link";
 import { namedRecord } from "@/lib/clips/feed";
 import type { LinerEvent, LinerNotes as Notes } from "@/lib/liner/types";
+import { releaseHref } from "@/lib/release-id";
 import type { Release } from "@/lib/types";
 import { Artwork } from "../Artwork";
 import { usePlayerActions } from "../player/PlayerProvider";
@@ -122,7 +123,7 @@ export function Back({ ref, release, notes, how, onOpen, onAgain }: BackProps) {
                             {inside}
                           </button>
                         ) : (
-                          <Link href={`/release/${encodeURIComponent(r.id)}`} prefetch={false} className="liner-next">
+                          <Link href={releaseHref(r)} prefetch={false} className="liner-next">
                             {inside}
                           </Link>
                         )}

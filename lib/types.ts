@@ -41,6 +41,8 @@ export interface Release {
   /** Cross-DSP chart strength (higher = more streamed right now).
    *  Present only on releases currently charting; not persisted to DB. */
   popularity?: number | null;
+  /** Where it was found, for a record the shop doesn't keep: its page goes by this (lib/release-id). */
+  found?: import("./release-id").Found;
   /** Record label (e.g. "Sub Pop", "Griselda"). Optional metadata. */
   label?: string | null;
   /** Extracted credit list. Not persisted by the legacy ingest path. */

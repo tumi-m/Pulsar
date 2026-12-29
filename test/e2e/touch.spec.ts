@@ -88,6 +88,10 @@ async function tileForHolds(page: Page) {
     const tile = document.querySelector("[data-release-id]");
     return tile !== null && Object.keys(tile).some((k) => k.startsWith("__reactProps"));
   });
+  // The wall begins a hero, a shelf and a row of tapes down the page. The last
+  // word on where it is belongs to whatever loads above it: look again if it moved.
+  await page.locator("[data-release-id]").first().evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForTimeout(300);
   for (let attempt = 0; attempt < 6; attempt++) {
     // A finger landing mid-scroll is a scroll catch, not a press (lib/busy).
     await page.waitForFunction(() => !document.documentElement.hasAttribute("data-scrolling"));

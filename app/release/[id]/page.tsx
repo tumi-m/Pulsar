@@ -5,6 +5,9 @@ import { getRelease } from "@/lib/supabase";
 import { keptFeed } from "@/lib/feed-kept";
 import { CATALOG, keptId } from "@/lib/catalog";
 import { printed } from "@/lib/liner/book";
+import { albumAt } from "@/lib/lookup/albums";
+import { recordKey } from "@/lib/match";
+import { foundAt, releaseHref } from "@/lib/release-id";
 import { SOCIAL } from "@/lib/social";
 import type { Release } from "@/lib/types";
 import { ReleasePlate } from "@/components/ReleasePlate";
@@ -22,12 +25,20 @@ export const revalidate = 300;
  *
  * Cheapest first. The catalog is in memory and its ids are its own (exp-…,
  * catalog-…), so a link to one of its records never waits on the live feed,
- * which is dozens of requests. cache(): the metadata and the page ask for the
+ * which is dozens of requests. One the shop never had is asked for where it was
+ * found (lib/release-id). cache(): the metadata and the page ask for the
  * same record in the same request.
  */
 const findRelease = cache(async (id: string): Promise<Release | null> => {
   const known = CATALOG.find((r) => r.id === keptId(id));
   if (known) return known;
+  const at = foundAt(id);
+  if (at) {
+    const there = await albumAt(at.by, at.id).catch(() => null);
+    // The shop may keep it, with its notes and its sleeve.
+    const key = there && recordKey(there.artist, there.title);
+    return CATALOG.find((r) => recordKey(r.artist, r.title) === key) ?? there;
+  }
   try {
     const hit = await getRelease(id);
     if (hit) return hit;
@@ -61,7 +72,7 @@ export async function generateMetadata({
       description,
       type: "music.album",
       images: r.artwork_url ? [{ url: r.artwork_url, width: 1200, height: 1200 }] : [SOCIAL],
-      url: `/release/${r.id}`,
+      url: releaseHref(r),
     },
     twitter: {
       card: "summary_large_image",
@@ -86,10 +97,10 @@ export default async function ReleasePage({
     "@type": "MusicAlbum",
     name: r.title,
     byArtist: { "@type": "MusicGroup", name: r.artist },
-    datePublished: r.release_date,
+    ...(r.release_date.startsWith("1900") ? {} : { datePublished: r.release_date }),
     genre: r.genre,
     image: r.artwork_url,
-    url: `/release/${r.id}`,
+    url: releaseHref(r),
   };
 
   return (

@@ -34,7 +34,7 @@ async function whole(a: Album, detail: boolean): Promise<Release | null> {
   const cover = a.cover_xl ?? a.cover_big;
   if (!a.title || !a.artist?.name || !cover) return null;
   const more = detail && a.id ? ((await deezer(`https://api.deezer.com/album/${a.id}`)) as Detail | null) : null;
-  return asRelease({ artist: a.artist.name, title: a.title, type: kind(a.record_type), cover, date: more?.release_date, genre: more?.genres?.data?.[0]?.name, label: more?.label });
+  return asRelease({ artist: a.artist.name, title: a.title, type: kind(a.record_type), cover, date: more?.release_date, genre: more?.genres?.data?.[0]?.name, label: more?.label, ...(a.id ? { found: `deezer-${a.id}` } : {}) });
 }
 
 /** One record or song by its name, or null when Deezer hasn't got it. */

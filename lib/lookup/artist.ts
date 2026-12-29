@@ -1,5 +1,6 @@
 import { nameKey } from "../match";
 import { sameArtist } from "../samples-match";
+import { stableId, type Found } from "../release-id";
 import type { Release, ReleaseType } from "../types";
 import { boomplaySearchUrl } from "../utils";
 
@@ -66,16 +67,8 @@ export async function deezer(url: string): Promise<unknown | null> {
   }
 }
 
-function stableId(artist: string, title: string): string {
-  let h = 0;
-  const s = `${artist}::${title}`.toLowerCase();
-  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
-  return `discog-${(h >>> 0).toString(36)}`;
-}
-
-
 /** A record Deezer has, as Pulsar holds one, with a search link for each service. */
-export function asRelease(r: { artist: string; title: string; type: ReleaseType; cover: string; date?: string | null; genre?: string | null; label?: string | null }): Release {
+export function asRelease(r: { artist: string; title: string; type: ReleaseType; cover: string; date?: string | null; genre?: string | null; label?: string | null; found?: Found }): Release {
   const q = `${r.artist} ${r.title}`;
   const date = r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && !r.date.startsWith("0000") ? r.date : "1900-01-01";
   return {
@@ -97,6 +90,7 @@ export function asRelease(r: { artist: string; title: string; type: ReleaseType;
     created_at: `${date}T00:00:00Z`,
     curator_note: null,
     ...(r.label ? { label: r.label } : {}),
+    ...(r.found ? { found: r.found } : {}),
   };
 }
 
@@ -135,7 +129,7 @@ export async function discography(name: string, withNear = false): Promise<Disco
       a.record_type === "single" ? "single" : a.record_type === "ep" ? "ep" : "album";
     const date =
       a.release_date && /^\d{4}-\d{2}-\d{2}$/.test(a.release_date) ? a.release_date : "";
-    releases.push(asRelease({ artist: by, title, type, cover: art, date }));
+    releases.push(asRelease({ artist: by, title, type, cover: art, date, ...(a.id ? { found: `deezer-${a.id}` } : {}) }));
   }
   // newest first
   releases.sort((a, b) => (a.release_date < b.release_date ? 1 : -1));

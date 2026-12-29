@@ -13,6 +13,7 @@ import { lineAt, linesOf, openingOf } from "@/lib/clips/lines";
 import { toggleFavorite, togglePlaylist } from "@/lib/collection";
 import { formatTimecode } from "@/lib/samples-media";
 import { playSfx } from "@/lib/sfx";
+import { releaseHref } from "@/lib/release-id";
 import type { Release } from "@/lib/types";
 import { useCollectionState } from "@/lib/useCollectionState";
 import { answered, useStreak } from "./streak";
@@ -108,7 +109,7 @@ export function ClipView(props: Props) {
               ) : (
                 <div className="clip-name">
                   <h2>
-                    <Link href={`/release/${clip.release.id}`}>
+                    <Link href={releaseHref(clip.release)}>
                       {clip.release.title}
                       {"\u2060\u00a0"}
                       <ArrowUpRight size={22} strokeWidth={1.5} className="inline-block align-[-0.1em]" aria-hidden />

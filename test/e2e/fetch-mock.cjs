@@ -69,6 +69,16 @@
     // 404s every other cover and the grid loses its <img> elements. Echoing
     // the term satisfies the strict matchers for any release, and the CDN
     // artwork URL below is served as a 1×1 PNG by the image branch.
+    // The wall's search past the wall (lib/lookup/albums): one record the shop
+    // hasn't got, by name or by where it is. Nothing for any other words.
+    if (url && /^https:\/\/itunes\.apple\.com\/(search.*entity=(album|song)&limit=(50|30)$|lookup\?id=1002&entity=album)/.test(url)) {
+      const hers = /1002|vashti|diamond/i.test(decodeURIComponent(url)) && !/entity=song/.test(url);
+      return json({
+        results: hers
+          ? [{ collectionId: 1002, artistName: "Vashti Bunyan", collectionName: "Just Another Diamond Day", collectionViewUrl: "https://music.apple.com/us/album/1002", releaseDate: "1970-12-01T08:00:00Z", primaryGenreName: "Folk", trackCount: 14, artworkUrl100: "https://is1-ssl.mzstatic.com/image/thumb/Music1002/jadd.jpg/100x100bb.jpg" }]
+          : [],
+      });
+    }
     if (url && url.startsWith("https://itunes.apple.com/search")) {
       let term = "";
       try {

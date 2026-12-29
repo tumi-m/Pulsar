@@ -157,3 +157,59 @@ test("the filters filter, say so, and are remembered until they are reset", asyn
   await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("pulsar_show_type"))).toBe("all");
 });
+
+test("a record the shop hasn't got is found anyway, and its link goes to it", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: async (d: ShareData) => void ((window as unknown as { shared: ShareData }).shared = d) });
+  });
+  await page.goto("/");
+  await page.getByPlaceholder(/search artists/i).fill("vashti bunyan");
+  const found = page.locator(".release-grid [data-release-id]");
+  await expect(found).toHaveCount(1);
+  await expect(found.locator(".tile-cap")).toHaveText("Just Another Diamond Day Vashti Bunyan");
+  await found.locator(".tile-btn").click();
+  await page.getByRole("button", { name: "Share" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: ShareData }).shared?.url)).toMatch(/\/release\/apple-1002$/);
+
+  await page.goto("/release/apple-1002");
+  await expect(page.getByRole("heading", { level: 1, name: "Just Another Diamond Day" })).toBeVisible();
+  await expect(page.getByText("Album, Dec 1, 1970")).toBeVisible();
+
+  await page.goto("/");
+  await page.getByPlaceholder(/search artists/i).fill("zxqvw");
+  await expect(page.getByText("No matches")).toBeVisible();
+});
+
+test("a slip in the spelling, a filter left on and a reload don't lose the record", async ({ page }) => {
+  await page.goto("/");
+  const box = page.getByPlaceholder(/search artists/i);
+  const found = page.locator(".release-grid [data-release-id]");
+  await box.fill("fleetwood mac rumors");
+  await expect(found).toHaveCount(1);
+  await expect(found.locator(".tile-cap")).toHaveText("Rumours Fleetwood Mac");
+  await expect(page.getByRole("heading", { name: /^Closest/ })).toBeVisible();
+  await expect(page).toHaveURL(/\?q=fleetwood\+mac\+rumors$/);
+
+  await page.reload();
+  await expect(box).toHaveValue("fleetwood mac rumors");
+  await expect(found).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Hip-Hop", exact: true }).click();
+  await expect(page.getByText("Behind a filter")).toBeVisible();
+  await page.getByRole("button", { name: "Show it" }).click();
+  await expect(found).toHaveCount(1);
+  await expect(box).toHaveValue("fleetwood mac rumors");
+
+  await page.getByRole("link", { name: "Pulsar", exact: true }).click();
+  await expect(box).toHaveValue("");
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("a dead link to a record asks which one it was", async ({ page }) => {
+  await page.goto("/release/feed-gone");
+  await expect(page.getByRole("heading", { name: "Gone from the shelf" })).toBeVisible();
+  await page.getByPlaceholder("Artist or album").fill("rumours");
+  await page.getByRole("button", { name: "Find it" }).click();
+  await expect(page.getByPlaceholder(/search artists/i)).toHaveValue("rumours");
+  await expect(page.locator(".release-grid [data-release-id]")).toHaveCount(1);
+});

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { artistProfile, type ArtistEdge } from "@/lib/samples-graph";
 import { shelfFor } from "@/lib/shelf-near";
+import { releaseHref } from "@/lib/release-id";
 import type { Release } from "@/lib/types";
 import { Artwork } from "./Artwork";
 import { PLATFORMS } from "./platforms";
@@ -73,7 +74,7 @@ export function RecordMore({ release }: { release: Release }) {
           <ul className="grid grid-cols-2 gap-x-4 gap-y-6 min-[560px]:grid-cols-3 md:gap-x-6 lg:grid-cols-6">
             {shelf.map((r) => (
               <li key={r.id}>
-                <Link href={`/release/${encodeURIComponent(r.id)}`} prefetch={false} className="group block">
+                <Link href={releaseHref(r)} prefetch={false} className="group block">
                   <span className="relative block aspect-square overflow-hidden rounded-[4px] shadow-[0_14px_34px_rgb(4_2_16/0.5)] transition-transform duration-base ease-out [@media(hover:hover)]:group-hover:-translate-y-1.5">
                     <Artwork src={r.artwork_url} artist={r.artist} title={r.title} genre={r.genre} sizes="(max-width: 560px) 45vw, 190px" />
                   </span>

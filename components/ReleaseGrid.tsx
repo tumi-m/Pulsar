@@ -13,8 +13,9 @@ import { Segmented } from "./Segmented";
 import { FloatingDock } from "./FloatingDock";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { recordKey } from "@/lib/match";
-import { searchLocal } from "@/lib/search";
+import { findRecords, searchLocal } from "@/lib/search";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
+import { useFound } from "@/lib/useFound";
 import { watchWall } from "@/lib/headings";
 import {
   buildAllSectionHeaders,
@@ -208,10 +209,46 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   // payload into the full Supabase archive (which grows daily). Only fetched
   // when the local query is too thin to be useful.
   const [serverResults, setServerResults] = useState<Release[]>([]);
-  /** An empty wall is not the answer while the archive is being asked, nor when it never said. */
   const [archive, setArchive] = useState<"quiet" | "asking" | "lost">("quiet");
   const [archiveAsk, setArchiveAsk] = useState(0);
   const searching = query.trim().length > 0;
+  // And past the archive, every record there is: a shop that says "No matches"
+  // to somebody's favourite record isn't much of a shop. Only when the wall has
+  // little to show, since the catalogues count the whole site as one caller.
+  const thin = useMemo(() => searching && searchLocal(releases, query).length < 24, [searching, releases, query]);
+  const elsewhere = useFound<Release>("/api/albums", "releases", thin ? query : "");
+
+  // The search is in the address: it is there after a reload, or Back from a
+  // record's page, and it can be sent to somebody.
+  const fromAddress = useRef(false);
+  useEffect(() => {
+    if (!fromAddress.current) {
+      fromAddress.current = true;
+      const q = new URLSearchParams(window.location.search).get("q")?.slice(0, 120);
+      if (q?.trim()) {
+        // After hydration, which knows of no search.
+        setTimeout(() => setQuery(q), 0);
+        return;
+      }
+    }
+    const write = () => {
+      const url = new URL(window.location.href);
+      const q = query.trim();
+      if (url.pathname !== "/" || (url.searchParams.get("q") ?? "") === q) return;
+      if (q) url.searchParams.set("q", q);
+      else url.searchParams.delete("q");
+      // An open panel's own entry keeps its mark (lib/useBackClose).
+      const overlay = window.history.state?.pulsarOverlay;
+      window.history.replaceState(overlay ? { pulsarOverlay: overlay } : {}, "", url);
+    };
+    const t = setTimeout(write, 400);
+    // Shutting a panel goes back to an address from before the last few letters.
+    window.addEventListener("popstate", write);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("popstate", write);
+    };
+  }, [query]);
 
   /* Live values for the handlers below, which are registered once. */
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -565,7 +602,8 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     if (!id) return;
     playedFromParamRef.current = true;
     const target = releases.find((r) => r.id === id);
-    if (!target) return;
+    // Not on the wall today: it still has a page.
+    if (!target) return window.location.replace(`/release/${encodeURIComponent(id)}`);
     // Deferred to a task: this effect runs during hydration, and the
     // synchronous setState inside it cascades renders on first paint.
     setTimeout(() => {
@@ -650,6 +688,11 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     window.addEventListener("pulsar-format-change", onFormat);
     window.addEventListener("pulsar-type-change", onType);
     const offSurvey = onRequest("pulsar-retake-quiz", (d) => openSurvey(d?.picked));
+    // Home, from home, is home without a search on it.
+    const onHome = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest?.('a[href="/"]')) setQuery("");
+    };
+    document.addEventListener("click", onHome);
     const offWall = onRequest("pulsar-show-wall", (v) => {
       setQuery("");
       setActiveGenre(null);
@@ -660,6 +703,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
     });
     return () => {
       offWall();
+      document.removeEventListener("click", onHome);
       window.removeEventListener("pulsar-collection-change", onChange);
       window.removeEventListener("pulsar-format-change", onFormat);
       window.removeEventListener("pulsar-type-change", onType);
@@ -726,7 +770,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
 
   const hasCharts = useMemo(() => releases.some((r) => (r.popularity ?? 0) > 0), [releases]);
 
-  const filtered = useMemo(() => {
+  const { filtered, close, beyond } = useMemo(() => {
     // What the filters let through, of the page's records and the archive's alike.
     const kept = (r: Release) =>
       (activeType === "all" || r.type === activeType) && (!activeGenre || genreBucket(r.genre) === activeGenre) && (!activeLabel || r.label === activeLabel);
@@ -741,14 +785,16 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         .map(({ r }) => r);
     }
     if (activeType !== "all" || activeGenre || activeLabel) list = list.filter(kept);
-    if (!query.trim()) return list;
-    // The page's own records first, then the archive's, which reaches beyond
-    // them. By record, not id: the two can hold one record under two ids.
-    const local = searchLocal(list, query);
-    if (!serverResults.length) return local;
-    const have = new Set(local.map((r) => recordKey(r.artist, r.title)));
-    return [...local, ...serverResults.filter((r) => kept(r) && !have.has(recordKey(r.artist, r.title)))];
-  }, [releases, activeGenre, activeType, activeLabel, view, taste, query, serverResults]);
+    if (!query.trim()) return { filtered: list, close: false, beyond: 0 };
+    const others = [...serverResults, ...elsewhere.found];
+    const here = findRecords(list, others.filter(kept), query);
+    // Nothing, because of a filter somebody forgot was on, is worth saying.
+    const all = here.found.length || list === releases ? 0 : findRecords(releases, others, query).found.length;
+    return { filtered: here.found, close: here.close, beyond: all };
+  }, [releases, activeGenre, activeType, activeLabel, view, taste, query, serverResults, elsewhere.found]);
+  /** An empty wall is not the answer while somebody is still being asked, nor when one of them never said. */
+  const asking = archive === "asking" || elsewhere.state === "looking";
+  const lost = !asking && (archive === "lost" || elsewhere.state === "lost");
 
   // The grid's list is the queue a plain play(r) of one of its records adopts
   // (docs/redesign.md §5.1 rule 2, §5.3): ⏭/⏮ walk the full `filtered` list
@@ -939,7 +985,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
   /** What the wall is, where there are no dates to say it: "Gospel EPs", "Most played", "Albums for you". */
   const only = activeType === "all" ? "" : SHOW_TYPES.find((t) => t.id === activeType)!.label;
   const heading = searching
-    ? "Found"
+    ? close
+      ? "Closest"
+      : "Found"
     : view === "foryou" && (activeGenre || only)
       ? `${[activeGenre, only].filter(Boolean).join(" ")} for you`
       : [activeGenre ?? VIEWS.find((v) => v.id === view)!.label, only].filter(Boolean).join(" ");
@@ -1128,7 +1176,9 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         <p className="sr-only" role="status" aria-live="polite">
           {query.trim() || activeGenre || refineActive
             ? filtered.length === 0
-              ? `No releases match${query.trim() ? ` “${query.trim()}”` : " these filters"}.`
+              ? searching && asking
+                ? ""
+                : `No releases match${query.trim() ? ` “${query.trim()}”` : " these filters"}.`
               : `${filtered.length} release${filtered.length === 1 ? "" : "s"} found.`
             : ""}
         </p>
@@ -1139,6 +1189,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
               <span className="sec-h-title">{heading}</span>
               <span className="sec-h-count">
                 {filtered.length} {filtered.length === 1 ? "record" : "records"}
+                {searching && asking && ", and still looking"}
               </span>
             </h2>
             <button type="button" onClick={() => request("pulsar-open-search", "filters")} className="deck-key press-key flex h-11 items-center gap-2 px-4 text-[14px] font-medium">
@@ -1161,18 +1212,23 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
              and offer the undo. */
           <div className="flex min-h-[46vh] flex-col items-center justify-center gap-4 px-6 text-center">
             <p className="font-wide text-[24px] font-light leading-tight">
-              {!query.trim() ? "Nothing here yet" : archive === "asking" ? "Looking further back" : archive === "lost" ? "Not on the wall" : "No matches"}
+              {!searching ? "Nothing here yet" : beyond ? "Behind a filter" : asking ? "Looking everywhere" : lost ? "Not on the wall" : "No matches"}
             </p>
             {(query.trim() || activeGenre || refineActive) && (
               <>
                 <p className="max-w-sm text-[15px] leading-relaxed text-ink/75">
-                  {query.trim() && archive === "asking" ? (
+                  {beyond > 0 ? (
                     <>
-                      <span className="font-medium text-ink">“{query.trim()}”</span> isn&rsquo;t on the wall. Checking the archive.
+                      Without {activeGenre && !refineActive ? <>{activeGenre} on</> : "your filters on"} there {beyond === 1 ? "is a record" : `are ${beyond} records`} for{" "}
+                      <span className="font-medium text-ink">“{query.trim()}”</span>.
                     </>
-                  ) : query.trim() && archive === "lost" ? (
+                  ) : searching && asking ? (
                     <>
-                      The archive didn&rsquo;t answer, so <span className="font-medium text-ink">“{query.trim()}”</span> may still be in it.
+                      <span className="font-medium text-ink">“{query.trim()}”</span> isn&rsquo;t on the wall. Asking everybody else.
+                    </>
+                  ) : searching && lost ? (
+                    <>
+                      Not everybody answered, so <span className="font-medium text-ink">“{query.trim()}”</span> may still be out there.
                     </>
                   ) : query.trim() ? (
                     <>
@@ -1184,8 +1240,20 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                   )}
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
-                  {query.trim() && archive === "lost" && (
-                    <button type="button" onClick={() => setArchiveAsk((n) => n + 1)} className="deck-key press-key h-11 px-5 text-[14px] font-medium">
+                  {beyond > 0 && (
+                    <button type="button" onClick={clearFilters} className="play-key press-key h-11 px-5 text-[14px] font-medium">
+                      <span className="key-legend">Show {beyond === 1 ? "it" : "them"}</span>
+                    </button>
+                  )}
+                  {searching && lost && !beyond && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArchiveAsk((n) => n + 1);
+                        elsewhere.again();
+                      }}
+                      className="deck-key press-key h-11 px-5 text-[14px] font-medium"
+                    >
                       Try again
                     </button>
                   )}
@@ -1193,11 +1261,11 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
                     type="button"
                     onClick={() => {
                       setQuery("");
-                      clearFilters();
+                      if (!beyond) clearFilters();
                     }}
                     className="deck-key press-key h-11 px-5 text-[14px] font-medium"
                   >
-                    Clear search and filters
+                    {!searching ? "Clear filters" : filtering && !beyond ? "Clear search and filters" : "Clear search"}
                   </button>
                 </div>
               </>

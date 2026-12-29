@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { stableId, mapDeezer, getLiveFeed } from "@/lib/feed";
+import { mapDeezer, getLiveFeed } from "@/lib/feed";
+import { stableId } from "@/lib/release-id";
 import { _resetDeezer } from "@/lib/deezer";
 
 function json(body: unknown, status = 200): Response {

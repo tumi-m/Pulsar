@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { searchLocal, searchTerms } from "@/lib/search";
+import { findRecords, searchLocal, searchNear, searchTerms } from "@/lib/search";
 import type { Release } from "@/lib/types";
 
 const rel = (artist: string, title: string, genre = "", label = ""): Release =>
@@ -37,6 +37,44 @@ describe("finding a record by typing", () => {
   it("finds any script, and names that are only signs", () => {
     expect(titles("初恋")).toEqual(["初恋"]);
     expect(titles("÷")).toEqual(["÷"]);
+  });
+  it("takes names run together, and dollars for letters", () => {
+    const shelf = [rel("Wu-Tang Clan", "Enter the Wu-Tang"), rel("Jay-Z", "The Blueprint"), rel("A$AP Rocky", "Long.Live.A$AP"), rel("P!nk", "Try This")];
+    const by = (q: string) => searchLocal(shelf, q).map((r) => r.artist);
+    expect(by("wutang")).toEqual(["Wu-Tang Clan"]);
+    expect(by("jayz")).toEqual(["Jay-Z"]);
+    for (const q of ["asap rocky", "a$ap"]) expect(by(q), q).toEqual(["A$AP Rocky"]);
+    expect(by("pink")).toEqual(["P!nk"]);
+  });
+  it("takes a year or a decade, after anything called that", () => {
+    const at = (title: string, release_date: string, genre = "Rock") => ({ ...rel("Somebody", title, genre), release_date });
+    const shelf = [at("One", "1989-05-01"), at("1989", "2014-10-27"), at("Two", "1994-01-01", "Hip-Hop"), at("Three", "1900-01-01")];
+    const called = (q: string) => searchLocal(shelf, q).map((r) => r.title);
+    expect(called("1989")).toEqual(["1989", "One"]);
+    expect(called("90s hip hop")).toEqual(["Two"]);
+    expect(called("’80s")).toEqual(["One"]);
+    expect(called("1900s")).toEqual([]);
+    // Half a year isn't one.
+    expect(called("198")).toEqual(["1989"]);
+  });
+  it("forgives a slip in a longer word, and only there", () => {
+    const shelf = [rel("Kendrick Lamar", "DAMN."), rel("Pink Floyd", "Animals"), rel("Fleetwood Mac", "Rumours"), rel("Jade", "Jade to the Max"), rel("Wu-Tang Clan", "Iron Flag")];
+    const close = (q: string) => searchNear(shelf, q).map((r) => r.artist);
+    expect(close("kendrik lamar")).toEqual(["Kendrick Lamar"]);
+    expect(close("pink floid")).toEqual(["Pink Floyd"]);
+    expect(close("fleetwod mac rumors")).toEqual(["Fleetwood Mac"]);
+    expect(close("lamra")).toEqual(["Kendrick Lamar"]);
+    expect(close("wutnag")).toEqual([]);
+    for (const q of ["sade", "pinc", "÷", ""]) expect(close(q), q).toEqual([]);
+  });
+  it("says when what it found is only close, and shows a record once", () => {
+    const shelf = [rel("Kendrick Lamar", "DAMN.")];
+    const others = [{ ...rel("Kendrick Lamar", "DAMN. (Collectors Edition)"), id: "x" }, { ...rel("Kendrick Lamar", "GNX"), id: "y" }];
+    expect(findRecords(shelf, others, "kendrick")).toMatchObject({ close: false, found: [{ title: "DAMN." }, { title: "GNX" }] });
+    expect(findRecords(shelf, others, "kendrik")).toMatchObject({ close: true, found: [{ title: "DAMN." }, { title: "GNX" }] });
+    // Somebody elsewhere has exactly that: the near ones here aren't it.
+    expect(findRecords([rel("Portished", "Dumy")], [rel("Portishead", "Dummy")], "portishead")).toMatchObject({ close: false, found: [{ artist: "Portishead" }] });
+    expect(findRecords(shelf, [], "zxqvw")).toEqual({ close: false, found: [] });
   });
   it("finds nothing for words that aren't all there", () => {
     expect(titles("burial homogenic")).toEqual([]);

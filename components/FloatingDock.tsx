@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence } from "motion/react";
+import { shareRecord } from "@/lib/share";
 import type { Release } from "@/lib/types";
 import { getFavorites, getCrates, type Crate } from "@/lib/collection";
 import { onRequest, request } from "@/lib/events";
@@ -76,16 +77,7 @@ export function FloatingDock({ onOpen, suggestions = [] }: FloatingDockProps) {
   const videoOpen = videoFor !== null;
 
   async function shareRelease(r: Release) {
-    const url = typeof window !== "undefined" ? window.location.href : "";
-    try {
-      if (navigator.share) await navigator.share({ title: `${r.title} — ${r.artist}`, text: "Found on Pulsar", url });
-      else {
-        await navigator.clipboard.writeText(url);
-        request("pulsar-toast", "Link copied");
-      }
-    } catch {
-      /* cancelled */
-    }
+    if ((await shareRecord(r)) === "copied") request("pulsar-toast", "Link copied");
   }
 
   const name = panel === "favorites" ? "Pulsar favorites" : activeCrate?.name ?? "Pulsar crate";

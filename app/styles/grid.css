@@ -63,6 +63,8 @@ html {
   .release-grid {
     scroll-margin-top: 118px;
   }
+  /* A search has its line above it here too, and that went under the band. */
+  html[data-group="none"] .release-grid { scroll-margin-top: 166px; }
 }
 @media (min-width: 768px) {
   .release-grid {

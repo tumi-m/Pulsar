@@ -17,6 +17,7 @@ import {
   Heart,
   Sparkles,
 } from "lucide-react";
+import { shareRecord } from "@/lib/share";
 import type { Release } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
@@ -662,18 +663,10 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   }
 
   async function shareRelease() {
-    const url = typeof window !== "undefined" ? window.location.href : "";
-    const data = { title: `${release.title} — ${release.artist}`, text: "Found on Pulsar", url };
-    try {
-      if (navigator.share) await navigator.share(data);
-      else {
-        await navigator.clipboard.writeText(url);
-        setCopied("share");
-        setTimeout(() => setCopied(null), 1600);
-      }
-    } catch {
-      /* cancelled */
-    }
+    if ((await shareRecord(release)) !== "copied") return;
+    setCopied("share");
+    request("pulsar-toast", "Link copied");
+    setTimeout(() => setCopied(null), 1600);
   }
 
   const kindLabel = release.type === "single" ? "Single" : release.type === "ep" ? "EP" : "Album";

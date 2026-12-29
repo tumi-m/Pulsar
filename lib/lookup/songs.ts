@@ -13,7 +13,7 @@ export interface FoundSong {
 }
 
 /** Recordings of the song by nobody who made it. They come up first for anything famous. */
-const IMITATION = /\b(karaoke|tribute|made famous|in the style of|originally performed|cover version|lullaby|8-?bit|workout mix|backing track|instrumental version)\b/i;
+export const IMITATION = /\b(karaoke|tribute|made famous|in the style of|originally performed|cover version|lullaby|8-?bit|workout mix|backing track|instrumental version)\b/i;
 
 /** "Juicy (2005 Remaster)" and "Juicy - Remastered" are Juicy, and are looked up as Juicy. */
 export const songTitle = (title: string): string =>
