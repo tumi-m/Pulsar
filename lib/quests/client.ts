@@ -64,15 +64,15 @@ export async function requestQuest(signal: AbortSignal): Promise<QuestAnswer> {
       signal: within(WAIT.long, signal),
     });
     if (res.status === 429) {
-      return { ok: false, message: `That's enough digging for now. Try again ${retryIn(Number(res.headers.get("Retry-After")))}.` };
+      return { ok: false, message: `That’s enough digging for now. Try again ${retryIn(Number(res.headers.get("Retry-After")))}.` };
     }
-    if (!res.ok) return { ok: false, message: "The quest didn't come through. Try again." };
+    if (!res.ok) return { ok: false, message: "The quest didn’t come through. Try again." };
     const quest: unknown = ((await res.json()) as { quest?: unknown } | null)?.quest;
-    if (!isQuest(quest)) return { ok: false, message: "The quest didn't come through. Try again." };
+    if (!isQuest(quest)) return { ok: false, message: "The quest didn’t come through. Try again." };
     return { ok: true, quest };
   } catch {
     if (signal.aborted) return { ok: false, message: "", cancelled: true };
-    return { ok: false, message: "Couldn't reach Pulsar. Check your connection and try again." };
+    return { ok: false, message: "Couldn’t reach Pulsar. Check your connection and try again." };
   }
 }
 

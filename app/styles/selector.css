@@ -78,6 +78,8 @@
 @keyframes digWord { from { opacity: 0; } }
 .dig-note { margin-top: 12px; font-size: 14px; color: rgb(var(--ink-100-rgb) / 0.7); }
 
+.dig-again { display: flex; align-items: center; gap: 8px; height: 44px; margin-top: 14px; padding: 0 18px; font-size: 14px; font-weight: 500; }
+
 .dig-done { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 16px; font-size: 15px; color: rgb(var(--ink-100-rgb) / 0.86); animation: digIn var(--dur-base) var(--ease-out) backwards; }
 .dig-done b { font-weight: 600; color: rgb(var(--ink-100-rgb)); }
 .dig-done button { min-height: 40px; padding: 0 6px; font-weight: 600; color: rgb(var(--peach-rgb)); }

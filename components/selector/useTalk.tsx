@@ -10,8 +10,8 @@ import type { Release } from "@/lib/types";
 const NONE: Exchange[] = [];
 
 /** A conversation, and what it needs of the page as it is now. */
-export function useTalk(options: TalkOptions, kept?: Talk): { talk: Talk; exchanges: readonly Exchange[]; busy: boolean } {
-  const [talk] = useState(() => kept ?? new Talk(options));
+export function useTalk(options: TalkOptions, kept?: Talk | (() => Exchange[])): { talk: Talk; exchanges: readonly Exchange[]; busy: boolean } {
+  const [talk] = useState(() => (kept instanceof Talk ? kept : new Talk(options, kept?.())));
   useEffect(() => {
     talk.options = options;
   });

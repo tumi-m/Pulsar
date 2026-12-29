@@ -62,6 +62,34 @@ for (const { name, viewport } of SIZES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     });
 
+    test("an answer that was cut off can be asked for again, and what was said is there after a reload", async ({ page }) => {
+      const half: object[] = [{ t: "text", d: "It starts with rain and" }];
+      const asked = await setUp(page, half);
+      await page.goto("/mixtapes");
+      await page.waitForLoadState("networkidle");
+      await callFor(page);
+      const box = selector(page).getByRole("textbox");
+      await box.fill("something wet");
+      await box.press("Enter");
+      await expect(selector(page).getByText("It was cut off there.")).toBeVisible();
+      half.splice(0, 1, { t: "text", d: "It starts with rain and ends indoors." }, { t: "records", records: [ROADS] }, { t: "end", how: "answered", lookups: 0 });
+      await selector(page).getByRole("button", { name: "Try again" }).click();
+      await expect(selector(page).getByText("ends indoors.")).toBeVisible();
+      await expect(selector(page).getByRole("article")).toHaveCount(1);
+      await expect(selector(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
+      expect(asked).toHaveLength(2);
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+      await callFor(page);
+      await expect(selector(page).getByText("ends indoors.")).toBeVisible();
+      await expect(selector(page).getByText("Strings like a wet road")).toBeVisible();
+      await selector(page).getByRole("button", { name: "Start the conversation over" }).click();
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+      await callFor(page);
+      await expect(selector(page).getByText("ends indoors.")).toHaveCount(0);
+    });
+
     test("is told which record it is being asked about", async ({ page }) => {
       const asked = await setUp(page, [{ t: "text", d: "Bristol, 1994." }, { t: "end", how: "answered" }]);
       await page.goto("/mixtapes");

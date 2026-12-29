@@ -54,10 +54,16 @@ export function LinerNotes({ release, onOpen }: LinerNotesProps) {
   useEffect(() => {
     if (notes && waited.current && (document.activeElement === document.body || document.activeElement?.closest("[data-liner]"))) backRef.current?.focus({ preventScroll: true });
   }, [notes]);
+  // Turned over at the foot of the window, it was under the player: it looked as if nothing had happened.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    root.current?.scrollIntoView?.({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens, once
+  }, []);
   const sorry = how && how !== "done" ? SORRY[how] : null;
 
   return (
-    <div className="liner" data-liner="" style={{ perspective: FLIP }}>
+    <div ref={root} className="liner liner-open" data-liner="" style={{ perspective: FLIP }}>
       <AnimatePresence mode="wait" initial={false}>
         {notes ? (
           <motion.div key="back" variants={turn} initial="behind" animate="back" className="liner-turn">

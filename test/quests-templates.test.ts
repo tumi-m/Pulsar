@@ -307,7 +307,7 @@ describe("lane quests", () => {
     expect(draft.title).toBe("Out of your lane: Soul");
     expect(counted(draft).map((s) => [s.label, s.filter])).toEqual([
       ["Play 3 soul records", { genre: "soul" }],
-      ["Crate one soul record you'd keep", { genre: "soul" }],
+      ["Crate one soul record you’d keep", { genre: "soul" }],
     ]);
     expect(JSON.stringify(draft.steps)).not.toContain("Soul / R&B");
   });

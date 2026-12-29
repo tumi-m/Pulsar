@@ -477,7 +477,7 @@ const decadeRecipe: Recipe = ({ index, rng, known, latestDecade }) => {
       filter: { decade },
       count: 2,
       label: `Crate 2 records from the ${decade}s`,
-      hint: "Crate the ones you'd still play next week.",
+      hint: "Crate the ones you’d still play next week.",
     },
   ];
   if (rng() < 0.5) steps.push({ kind: "export", label: "Export the crate" });
@@ -599,7 +599,7 @@ const laneRecipe: Recipe = ({ kind, index, rng, taste, known }) => {
       kind: "crate_matching",
       filter: { genre },
       count: 1,
-      label: `Crate one ${genre} record you'd keep`,
+      label: `Crate one ${genre} record you’d keep`,
     },
   ];
 

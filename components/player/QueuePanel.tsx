@@ -43,7 +43,7 @@ export function QueuePanel({ onClose, opener, focus, wide }: { onClose: () => vo
     if (focus) el?.querySelector<HTMLElement>("button")?.focus();
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (!el?.contains(t) && !from?.contains(t) && !(t as Element).closest?.("[data-transport], [data-queue-key]")) onClose();
+      if (!el?.contains(t) && !from?.contains(t) && !(t as Element).closest?.("[data-transport], [data-queue-key], [data-bar-scrim]")) onClose();
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && leave();
     document.addEventListener("pointerdown", onDown, true);
@@ -137,7 +137,8 @@ export function QueuePanel({ onClose, opener, focus, wide }: { onClose: () => vo
                   <RowArt release={u.release} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-medium leading-snug">{u.release.title}</span>
-                    <span className="block truncate text-[13.5px] text-ink/70">
+                    {/* Why it is coming is worth a second line; an artist's name isn't. */}
+                    <span className={`block text-[13.5px] leading-snug text-ink/70 ${onStation ? "line-clamp-2" : "truncate"}`}>
                       {u.release.artist}
                       {u.asked ? <span className="text-aqua">, your pick</span> : onStation && station.why[u.release.id] ? `. ${station.why[u.release.id]}` : null}
                     </span>

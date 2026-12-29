@@ -40,7 +40,6 @@ export function Composer({
   const [deep, setDeep] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  // Enter sends where there is a keyboard; on a phone it is a new line.
 
   const take = useCallback(async (blob: Blob) => {
     setTrouble("");

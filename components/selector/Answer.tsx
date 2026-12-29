@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CornerDownRight, Disc3, Loader2, Minus, Pause, Play, RadioTower } from "lucide-react";
+import { Check, CornerDownRight, Disc3, Loader2, Minus, Pause, Play, RadioTower, RotateCw } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { CrateIcon } from "@/components/CrateIcon";
 import { Artwork } from "@/components/Artwork";
@@ -26,6 +26,8 @@ const PLACE = { clips: "Clips", mixtapes: "Mixtapes", samples: "Samples", room: 
 
 export interface AnswerActions {
   onAsk: (text: string) => void;
+  /** Ask the last one over. */
+  onAgain: () => void;
   onOpen: (r: Release) => void;
   onOpenCrates: () => void;
   onUndo: (id: number, deed: Deed) => void;
@@ -50,14 +52,21 @@ export const Answer = memo(function Answer({ x, last, on }: { x: Exchange; last:
 
       {going && !x.reply && <Working x={x} />}
       {x.reply && <Reply text={x.reply} going={going} />}
+      {x.how === "cut" && <p className="dig-note">It was cut off there.</p>}
+      {x.how === "stopped" && <p className="dig-note">Stopped.</p>}
+      {/* Up here, by the bad news: under the records it was off the screen. */}
+      {last && !going && x.again && (
+        <button type="button" className="dig-again deck-key press-key" onClick={on.onAgain}>
+          <RotateCw size={15} aria-hidden />
+          Try again
+        </button>
+      )}
       {x.deeds.map((d, i) => (
         <Done key={i} deed={d} onUndo={() => on.onUndo(x.id, d)} onOpenCrates={on.onOpenCrates} />
       ))}
       {x.sets.map((s, i) => (
         <Counter key={i} set={s} taped={x.deeds.some((d) => d.act.kind === "crate")} on={on} />
       ))}
-      {x.how === "cut" && <p className="dig-note">It was cut off there.</p>}
-      {x.how === "stopped" && !x.reply && <p className="dig-note">Stopped.</p>}
       {!going && x.lookups > 0 && <Lookups x={x} />}
       {last && !going && x.next.length > 0 && (
         <div className="dig-next">

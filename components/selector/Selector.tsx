@@ -11,6 +11,7 @@ import { usePlayerActions } from "@/components/player/PlayerProvider";
 import { Portal } from "@/components/Portal";
 import { deleteCrate, getCrates, newCrate } from "@/lib/collection";
 import { byKeyword, finder, whoIsAsking } from "@/lib/dig/context";
+import { keepTalk, keptTalk } from "@/lib/dig/keep";
 import type { Deed, TalkOptions } from "@/lib/dig/talk";
 import { slim } from "@/lib/dig/talk";
 import type { DigPlace } from "@/lib/dig/types";
@@ -117,7 +118,11 @@ export function Selector() {
     },
     fallback: byKeyword,
   };
-  const { talk, exchanges, busy } = useTalk(options);
+  const { talk, exchanges, busy } = useTalk(options, keptTalk);
+  // Kept once each answer is in, not at every word of it.
+  useEffect(() => {
+    if (!busy) keepTalk(exchanges);
+  }, [busy, exchanges]);
 
   const ask = useCallback(
     (text: string, o?: { picture?: string; deep?: boolean }) => {
@@ -158,6 +163,7 @@ export function Selector() {
         atHome(() => request("pulsar-open-release", r));
       },
       onOpenCrates: () => go("crates"),
+      onAgain: () => void talk.again(),
       onUndo: (id: number, deed: Deed) => {
         if (deed.act.kind === "crate" && deed.act.crateId) deleteCrate(deed.act.crateId);
         talk.undo(id, deed);

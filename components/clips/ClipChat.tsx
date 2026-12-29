@@ -78,6 +78,7 @@ export function ClipChat({ open, onClose, clip, pool, flips }: { open: boolean; 
   const on = useMemo<AnswerActions>(
     () => ({
       onAsk: (q) => void talk.ask(q),
+      onAgain: () => void talk.again(),
       onOpen: (x) => atHome(() => request("pulsar-open-release", x)),
       onOpenCrates: () => atHome(() => request("pulsar-open-crate", "playlist")),
       onUndo: (id, deed) => {

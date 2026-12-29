@@ -33,6 +33,8 @@ export interface Exchange {
   deeds: Deed[];
   /** Null while it is still going. "shelf": answered from here, without it. */
   how: DigEnd | "shelf" | "stopped" | null;
+  /** Asking the same thing again might do better: it was cut off, stopped, or nobody came. */
+  again?: boolean;
   lookups: number;
   ms: number;
 }
@@ -140,7 +142,12 @@ export class Talk {
   private watching = new Set<() => void>();
   private going: AbortController | null = null;
   private frame: ReturnType<typeof setTimeout> | null = null;
-  constructor(public options: TalkOptions) {}
+  constructor(
+    public options: TalkOptions,
+    kept: Exchange[] = []
+  ) {
+    this.all = kept.map((x) => ({ ...x, id: ++count }));
+  }
 
   get exchanges(): readonly Exchange[] {
     return this.all;
@@ -183,6 +190,13 @@ export class Talk {
     this.stop();
     this.all = [];
     this.tell(true);
+  }
+  /** The last question once more, in place of what came of it. */
+  async again(): Promise<void> {
+    const x = this.all.at(-1);
+    if (this.going || !x) return;
+    this.all = this.all.slice(0, -1);
+    await this.ask(x.text, { picture: x.picture, deep: x.deep });
   }
   /** A crate it made was taken back. */
   undo(id: number, deed: Deed) {
@@ -233,11 +247,11 @@ export class Talk {
 
     const now = this.all.find((x) => x.id === id);
     const got = Boolean(now && (now.reply.trim() || now.sets.length || now.deeds.length));
-    if (mine.signal.aborted && !silent) this.set(id, (x) => ({ ...x, thinking: false, how: "stopped", steps: x.steps.filter((s) => s.state !== "on") }));
+    if (mine.signal.aborted && !silent) this.set(id, (x) => ({ ...x, thinking: false, how: "stopped", again: true, steps: x.steps.filter((s) => s.state !== "on") }));
     else if (!got) {
       const own = await this.options.fallback(said, before, { how, picture: Boolean(o.picture) }).catch(() => null);
-      this.set(id, (x) => ({ ...x, ...(own ?? { reply: "Nothing came back. Try again in a moment." }), next: own?.next ?? [], thinking: false, how: own ? "shelf" : "failed" }));
-    } else if (now!.how === null) this.set(id, (x) => ({ ...x, thinking: false, how: "cut" }));
+      this.set(id, (x) => ({ ...x, ...(own ?? { reply: "Nothing came back. Try again in a moment." }), next: own?.next ?? [], thinking: false, how: own ? "shelf" : "failed", again: how !== "off" }));
+    } else if (now!.how === null || now!.how === "cut") this.set(id, (x) => ({ ...x, thinking: false, how: "cut", again: true }));
     if (this.going === mine) this.going = null;
     this.tell(true);
   }

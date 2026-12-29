@@ -75,7 +75,7 @@ describe("requestQuest", () => {
 
   it("says when to come back after a rate limit", async () => {
     vi.stubGlobal("fetch", answer({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": "7200" } }));
-    await expect(requestQuest(signal())).resolves.toEqual({ ok: false, message: "That's enough digging for now. Try again in 2 hours." });
+    await expect(requestQuest(signal())).resolves.toEqual({ ok: false, message: "That’s enough digging for now. Try again in 2 hours." });
   });
 
   it("refuses a quest it can't run, and survives junk", async () => {

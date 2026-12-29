@@ -31,6 +31,22 @@
   line-height: 1;
   white-space: nowrap;
 }
+/* Keys printed on the card, in its own ink: the panel's glass and cream ones were hardly there on paper. */
+.jc-key {
+  border-radius: 999px;
+  color: var(--jc-ink);
+  box-shadow: inset 0 0 0 1.5px rgb(23 19 16 / 0.42);
+  transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.jc-key-next {
+  color: #fbeede;
+  background: var(--jc-ink);
+  box-shadow: 0 1px 2px rgb(23 19 16 / 0.3);
+}
+@media (hover: hover) {
+  .jc-key:hover { background: rgb(23 19 16 / 0.09); }
+  .jc-key-next:hover { background: #3a2f28; }
+}
 /* The fold, where the spine turns into the front. */
 .jc > .jc-spine {
   box-shadow: -1px 0 0 rgb(0 0 0 / 0.28);

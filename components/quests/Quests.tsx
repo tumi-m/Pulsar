@@ -88,7 +88,7 @@ function useGo(close: () => void) {
   );
 }
 
-const stepKey = (next: boolean) => `${next ? "play-key" : "alu-key"} press-key flex h-11 items-center px-3.5`;
+const stepKey = (next: boolean) => `jc-key ${next ? "jc-key-next" : ""} press-key flex h-11 items-center px-4`;
 
 /**
  * A listen step plays right here, with the quest's other unheard records
@@ -140,7 +140,7 @@ function StepRow({
   progress: StepProgress | undefined;
   /** Finished since the card was last looked at: draw the tick in. */
   fresh: boolean;
-  /** The first step still to do: its key is the orange one. */
+  /** The first step still to do: its key is the filled one. */
   next: boolean;
   /** The quest's records still to be heard. */
   queue: QueueInit;
@@ -285,7 +285,7 @@ function JCard({
                 Dubbed
               </span>
             </div>
-            <button type="button" onClick={onShelve} className="play-key press-key flex h-12 w-full items-center justify-center">
+            <button type="button" onClick={onShelve} className="jc-key jc-key-next press-key flex h-12 w-full items-center justify-center">
               <span className="key-legend text-[14px]">Put it on the shelf</span>
             </button>
           </div>
@@ -465,6 +465,13 @@ export function Quests() {
     return () => clearTimeout(t);
   }, [strip]);
 
+  // The card is at the top, and what brings a new one is further down: on a
+  // phone it came in where nobody could see it.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (picked) scroller.current?.scrollTo?.({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  }, [picked, reduce]);
+
   const current = dubbed ?? active.find((q) => q.id === picked) ?? trackedQuest(view);
   const others = active.filter((q) => q.id !== current?.id);
   const shelf = useMemo(() => badges.filter((b) => b.questId !== dubbed?.id), [badges, dubbed]);
@@ -507,7 +514,7 @@ export function Quests() {
             </button>
           </div>
           <LayoutGroup>
-            <motion.div layoutScroll className="min-h-0 flex-1 space-y-8 overflow-y-auto overscroll-contain px-4 pb-8 pt-4 sm:px-5">
+            <motion.div ref={scroller} layoutScroll className="min-h-0 flex-1 space-y-8 overflow-y-auto overscroll-contain px-4 pb-8 pt-4 sm:px-5">
               {current && (
                 <JCard
                   key={current.id}

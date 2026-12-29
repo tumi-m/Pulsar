@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CATALOG } from "@/lib/catalog";
 import { createCrate, getCrates, newCrate } from "@/lib/collection";
 import { byKeyword, carry, finder, whoIsAsking } from "@/lib/dig/context";
+import { keepTalk, keptTalk } from "@/lib/dig/keep";
 import { setShelf } from "@/lib/dig/shelf";
 import { SILENCE_MS, Talk, eventsOf, hear, history, type Exchange, type TalkOptions } from "@/lib/dig/talk";
 import type { DigAsk, DigEvent } from "@/lib/dig/types";
@@ -30,6 +31,60 @@ const sentTo = (f: ReturnType<typeof answers>, i = 0) => JSON.parse(String(f.moc
 beforeEach(() => {
   localStorage.clear();
   setShelf([]);
+});
+
+describe("asking again", () => {
+  it("puts the new answer in place of one that was cut off, picture and all", async () => {
+    let go = 0;
+    const f = vi.fn<typeof fetch>(async () => new Response(body(go++ ? [{ t: "text", d: "All of it." }, { t: "end", how: "answered" }] : [{ t: "text", d: "Half of" }])));
+    const { talk, last } = talkTo(f);
+    await talk.ask("before");
+    await talk.ask("one");
+    expect(talk.exchanges).toHaveLength(2);
+    go = 0;
+    await talk.again();
+    expect(last()).toMatchObject({ text: "one", reply: "Half of", how: "cut", again: true });
+    await talk.again();
+    expect(talk.exchanges).toHaveLength(2);
+    expect(last()).toMatchObject({ text: "one", reply: "All of it.", how: "answered" });
+    expect(last().again).toBeFalsy();
+    // The half answer isn't part of what the model is told was said.
+    expect(sentTo(f as ReturnType<typeof answers>, 3).messages.filter((m) => m.content === "Half of")).toHaveLength(1);
+  });
+
+  it("is offered when nobody came, and not where there is nobody to ask", async () => {
+    const failed = talkTo(answers({ t: "end", how: "failed" }));
+    await failed.talk.ask("one");
+    expect(failed.last()).toMatchObject({ how: "shelf", again: true });
+    const off = talkTo(answers({ t: "end", how: "off" }));
+    await off.talk.ask("one");
+    expect(off.last()).toMatchObject({ how: "shelf", again: false });
+  });
+});
+
+describe("a conversation kept for the tab", () => {
+  it("is there after a reload, without its pictures, and goes on", async () => {
+    const f = answers({ t: "text", d: "These." }, { t: "records", records: [{ release: a, why: "Rain" }] }, { t: "end", how: "answered" });
+    const { talk } = talkTo(f);
+    await talk.ask("one");
+    await talk.ask("", { picture: "data:image/jpeg;base64,AAAA" });
+    keepTalk(talk.exchanges);
+    expect(sessionStorage.getItem("pulsar_selector_talk")).not.toContain("AAAA");
+    const after = new Talk(talk.options, keptTalk());
+    expect(after.exchanges.map((x) => [x.text, x.reply, x.sets[0].picks[0].release.id])).toEqual([["one", "These.", a.id], ["A picture of mine", "These.", a.id]]);
+    // Its own numbers: a new question never lands on an old answer.
+    await after.ask("two");
+    expect(new Set(after.exchanges.map((x) => x.id)).size).toBe(3);
+    keepTalk([]);
+    expect(keptTalk()).toEqual([]);
+  });
+
+  it("leaves behind what it can't read", () => {
+    sessionStorage.setItem("pulsar_selector_talk", "{nope");
+    expect(keptTalk()).toEqual([]);
+    sessionStorage.setItem("pulsar_selector_talk", JSON.stringify([{ text: "x" }, { text: "x", reply: "y", how: "answered", steps: [], next: [], deeds: [], sets: [{ picks: [{}] }] }, null]));
+    expect(keptTalk()).toEqual([]);
+  });
 });
 
 describe("Talk", () => {

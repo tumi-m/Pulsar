@@ -251,7 +251,7 @@ export function NowPlayingBar() {
     const toggle = menuToggleRef.current;
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node;
-      if (menuRef.current?.contains(t) || menuToggleRef.current?.contains(t)) return;
+      if (menuRef.current?.contains(t) || menuToggleRef.current?.contains(t) || (t as Element).closest?.("[data-bar-scrim]")) return;
       setMenuFor(null);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -297,6 +297,26 @@ export function NowPlayingBar() {
 
   return (
     <>
+      {/* On a phone the page behind steps back, and a tap on it only puts the
+          menu away: it used to play whatever tile was under the finger. */}
+      <AnimatePresence>
+        {something && !desktop && current && !away && (
+          <motion.div
+            key="scrim"
+            data-bar-scrim
+            aria-hidden
+            className="np-scrim fixed inset-0 z-player"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: DUR.instant }}
+            onClick={() => {
+              setMenuFor(null);
+              setQueueUp(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {current && !away && (
           <motion.div

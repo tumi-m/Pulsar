@@ -85,6 +85,15 @@ for (const { name, viewport } of SIZES) {
         .toMatchObject({ active: [], badges: [{ questId: daily.id }] });
     });
 
+    test("a quest dug up comes in where it can be seen", async ({ page }) => {
+      await page.route("**/api/quests/generate", (r) => r.fulfill({ json: { quest: { ...daily, id: "personal-e2e", kind: "personal", title: "A week of rain", day: undefined } } }));
+      const panel = await start(page);
+      const dig = panel.getByRole("button", { name: "Dig up a quest" });
+      await dig.scrollIntoViewIfNeeded();
+      await dig.click();
+      await expect(panel.getByRole("article", { name: "A week of rain" }).getByText("A week of rain", { exact: true })).toBeInViewport({ ratio: 1 });
+    });
+
     test("from another page, a step opens its record over the home page", async ({ page }) => {
       const panel = await start(page, "/samples");
       await panel.getByRole("button", { name: "Open: Crate Dummy" }).click();
