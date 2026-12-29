@@ -37,6 +37,7 @@ import { CrateIcon } from "./CrateIcon";
 import { PLATFORMS } from "./platforms";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { LinerDoor } from "./liner/LinerDoor";
+import { PlayNextKey } from "./player/PlayNextKey";
 import { StationKey } from "./player/StationKey";
 import { VisualCanvas, VISUAL_MODES, type VisualMode } from "./VisualCanvas";
 import type { SampleRef, SampleSubject } from "./SamplePage";
@@ -778,6 +779,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
           )}
           {/* On a phone the two that need saying what they are get a line of their own. */}
           <span className="h-0 basis-full sm:hidden" aria-hidden />
+          <PlayNextKey release={release} />
           <StationKey release={release} />
           <button
             type="button"

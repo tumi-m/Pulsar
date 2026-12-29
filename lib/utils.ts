@@ -25,6 +25,14 @@ export function formatDate(dateStr: string): string {
   return dayMonthYear(new Date(dateStr + "T00:00:00Z"));
 }
 
+/** A sentence with a machine's date in it, as somebody would say it: "out 2026-12-12" is out 12 December 2026. */
+export function plainDates(text: string): string {
+  return text.replace(/\b(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g, (_, y: string, m: string, d: string) => {
+    const month = new Date(Date.UTC(2000, Number(m) - 1, 1)).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
+    return `${Number(d)} ${month} ${y}`;
+  });
+}
+
 /**
  * YYYY-MM-DD for the VIEWER's calendar day, `offsetDays` from `now`.
  *

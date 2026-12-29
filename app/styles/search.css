@@ -22,6 +22,18 @@
     transition-delay: 0s, 0s, var(--dur-fast);
   }
 }
+/* What is behind it and the player goes into the night: a strip of half a caption
+   showed between the two. */
+@media (max-width: 1023.98px) {
+  .search-bar::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -26px 0 calc(-1 * var(--player-h, 0px));
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, var(--veil) 46px);
+  }
+}
 .search-strip {
   display: flex;
   align-items: center;

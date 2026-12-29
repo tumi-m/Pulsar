@@ -90,6 +90,7 @@ html[data-scrolling] .tile-btn:active {
   transform: translateY(var(--lifted, 0px));
   pointer-events: auto;
 }
+.tile[data-current] .tile-next { display: none; }
 /* They rise with the cover they are on. */
 .tile { --lift: -6px; }
 .tile[data-hover],

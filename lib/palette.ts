@@ -10,6 +10,9 @@
  * rather than throwing, and results are cached per URL.
  */
 
+import { hexToRgb } from "./sleeve/art";
+import { sleeveFor } from "./sleeve";
+
 export interface Palette {
   /** Normalised 0..1 RGB triples, ready to hand straight to a GL uniform. */
   primary: [number, number, number];
@@ -39,11 +42,11 @@ function makePalette(
   };
 }
 
-/** Pulsar's own neon violet → cyan, used whenever the cover can't be read. */
+/** Pulsar's own dusk, peach going up into lilac, used whenever the cover can't be read. */
 export const FALLBACK_PALETTE: Palette = makePalette(
-  [0.608, 0.365, 0.898], // #ffab8f
-  [0.0, 0.831, 1.0], // #a99bff
-  [0.016, 0.016, 0.039], // #0c0a1d
+  [1.0, 0.671, 0.561], // #ffab8f
+  [0.663, 0.608, 1.0], // #a99bff
+  [0.047, 0.039, 0.114], // #0c0a1d
   true
 );
 
@@ -184,7 +187,7 @@ export function extractPalette(src: string | null | undefined): Promise<Palette>
             accent = vivify(...s.rgb);
           }
         }
-        // If the cover is essentially monochrome, borrow the house cyan so
+        // If the cover is essentially monochrome, borrow the house lilac so
         // there's still a second colour to work with.
         if (best < 0.25) accent = FALLBACK_PALETTE.accent;
 
@@ -203,6 +206,19 @@ export function extractPalette(src: string | null | undefined): Promise<Palette>
 
   inflight.set(src, job);
   return job;
+}
+
+const inkOf = (hex: string): [number, number, number] => {
+  const [r, g, b] = hexToRgb(hex).map((v) => v / 255);
+  return vivify(r, g, b);
+};
+
+/** A record's colours: its cover's, or the inks of the sleeve Pulsar printed for it when it has none. */
+export async function paletteOf(release: { artist: string; title: string; genre?: string | null; artwork_url?: string | null }): Promise<Palette> {
+  const p = await extractPalette(release.artwork_url);
+  if (!p.isFallback) return p;
+  const { ink } = sleeveFor(release.artist, release.title, release.genre);
+  return makePalette(inkOf(ink.a), inkOf(ink.c), FALLBACK_PALETTE.shadow);
 }
 
 /** Synchronous read for render loops — null until extraction resolves. */

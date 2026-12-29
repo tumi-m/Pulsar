@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { searchTerms } from "./search";
+import { plainDates } from "./utils";
 import type { Release, AgentRelease } from "./types";
 
 // Chainable no-op stub for build-time static generation (no env vars available)
@@ -104,7 +105,7 @@ export async function getReleases(opts?: {
 
   const { data, error } = await query;
   if (error) throw new Error(`Failed to fetch releases: ${error.message}`);
-  return (data as Release[]) ?? [];
+  return ((data as Release[]) ?? []).map(told);
 }
 
 /** One record by its id, however long ago it came out. Null for an id that isn't the archive's: Postgres refuses to look for one. */
@@ -112,8 +113,11 @@ export async function getRelease(id: string): Promise<Release | null> {
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return null;
   const { data, error } = await supabase.from("releases").select("*").eq("id", id).maybeSingle();
   if (error) throw new Error(`Failed to fetch a release: ${error.message}`);
-  return (data as Release | null) ?? null;
+  return data ? told(data as Release) : null;
 }
+
+/** Its note as somebody would say it: a few were written with the date as the database has it. */
+const told = (r: Release): Release => (r.curator_note && /\d{4}-\d\d-\d\d/.test(r.curator_note) ? { ...r, curator_note: plainDates(r.curator_note) } : r);
 
 export async function getTodaysReleases(): Promise<Release[]> {
   const today = new Date().toISOString().split("T")[0];
@@ -308,5 +312,5 @@ export async function searchReleases(q: string, limit = 60): Promise<Release[]> 
     .limit(safeLimit);
   // Not the same as finding nothing: whoever asked has to be able to say so.
   if (error) throw new Error(`archive search: ${error.message}`);
-  return (data as Release[]) ?? [];
+  return ((data as Release[]) ?? []).map(told);
 }

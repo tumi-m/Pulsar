@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import type { Release } from "@/lib/types";
 import { usePlayer } from "./player/PlayerProvider";
 import { AudioEngine } from "@/lib/audio-engine";
-import { extractPalette, FALLBACK_PALETTE, type Palette } from "@/lib/palette";
+import { paletteOf, FALLBACK_PALETTE, type Palette } from "@/lib/palette";
 
 export type WmpMode = "bars" | "waves" | "ambience";
 
@@ -20,11 +20,12 @@ const mixRgb = (
 ];
 
 /**
- * Classic Windows-XP-era media-player visualiser — "Bars and Waves".
+ * What a media player used to show you: bars and waves, in this record's
+ * colours and at this hour.
  *
- *   bars     — spectrum analyser: chunky segmented columns, rainbow gradient,
- *              falling peak caps and a mirrored floor reflection.
- *   waves    — oscilloscope: glowing multi-trace waveform on a grid.
+ *   bars     — spectrum analyser: rounded columns, falling caps, and the same
+ *              again in the floor.
+ *   waves    — oscilloscope: glowing multi-trace waveform.
  *   ambience — flowing plasma bands that pulse with the low end.
  *
  * Canvas 2D (cheap, universally supported). Reads the SHARED player analyser,
@@ -58,14 +59,14 @@ export function WmpVisual({
   useEffect(() => {
     let cancelled = false;
     paletteRef.current = FALLBACK_PALETTE;
-    if (!release?.artwork_url) return;
-    extractPalette(release.artwork_url).then((p) => {
+    if (!release) return;
+    void paletteOf(release).then((p) => {
       if (!cancelled) paletteRef.current = p;
     });
     return () => {
       cancelled = true;
     };
-  }, [release?.artwork_url]);
+  }, [release]);
   useEffect(() => {
     getSoundRef.current = player.getSound;
     playingRef.current = player.playing;
@@ -103,65 +104,55 @@ export function WmpVisual({
     let t = 0;
 
     // ── drawing ───────────────────────────────────────
+    const css = (c: readonly [number, number, number], a = 1) => `rgba(${(c[0] * 255) | 0},${(c[1] * 255) | 0},${(c[2] * 255) | 0},${a})`;
     const drawBars = () => {
       const pal = paletteRef.current;
       const floor = h * 0.68; // bars sit above a reflective "floor"
-      const gap = Math.max(1, Math.round(w / BANDS / 7));
-      const bw = (w - gap * (BANDS - 1)) / BANDS;
-      const segH = Math.max(3, Math.round(h / 46)); // chunky XP-style segments
+      const gap = Math.max(2, w / BANDS / 3.4);
+      const bw = (w - gap * (BANDS + 1)) / BANDS;
+      const round = Math.min(bw / 2, 7);
+      // One ramp for the lot, the cover's own two colours going up into cream.
+      const ramp = ctx.createLinearGradient(0, floor, 0, 0);
+      ramp.addColorStop(0, css(pal.primary));
+      ramp.addColorStop(0.62, css(pal.accent));
+      ramp.addColorStop(1, "rgb(251,238,222)");
+      ctx.fillStyle = ramp;
 
       for (let i = 0; i < BANDS; i++) {
         // The engine already applies fast-attack / slow-release smoothing.
         const v = Math.max(0, Math.min(1, af.bands[i]));
         peaks[i] = Math.max(peaks[i] - 0.006, v);
 
-        const x = i * (bw + gap);
-        const barH = v * floor;
-        const segs = Math.max(0, Math.floor(barH / (segH + 2)));
-
-        for (let s = 0; s < segs; s++) {
-          const y = floor - (s + 1) * (segH + 2);
-          const frac = s / Math.max(1, floor / (segH + 2));
-          // Ramp the album's own two colours up the column, going white-hot at
-          // the very top — the XP silhouette, re-coloured per record.
-          const c = frac < 0.75
-            ? mixRgb(pal.primary, pal.accent, frac / 0.75)
-            : mixRgb(pal.accent, [1, 1, 1], (frac - 0.75) / 0.25);
-          ctx.fillStyle = `rgb(${(c[0] * 255) | 0},${(c[1] * 255) | 0},${(c[2] * 255) | 0})`;
-          ctx.fillRect(x, y, bw, segH);
-          // reflection below the floor, fading out
-          ctx.globalAlpha = 0.16 * (1 - frac);
-          ctx.fillRect(x, floor + (s + 1) * (segH + 2) - segH, bw, segH);
-          ctx.globalAlpha = 1;
-        }
-
-        // peak cap
-        const py = floor - peaks[i] * floor - segH;
-        ctx.fillStyle = "rgba(255,255,255,0.92)";
-        ctx.fillRect(x, Math.max(0, py), bw, 2);
+        const x = gap + i * (bw + gap);
+        const barH = Math.max(bw, v * floor * 0.8);
+        ctx.beginPath();
+        ctx.roundRect(x, floor - barH, bw, barH, round);
+        ctx.fill();
+        // Where it was a moment ago, on its way down.
+        ctx.globalAlpha = 0.75;
+        ctx.beginPath();
+        ctx.roundRect(x, Math.max(2, floor - peaks[i] * floor * 0.8 - 8), bw, 3, 1.5);
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
+
+      // The same again in the floor, going under.
+      const under = h - floor;
+      const sink = ctx.createLinearGradient(0, floor, 0, h);
+      sink.addColorStop(0, css(pal.primary, 0.26));
+      sink.addColorStop(1, css(pal.primary, 0));
+      ctx.fillStyle = sink;
+      ctx.beginPath();
+      for (let i = 0; i < BANDS; i++) {
+        const v = Math.max(0, Math.min(1, af.bands[i]));
+        ctx.roundRect(gap + i * (bw + gap), floor + 5, bw, Math.max(bw, v * under), round);
+      }
+      ctx.fill();
     };
 
     const drawWaves = () => {
       const live = !af.isSynthetic;
-      // faint grid, like an oscilloscope screen
-      ctx.strokeStyle = "rgba(90,150,255,0.10)";
-      ctx.lineWidth = 1;
-      const step = Math.max(24, Math.round(w / 16));
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += step) {
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, h);
-      }
-      for (let y = 0; y <= h; y += step) {
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-      }
-      ctx.stroke();
-
       const pal = paletteRef.current;
-      const css = (c: [number, number, number]) =>
-        `rgb(${(c[0] * 255) | 0},${(c[1] * 255) | 0},${(c[2] * 255) | 0})`;
       const traces = [
         { c: css(pal.accent), off: 0, amp: 1 },
         { c: css(pal.primary), off: 0.14, amp: 0.72 },
@@ -172,7 +163,8 @@ export function WmpVisual({
       for (const tr of traces) {
         ctx.beginPath();
         ctx.strokeStyle = tr.c;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = "round";
         ctx.shadowColor = tr.c;
         ctx.shadowBlur = touch ? 0 : 10; // glow is costly on phones
         const N = touch ? 96 : 192;
@@ -244,8 +236,14 @@ export function WmpVisual({
       lastFrame = ms;
       t = af.time;
 
-      // Dark backdrop with a subtle vignette — the XP player look.
-      ctx.fillStyle = "#05060d";
+      // The night the rest of Pulsar is in, with the record's light low in it.
+      ctx.fillStyle = "#120e2a";
+      ctx.fillRect(0, 0, w, h);
+      const glow = ctx.createRadialGradient(w / 2, h * 1.05, 0, w / 2, h * 1.05, Math.max(w, h) * 0.75);
+      glow.addColorStop(0, css(paletteRef.current.primary, 0.3 + af.bass * 0.16));
+      glow.addColorStop(0.55, css(paletteRef.current.accent, 0.08));
+      glow.addColorStop(1, css(paletteRef.current.accent, 0));
+      ctx.fillStyle = glow;
       ctx.fillRect(0, 0, w, h);
 
       const m = modeRef.current;

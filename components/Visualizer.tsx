@@ -368,22 +368,14 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
           >
             <div className="flex min-w-0 items-center gap-2">
               <Move size={12} className="flex-shrink-0 text-ink/65" />
-              <span className="text-[13px] font-medium text-ink/65">
-                Visualize
-              </span>
-              <span className="text-ink/55">·</span>
-              <span className="truncate text-[13px] font-medium text-ink">
-                {release.title}
-              </span>
-              <span className="hidden truncate text-[13px] text-ink/70 sm:inline">
-                — {release.artist}
-              </span>
+              <span className="truncate text-[14px] font-medium text-ink">{release.title}</span>
+              <span className="truncate text-[14px] text-ink/70">{release.artist}</span>
             </div>
             <button
               ref={closeKeyRef}
               onClick={handleClose}
               onPointerDown={(e) => e.stopPropagation()}
-              aria-label="Close visualizer"
+              aria-label="Close visualiser"
               className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-white/25 bg-deck-600 text-ink/80 transition-colors duration-instant hover:border-white/60 hover:text-ink"
             >
               <X size={13} strokeWidth={2.5} />

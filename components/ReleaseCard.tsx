@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback, memo, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { motion } from "motion/react";
-import { Heart, Play, Pause, Sparkles } from "lucide-react";
+import { Heart, ListStart, Play, Pause, Sparkles } from "lucide-react";
 import { CrateIcon } from "./CrateIcon";
 import type { Release } from "@/lib/types";
 import { isToday, isYesterday } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { Artwork } from "./Artwork";
 import { toggleFavorite } from "@/lib/collection";
 import { request } from "@/lib/events";
 import { useCollectionMember } from "@/lib/useCollectionState";
+import { askedFor } from "./player/PlayNextKey";
 import { usePlayerActions } from "./player/PlayerProvider";
 import { useTrackState } from "@/lib/playerStore";
 import { DUR, ms, pop, useReducedMotion } from "@/lib/motion";
@@ -73,7 +74,7 @@ interface Press {
  * record that slides out after a rest renders itself (PhysicalMedia).
  */
 function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, format, onOpen, enter }: ReleaseCardProps) {
-  const { play, toggle } = usePlayerActions();
+  const { play, playNext, toggle } = usePlayerActions();
   // Base-id match: an album's tile lights up while one of its tracks plays.
   const track = useTrackState(release.id);
   const isCurrent = track !== null;
@@ -404,7 +405,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
       </div>
 
       {/* quick actions — one pill across the top of the tile:
-          Favourite · Crate. Opaque deck, no blur. */}
+          Favourite · Crate · Play next. Opaque deck, no blur. */}
       {/* Hidden means untouchable (tiles.css). Invisible, these took taps: on
           a phone, tapping near the top of any tile silently favourited it. */}
       <div
@@ -449,6 +450,19 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
           >
             <CrateIcon size={big ? 22 : 19} filled={inList} className="text-peach" />
           </motion.span>
+        </button>
+        {/* Not on the one that is on (tiles.css). */}
+        <span className="tile-next my-2 w-px bg-ink/20" aria-hidden />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            askedFor(release, playNext(release));
+          }}
+          aria-label="Play next"
+          className={`tile-next press-key flex flex-1 items-center justify-center hover:bg-aqua/20 ${big ? "h-12" : "h-10"}`}
+        >
+          <ListStart size={big ? 22 : 19} className="text-aqua" aria-hidden />
         </button>
       </div>
     </div>

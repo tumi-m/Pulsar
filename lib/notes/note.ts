@@ -1,4 +1,5 @@
 import type { AiConfig } from "../ai/config";
+import { plainDates } from "../utils";
 import { answerWith, type Answered, type Read } from "../ai/answer";
 import { isRecord } from "../ai/ollama";
 import type { MoodTag, Release } from "../types";
@@ -95,12 +96,12 @@ export function readNote(args: unknown): Read<Note> {
   if (heard) errors.push(`You said you don't know this record, so you can't write "${heard[0]}". Write from the cover, the titles or the kind of music.`);
   if (errors.length) return { ok: false, errors };
   const sonics = knows === "neither" || !Array.isArray(args.sonics) ? [] : [...new Set(args.sonics.map((s) => tidy(s).toLowerCase()).filter((s) => s.length > 1 && s.length <= 40))].slice(0, 7);
-  return { ok: true, value: { knows: knows!, note, mood: knows === "neither" ? null : (MOODS.find((m) => m === args.mood) ?? null), sonics } };
+  return { ok: true, value: { knows: knows!, note: plainDates(note), mood: knows === "neither" ? null : (MOODS.find((m) => m === args.mood) ?? null), sonics } };
 }
 
 export function factsOf({ record: r, tracks, near, before, about }: NoteFacts): string {
   const kind = { album: "an album", ep: "an EP", single: "a single" }[r.type] ?? "a record";
-  const out = [`${r.artist}, "${r.title}": ${kind}${r.genre ? `, ${r.genre}` : ""}${r.release_date && !r.release_date.startsWith("1900") ? `, out ${r.release_date}` : ""}${r.label ? `, on ${r.label}` : ""}.`];
+  const out = [`${r.artist}, "${r.title}": ${kind}${r.genre ? `, ${r.genre}` : ""}${r.release_date && !r.release_date.startsWith("1900") ? `, out ${plainDates(r.release_date)}` : ""}${r.label ? `, on ${r.label}` : ""}.`];
   if (tracks.length) out.push(`Its songs: ${tracks.slice(0, 40).join("; ")}.`);
   if (near?.length) out.push(`People who play ${r.artist} also play: ${near.slice(0, 10).join(", ")}.`);
   if (before?.length) out.push(`${r.artist} made before it: ${before.slice(0, 8).map((b) => `${b.title} (${b.year})`).join(", ")}.`);

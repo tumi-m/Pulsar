@@ -5,7 +5,10 @@ import {
   MAX_AUTO_SKIPS,
   RESTART_AFTER_S,
   advanceOnEnd,
+  askNext,
   baseId,
+  carry,
+  drop,
   isBounded,
   loopAudio,
   makeQueue,
@@ -16,8 +19,11 @@ import {
   pushCapped,
   queueInfo,
   recordFor,
+  rejoin,
   restoreQueue,
   shouldAutoSkip,
+  upcoming,
+  waiting,
   withShuffle,
   type Entry,
   type Queue,
@@ -433,5 +439,93 @@ describe("the record a display counts for", () => {
   it("baseId strips the track number", () => {
     expect(baseId("a#3")).toBe("a");
     expect(baseId("a")).toBe("a");
+  });
+});
+
+describe("asking for a record next", () => {
+  const ctx = { shuffle: false, forward: [] as Entry[], pool: false };
+  const ids = (q: Queue, c: Partial<typeof ctx> = {}, most?: number) => upcoming(q, { ...ctx, ...c }, most).list.map((u) => u.release.id);
+  const crate = (n: number, at = 0, over: Partial<QueueInit> = {}) => makeQueue({ source: "crate", label: "C", items: list(n), ...over }, at, false);
+
+  it("puts it after what is on, and after what was asked for before it", () => {
+    const q = askNext(askNext(crate(4, 1), r("x")), r("y"));
+    expect(ids(q)).toEqual(["x", "y", "r2", "r3"]);
+    expect(waiting(q).map((x) => x.id)).toEqual(["x", "y"]);
+    // Reached, it is a place in the list like any other.
+    const on = planNext(q, { shuffle: false, forward: 0, pool: false });
+    expect(on?.kind).toBe("list");
+    expect(ids((on as { queue: Queue }).queue)).toEqual(["y", "r2", "r3"]);
+  });
+
+  it("moves up what was coming anyway, and doesn't play it twice", () => {
+    expect(ids(askNext(crate(5), r("r3")))).toEqual(["r3", "r1", "r2", "r4"]);
+    const twice = askNext(askNext(crate(3), r("x")), r("x"));
+    expect(ids(twice)).toEqual(["x", "r1", "r2"]);
+  });
+
+  it("keeps an album's known previews with their songs", () => {
+    const q = askNext(crate(3, 0, { urls: ["a", "b", null] }), r("x"));
+    expect(q.urls).toEqual(["a", undefined, "b", null]);
+    expect(ids(q)).toEqual(["x", "r1"]);
+  });
+
+  it("goes before a shuffle, a taste pick and what Previous left", () => {
+    const shuffled = withShuffle(crate(6, 2), true, seeded(3));
+    const rest = ids(shuffled, { shuffle: true });
+    expect(ids(askNext(shuffled, r("x")), { shuffle: true })).toEqual(["x", ...rest]);
+    const wall = askNext(makeQueue({ source: "grid", label: "LATEST", items: list(5) }, 1, true), r("x"));
+    expect(upcoming(wall, { shuffle: true, forward: [], pool: true })).toMatchObject({ list: [{ release: { id: "x" }, asked: true }], pick: true });
+    const forward: Entry[] = [{ release: r("f"), url: null, record: null }];
+    expect(ids(askNext(crate(2), r("x")), { shuffle: true, forward })[0]).toBe("x");
+  });
+
+  it("outlives the list it was asked for in", () => {
+    const from = askNext(crate(3), r("x"));
+    const to = makeQueue({ source: "album", label: "A", items: list(3, "t") }, 0, false);
+    expect(ids(carry(from, to))).toEqual(["x", "t1", "t2"]);
+    expect(carry(from, makeQueue({ source: "single", label: "P", items: [r("x")] }, 0, false)).items).toHaveLength(1);
+    expect(carry(null, to)).toBe(to);
+  });
+
+  it("lists what comes, into the list this one came from, and says how much more", () => {
+    const parent = { source: "grid" as const, label: "LATEST", items: list(9, "g"), index: 6 };
+    const q = crate(3, 0, { source: "album", parent });
+    expect(ids(q)).toEqual(["r1", "r2", "g7", "g8"]);
+    expect(upcoming(q, ctx, 1)).toMatchObject({ list: [{ release: { id: "r1" } }], more: 3, pick: false });
+    // Going to one of them is what the player would have been, had it got there.
+    expect(upcoming(q, ctx).list[2].queue).toMatchObject({ source: "grid", index: 7 });
+  });
+
+  it("takes one out, wherever it was coming from", () => {
+    const parent = { source: "grid" as const, label: "LATEST", items: list(4, "g"), index: 1 };
+    const q = crate(4, 0, { source: "album", parent });
+    const at = (n: number, from: Queue, c = ctx) => upcoming(from, c).list[n];
+    expect(ids(drop(q, at(1, q)))).toEqual(["r1", "r3", "g2", "g3"]);
+    expect(ids(drop(q, at(3, q)))).toEqual(["r1", "r2", "r3", "g3"]);
+    const mixed = withShuffle(crate(6, 2), true, seeded(3));
+    const c = { ...ctx, shuffle: true };
+    const all = ids(mixed, c);
+    const less = drop(mixed, at(2, mixed, c));
+    expect(ids(less, c)).toEqual(all.filter((_, i) => i !== 2));
+    expect(less.edits).toBe(1);
+  });
+
+  it("stands in the middle of a station, which goes on after it", () => {
+    const station = (items: Release[], at: number) => makeQueue({ source: "station", label: "S", items }, at, false);
+    const init = (items: Release[]) => ({ source: "station" as const, label: "S", items });
+    const [a, b, c, d, e] = list(5);
+    let q = askNext(station([a, b, c], 0), r("x"));
+    // More songs come while it waits, and while it plays.
+    q = rejoin(q, init([a, b, c, d]), a, false)!;
+    expect(ids(q)).toEqual(["x", "r1", "r2", "r3"]);
+    q = (planNext(q, { shuffle: false, forward: 0, pool: false }) as { queue: Queue }).queue;
+    q = rejoin(q, init([a, b, c, d, e]), q.items[q.index], false)!;
+    expect(ids(q)).toEqual(["r1", "r2", "r3", "r4"]);
+    // One thrown out stays out.
+    q = drop(q, upcoming(q, ctx).list[1]);
+    q = rejoin(q, init([a, b, c, d, e]), q.items[q.index], false)!;
+    expect(ids(q)).toEqual(["r1", "r3", "r4"]);
+    // Something nobody asked for has nothing to do with it.
+    expect(rejoin(q, init([a, b]), r("z"), false)).toBeNull();
   });
 });

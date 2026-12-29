@@ -18,7 +18,10 @@ import {
   AUTO_SKIP_DELAY_MS,
   SINGLE_LABEL,
   advanceOnEnd,
+  askNext,
   baseId,
+  carry,
+  drop,
   indexOfId,
   loopAudio,
   makeQueue,
@@ -28,9 +31,11 @@ import {
   pushCapped,
   queueInfo,
   recordFor,
+  rejoin,
   restoreQueue,
   sameInfo,
   shouldAutoSkip,
+  upcoming,
   urlAt,
   withShuffle,
   type Entry,
@@ -40,6 +45,7 @@ import {
   type QueueInfo,
   type QueueInit,
   type QueueSource,
+  type Upcoming,
 } from "@/lib/queue";
 import { publishTrack } from "@/lib/playerStore";
 import type { SessionActions } from "@/lib/mediaSession";
@@ -106,6 +112,12 @@ export interface PlayerActions {
    * playing now is some other kind of queue.
    */
   keepOn(q: QueueInit, only?: QueueSource): boolean;
+  /** Next, whatever the list was going to do. "on": it is what is playing. With nothing on, it plays. */
+  playNext(r: Release): "playing" | "next" | "on";
+  /** What is coming, as far as anybody knows; go straight to one of them; or take one out. */
+  coming(most?: number): ReturnType<typeof upcoming>;
+  skipTo(u: Upcoming): void;
+  dropNext(u: Upcoming): void;
   /**
    * Play the whole song from a moment in it. Only a connected service can: a
    * preview is thirty seconds from somewhere unknown. False when none is.
@@ -1138,6 +1150,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         if (i >= 0 && o.queue.items[i]?.id === release.id) q = makeQueue(o.queue, i, shuffleRef.current);
       }
       q ??= adopt(release);
+      // What they had asked for next is still next, whatever they put on meanwhile.
+      q = carry(queueRef.current, q);
       const cur = currentRef.current;
       if (cur && cur.id !== release.id) {
         historyRef.current = pushCapped(historyRef.current, {
@@ -1247,7 +1261,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       forwardRef.current = pushCapped(forwardRef.current, outgoing);
       // Back into the queue it played in: a crate record after a grid tap, a
       // grid record after a taste-pool pick from outside the list.
-      queueRef.current = restoreQueue(target, q, shuffleRef.current);
+      queueRef.current = carry(q, restoreQueue(target, q, shuffleRef.current));
     } else {
       const nq = plan.queue;
       const item = nq.items[nq.index];
@@ -1397,21 +1411,71 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     (init: QueueInit, only?: QueueSource): boolean => {
       const cur = currentRef.current;
       if (!cur || (only && queueRef.current?.source !== only)) return false;
-      let { items } = init;
-      let i = indexOfId(items, cur.id);
-      if (i < 0) {
-        // One song of a record in the list: it stands where the record would.
-        i = indexOfId(items, baseId(cur.id));
-        if (i < 0) return false;
-        items = items.map((r, k) => (k === i ? cur : r));
-      }
+      const joined = rejoin(queueRef.current, init, cur, shuffleRef.current);
+      if (!joined) return false;
       if (init.mode && init.mode !== modeRef.current) setMode(init.mode);
-      queueRef.current = makeQueue({ ...init, items }, i, shuffleRef.current);
+      queueRef.current = joined;
       forwardRef.current = [];
       syncInfo();
       return true;
     },
     [setMode, syncInfo]
+  );
+
+  /* The list of what is coming, and a hand in it (lib/queue: askNext, upcoming, drop). */
+  const coming = useCallback(
+    (most?: number) => upcoming(queueRef.current, { shuffle: shuffleRef.current, forward: forwardRef.current, pool: Boolean(poolRef.current) }, most),
+    []
+  );
+
+  const playNext = useCallback(
+    (release: Release): "playing" | "next" | "on" => {
+      const q = queueRef.current;
+      const cur = currentRef.current;
+      if (!q || !cur) {
+        void play(release);
+        return "playing";
+      }
+      if (cur.id === release.id) return "on";
+      queueRef.current = askNext(q, release);
+      // On its own it went round and round: now there is something to go on to.
+      if (!modePickedRef.current && modeRef.current !== "cont") setMode("cont");
+      syncInfo();
+      return "next";
+    },
+    [play, setMode, syncInfo]
+  );
+
+  const skipTo = useCallback(
+    (u: Upcoming) => {
+      const cur = currentRef.current;
+      const q = queueRef.current;
+      if (!cur || !q) return;
+      resetSkips();
+      historyRef.current = pushCapped(historyRef.current, { release: cur, url: urlRef.current, record: recordRef.current, queue: q });
+      forwardRef.current = forwardRef.current.slice(0, u.forward);
+      queueRef.current = u.queue;
+      const far = farIn();
+      markMove("next");
+      load({ release: u.release, url: urlAt(u.queue, u.queue.index) ?? null, record: recordFor(u.release, u.queue) });
+      syncInfo();
+      emit("pulsar-track-skip", { from: cur, to: u.release, dir: 1, source: u.queue.source, far });
+    },
+    [farIn, load, markMove, resetSkips, syncInfo]
+  );
+
+  const dropNext = useCallback(
+    (u: Upcoming) => {
+      const q = queueRef.current;
+      if (!q) return;
+      const stack = forwardRef.current;
+      const again = stack[u.forward];
+      // Its place on the forward stack, if that is where it was coming from.
+      if (again?.release === u.release) forwardRef.current = stack.filter((_, i) => i !== u.forward);
+      queueRef.current = again?.release === u.release ? { ...q, edits: (q.edits ?? 0) + 1 } : drop(q, u);
+      syncInfo();
+    },
+    [syncInfo]
   );
 
   const next = useCallback(() => {
@@ -1713,6 +1777,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       playDirect,
       playFrom,
       keepOn,
+      playNext,
+      coming,
+      skipTo,
+      dropNext,
       playAt,
       next,
       previous,
@@ -1729,7 +1797,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       getSound,
     }),
     [
-      play, playDirect, playFrom, keepOn, playAt, next, previous, toggle, stop, seek, toggleShuffle, pickMode,
+      play, playDirect, playFrom, keepOn, playNext, coming, skipTo, dropNext, playAt, next, previous, toggle, stop, seek, toggleShuffle, pickMode,
       setContextProvider, setShufflePool, ensureGraph, getAnalyser, getSound,
     ]
   );

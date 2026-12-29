@@ -5,7 +5,7 @@ import type { Release } from "@/lib/types";
 import { usePlayer } from "./player/PlayerProvider";
 import type { VisualMode } from "./VisualCanvas";
 import { AudioEngine } from "@/lib/audio-engine";
-import { extractPalette, FALLBACK_PALETTE, type Palette } from "@/lib/palette";
+import { paletteOf, FALLBACK_PALETTE, type Palette } from "@/lib/palette";
 
 /**
  * Full-GPU visualiser. A single fullscreen triangle drives a fragment shader
@@ -98,8 +98,10 @@ void main(){
     float rings = fract(depth);
     float band  = smoothstep(0.5, 0.0, abs(rings - 0.5));
     float ribs  = 0.5 + 0.5*sin(a*8.0 + depth*3.0 + uMid*5.0);
-    col  = palette(depth*0.35 + a*0.08) * band * (0.55 + uLevel*1.8 + uKick*1.4);
+    col  = palette(depth*0.35 + 0.16*sin(a)) * band * (0.55 + uLevel*1.8 + uKick*1.4);
     col *= 0.45 + 0.55*ribs;
+    // (Everything that turns with the angle comes round to where it began: a
+    // colour that didn't left a cut from the middle to the left edge.)
     // Horizon glow at the vanishing point, punched by the kick.
     col += uAccent * exp(-r*4.5) * (0.35 + uKick*1.2);
     col *= smoothstep(1.5, 0.15, r) + 0.15;
@@ -130,9 +132,9 @@ void main(){
     float ring = sin(r*22.0 - uTime*3.2 - uBeat*1.2);
     float waves = pow(0.5 + 0.5*ring, 6.0);
     // Radial spokes shimmer with treble, warped slightly by fbm for texture.
-    float spokes = 0.5 + 0.5*sin(a*10.0 + fbm(vec2(a*2.0, r - t)) + uTreble*6.0);
+    float spokes = 0.5 + 0.5*sin(a*10.0 + fbm(vec2(cos(a), sin(a))*2.0 + r - t) + uTreble*6.0);
     col = palette(r*0.5 + t*0.3) * waves * (0.35 + uLevel*1.6 + uKick*2.0);
-    col += palette(a*0.159 + t*0.1) * spokes * exp(-r*1.6) * (0.2 + uTreble*1.4);
+    col += palette(0.16*sin(a) + t*0.1) * spokes * exp(-r*1.6) * (0.2 + uTreble*1.4);
     col += uAccent * exp(-r*3.0) * (0.4 + uBass*1.6 + uKick*2.2); // hot core
   } else {                            // ── NEBULA (default) ──
     vec2 q = uv*1.4;
@@ -210,14 +212,14 @@ export function GpuVisual({
   useEffect(() => {
     let cancelled = false;
     paletteRef.current = FALLBACK_PALETTE;
-    if (!release?.artwork_url) return;
-    extractPalette(release.artwork_url).then((p) => {
+    if (!release) return;
+    void paletteOf(release).then((p) => {
       if (!cancelled) paletteRef.current = p;
     });
     return () => {
       cancelled = true;
     };
-  }, [release?.artwork_url]);
+  }, [release]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

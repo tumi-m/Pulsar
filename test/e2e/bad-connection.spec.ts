@@ -95,7 +95,8 @@ test("a search the archive didn't answer is not a search with no matches", async
   await page.route("**/api/search?*", (r) => (down ? r.fulfill({ status: 502, json: {} }) : r.fulfill({ json: { releases: [], count: 0 } })));
   await home(page);
   await page.getByPlaceholder("Search artists, albums…").fill("zzyx nobody");
-  await expect(page.getByText("The archive didn’t answer")).toBeVisible();
+  await expect(page.getByText(/Not everybody answered/)).toBeVisible();
+  await expect(page.getByText("No matches")).toBeHidden();
   down = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("No matches")).toBeVisible();

@@ -4,6 +4,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStor
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
+  Album,
   ArrowRight,
   ChevronUp,
   Disc3,
@@ -14,7 +15,6 @@ import {
   Radio,
   RadioTower,
   Shuffle,
-  SkipForward,
   Sparkles,
   X,
 } from "lucide-react";
@@ -30,7 +30,7 @@ import { emit, request } from "@/lib/events";
 import { lazyPanel } from "@/lib/lazyPanel";
 import { useSong } from "@/lib/heard";
 import { useAtHome } from "@/lib/useAtHome";
-import { baseId } from "@/lib/queue";
+import { baseId, said } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
 import { startStation, useStation } from "@/lib/station/store";
 import type { Release } from "@/lib/types";
@@ -66,6 +66,7 @@ const NowPlayingTitle = lazyPanel(
   () => import(/* webpackChunkName: "transport" */ "./NowPlayingTitle").then((m) => m.NowPlayingTitle),
   { loading: () => <TitleStandIn />, lost: () => <TitleStandIn /> },
 );
+const QueuePanel = lazyPanel(() => import(/* webpackChunkName: "queue" */ "./QueuePanel").then((m) => m.QueuePanel));
 const StationWhy = lazyPanel(() => import("./StationWhy").then((m) => m.StationWhy));
 const LevelMeter = lazyPanel(() => import(/* webpackChunkName: "bar-deck" */ "./LevelMeter").then((m) => m.LevelMeter));
 const Visualizer = lazyPanel(() => import("../Visualizer").then((m) => m.Visualizer));
@@ -168,7 +169,8 @@ export function NowPlayingBar() {
   const { current, playing, shuffle, mode, queue, service } = usePlayerState();
   const onStation = queue?.source === "station";
   const actions = usePlayerActions();
-  const { stop, ensureGraph, getSound, toggleShuffle, setMode, next } = actions;
+  const { stop, ensureGraph, getSound, toggleShuffle, setMode, next, previous } = actions;
+  const swipe = useSwipe(next, previous);
   const desktop = useMediaQuery(MD_QUERY);
   const lg = useMediaQuery(LG_QUERY);
   const reduced = useReducedMotion();
@@ -181,6 +183,11 @@ export function NowPlayingBar() {
   // …and forgets it, so going back to that record (⏮, Shift+P, the lock
   // screen) doesn't pop the menu open again by itself.
   if (menuFor !== null && !menuOpen) setMenuFor(null);
+  // What is coming, and whether the keyboard asked. It outlives a change of
+  // track, unlike the menu: a skip only moves it along.
+  const [queueUp, setQueueUp] = useState<{ byKeys: boolean; fromMenu: boolean } | null>(null);
+  if (queueUp && !current) setQueueUp(null);
+  const queueKey = useRef<HTMLButtonElement | null>(null);
   // While the scrubber is held: the dragged position (0..1), which the LCD
   // time and the Rive glass show instead of the audio's.
   const [scrub, setScrub] = useState<number | null>(null);
@@ -254,9 +261,6 @@ export function NowPlayingBar() {
     };
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey);
-    // Contract §6: other chrome (the phone search dock) steps aside for it.
-    const root = document.documentElement;
-    root.setAttribute("data-bar-menu", "");
     if (focusMenu.current) {
       focusMenu.current = false;
       menuRef.current?.querySelector<HTMLElement>("button")?.focus();
@@ -264,7 +268,6 @@ export function NowPlayingBar() {
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
       document.removeEventListener("keydown", onKey);
-      root.removeAttribute("data-bar-menu");
       // However the menu closes — a row (Up next, Visualise, Add to crate…),
       // Shift+N/P moving the track, Escape — focus that was inside it goes
       // back to the track button, rather than falling to <body> when the row
@@ -272,6 +275,15 @@ export function NowPlayingBar() {
       if (menu?.contains(document.activeElement)) toggle?.focus();
     };
   }, [menuOpen]);
+
+  // Contract §6: other chrome (the phone search dock) steps aside for either.
+  const something = menuOpen || queueUp !== null;
+  useLayoutEffect(() => {
+    if (!something) return;
+    const root = document.documentElement;
+    root.setAttribute("data-bar-menu", "");
+    return () => root.removeAttribute("data-bar-menu");
+  }, [something]);
 
   function openVisualizer(byKeys: boolean) {
     // Build the analyser in-gesture (desktop only); mobile uses idle visuals.
@@ -324,34 +336,20 @@ export function NowPlayingBar() {
                 >
                   <MenuHeader queue={queue} current={current} service={Boolean(service)} />
 
-                  {queue?.canNext && (
-                    <MenuRow
-                      icon={<SkipForward size={15} fill="currentColor" />}
-                      tone="bg-aqua/15 text-aqua"
-                      label={
-                        queue.upNext
-                          ? `Up next: ${queue.upNext.title} — ${queue.upNext.artist}`
-                          : "Up next: a shuffle pick"
-                      }
-                      onClick={() => {
-                        closeMenu();
-                        playSfx("key");
-                        next();
-                      }}
-                    >
-                      <span className="block truncate">
-                        <span className="text-ink/70">Up next: </span>
-                        {queue.upNext ? (
-                          <>
-                            {queue.upNext.title}
-                            <span className="text-ink/70"> — {queue.upNext.artist}</span>
-                          </>
-                        ) : (
-                          <span className="text-ink/70">a shuffle pick</span>
-                        )}
-                      </span>
-                    </MenuRow>
-                  )}
+                  <MenuRow
+                    icon={<ListMusic size={15} />}
+                    tone="bg-aqua/15 text-aqua"
+                    label={`See what is coming up${queue?.upNext ? `. Next: ${queue.upNext.title} by ${queue.upNext.artist}` : ""}`}
+                    onClick={(e) => {
+                      closeMenu();
+                      setQueueUp({ byKeys: e.detail === 0, fromMenu: true });
+                    }}
+                  >
+                    <span className="block truncate">
+                      Up next
+                      {queue?.canNext && <span className="text-ink/70">: {queue.upNext ? queue.upNext.title : "a shuffle pick"}</span>}
+                    </span>
+                  </MenuRow>
 
                   <MenuRow
                     icon={<CrateIcon size={15} filled={inCrate} />}
@@ -436,7 +434,7 @@ export function NowPlayingBar() {
                   )}
 
                   <MenuRow
-                    icon={<ListMusic size={15} />}
+                    icon={<Album size={15} />}
                     tone="bg-lilac/20 text-lilac"
                     onClick={() => {
                       closeMenu();
@@ -489,7 +487,13 @@ export function NowPlayingBar() {
               )}
             </AnimatePresence>
 
-            {!desktop && onStation && <StationWhy hidden={menuOpen} />}
+            <AnimatePresence>
+              {queueUp && (
+                <QueuePanel key="queue" wide={desktop} focus={queueUp.byKeys} opener={queueUp.fromMenu ? menuToggleRef : queueKey} onClose={() => setQueueUp(null)} />
+              )}
+            </AnimatePresence>
+
+            {!desktop && onStation && <StationWhy hidden={menuOpen || queueUp !== null} />}
             {!desktop && <BarScrubber scrub={scrub} setScrub={setScrub} />}
 
             <div
@@ -503,15 +507,18 @@ export function NowPlayingBar() {
                 type="button"
                 onClick={(e) => {
                   // detail 0: Enter or Space, not a pointer.
+                  if (swipe.swallow()) return;
                   if (!menuOpen && e.detail === 0) focusMenu.current = true;
+                  setQueueUp(null);
                   setMenuFor(menuOpen ? null : current.id);
                 }}
+                {...(desktop ? {} : swipe.handlers)}
                 aria-expanded={menuOpen}
                 aria-controls={menuOpen ? MENU_ID : undefined}
                 aria-label={`${current.title} by ${current.artist} — open options`}
                 data-crate-target={desktop ? undefined : "4"}
                 className={`group press-surface flex min-w-0 items-center gap-1.5 rounded-[28px] py-0.5 pl-0.5 pr-1.5 text-left ${
-                  desktop ? `flex-initial ${onStation ? "max-w-[19rem] xl:max-w-[27rem]" : "max-w-[19rem]"}` : "flex-1"
+                  desktop ? `flex-initial ${onStation ? "max-w-[19rem] xl:max-w-[27rem]" : "max-w-[19rem]"}` : "flex-1 overflow-x-clip"
                 }`}
               >
                 <NowPlayingTitle
@@ -564,6 +571,23 @@ export function NowPlayingBar() {
                   <span className="mx-0.5 h-8 w-px flex-shrink-0 bg-white/10" aria-hidden />
 
                   <button
+                    ref={queueKey}
+                    type="button"
+                    onClick={(e) => {
+                      playSfx("key");
+                      setQueueUp(queueUp ? null : { byKeys: e.detail === 0, fromMenu: false });
+                    }}
+                    aria-label="Up next"
+                    data-queue-key
+                    aria-expanded={queueUp !== null}
+                    title="Up next"
+                    className={UTIL_KEY}
+                    data-on={queueUp !== null || undefined}
+                  >
+                    <ListMusic size={18} />
+                  </button>
+
+                  <button
                     type="button"
                     onClick={() => {
                       if (onStation) return;
@@ -574,7 +598,7 @@ export function NowPlayingBar() {
                     aria-pressed={shuffle && !onStation}
                     aria-disabled={onStation || undefined}
                     title={onStation ? "A station is already in the order it was chosen" : "Shuffle"}
-                    className={`${UTIL_KEY} ${onStation ? "opacity-40" : ""}`}
+                    className={`${UTIL_KEY} ${onStation ? "opacity-40" : ""} max-lg:hidden`}
                   >
                     <Shuffle size={16} />
                   </button>
@@ -601,7 +625,7 @@ export function NowPlayingBar() {
                       playSfx("key");
                       openVisualizer(e.detail === 0);
                     }}
-                    aria-label="Open visualizer"
+                    aria-label="Open visualiser"
                     title="Visualise"
                     className={UTIL_KEY}
                   >
@@ -663,10 +687,71 @@ function SourceKey({ service }: { service: ServiceId | null }) {
   );
 }
 
-/* ── the menu ─────────────────────────────────────────────────── */
+/* ── the swipe ─────────────────────────────────────────────── */
 
-/** The lists name themselves in capitals (they used to be printed on an LCD); a crate keeps the name it was given. */
-const said = (label: string) => (label === label.toUpperCase() ? label.charAt(0) + label.slice(1).toLowerCase() : label);
+/** Travel that turns the record over, and how far the title goes with a finger. */
+const TURN_PX = 56;
+const GIVE = 0.55;
+
+/**
+ * On a phone, a finger drawn across the title is next (to the left) or previous
+ * (to the right). The title goes with it, and springs back or gives way to the
+ * next one. Up and down still scrolls the page.
+ */
+function useSwipe(next: () => void, previous: () => void) {
+  const from = useRef<{ id: number; x: number; y: number; dx: number; on: boolean } | null>(null);
+  const swiped = useRef(false);
+  const [handlers] = useState(() => {
+    const slide = (el: HTMLElement, x: number, held: boolean) => {
+      const inner = el.firstElementChild as HTMLElement | null;
+      if (!inner) return;
+      inner.style.transition = held ? "none" : "translate var(--spring-ms) var(--spring), opacity var(--spring-ms) var(--spring)";
+      inner.style.translate = x ? `${x * GIVE}px` : "";
+      inner.style.opacity = x ? String(1 - Math.min(0.55, Math.abs(x) / 260)) : "";
+    };
+    const end = (e: React.PointerEvent<HTMLElement>, count: boolean) => {
+      const f = from.current;
+      if (!f || f.id !== e.pointerId) return;
+      from.current = null;
+      if (!f.on) return;
+      slide(e.currentTarget, 0, false);
+      swiped.current = true;
+      // The click this makes, if it makes one, comes before the next task.
+      setTimeout(() => (swiped.current = false), 0);
+      if (!count || Math.abs(f.dx) < TURN_PX) return;
+      playSfx("key");
+      if (f.dx < 0) act.current.next();
+      else act.current.previous();
+    };
+    return {
+      style: { touchAction: "pan-y" } as const,
+      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        if (e.isPrimary && e.pointerType === "touch") from.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false };
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+        const f = from.current;
+        if (!f || f.id !== e.pointerId) return;
+        f.dx = e.clientX - f.x;
+        if (!f.on && Math.abs(f.dx) > 10 && Math.abs(f.dx) > Math.abs(e.clientY - f.y) * 1.4) {
+          f.on = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }
+        if (f.on) slide(e.currentTarget, f.dx, true);
+      },
+      onPointerUp: (e: React.PointerEvent<HTMLElement>) => end(e, true),
+      onPointerCancel: (e: React.PointerEvent<HTMLElement>) => end(e, false),
+    };
+  });
+  const act = useRef({ next, previous });
+  useEffect(() => {
+    act.current = { next, previous };
+  });
+  /** Whether the click that has just arrived was the end of a swipe. */
+  const swallow = () => swiped.current;
+  return { handlers, swallow };
+}
+
+/* ── the menu ─────────────────────────────────────────────────── */
 
 function MenuHeader({ queue, current, service }: { queue: QueueInfo | null; current: Release; service: boolean }) {
   const station = useStation();

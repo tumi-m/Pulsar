@@ -12,6 +12,7 @@ import type { Release } from "@/lib/types";
 import { Artwork } from "./Artwork";
 import { CrateIcon } from "./CrateIcon";
 import { usePlayerActions } from "./player/PlayerProvider";
+import { PlayNextKey } from "./player/PlayNextKey";
 import { StationKey } from "./player/StationKey";
 
 function Keys({ release }: { release: Release }) {
@@ -50,6 +51,7 @@ function Keys({ release }: { release: Release }) {
       >
         <Heart size={18} strokeWidth={1.9} className={fav ? "fill-rose text-rose" : ""} aria-hidden />
       </button>
+      <PlayNextKey release={release} className="alu-key h-12 gap-2.5 px-4 sm:px-5" legend="text-[15px]" />
       {/* Last: on the smallest phones it has a line to itself, and it is the one that says what it is. */}
       <StationKey release={release} className="alu-key h-12 gap-2.5 px-4 sm:px-5" legend="text-[15px]" />
     </div>

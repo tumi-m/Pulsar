@@ -61,6 +61,10 @@ const actions = {
   seek: vi.fn(),
   toggleShuffle: vi.fn(),
   setMode: vi.fn(),
+  playNext: vi.fn(() => "next" as const),
+  coming: vi.fn(() => ({ list: [{ release: rel("b"), queue: null, forward: 1, asked: false }], more: 0, pick: false })),
+  skipTo: vi.fn(),
+  dropNext: vi.fn(),
   setContextProvider: vi.fn(),
   setShufflePool: vi.fn(),
   setNextProvider: vi.fn(),
@@ -468,7 +472,7 @@ describe("NowPlayingBar", () => {
     const menu = screen.getByLabelText("Track options");
     expect(menu).toHaveTextContent("Latest · 3 of 12");
     for (const name of [
-      /Up next: Title b — Artist b/,
+      /See what is coming up. Next: Title b by Artist b/,
       /Add to crate/,
       /^Shuffle/,
       /Continuous play/,
@@ -483,10 +487,11 @@ describe("NowPlayingBar", () => {
     // Lamp rows toggle in place.
     fireEvent.click(within(menu).getByRole("button", { name: /^Shuffle/ }));
     expect(actions.toggleShuffle).toHaveBeenCalled();
-    // Up next skips.
-    fireEvent.click(within(menu).getByRole("button", { name: /Up next/ }));
-    expect(actions.next).toHaveBeenCalledTimes(1);
-    await act(async () => {});
+    // Up next says what is coming, over the bar.
+    fireEvent.click(within(menu).getByRole("button", { name: /what is coming/ }));
+    expect(await screen.findByRole("group", { name: "Up next" })).toHaveTextContent("Title b");
+    expect(document.documentElement).toHaveAttribute("data-bar-menu");
+    expect(actions.next).not.toHaveBeenCalled();
   });
 
   it("Escape closes the menu, clears html[data-bar-menu] and hands focus back to the track", async () => {
@@ -558,7 +563,7 @@ describe("NowPlayingBar", () => {
     viewport(390);
     render(<NowPlayingBar />);
     const track = screen.getByRole("button", { name: /open options/ });
-    for (const row of [/^Up next/, /Add to crate/, /Visualise/]) {
+    for (const row of [/Add to crate/, /Visualise/]) {
       track.focus();
       // fireEvent.click is detail 0: Enter on the button, which focuses the first row.
       fireEvent.click(track);
@@ -571,7 +576,26 @@ describe("NowPlayingBar", () => {
       await settleExit();
       expect(screen.queryByLabelText("Track options")).toBeNull();
     }
-    expect(actions.next).toHaveBeenCalledTimes(1);
+  });
+
+  it("what is coming up can be jumped to, taken out and closed, with focus handed back", async () => {
+    viewport(390);
+    render(<NowPlayingBar />);
+    const track = screen.getByRole("button", { name: /open options/ });
+    fireEvent.click(track);
+    fireEvent.click(within(screen.getByLabelText("Track options")).getByRole("button", { name: /what is coming/ }));
+    const panel = await screen.findByRole("group", { name: "Up next" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Play Title b by Artist b now" }));
+    expect(actions.skipTo).toHaveBeenCalledWith(expect.objectContaining({ release: expect.objectContaining({ id: "b" }) }));
+    const out = within(panel).getByRole("button", { name: "Take Title b out" });
+    out.focus();
+    fireEvent.click(out);
+    expect(actions.dropNext).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await settleExit();
+    expect(screen.queryByRole("group", { name: "Up next" })).toBeNull();
+    expect(document.documentElement).not.toHaveAttribute("data-bar-menu");
+    expect(document.activeElement).toBe(track);
   });
 
   it("Shift+N moving the track while a menu row has focus hands focus back to the track button", () => {
@@ -613,7 +637,7 @@ describe("NowPlayingBar", () => {
   it("the visualiser follows ⏭, and after a stop it stays on the last record it showed", async () => {
     viewport(1280);
     const { rerender } = render(<NowPlayingBar />);
-    fireEvent.click(screen.getByRole("button", { name: "Open visualizer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open visualiser" }));
     expect(await screen.findByTestId("visualizer")).toHaveTextContent("Title a");
     state = { ...base, current: rel("b"), lastMove: "next", moveSeq: 2 };
     rerender(<NowPlayingBar />);
@@ -654,7 +678,7 @@ describe("Visualizer", () => {
       opener.focus();
       const onClose = vi.fn();
       render(<Visualizer release={rel("a")} follow autoFocus onClose={onClose} />);
-      const close = screen.getByRole("button", { name: "Close visualizer" });
+      const close = screen.getByRole("button", { name: "Close visualiser" });
       expect(document.activeElement).toBe(close);
       fireEvent.click(close);
       expect(onClose).toHaveBeenCalledTimes(1);

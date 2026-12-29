@@ -54,6 +54,8 @@ export interface QueueInfo {
   canPrev: boolean;
   /** What ⏭ plays, when that is known ahead (null in a taste-pool shuffle). */
   upNext: Release | null;
+  /** Counts what has been put into the list and taken out of it. */
+  edits?: number;
 }
 
 /** A queue in play: the snapshot plus its cursor and shuffle order. */
@@ -69,6 +71,12 @@ export interface Queue {
   readonly order: readonly number[] | null;
   /** The cursor's position in `order`. */
   readonly orderPos: number;
+  /** What somebody asked to hear next, by reference: it goes before anything the rules would choose. */
+  readonly asked?: readonly Release[];
+  /** Taken out by hand, by id, so whoever keeps the list going doesn't put them back. */
+  readonly gone?: readonly string[];
+  /** How many times the list has been changed by hand. */
+  readonly edits?: number;
 }
 
 /** One started item, as history and the forward stack keep it. */
@@ -109,6 +117,13 @@ export const MAX_AUTO_SKIPS = 3;
 export const AUTO_SKIP_DELAY_MS = 400;
 /** The label a lone `play(r)` gets: a 30 s preview with nothing around it. */
 export const SINGLE_LABEL = "PREVIEW";
+
+/** The lists name themselves in capitals (they used to be printed on an LCD); a crate or a search keeps its own. */
+export const said = (label: string): string => {
+  const search = /^SEARCH "(.*)"$/.exec(label);
+  if (search) return `Search for “${search[1]}”`;
+  return label === label.toUpperCase() ? label.charAt(0) + label.slice(1).toLowerCase() : label;
+};
 
 export const isBounded = (s: QueueSource) => BOUNDED_SOURCES.has(s);
 
@@ -219,6 +234,91 @@ function orderNext(q: Queue): number {
   return -1;
 }
 
+/** What stands straight after the cursor, as an index into `items`; -1 at the end. */
+const after = (q: Queue, k = 1): number => (q.order ? (q.order[q.orderPos + k] ?? -1) : q.index + k < q.items.length ? q.index + k : -1);
+
+/** The asked-for records waiting their turn: a run straight after the cursor. */
+export function waiting(q: Queue | null): Release[] {
+  const run: Release[] = [];
+  if (!q?.asked?.length) return run;
+  for (let k = 1; ; k++) {
+    const i = after(q, k);
+    if (i < 0 || !q.asked.includes(q.items[i])) return run;
+    run.push(q.items[i]);
+  }
+}
+
+/** The same list without the item at `at`, which has not been reached yet. */
+function without(q: Queue, at: number): Queue {
+  const edits = (q.edits ?? 0) + 1;
+  // Under a shuffle the list keeps it and the order forgets it: every other index stays good.
+  if (q.order) return { ...q, order: q.order.filter((i, p) => i !== at || p <= q.orderPos), edits };
+  return { ...q, items: q.items.filter((_, i) => i !== at), urls: q.urls?.filter((_, i) => i !== at), edits };
+}
+
+/**
+ * Put a record next: after what is on, and after whatever was asked for before
+ * it. If the list was coming to it anyway, it comes now and not twice.
+ */
+export function askNext(q: Queue, release: Release): Queue {
+  let out = q;
+  for (let k = 1; ; k++) {
+    const i = after(out, k);
+    if (i < 0) break;
+    if (out.items[i].id === release.id && (out.order || i > out.index)) {
+      out = without(out, i);
+      break;
+    }
+  }
+  // Its own object: the same record further back in the list hasn't been asked for.
+  const item = { ...release };
+  const place = 1 + waiting(out).length;
+  const asked = [...(out.asked ?? []), item];
+  const edits = (out.edits ?? 0) + 1;
+  if (out.order) {
+    const order = out.order.slice();
+    order.splice(out.orderPos + place, 0, out.items.length);
+    return { ...out, items: [...out.items, item], urls: out.urls && [...out.urls, undefined as unknown as null], order, asked, edits };
+  }
+  const put = <T,>(list: readonly T[], x: T) => [...list.slice(0, out.index + place), x, ...list.slice(out.index + place)];
+  return { ...out, items: put(out.items, item), urls: out.urls && put(out.urls, undefined as unknown as null), asked, edits };
+}
+
+/** What was asked for is still wanted when the list around it changes. */
+export function carry(from: Queue | null, to: Queue): Queue {
+  if (from === to) return to;
+  const on = to.items[to.index]?.id;
+  return waiting(from).reduce((q, r) => (r.id === on ? q : askNext(q, r)), to);
+}
+
+/**
+ * New company for the record that is on, which plays on: what follows a station's
+ * song, once chosen. What was asked for keeps its place and what was thrown out
+ * stays out. Null when the record has nothing to do with the list.
+ */
+export function rejoin(q: Queue | null, init: QueueInit, on: Release, shuffle: boolean, rng: () => number = Math.random): Queue | null {
+  let items = init.items.filter((r) => r.id === on.id || !q?.gone?.includes(r.id));
+  let i = indexOfId(items, on.id);
+  if (i < 0) {
+    // One song of a record in the list: it stands where the record would.
+    i = indexOfId(items, baseId(on.id));
+    if (i >= 0) items = items.map((r, k) => (k === i ? on : r));
+  }
+  if (i < 0 && q?.items[q.index]?.id === on.id && q.asked?.includes(q.items[q.index])) {
+    // Somebody's own choice in the middle of it: after the last of the list's that played.
+    let before = q.index - 1;
+    while (before >= 0 && indexOfId(items, q.items[before].id) < 0) before--;
+    if (before >= 0) {
+      i = indexOfId(items, q.items[before].id) + 1;
+      items = [...items.slice(0, i), on, ...items.slice(i)];
+    }
+  }
+  if (i < 0) return null;
+  const chosen = init.items.some((r) => r.id === on.id || r.id === baseId(on.id)) ? undefined : [on];
+  const next: Queue = { ...makeQueue({ ...init, items }, i, shuffle, rng), asked: chosen };
+  return carry(q, q?.source === init.source ? { ...next, gone: q.gone, edits: q.edits } : next);
+}
+
 /** The parent list, continuing after the record this queue came from. */
 function parentNext(q: Queue): Queue | null {
   const p = q.parent;
@@ -244,7 +344,7 @@ export type NextPlan =
   | null;
 
 /**
- * Next, first match wins (§5.2):
+ * Next, first match wins (§5.2). What somebody asked for goes before all of it:
  * 1. pop the forward stack (filled only by Previous in shuffle);
  * 2. shuffle + bounded source: the next item of the fixed permutation — once
  *    that is used up, the parent continues (step 5), never a repeat;
@@ -255,6 +355,7 @@ export type NextPlan =
  */
 export function planNext(q: Queue | null, c: NextContext): NextPlan {
   if (!q) return null;
+  if (waiting(q).length) return q.order ? { kind: "order", queue: { ...q, index: after(q), orderPos: q.orderPos + 1 } } : { kind: "list", queue: { ...q, index: after(q) } };
   if (c.forward > 0) return { kind: "forward" };
   if (c.shuffle && isBounded(q.source) && q.order) {
     const p = orderNext(q);
@@ -333,6 +434,56 @@ export function peekNext(
   return { canNext: true, upNext: plan.queue.items[plan.queue.index] ?? null };
 }
 
+/** Something that is coming, and the player as it will be when it gets there. */
+export interface Upcoming {
+  release: Release;
+  queue: Queue;
+  /** What is left on the forward stack by then. */
+  forward: number;
+  asked: boolean;
+}
+
+/**
+ * What ⏭, pressed over and over, would play: the same rules, followed until the
+ * list ends, `most` is reached, or it becomes a matter of taste (a shuffle pick,
+ * which nobody has made yet).
+ */
+export function upcoming(
+  q: Queue | null,
+  c: { shuffle: boolean; forward: readonly Entry[]; pool: boolean },
+  most = 40
+): { list: Upcoming[]; more: number; pick: boolean } {
+  const list: Upcoming[] = [];
+  let at = q;
+  let forward = c.forward.length;
+  while (at && list.length < most) {
+    const plan = planNext(at, { shuffle: c.shuffle, forward, pool: c.pool });
+    if (!plan) return { list, more: 0, pick: false };
+    if (plan.kind === "pool") return { list, more: 0, pick: true };
+    if (plan.kind === "forward") {
+      const e = c.forward[--forward];
+      at = restoreQueue(e, at, c.shuffle);
+      list.push({ release: e.release, queue: at, forward, asked: false });
+      continue;
+    }
+    const release = plan.queue.items[plan.queue.index];
+    list.push({ release, queue: plan.queue, forward, asked: waiting(at)[0] === release });
+    at = plan.queue;
+  }
+  if (!at) return { list, more: 0, pick: false };
+  const here = at.order ? at.order.length - at.orderPos - 1 : at.items.length - at.index - 1;
+  return { list, more: here + (at.parent ? Math.max(0, at.parent.items.length - at.parent.index - 1) : 0), pick: false };
+}
+
+/** The queue without something that was coming. A record going round again on the forward stack is the caller's to drop. */
+export function drop(q: Queue, u: Upcoming): Queue {
+  if (u.queue.items === q.items) return { ...without(q, u.queue.index), gone: [...(q.gone ?? []), u.release.id] };
+  if (q.parent && u.queue.items === q.parent.items) {
+    return { ...q, parent: { ...q.parent, items: q.parent.items.filter((_, i) => i !== u.queue.index) }, edits: (q.edits ?? 0) + 1 };
+  }
+  return q;
+}
+
 /** The QueueInfo mirrored into PlayerState. */
 export function queueInfo(
   q: Queue | null,
@@ -348,6 +499,7 @@ export function queueInfo(
     canNext,
     canPrev: true,
     upNext,
+    edits: q.edits,
   };
 }
 
@@ -361,7 +513,8 @@ export function sameInfo(a: QueueInfo | null, b: QueueInfo | null): boolean {
     a.len === b.len &&
     a.canNext === b.canNext &&
     a.canPrev === b.canPrev &&
-    a.upNext === b.upNext
+    a.upNext === b.upNext &&
+    a.edits === b.edits
   );
 }
 

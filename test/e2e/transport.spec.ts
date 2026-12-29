@@ -292,7 +292,7 @@ for (const L of LAYOUTS) {
       await playTile(page, hits.length - 1, L.touch);
       await expectPlaying(page, hits[hits.length - 1]);
       const at = await position(page, L.touch);
-      expect(at.label).toMatch(/^SEARCH/);
+      expect(at.label).toBe(`Search for “${q}”`);
       expect(at.pos).toBe(at.len);
       await expect(key(page, "Next track")).toHaveAttribute("aria-disabled", "true");
       // All three keys are still there: nothing shifts when a list runs out.
@@ -372,7 +372,70 @@ for (const L of LAYOUTS) {
       await expectPlaying(page, recs[0]);
     });
 
-    test("keyboard: Up next from the track menu skips, and focus stays on the track button", async ({ page }) => {
+    test("Up next lists what is coming: a record asked for goes first, any can be taken out or jumped to", async ({ page }) => {
+      await boot(page);
+      const recs = await gridRecords(page);
+      await playTile(page, 0, L.touch);
+      await expectPlaying(page, recs[0]);
+      await page.keyboard.press("Escape"); // the album sheet the tap opened
+      const open = async () => {
+        if (L.desktop) return bar(page).getByRole("button", { name: "Up next", exact: true }).click();
+        await trackButton(page).tap();
+        await page.locator("#np-track-menu").getByRole("button", { name: /^See what is coming up/ }).tap();
+      };
+      const panel = page.getByRole("group", { name: "Up next" });
+      const row = (i: number) => panel.getByRole("button", { name: `Play ${recs[i].title} by ${recs[i].artist} now` });
+      await open();
+      await expect(panel).toBeVisible();
+      if (L.desktop) {
+        // Ask for one from the wall by its tile's own key: it goes in front of the second.
+        await page.keyboard.press("Escape");
+        await expect(panel).toBeHidden();
+        const tile = page.locator("main .tile[data-release-id]").nth(9);
+        const name = ((await tile.locator(TILE.replace("main ", "")).getAttribute("aria-label")) ?? "").replace(/^(.*) — (.*)\. Open album$/, "Play $2 by $1 now");
+        // The middle of the screen: at its edges are the nav and the player.
+        await tile.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        await tile.hover();
+        await tile.getByRole("button", { name: "Play next" }).click();
+        await open();
+        await expect(panel.getByRole("button", { name: /^Play .* now$/ }).first()).toHaveAccessibleName(name);
+      }
+      await press(page, panel.getByRole("button", { name: `Take ${recs[1].title} out` }).first(), L.touch);
+      await expect(row(1)).toHaveCount(0);
+      await press(page, row(3), L.touch);
+      await expectPlaying(page, recs[3]);
+    });
+
+    test("phone: a swipe on the title goes on, and a swipe back goes back", async ({ page }) => {
+      test.skip(L.desktop, "the desktop has keys for it");
+      await boot(page);
+      const recs = await gridRecords(page);
+      await playTile(page, 0, L.touch);
+      await expectPlaying(page, recs[0]);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const cdp = await page.context().newCDPSession(page);
+      const swipe = async (by: number) => {
+        const b = (await trackButton(page).boundingBox())!;
+        const x = b.x + b.width / 2;
+        const y = b.y + b.height / 2;
+        const at = (dx: number) => [{ x: x + dx, y }];
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+        for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at((by * i) / 8) });
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      };
+      await swipe(-110);
+      await expectPlaying(page, recs[1]);
+      await expect(page.locator("#np-track-menu")).toHaveCount(0);
+      await swipe(110);
+      await expectPlaying(page, recs[0]);
+      // Not far enough is not a swipe.
+      await swipe(-30);
+      await page.waitForTimeout(400);
+      await expectPlaying(page, recs[0]);
+    });
+
+    test("keyboard: Up next from the track menu opens what is coming, and Escape hands focus back", async ({ page }) => {
       test.skip(!L.desktop, "a keyboard path; the desktop run covers it");
       await boot(page);
       const recs = await gridRecords(page);
@@ -381,10 +444,14 @@ for (const L of LAYOUTS) {
       await page.keyboard.press("Escape"); // the album sheet the tap opened
       await trackButton(page).focus();
       await page.keyboard.press("Enter");
-      const upNext = page.locator("#np-track-menu").getByRole("button", { name: /^Up next/ });
+      const upNext = page.locator("#np-track-menu").getByRole("button", { name: /^See what is coming up/ });
       await expect(upNext).toBeFocused();
       await page.keyboard.press("Enter");
-      await expectPlaying(page, recs[1]);
+      const panel = page.getByRole("group", { name: "Up next" });
+      await expect(panel).toContainText(recs[1].title);
+      await expect.poll(() => panel.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
       await expect(page.locator("#np-track-menu")).toHaveCount(0);
       // Not dropped to <body>: the next Tab carries on from the bar.
       await expect(trackButton(page)).toBeFocused();
