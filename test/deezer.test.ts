@@ -57,7 +57,25 @@ describe("asking Deezer a great deal", () => {
     expect(await timed(() => deezer("artist/1", Date.now() + 20_000), 20_000)).toMatchObject({ got: { data: [{ id: 1 }] }, ms: 5_000 });
     // Nobody by that id: an answer, and the end of it.
     expect((await timed(() => deezer("artist/2", Date.now() + 20_000), 20_000)).got).toBeNull();
-    expect(deezerCount()).toEqual({ asked: 3, refused: 1, late: 0 });
+    expect(deezerCount()).toEqual({ asked: 3, refused: 1, late: 0, lost: 0 });
+  });
+
+  it("asks again after a dropped connection or a broken server, and says so when nobody ever answers", async () => {
+    const replies: (() => Response)[] = [
+      () => {
+        throw new TypeError("fetch failed");
+      },
+      () => new Response("", { status: 503 }),
+      () => Response.json({ data: [{ id: 1 }] }),
+    ];
+    vi.stubGlobal("fetch", async () => (replies.shift() ?? (() => new Response("", { status: 502 })))());
+    expect(await timed(() => deezer("artist/1", Date.now() + 20_000), 20_000)).toMatchObject({ got: { data: [{ id: 1 }] }, ms: 2_000 });
+    expect((await timed(() => deezer("artist/2", Date.now() + 20_000), 20_000)).got).toBeNull();
+    expect(deezerCount()).toMatchObject({ asked: 7, lost: 1 });
+    // Not there is an answer, and isn't argued with.
+    vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
+    expect((await timed(() => deezer("artist/3", Date.now() + 20_000), 20_000)).got).toBeNull();
+    expect(deezerCount()).toMatchObject({ asked: 1, lost: 0 });
   });
 
   it("says at once when there is no time left", async () => {

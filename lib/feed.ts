@@ -522,10 +522,10 @@ export async function getLiveFeed({ minutes = 0, dated = false }: { minutes?: nu
     deep ? fromNames(WORLD_ARTISTS_FLAT, until) : [],
   ]);
   const [charts, apple, genres, gospel, africa, genreArtists, grammy, world] = got;
-  const { asked, refused, late } = deezerCount();
+  const { asked, refused, late, lost } = deezerCount();
   console.log(
     `[feed] ${names.map((n, i) => `${n}: ${got[i].length}`).join(" · ")}. ` +
-      `Deezer was asked ${asked} times in ${Math.round((Date.now() - from) / 1000)}s, was too busy for ${refused}${late ? `, and time ran out on ${late}` : ""}.`
+      `Deezer was asked ${asked} times in ${Math.round((Date.now() - from) / 1000)}s, was too busy for ${refused}${late ? `, and time ran out on ${late}` : ""}${lost ? `. ${lost} got no answer at all` : ""}.`
   );
 
   // Whose record it is, where Deezer says so itself. The lists of one artist's

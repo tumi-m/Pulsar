@@ -13,7 +13,7 @@
  * A date is only ever moved back, and what it was is printed.
  */
 
-import { deezer } from "../lib/deezer";
+import { deezer, deezerCount } from "../lib/deezer";
 import { nameKey } from "../lib/match";
 import { supabaseAdmin } from "../lib/supabase";
 import { everything } from "./archive";
@@ -87,6 +87,8 @@ async function main(save: boolean) {
   };
   await Promise.all(Array.from({ length: 8 }, hand));
   console.log(`${save ? "Moved" : "Would move"} ${n.moved} back. ${n.right} had it right, ${n.unknown} Deezer doesn't know, ${n.failed} couldn't be saved, ${rows.length - at} there was no time for.`);
+  const { lost, refused } = deezerCount();
+  if (lost || refused) console.log(`Deezer was too busy ${refused} times, and ${lost} questions got no answer at all: those are among the ones it "doesn't know".`);
 }
 
 if (process.argv[1] && /dates\.ts$/.test(process.argv[1])) {

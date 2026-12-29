@@ -15,16 +15,22 @@ const BURST = 10;
 /** Told it is too busy, everybody waits for the five seconds to be over. */
 const HOLD = 5_000;
 const AGAIN = 3;
+/** And after a dropped connection, only whoever was on it. */
+const PAUSE = 1_000;
 const WAIT = 8_000;
 
 /** When the next question may go. Kept a little in the past, which is the burst. */
 let next = 0;
 /** For the log: how it has gone since the last time somebody looked. */
-let count = { asked: 0, refused: 0, late: 0 };
+let count = { asked: 0, refused: 0, late: 0, lost: 0 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** What it says of `path`, by `until` (a time). Null when there is nothing there, no time left, or no answer. */
+/**
+ * What it says of `path`, by `until` (a time). Null when there is nothing there,
+ * no time left, or no answer after asking four times. A dropped connection used
+ * to be taken for the first of those: Deezer had never heard of Kate Bush.
+ */
 export async function deezer<T>(path: string, until: number): Promise<T | null> {
   for (let tries = 0; ; tries++) {
     const now = Date.now();
@@ -33,18 +39,21 @@ export async function deezer<T>(path: string, until: number): Promise<T | null> 
     next = at + EACH;
     if (at > now) await wait(at - now);
     count.asked++;
-    let busy: boolean;
+    let busy = false;
     try {
       const res = await fetch(`https://api.deezer.com/${path}`, {
         signal: AbortSignal.timeout(Math.max(1, Math.min(WAIT, until - Date.now()))),
         next: { revalidate: 300 },
       });
       busy = res.status === 429;
+      if (res.status >= 500) throw new Error(`answered ${res.status}`);
       if (!busy && !res.ok) return null;
       const body = busy ? null : ((await res.json()) as (T & { error?: { code?: number } }) | null);
       if (body?.error?.code !== 4 && !busy) return body?.error ? null : body;
     } catch {
-      return null;
+      if (tries >= AGAIN) return void count.lost++, null;
+      await wait(Math.min(PAUSE, Math.max(0, until - Date.now())));
+      continue;
     }
     count.refused++;
     if (tries >= AGAIN) return null;
@@ -55,7 +64,7 @@ export async function deezer<T>(path: string, until: number): Promise<T | null> 
 /** How it has gone, and start counting again. */
 export function deezerCount(): typeof count {
   const was = count;
-  count = { asked: 0, refused: 0, late: 0 };
+  count = { asked: 0, refused: 0, late: 0, lost: 0 };
   return was;
 }
 
