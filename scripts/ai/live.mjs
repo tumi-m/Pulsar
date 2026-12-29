@@ -81,10 +81,16 @@ if (!ok) {
 
 /** The search looks through the whole archive, so what it finds has to have a page, however old it is. */
 async function oldRecord() {
-  const { releases = [] } = await fetch(`${SITE}/api/search?q=love`, { signal: AbortSignal.timeout(20_000) }).then((r) => r.json());
+  const health = await fetch(`${SITE}/api/health`, { signal: AbortSignal.timeout(20_000) }).then((r) => r.json());
+  const res0 = await fetch(`${SITE}/api/search?q=love`, { signal: AbortSignal.timeout(20_000) });
+  const { releases = [] } = await res0.json();
   const oldest = releases.filter((r) => /^[0-9a-f]{8}-/.test(r.id)).at(-1);
-  // No archive to look in is another matter: the site is made to do without.
-  if (!oldest) return console.log("The archive found nothing to open."), true;
+  console.log(`The archive, as the site sees it: ${health.status}, ${health.releaseCount ?? "no"} records${health.note ? `, “${String(health.note).slice(0, 160)}”` : ""}. The search answered ${res0.status}, with ${releases.length}.`);
+  if (!oldest) {
+    // The site is made to do without an archive, so this isn't its fault. It is worth saying every time.
+    console.log(`::warning::The live site has no archive to show. Everything the nightly job saves and writes goes unseen until ${health.supabase ? "it answers" : "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set in Vercel"}.`);
+    return true;
+  }
   const res = await fetch(`${SITE}/release/${oldest.id}`, { signal: AbortSignal.timeout(30_000) });
   const there = res.ok && (await res.text()).includes('"@type":"MusicAlbum"');
   console.log(`An old record found by search, ${oldest.artist}, ${oldest.title} (${oldest.release_date}): ${there ? "its page opens" : `HTTP ${res.status}, and no page`}`);
