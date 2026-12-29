@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import Link from "next/link";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
 import { usePlayerActions, usePlayerState } from "@/components/player/PlayerProvider";
+import { VideoPlace } from "@/components/player/VideoPlace";
 import { buildFeed, flipClip, recordClip, type Channel, type Clip, type FlipSeed } from "@/lib/clips/feed";
 import { getFavorites, getPlaylist } from "@/lib/collection";
 import { lazyPanel } from "@/lib/lazyPanel";
@@ -98,12 +99,12 @@ function Feed({ clips, pool, flips }: { clips: readonly Clip[]; pool: readonly R
   const [armed, setArmed] = useState(() => navigator.userActivation?.hasBeenActive ?? false);
   const [chat, setChat] = useState(false);
   const [share, setShare] = useState(false);
-  const { current, queue } = usePlayerState();
+  const { current, queue, service } = usePlayerState();
   const { playFrom, stop } = usePlayerActions();
   const { spots, first } = useMemo(() => spotsOf(clips), [clips]);
   const init = useMemo<QueueInit>(
-    () => ({ source: "clips", label: "CLIPS", items: spots.map((s) => s.release), mode: "cont" }),
-    [spots]
+    () => ({ source: "clips", label: "CLIPS", items: spots.map((s) => s.release), mode: "cont", unseen: clips.flatMap((c) => (c.kind === "guess" ? c.release.id : [])) }),
+    [clips, spots]
   );
   /** The spot this feed last asked the player for. */
   const asked = useRef(-1);
@@ -293,6 +294,7 @@ function Feed({ clips, pool, flips }: { clips: readonly Clip[]; pool: readonly R
           </section>
         ))}
       </div>
+      {service === "youtube_music" && <VideoPlace className="clips-video" />}
       <div className="clips-steps">
         <button type="button" className="deck-key press-key" aria-label="Previous clip" disabled={active === 0} onClick={() => step(-1)}>
           <ChevronUp size={24} strokeWidth={1.8} aria-hidden />

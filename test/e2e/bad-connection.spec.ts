@@ -51,6 +51,26 @@ test("a preview that never comes can be called off, and asked for again", async 
   await expect(player(page).getByRole("button", { name: "Pause" })).toBeVisible();
 });
 
+test("a clip tapped once too often, while it loads, plays when it is tapped again", async ({ page }) => {
+  let hung = true;
+  await page.route("**/api/preview?*", (r) => (hung ? undefined : r.fulfill(SONG)));
+  await page.addInitScript(() => localStorage.setItem("pulsar_quiz_skipped", "1"));
+  await page.goto("/clips");
+  const clip = page.locator(".clip:not([inert]) .clip-touch");
+  const tap = async () => (await clip.click({ position: { x: 30, y: 300 } }), page.waitForTimeout(600));
+  const mark = page.locator(".clip:not([inert]) .clip-play");
+  // Being looked at by Playwright counts as a touch, so it may be loading already.
+  await expect(async () => {
+    if (await mark.count()) await tap();
+    await expect(mark).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+  await tap();
+  await expect(mark).toHaveCount(1);
+  hung = false;
+  await tap();
+  await expect(clip).toHaveAttribute("aria-label", /^Pause/);
+});
+
 test("a service that is down is not a record with no preview", async ({ page }) => {
   await page.route("**/api/preview?*", (r) => r.fulfill({ status: 502, body: "" }));
   await home(page);

@@ -1003,7 +1003,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const viaService = useCallback(
     (release: Release, record: Release | null, at: number, preview: () => void): boolean => {
       const id = listeningWith();
-      if (!id) return false;
+      if (!id || (id === "youtube_music" && queueRef.current?.unseen?.includes(release.id))) return false;
       // Still inside the tap: let whichever player ends up with the song make
       // a sound once it has been found.
       const unlocking = unlockAudio();
@@ -1484,8 +1484,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const toggle = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    // Nothing to pause yet, and somebody has had enough of waiting for it.
-    if (!hasAudioRef.current) return callOff();
+    // Nothing to pause yet: somebody has had enough of waiting for it. Or they
+    // had, or it didn't load, and they want it after all.
+    if (!hasAudioRef.current) {
+      if (lookingRef.current && lookingRef.current === reqIdRef.current) callOff();
+      else if (currentRef.current) void play(currentRef.current);
+      return;
+    }
     const engine = engineRef.current;
     if (engine) {
       if (engine.isPlaying()) engine.pause();
@@ -1515,7 +1520,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }
       );
     });
-  }, [callOff, hasAudioRef, hold, unlockAudio]);
+  }, [callOff, hasAudioRef, hold, play, unlockAudio]);
 
   // Shuffle: when ON, previews stop looping so "ended" can advance; a bounded
   // list gets a fixed permutation (current first). Turning it OFF resumes the

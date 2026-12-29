@@ -116,7 +116,7 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [foot, still, act, current, opened]);
+  }, [foot, still, act, current, opened, service]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

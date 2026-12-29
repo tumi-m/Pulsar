@@ -368,6 +368,26 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
   .clip-flat .float-sleeve { width: min(240px, 56svh); }
   .clip:has(.clip-flat) .clip-play { left: 27%; top: calc(22px + 50%); }
 }
+/* YouTube's picture, where the sleeve would be, with the site's own sky behind it. */
+.clips-video {
+  position: absolute;
+  left: 50%;
+  top: 38.5%;
+  width: min(100% - 24px, 480px);
+  height: max(200px, min(100vw - 24px, 480px) * 9 / 16);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.clips:has(.clips-video) :is(.clips-space, .clip-flat, .clip-play) { visibility: hidden; }
+html:has(.clips .clips-video) .sky { visibility: visible; transition: none; }
+@media (max-width: 1023.98px) and (max-height: 640px) { .clips-video { top: 164px; } }
+@media (max-width: 1023.98px) and (max-height: 500px) and (orientation: landscape) {
+  .clips-video { left: 25%; top: calc(50% + 24px); width: calc(50% - 32px); height: 200px; }
+}
+@media (min-width: 1024px) and (hover: hover) {
+  .clips-video { top: 41.3%; transition: translate 520ms var(--ease-out); }
+  .clips-feed[data-side] ~ .clips-video { translate: calc(-50% + max(-210px, -14vw)) -50%; }
+}
 /* On a phone, a clip is the whole screen. */
 @media (max-width: 1023.98px) { html:has(.clips) .site-nav { display: none; } }
 

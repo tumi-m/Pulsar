@@ -42,6 +42,8 @@ export interface QueueInit {
   parent?: { source: QueueSource; label: string; items: readonly Release[]; index: number };
   /** Set by "Play all" keys; otherwise the mode is kept. */
   mode?: PlayMode;
+  /** By id, songs somebody is being asked to name: YouTube's picture says, so these play as previews. */
+  unseen?: readonly string[];
 }
 
 export interface QueueInfo {
@@ -77,6 +79,7 @@ export interface Queue {
   readonly gone?: readonly string[];
   /** How many times the list has been changed by hand. */
   readonly edits?: number;
+  readonly unseen?: QueueInit["unseen"];
 }
 
 /** One started item, as history and the forward stack keep it. */
@@ -170,6 +173,7 @@ export function makeQueue(
     items: init.items,
     urls: init.urls,
     parent: init.parent,
+    unseen: init.unseen,
     index: i,
     order: null,
     orderPos: 0,

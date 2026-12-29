@@ -1050,6 +1050,37 @@ describe("a lookup that never answers", () => {
     expect(player.current!.playing).toBe(true);
   });
 
+  it("is asked for again by the key that called it off, wherever that is", async () => {
+    playsSucceed();
+    const player = await mount();
+    vi.spyOn(globalThis, "fetch").mockImplementation(never as typeof fetch);
+    await act(async () => void player.current!.play(mk("a")));
+    await act(async () => player.current!.toggle());
+    expect(player.current!.loading).toBe(false);
+    await act(async () => player.current!.toggle());
+    expect(player.current!.loading).toBe(true);
+    await act(async () => player.current!.toggle());
+    lookups({});
+    await act(async () => player.current!.toggle());
+    await flush();
+    expect(player.current!.playing).toBe(true);
+    expect(player.current!.current!.id).toBe("a");
+  });
+
+  it("and so is one that failed", async () => {
+    playsSucceed();
+    const player = await mount();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("", { status: 502 }));
+    await act(async () => void player.current!.play(mk("a")));
+    await flush();
+    expect(player.current!.error).toMatch(/^Didn’t load/);
+    lookups({});
+    await act(async () => player.current!.toggle());
+    await flush();
+    expect(player.current!.error).toBeNull();
+    expect(player.current!.playing).toBe(true);
+  });
+
   it("an answer that turns up after it was called off plays nothing", async () => {
     playsSucceed();
     const player = await mount();

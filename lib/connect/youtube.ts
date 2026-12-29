@@ -7,7 +7,8 @@
  * though, and those may be played in the embed, on YouTube's terms: the video
  * stays on screen, at 200 pixels or more each way, with nothing over it. So a
  * small screen comes up beside the page while this service plays, and whatever
- * has a better place for it (a phone's full-screen player) can offer that instead.
+ * has a better place for it (a phone's full-screen player, Clips) can offer that
+ * instead (components/player/VideoPlace.tsx).
  */
 
 import type { Release } from "../types";

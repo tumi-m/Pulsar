@@ -256,11 +256,12 @@
   box-shadow: 0 20px 44px rgb(4 2 16 / 0.55), 0 0 0 1px rgb(var(--ink-100-rgb) / 0.14);
 }
 .video-well.is-docked {
-  z-index: 61; /* the full-screen player is a panel, and this is in it */
   right: auto;
   bottom: auto;
   border-radius: 14px;
 }
+/* The full-screen player is a panel, and this is in it. */
+html:has(.np-full) .video-well.is-docked { z-index: 61; }
 .video-well iframe { display: block; width: 100%; height: 100%; border: 0; }
 @media (max-width: 639px) {
   .video-well { right: 12px; left: 12px; width: auto; height: 210px; }

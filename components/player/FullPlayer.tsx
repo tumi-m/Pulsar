@@ -28,6 +28,7 @@ import { QueuePanel } from "./QueuePanel";
 import { Clock, Scrubber } from "./Scrubber";
 import { Elsewhere, TrackMenu, Whence, useAbout } from "./TrackMenu";
 import { TransportKeys } from "./TransportKeys";
+import { VideoPlace } from "./VideoPlace";
 import "./full.css";
 
 /**
@@ -170,7 +171,7 @@ function Screen({
 
         <div className="np-full-stage" {...hold}>
           {service === "youtube_music" ? (
-            <VideoPlace />
+            <VideoPlace className="np-full-video" />
           ) : (
             <>
               <Light playing={playing} />
@@ -327,33 +328,6 @@ const still: Variants = {
   show: { opacity: 1, transition: { duration: DUR.instant } },
   exit: { opacity: 0, transition: { duration: DUR.instant } },
 };
-
-/**
- * YouTube's own picture has to be seen for as long as it plays, with nothing on
- * top of it (lib/connect/youtube.ts), so here it has the sleeve's place. What
- * comes up over the player stops short of `--video-b`, where it ends.
- */
-function VideoPlace() {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const page = el.closest<HTMLElement>(".np-full-page")!;
-    const html = document.documentElement;
-    let here = true;
-    const measure = () => html.style.setProperty("--video-b", `${Math.round(el.getBoundingClientRect().bottom - page.getBoundingClientRect().top)}px`);
-    const watch = new ResizeObserver(measure);
-    watch.observe(page);
-    watch.observe(el);
-    void import("@/lib/connect").then((m) => here && m.setVideoSlot(el));
-    return () => {
-      here = false;
-      watch.disconnect();
-      html.style.removeProperty("--video-b");
-      void import("@/lib/connect").then((m) => m.setVideoSlot(null, el));
-    };
-  }, []);
-  return <div ref={ref} className="np-full-video" />;
-}
 
 /** The sleeve, and the record that comes out of it to play. */
 function BigRecord({ release, playing, dir, x, lift }: { release: Release; playing: boolean; dir: number; x: MotionValue<number>; lift: RefObject<HTMLElement | null> }) {
