@@ -174,7 +174,7 @@ log is the only place they go: read them, then bind them and commit the book.
 got one, with its mood and the words the Selector and the search find it by. The
 model is shown the cover and the songs, has to say how well it knows the record,
 can't describe the sound of one it doesn't know, and has every note read again
-before it is kept. Newest first, nine hundred a night, until the archive is
+before it is kept. Newest first, some hundreds a night, until the archive is
 done; a record is written about once.
 
 `npm run tryout -- "Artist | Title"` prints a station and a page of liner notes
@@ -195,7 +195,7 @@ npm run notes
 
 | Variable | Default | |
 |---|---|---|
-| `NOTES_LIMIT` | 300 (900 in the nightly job) | records in one run; each is two or three requests |
+| `NOTES_LIMIT` | 300 (900 in the nightly job, once the live site shows the archive) | records in one run; each is two or three requests |
 | `NOTES_MINUTES` | 45 | and how long it may take |
 | `NOTES_CONCURRENCY` | 2 | records at once. Ollama's Pro plan runs three requests at a time, and one is for whoever is on the site |
 | `ENRICH_LIMIT` | 12 | how many `npm run ingest` writes by itself, in the time left to it |
@@ -253,10 +253,14 @@ vercel --prod
 vercel env add ANTHROPIC_API_KEY
 vercel env add NEXT_PUBLIC_SUPABASE_URL
 vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY
-vercel env add SUPABASE_SERVICE_ROLE_KEY
+vercel env add SUPABASE_SERVICE_ROLE_KEY   # optional: only the ingest and stored quests need it
 vercel env add BRAVE_SEARCH_API_KEY
 vercel env add AGENT_TRIGGER_SECRET
 ```
+
+Without the two `NEXT_PUBLIC_SUPABASE_` ones the site works and shows the live
+feed, and nothing of what the nightly job saves. They are read when the site is
+built, so redeploy after adding them. `/api/health` says whether it is connected.
 
 ### Triggering the agent daily on Vercel
 
