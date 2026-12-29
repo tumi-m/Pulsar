@@ -186,6 +186,7 @@ export function flyToCrate(source: Element | null, imageUrl?: string): void {
   // and an orphaned fixed-position node would sit over the UI forever.
   window.setTimeout(cleanup, flight + 900);
 
-  hold(flight + 620);
+  // Only the tab bar has to come up for it. A key that is on the screen catches it where it is.
+  if (crate.closest(".tab-bar")) hold(flight + 620);
   knock(crate, 5, flight * 0.95);
 }

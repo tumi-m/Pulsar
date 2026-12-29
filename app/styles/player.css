@@ -256,10 +256,10 @@
   box-shadow: 0 20px 44px rgb(4 2 16 / 0.55), 0 0 0 1px rgb(var(--ink-100-rgb) / 0.14);
 }
 .video-well.is-docked {
+  z-index: 61; /* the full-screen player is a panel, and this is in it */
   right: auto;
   bottom: auto;
-  border-radius: 0;
-  box-shadow: none;
+  border-radius: 14px;
 }
 .video-well iframe { display: block; width: 100%; height: 100%; border: 0; }
 @media (max-width: 639px) {
@@ -267,6 +267,16 @@
 }
 html[data-video-well] { --well-h: 216px; }
 @media (max-width: 639px) { html[data-video-well] { --well-h: 226px; } }
+/* A word at the foot of the screen, and a quest's next step, keep off it: over it on a phone, beside it on anything wider. */
+@media (max-width: 639px) {
+  html[data-video-well] .toast-stand { bottom: calc(var(--player-h, 0px) + var(--well-h) + 12px); }
+  html[data-video-well] .quest-strip { bottom: calc(var(--player-h, 0px) + var(--well-h) + 12px); }
+  html[data-video-well]:has(.quest-strip) .toast-stand { bottom: calc(var(--player-h, 0px) + var(--well-h) + 76px); }
+}
+@media (min-width: 640px) and (max-width: 1279px) {
+  html[data-video-well] .toast-stand { right: 376px; }
+  html[data-video-well] .quest-strip { left: calc((100vw - 376px) / 2); max-width: calc(100vw - 400px); }
+}
 
 /* A moment in a song, on the sample pages: a time you can press. */
 .time-chip {

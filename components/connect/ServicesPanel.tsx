@@ -89,7 +89,7 @@ export function ServicesPanel() {
   };
 
   return (
-    <ResponsivePanel open={open} onClose={close} label="Listen with" width="min(480px, 50vw)" height="84dvh">
+    <ResponsivePanel open={open} onClose={close} label="Listen with" width="min(480px, 50vw)" height="84dvh" stack>
       <PanelViews viewKey={view?.id ?? "services"} dir={view ? 1 : -1} onBack={view ? () => setView(null) : undefined}>
         {view && service ? (
           <PlaylistView service={service} playlist={view} onBack={() => setView(null)} onClose={close} />

@@ -82,7 +82,7 @@ export function QueuePanel({ onClose, opener, focus, place }: { onClose: () => v
       initial="hidden"
       animate="show"
       exit="exit"
-      className={`np-menu np-queue flex flex-col ${place === "page" ? "np-full-over" : "absolute bottom-full right-0 mb-2.5 max-h-[min(560px,calc(100dvh-var(--player-h,0px)-72px))] w-[400px]"}`}
+      className={`np-menu np-queue flex flex-col ${place === "page" ? "np-full-over" : "absolute bottom-full right-0 mb-[calc(10px+var(--well-h,0px))] max-h-[min(560px,calc(100dvh-var(--player-h,0px)-var(--well-h,0px)-72px))] w-[400px]"}`}
     >
       <div className="flex-shrink-0 px-5 pb-3 pt-4">
         <div className="flex items-start justify-between gap-3">

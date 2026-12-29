@@ -65,6 +65,9 @@
   touch-action: none;
 }
 .np-full-swipe { will-change: transform; }
+/* YouTube's picture instead: never under the 200px each way that it asks for. */
+.np-full-stage:has(.np-full-video) { min-height: 208px; }
+.np-full-video { width: min(100cqw - 24px, 100cqh * 16 / 9, 560px); min-width: 200px; height: clamp(200px, min(100cqw - 24px, 560px) * 9 / 16, 315px); }
 .np-full-record {
   position: relative;
   width: min(100cqw - 68px, 100cqh - 28px, 440px);
@@ -183,12 +186,20 @@ html:has(.np-full) .quest-strip {
   bottom: auto;
 }
 html:has(.np-full):has(.quest-strip) .toast-stand { top: calc(122px + env(safe-area-inset-top, 0px)); }
+/* …and under a video, which nothing may cover. */
+html:has(.np-full-video) :is(.toast-stand, .quest-strip) { top: calc(var(--video-b, 262px) + 8px); }
+html:has(.np-full-video):has(.quest-strip) .toast-stand { top: calc(var(--video-b, 262px) + 68px); }
+@media (orientation: landscape) and (max-height: 500px) {
+  html:has(.np-full-video) .toast-stand { top: 62px; left: 42%; }
+  html:has(.np-full-video) .quest-strip { top: 62px; left: 71%; max-width: calc(58vw - 24px); }
+  html:has(.np-full-video):has(.quest-strip) .toast-stand { top: 122px; }
+}
 
 .np-full-over {
   position: absolute;
   inset: auto 10px calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: 2;
-  max-height: min(600px, 100dvh - 90px);
+  max-height: min(600px, 100dvh - 90px, 100dvh - var(--video-b, 0px) - 18px - env(safe-area-inset-bottom, 0px));
 }
 
 /* Short screens give up air before they give up the sleeve. */
@@ -205,6 +216,7 @@ html:has(.np-full):has(.quest-strip) .toast-stand { top: calc(122px + env(safe-a
   .np-full-desk { align-self: center; max-width: none; padding-left: 8px; gap: 2px; }
   .np-full-record { width: min(100cqw - 60px, 100cqh - 24px); }
   .np-full-about { display: none !important; }
+  .np-full-page:has(.np-full-video) > .np-full-over { left: 42%; max-height: calc(100dvh - 64px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .np-full-page, .np-full-glow, .np-full-desk { animation: npGlowIn var(--dur-instant) linear backwards; }

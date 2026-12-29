@@ -395,10 +395,12 @@ for (const L of LAYOUTS) {
         await expect(panel).toBeHidden();
         const tile = page.locator("main .tile[data-release-id]").nth(9);
         const name = ((await tile.locator(TILE.replace("main ", "")).getAttribute("aria-label")) ?? "").replace(/^(.*) — (.*)\. Open album$/, "Play $2 by $1 now");
-        // The middle of the screen: at its edges are the nav and the player.
-        await tile.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        // The key itself, in the middle of the screen: a big sleeve has it at the
+        // top, where the docked search is. And at once: the page glides otherwise.
+        const next = tile.getByRole("button", { name: "Play next" });
+        await next.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
         await tile.hover();
-        await tile.getByRole("button", { name: "Play next" }).click();
+        await next.click();
         await open();
         await expect(panel.getByRole("button", { name: /^Play .* now$/ }).first()).toHaveAccessibleName(name);
       }

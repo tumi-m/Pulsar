@@ -6,8 +6,8 @@
  * YouTube Music has no player for other apps. Its songs are YouTube videos,
  * though, and those may be played in the embed, on YouTube's terms: the video
  * stays on screen, at 200 pixels or more each way, with nothing over it. So a
- * small screen comes up beside the page while this service plays, and a page
- * with a better place for it (Clips) can offer that instead.
+ * small screen comes up beside the page while this service plays, and whatever
+ * has a better place for it (a phone's full-screen player) can offer that instead.
  */
 
 import type { Release } from "../types";
@@ -38,8 +38,9 @@ const findSong = finder(async (r) => {
 // ── where the picture goes ──────────────────────────────────────
 let slot: HTMLElement | null = null;
 let place: () => void = () => {};
-/** Offer the video a place on the page, or take it back with null. */
-export function setVideoSlot(el: HTMLElement | null) {
+/** Offer the video a place on the page, or take it back with null: only `mine`, if that is said, and not one somebody has offered since. */
+export function setVideoSlot(el: HTMLElement | null, mine?: HTMLElement) {
+  if (mine && slot !== mine) return;
   slot = el;
   place();
 }
