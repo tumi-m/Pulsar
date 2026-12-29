@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Box, Check, ChevronLeft, Clapperboard, Heart, Pause, Pencil, Play, Plus, Share2, Sparkles, Trash2, Upload, X } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { ArrowUpDown, Box, Check, ChevronLeft, Clapperboard, Heart, Pause, Pencil, Play, Plus, Share2, Sparkles, Trash2, Upload, X } from "lucide-react";
 import type { Release } from "@/lib/types";
 import {
   createCrate,
@@ -19,6 +19,7 @@ import { useSheetModule } from "@/lib/useSheetModule";
 import { PanelLink } from "@/components/ui/PanelLink";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
 import { Artwork } from "./Artwork";
+import { Arrange } from "./crate/Arrange";
 import { CrateFlip } from "./crate/CrateFlip";
 import { Segmented } from "./Segmented";
 import { preloadCrateVideo } from "./CrateVideoFrame";
@@ -178,9 +179,18 @@ export function CratePanel(props: CratePanelProps) {
   const actions = usePlayerActions();
   const [renaming, setRenaming] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  /** The crate being put in order, by id. */
+  const [arranging, setArranging] = useState<string | null>(null);
+  const done = useRef(false);
   // What the panel shows while it slides away.
   const [last, setLast] = useState<CrateTab>("playlist");
   if (tab && tab !== last) setLast(tab);
+  // Opened again, it is a crate again, not one half put in order.
+  const [was, setWas] = useState(tab);
+  if (tab !== was) {
+    setWas(tab);
+    if (!was) setArranging(null);
+  }
   const shown = tab ?? last;
   if (!sheet) return null;
   const { ResponsivePanel, PanelViews } = sheet;
@@ -189,6 +199,7 @@ export function CratePanel(props: CratePanelProps) {
   const favIds = new Set(favorites.map((f) => f.id));
   const n = items.length;
   const queue: QueueInit = { source: "crate", label: name.toUpperCase(), items };
+  const arrange = shown === "playlist" && crate && n > 1 && arranging === crate.id;
 
   return (
     <ResponsivePanel
@@ -329,10 +340,19 @@ export function CratePanel(props: CratePanelProps) {
                     </div>
                   )}
                   <p className="mt-1 text-[14px] text-ink/70">
-                    {n} {n === 1 ? "record" : "records"}
+                    {arrange ? "The order they play in, and export in. Take one by its grip and move it." : `${n} ${n === 1 ? "record" : "records"}`}
                   </p>
                   <div className="mt-4 flex flex-wrap items-center gap-2">
-                    {n > 0 && (
+                    {arrange && (
+                      <button type="button" autoFocus onClick={() => {
+                          done.current = true;
+                          setArranging(null);
+                        }} className="play-key press-key flex h-11 items-center gap-2 px-5">
+                        <Check size={17} aria-hidden />
+                        <span className="key-legend">Done</span>
+                      </button>
+                    )}
+                    {n > 0 && !arrange && (
                       <>
                         <button
                           type="button"
@@ -351,6 +371,22 @@ export function CratePanel(props: CratePanelProps) {
                           <Upload size={16} className="text-aqua" aria-hidden />
                           <span className="key-legend">Export</span>
                         </button>
+                        {shown === "playlist" && crate && n > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setArranging(crate.id)}
+                            // Back where they were before they went to change it.
+                            ref={(key) => {
+                              if (key && done.current) key.focus();
+                              if (key) done.current = false;
+                            }}
+                            aria-label={`Change the order of ${crate.name}`}
+                            className="deck-key press-key flex h-11 items-center gap-2 px-4"
+                          >
+                            <ArrowUpDown size={16} className="text-rose" aria-hidden />
+                            <span className="key-legend">Arrange</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={props.onVideo}
@@ -394,7 +430,7 @@ export function CratePanel(props: CratePanelProps) {
                 </div>
               )}
 
-              {n > 1 && (
+              {n > 1 && !arrange && (
                 <CrateFlip
                   key={shown === "favorites" ? "favorites" : crate?.id}
                   items={items}
@@ -406,7 +442,9 @@ export function CratePanel(props: CratePanelProps) {
                 />
               )}
 
-              {n === 0 ? (
+              {arrange ? (
+                <Arrange key={crate.id} crateId={crate.id} items={items} queue={queue} />
+              ) : n === 0 ? (
                 <EmptyCrate tab={shown} suggestions={suggestions} />
               ) : (
                 <ul className="space-y-0.5 px-3.5 pb-6">

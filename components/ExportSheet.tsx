@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useIsPresent } from "motion/react";
-import { ChevronDown, ChevronRight, Copy, Download, Loader2, Share2 } from "lucide-react";
+import { ChevronRight, Copy, Download, Loader2, Share2 } from "lucide-react";
 import { PLATFORMS } from "./platforms";
 import { Segmented } from "./Segmented";
-import { ensureDspConfig, madePlaylist, prepareAppleMusic, providerConfigured, providerMissing, type ExportDepth } from "@/lib/dsp";
+import { ensureDspConfig, madePlaylist, prepareAppleMusic, providerConfigured, type ExportDepth } from "@/lib/dsp";
 import { emit, request } from "@/lib/events";
 import { copySongs, hasAlbums, saveSongs } from "@/lib/exportFiles";
 import type { Release } from "@/lib/types";
@@ -17,10 +17,8 @@ import type { Release } from "@/lib/types";
  * It only asks. The playlist itself is made by ExportCenter, on every page, so
  * closing this sheet doesn't stop one.
  *
- * Two audiences, kept apart. A listener needs to know, per service, whether
- * Pulsar can build the playlist on their account. The site owner needs to know
- * exactly which setting is missing for each service; that lives in a collapsed
- * section so it never reads as instructions to a listener.
+ * What a service still needs before it can be offered here is the site owner's
+ * business, and is on /admin (export/ServiceSetup).
  */
 
 interface Props {
@@ -29,45 +27,6 @@ interface Props {
   /** A playlist is on its way: the sheet's work is done. */
   onStarted?: () => void;
 }
-
-/** What each service needs before Pulsar can create playlists on it. */
-const SETUP: Record<string, { console: string; consoleLabel: string; steps: string[] }> = {
-  spotify: {
-    console: "https://developer.spotify.com/dashboard",
-    consoleLabel: "Spotify dashboard",
-    steps: [
-      "Create an app and set SPOTIFY_CLIENT_ID to its Client ID.",
-      "Add the redirect URI below, exactly. Tick “Web API” under APIs used.",
-      "Development mode allows up to 5 accounts (Users & Access), and the owner needs Premium.",
-    ],
-  },
-  youtube_music: {
-    console: "https://console.cloud.google.com/apis/credentials",
-    consoleLabel: "Google Cloud credentials",
-    steps: [
-      "Enable YouTube Data API v3. Create an OAuth client of type “Web application”.",
-      "Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, and add the redirect URI below.",
-      "Until Google verifies the app, add each account as a test user. The default quota covers roughly 65 tracks a day.",
-    ],
-  },
-  tidal: {
-    console: "https://developer.tidal.com/dashboard",
-    consoleLabel: "TIDAL developer portal",
-    steps: [
-      "Request Open API access and set TIDAL_CLIENT_ID.",
-      "Add the redirect URI below. Enable playlists.read, playlists.write, collection.read, user.read and search.read.",
-    ],
-  },
-  apple_music: {
-    console: "https://developer.apple.com/account/resources/authkeys/list",
-    consoleLabel: "Apple Developer keys",
-    steps: [
-      "Create a MusicKit key (paid Apple Developer membership).",
-      "Set APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY and APPLE_MUSIC_ENABLED=true.",
-      "Listeners need an Apple Music subscription and must allow the sign-in pop-up.",
-    ],
-  },
-};
 
 const DEPTH_KEY = "pulsar_export_depth";
 const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -127,7 +86,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
     try {
       request("pulsar-toast", await (kind === "csv" ? saveSongs(job) : copySongs(job)));
     } catch {
-      request("pulsar-toast", "That didn't work. Check your connection and try again.");
+      request("pulsar-toast", "That didn’t work. Check your connection and try again.");
     } finally {
       setFiling(null);
     }
@@ -138,7 +97,6 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
     msg: "",
   });
   const drawing = card.state === "busy";
-  const origin = typeof window !== "undefined" ? `${window.location.origin}/` : "/";
 
   // Closing the sheet cancels a card still drawing: otherwise the PNG lands,
   // or the share sheet pops up, a second after the listener dismissed it.
@@ -177,7 +135,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
         msg:
           err instanceof Error && err.name === "CardError"
             ? err.message
-            : "Couldn't make the card — check your connection and try again.",
+            : "Couldn’t make the card — check your connection and try again.",
       });
     }
   };
@@ -186,7 +144,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
     <div>
       <p className="font-wide text-[24px] font-light leading-tight tracking-[-0.035em] text-ink [overflow-wrap:anywhere]">{crateName}</p>
       <p className="mt-1 text-[15px] text-ink/75">
-        {count} {count === 1 ? "record" : "records"}
+        {count} {albums ? "record" : "song"}{count === 1 ? "" : "s"}
       </p>
 
       {albums && (
@@ -200,6 +158,7 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
               { id: "songs", label: "One song each" },
             ]}
           />
+          <p className="mt-2 text-[14px] text-ink/75">{depth === "albums" ? "Every song on every album." : "The first song on each album."}</p>
         </div>
       )}
 
@@ -296,66 +255,6 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
           . They put the songs on your account.
         </p>
       )}
-
-      {/* ── For the site owner ─────────────────────────────────────── */}
-      <details className="group mt-5 border-t border-white/10">
-        <summary className="flex cursor-pointer list-none items-center min-h-12 justify-between text-[14px] font-medium text-ink/80 hover:text-ink">
-          Set up services (site owner)
-          <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="space-y-3 pb-3">
-          <div>
-            <p className="text-[13px] text-ink/80">Redirect URI to register (trailing slash included):</p>
-            <button
-              onClick={() =>
-                void navigator.clipboard
-                  ?.writeText(origin)
-                  .then(() => request("pulsar-toast", "Address copied"))
-                  .catch(() => {})
-              }
-              className="mt-1 flex w-full items-center gap-2 overflow-hidden rounded-lg border border-white/[0.12] bg-white/[0.04] px-2.5 py-2 text-left hover:border-white/25"
-            >
-              <Copy size={11} className="flex-shrink-0 text-ink/80" />
-              <span className="truncate font-mono text-[13px] text-ink">{origin}</span>
-            </button>
-          </div>
-          {PLATFORMS.filter((p) => SETUP[p.key]).map((p) => {
-            const ready = providerConfigured(p.key);
-            const missing = providerMissing(p.key);
-            const setup = SETUP[p.key];
-            return (
-              <div key={p.key} className="border-t border-white/[0.06] pt-2.5">
-                <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-                  <span className={`h-1.5 w-1.5 rounded-full ${ready ? "bg-aqua" : "bg-rose"}`} />
-                  {p.label}
-                  <span className={`text-[13px] font-normal ${ready ? "text-aqua" : "text-ink/80"}`}>
-                    {ready ? "ready" : missing.length ? `missing ${missing.join(", ")}` : "not configured"}
-                  </span>
-                </p>
-                {!ready && (
-                  <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[13px] leading-relaxed text-ink/80">
-                    {setup.steps.map((s) => (
-                      <li key={s}>{s}</li>
-                    ))}
-                  </ol>
-                )}
-                <a
-                  href={setup.console}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-1 inline-block text-[13px] text-lilac underline decoration-dotted underline-offset-2"
-                >
-                  {setup.consoleLabel} ↗
-                </a>
-              </div>
-            );
-          })}
-          <p className="border-t border-white/[0.06] pt-2.5 text-[13px] leading-relaxed text-ink/70">
-            Vercel applies environment variable changes only to new deployments — redeploy after
-            setting them.
-          </p>
-        </div>
-      </details>
     </div>
   );
 }

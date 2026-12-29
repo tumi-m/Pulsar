@@ -199,7 +199,7 @@ function useService<T>(get: () => Promise<T>): [Load<T>, () => void] {
     get().then(
       (data) => live && setLoad({ state: "ready", data }),
       async (e) => {
-        const why = await services().then((m) => m.explain(e)).catch(() => ({ message: "That didn't load.", signIn: false }));
+        const why = await services().then((m) => m.explain(e)).catch(() => ({ message: "That didn’t load.", signIn: false }));
         if (live) setLoad({ state: "failed", ...why });
       }
     );

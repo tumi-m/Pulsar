@@ -116,7 +116,7 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
             <h1 className="hero-title" data-long={tape.title.length > 14 || undefined}>
               {tape.title}
             </h1>
-            <p className="mx-auto mt-4 max-w-[38ch] text-[17px] leading-relaxed text-cream/90 md:mx-0 md:text-[20px]">{tape.line}</p>
+            <p className="mx-auto mt-4 max-w-[38ch] text-balance text-[17px] leading-relaxed text-cream/90 md:mx-0 md:text-[20px]">{tape.line}</p>
             <div className="mt-7 flex items-center justify-center gap-2 md:justify-start md:gap-2.5">
               <button
                 type="button"

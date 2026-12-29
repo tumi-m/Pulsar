@@ -279,7 +279,7 @@ export function Visualizer({ release: opened, onClose, follow = false, autoFocus
         kind: "error",
         releaseId: id,
         message:
-          e?.name === "ClipRecorderError" ? e.message : "Couldn't load the recorder — check your connection and try again.",
+          e?.name === "ClipRecorderError" ? e.message : "Couldn’t load the recorder — check your connection and try again.",
       });
       playSfx("error");
     } finally {

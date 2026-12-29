@@ -51,7 +51,7 @@ export function HeroSection({ featured, around = [] }: { featured?: Release | nu
   usePlate(ref);
 
   return (
-    <section ref={ref} className="hero hero-home" aria-label="Today's record">
+    <section ref={ref} className="hero hero-home" aria-label="Today’s record">
       <h1 className="sr-only">Pulsar, music discovery</h1>
       <div className="hero-dusk" aria-hidden />
       {featured && (

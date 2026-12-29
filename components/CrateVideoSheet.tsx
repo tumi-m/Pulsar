@@ -193,7 +193,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
       const url = URL.createObjectURL(blob);
       const notes = [
         target.container === "webm" ? "Saved as WebM — this browser has no H.264 encoder." : null,
-        choice.droppedAudio ? "Saved without the soundtrack — this browser couldn't encode the audio." : null,
+        choice.droppedAudio ? "Saved without the soundtrack — this browser couldn’t encode the audio." : null,
       ].filter(Boolean);
       setPhase({ kind: "done", url, filename, size: blob.size, blob, note: notes.join(" ") || null });
       save(url, filename);
@@ -394,7 +394,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
           <p role="alert" className="rounded-xl border border-rose/40 bg-rose/10 px-3 py-2.5 text-[13px] leading-relaxed text-ink">
             {phase.kind === "failed"
               ? phase.message
-              : "This browser can't encode video (it has no WebCodecs). The preview still plays; to download, use recent Chrome, Edge or Firefox, or Safari 26."}
+              : "This browser can’t encode video (it has no WebCodecs). The preview still plays; to download, use recent Chrome, Edge or Firefox, or Safari 26."}
           </p>
         )}
         {phase.kind === "cancelled" && <p className="text-[13px] text-ink-400">Cancelled — nothing was saved.</p>}
@@ -404,7 +404,7 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
           {announcement}
         </p>
 
-        <p className="text-[13px] leading-relaxed text-ink-600">
+        <p className="text-[13px] leading-relaxed text-ink/70">
           Made on this device — the video isn&apos;t uploaded anywhere. Keep this sheet open while it renders.
         </p>
       </div>

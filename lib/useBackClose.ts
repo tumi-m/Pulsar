@@ -61,7 +61,13 @@ function install() {
   });
 }
 
-export function useBackClose(active: boolean, onClose: () => void) {
+/**
+ * `address`: where this overlay can be come back to. It is the page's own path
+ * with a question after it, so a reload or a copied address opens it again.
+ */
+export function useBackClose(active: boolean, onClose: () => void, address?: string) {
+  const entryRef = useRef<Entry | null>(null);
+  const addressRef = useRef(address);
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
@@ -73,8 +79,14 @@ export function useBackClose(active: boolean, onClose: () => void) {
 
     const entry: Entry = { id: ++nextId, close: () => closeRef.current(), popped: false };
     stack.push(entry);
+    entryRef.current = entry;
+    const at = addressRef.current;
+    // Come in by that address, the page under it is the page without it.
+    if (at && window.location.pathname + window.location.search === at) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
     // Marked with our id so we can tell our own entry from real navigation.
-    window.history.pushState({ pulsarOverlay: entry.id }, "");
+    window.history.pushState({ pulsarOverlay: entry.id }, "", at);
 
     return () => {
       const i = stack.indexOf(entry);
@@ -87,6 +99,14 @@ export function useBackClose(active: boolean, onClose: () => void) {
       }
     };
   }, [active]);
+
+  // Something else is in it now, in the same place in the history.
+  useEffect(() => {
+    if (addressRef.current === address) return;
+    addressRef.current = address;
+    const id = entryRef.current?.id;
+    if (address && id && window.history.state?.pulsarOverlay === id) window.history.replaceState({ pulsarOverlay: id }, "", address);
+  }, [address]);
 }
 
 /**

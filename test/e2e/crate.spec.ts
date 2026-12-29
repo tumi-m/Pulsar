@@ -40,5 +40,55 @@ for (const { name, viewport } of SIZES) {
       await expect(panel.getByRole("button", { name: "Boadicea Enya" })).toBeVisible();
       await expect(panel.getByRole("button", { name: "Export 1 to a playlist" })).toBeVisible();
     });
+
+    test("a crate can be put in another order, by its grips, by keyboard and in one press", async ({ page }) => {
+      await page.addInitScript(() => {
+        if (localStorage.getItem("pulsar_crates_v2")) return;
+        localStorage.setItem("pulsar_quiz_skipped", "1");
+        const r = (id: string, artist: string, title: string, release_date: string) => ({ id, artist, title, type: "album", release_date, tags: [] });
+        localStorage.setItem(
+          "pulsar_crates_v2",
+          JSON.stringify([
+            {
+              id: "default",
+              name: "Sunday",
+              releases: [r("a", "Portishead", "Dummy", "1994-08-22"), r("b", "The Beatles", "Abbey Road", "1969-09-26"), r("c", "Air", "Moon Safari", "1998-01-16"), r("d", "Sade", "Love Deluxe", "1992-10-26")],
+            },
+          ])
+        );
+      });
+      const order = () => page.evaluate(() => (JSON.parse(localStorage.getItem("pulsar_crates_v2")!)[0].releases as { id: string }[]).map((x) => x.id).join(""));
+      await page.goto("/");
+      await page.getByRole("button", { name: crateKey }).filter({ visible: true }).first().click();
+      const panel = page.getByRole("dialog", { name: "Your crate" });
+      await panel.getByRole("button", { name: "Change the order of Sunday" }).click();
+
+      const grip = panel.getByRole("button", { name: /^Move Dummy/ });
+      await grip.scrollIntoViewIfNeeded();
+      const from = (await grip.boundingBox())!;
+      const to = (await panel.getByRole("button", { name: /^Move Moon Safari/ }).boundingBox())!;
+      const x = from.x + from.width / 2;
+      await page.mouse.move(x, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x, to.y + to.height / 2 + 6, { steps: 14 });
+      await page.mouse.up();
+      await expect.poll(order).toBe("bcad");
+
+      // The focus stays with the record that is being moved.
+      await grip.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect.poll(order).toBe("bcda");
+      await expect(grip).toBeFocused();
+
+      await panel.getByRole("button", { name: "Oldest first" }).click();
+      await expect.poll(order).toBe("bdac");
+      await page.getByRole("button", { name: "Undo" }).click();
+      await expect.poll(order).toBe("bcda");
+
+      await panel.getByRole("button", { name: "Done" }).click();
+      await expect(panel.getByRole("button", { name: "Change the order of Sunday" })).toBeFocused();
+      await page.reload();
+      expect(await order()).toBe("bcda");
+    });
   });
 }

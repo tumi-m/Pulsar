@@ -8,6 +8,9 @@ import type { Release } from "./types";
  * in one field. Accents, case and apostrophes don't count (an iPhone types ’).
  */
 
+/** Anything with a name that can be looked for. */
+export type Named = Pick<Release, "artist" | "title"> & Partial<Pick<Release, "genre" | "label" | "release_date">>;
+
 /** Letters and digits only, as words. A$AP is asap and P!nk is pink: people type what they hear. */
 const plain = (s: string): string =>
   fold(s)
@@ -36,8 +39,8 @@ function whenOf(date: string | null | undefined): string[] {
 }
 
 // A record's words are worked out once, not on every key pressed.
-const hays = new WeakMap<Release, Hay>();
-function hayOf(r: Release): Hay {
+const hays = new WeakMap<Named, Hay>();
+function hayOf(r: Named): Hay {
   let hay = hays.get(r);
   if (!hay) {
     const artist = plain(r.artist);
@@ -66,7 +69,7 @@ function rank(hay: Hay, q: string, words: string[]): number | null {
 }
 
 /** The records that match, best first, in the order they came in between equals. */
-export function searchLocal(releases: readonly Release[], query: string): Release[] {
+export function searchLocal<T extends Named>(releases: readonly T[], query: string): T[] {
   const q = plain(query);
   if (!q) {
     // Signs only ("÷", "( )"): look for them as they are.
@@ -74,7 +77,7 @@ export function searchLocal(releases: readonly Release[], query: string): Releas
     return raw ? releases.filter((r) => `${r.artist} ${r.title}`.toLowerCase().includes(raw)) : [...releases];
   }
   const words = q.split(" ");
-  const tiers: Release[][] = [[], [], [], []];
+  const tiers: T[][] = [[], [], [], []];
   for (const r of releases) {
     const tier = rank(hayOf(r), q, words);
     if (tier !== null) tiers[tier].push(r);
@@ -110,13 +113,16 @@ function near(a: string, b: string, most: number): boolean {
  * in the longer words. "kendrik lamar", "pink floid", "rumors". Only the names
  * are looked at, since a genre a letter away is a different question.
  */
-export function searchNear(releases: readonly Release[], query: string): Release[] {
+export function searchNear<T extends Named>(releases: readonly T[], query: string): T[] {
   const words = plain(query).split(" ").filter(Boolean);
   if (!words.some(slack)) return [];
   return releases.filter((r) => {
     const hay = hayOf(r);
     const names = `${hay.artist} ${hay.title}`.split(" ").concat(hay.joined);
-    return words.every((w) => has(hay, w) || (slack(w) > 0 && names.some((n) => near(w, n, slack(w)))));
+    // With one good word to go by, a short one may be a slip too: "kanye wst".
+    const sure = words.some((w) => w.length > 3 && names.includes(w));
+    const most = (w: string) => slack(w) || (sure && w.length > 2 ? 1 : 0);
+    return words.every((w) => has(hay, w) || (most(w) > 0 && names.some((n) => near(w, n, most(w)))));
   });
 }
 

@@ -42,7 +42,8 @@
   overflow-wrap: anywhere;
 }
 .sleeve-artist {
-  top: 24.3cqw;
+  /* The type stops shrinking at 12px and the sleeve doesn't: clear of the picture either way. */
+  top: min(24.3cqw, 32cqw - 14px);
   overflow: hidden;
   font-size: max(12px, 4.3cqw);
   font-weight: 600;
@@ -51,7 +52,7 @@
   white-space: nowrap;
 }
 .sleeve[data-words="bottom"] .sleeve-title { top: auto; bottom: 5.2cqw; }
-.sleeve[data-words="bottom"] .sleeve-artist { top: 71cqw; }
+.sleeve[data-words="bottom"] .sleeve-artist { top: min(71cqw, 77cqw - 14px); }
 .sleeve[data-setting="narrow"] .sleeve-title {
   font-stretch: 66%;
   letter-spacing: -0.015em;
@@ -87,6 +88,9 @@
 /* As a thumbnail there is no room for words: the picture takes the whole
    sleeve, or the title's first letter does. */
 .sleeve-mark { display: none; }
+@container (max-width: 159px) {
+  .sleeve-artist { display: none; }
+}
 @container (max-width: 95px) {
   .sleeve-title, .sleeve-artist, .sleeve-poster { display: none; }
   .sleeve-art { transform: scale(1.48); transform-origin: 50% 100%; }

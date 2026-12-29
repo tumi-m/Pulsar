@@ -1,0 +1,43 @@
+/* ─── A crate being put in order (Arrange.tsx) ─── */
+.crate-move {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding-right: 2px;
+  border-radius: 18px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.crate-move::before {
+  content: "";
+  position: absolute;
+  inset: 1px 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: rgb(var(--deck-600-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-100-rgb) / 0.16), 0 18px 40px rgb(4 2 16 / 0.6);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.crate-move[data-held] { z-index: 2; }
+.crate-move[data-held]::before { opacity: 1; }
+.crate-grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  color: rgb(var(--ink-100-rgb) / 0.72);
+  touch-action: none;
+  cursor: grab;
+}
+[data-held] .crate-grip { color: rgb(var(--ink-100-rgb)); cursor: grabbing; }
+@media (hover: hover) {
+  .crate-move { cursor: grab; }
+  .crate-move[data-held] { cursor: grabbing; }
+  .crate-grip:hover { background: rgb(var(--ink-100-rgb) / 0.08); color: rgb(var(--ink-100-rgb)); }
+}

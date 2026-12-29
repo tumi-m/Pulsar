@@ -165,8 +165,8 @@ export function PairRow({
         <p className="truncate text-[16px] font-medium leading-snug text-ink">{release.title}</p>
         <p className="truncate text-[14px] text-ink/75">
           {release.artist}
-          {year ? <span className="text-ink-600"> · {year}</span> : null}
-          {isSubject ? <span className="text-ink-600"> · this track</span> : null}
+          {year ? <span className="text-ink/70"> · {year}</span> : null}
+          {isSubject ? <span className="text-ink/70"> · this track</span> : null}
         </p>
         {markText != null && (
           <button
@@ -701,7 +701,7 @@ function SampleCard({
             className={`deck-key press-key flex min-h-11 items-center gap-2 px-3.5 text-[14px] font-medium disabled:opacity-40 ${flash ? "!text-aqua" : ""}`}
             title={
               playing
-                ? "Mark the moment you're hearing right now"
+                ? "Mark the moment you’re hearing right now"
                 : "Play the track first, then mark the moment"
             }
           >
@@ -813,6 +813,7 @@ export function SamplePage({
   onClose,
   releases,
   onLookup,
+  addressed = false,
 }: {
   subject: SampleSubject | null;
   samples: SampleRef[];
@@ -820,6 +821,8 @@ export function SamplePage({
   releases?: Release[];
   /** When provided, related tracks navigate to that song's breakdown. */
   onLookup?: (artist: string, title: string) => void;
+  /** On /samples: the page's address says which song this is. */
+  addressed?: boolean;
 }) {
   const [graphOpen, setGraphOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -831,7 +834,8 @@ export function SamplePage({
   // it wasn't part of the overlay stack: Escape and Back skipped it and closed
   // the release panel underneath, focus stayed behind it, and the release
   // panel's Tab trap kept keyboard users out of it entirely.
-  useBackClose(Boolean(subject), onClose);
+  const link = subject ? `/samples?artist=${encodeURIComponent(subject.artist)}&title=${encodeURIComponent(subject.title)}` : "";
+  useBackClose(Boolean(subject), onClose, addressed ? link : undefined);
   const dialogRef = useDialog<HTMLDivElement>(Boolean(subject), { modal: true });
   const reduced = useReducedMotion();
 
@@ -958,8 +962,7 @@ export function SamplePage({
         <button
           type="button"
           onClick={() => {
-            const url = `${window.location.origin}/samples?artist=${encodeURIComponent(subject.artist)}&title=${encodeURIComponent(subject.title)}`;
-            navigator.clipboard?.writeText(url).then(() => {
+            navigator.clipboard?.writeText(window.location.origin + link).then(() => {
               setCopied(true);
               setTimeout(() => setCopied(false), 1600);
             }).catch(() => {});
@@ -998,7 +1001,7 @@ export function SamplePage({
         </div>
 
         {section("What it samples", contains, "c", 0)}
-        {section("Where it's sampled", sampledIn, "s", contains.length)}
+        {section("Where it’s sampled", sampledIn, "s", contains.length)}
         {section("Covers", covers, "cv", contains.length + sampledIn.length)}
         {section("Covered by", coveredBy, "cb", contains.length + sampledIn.length + covers.length)}
         {section(

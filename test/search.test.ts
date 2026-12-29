@@ -65,6 +65,9 @@ describe("finding a record by typing", () => {
     expect(close("fleetwod mac rumors")).toEqual(["Fleetwood Mac"]);
     expect(close("lamra")).toEqual(["Kendrick Lamar"]);
     expect(close("wutnag")).toEqual([]);
+    // A short word is only forgiven beside one that is right.
+    expect(close("lamar dman")).toEqual(["Kendrick Lamar"]);
+    expect(close("dman")).toEqual([]);
     for (const q of ["sade", "pinc", "÷", ""]) expect(close(q), q).toEqual([]);
   });
   it("says when what it found is only close, and shows a record once", () => {

@@ -49,7 +49,7 @@ export function useSampleLookup(onOpen?: () => void) {
       if (mine !== turn.current) return; // another song, or gone
       const samples = Array.isArray(data.samples) ? data.samples : [];
       if (!known.length && samples.length) open(samples);
-      // Only into a breakdown that is still open: closing it is an answer too.
+      // Only into the breakdown it was asked for.
       else if (samples.length > known.length) setViewing((v) => (v?.subject === subject ? { subject, samples } : v));
       else if (!samples.length && !known.length) setMiss({ artist, title, why: data.whole === false ? "lost" : "none" });
     } catch {
@@ -59,7 +59,12 @@ export function useSampleLookup(onOpen?: () => void) {
     }
   }, []);
 
-  const close = useCallback(() => setViewing(null), []);
+  // Closed: whatever was still being asked isn't wanted any more, or said to be on its way.
+  const close = useCallback(() => {
+    turn.current++;
+    setLooking(null);
+    setViewing(null);
+  }, []);
   const forgetMiss = useCallback(() => setMiss(null), []);
   const isLooking = (artist: string, title: string) => looking?.artist === artist && looking.title === title;
   return { viewing, looking, miss, lookup, close, forgetMiss, isLooking };

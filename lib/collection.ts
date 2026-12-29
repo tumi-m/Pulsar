@@ -265,6 +265,21 @@ export function removeFromCrate(crateId: string, releaseId: string): Undo {
   };
 }
 
+/** Put a crate in this order. Anything in it that isn't named goes last, as it was. The answer puts the old order back. */
+export function arrangeCrate(crateId: string, ids: readonly string[]): Undo {
+  const crates = readCrates();
+  const crate = crates.find((c) => c.id === crateId);
+  if (!crate) return () => {};
+  const before = crate.releases.map((r) => r.id);
+  const place = new Map(ids.map((id, i) => [id, i]));
+  const at = (id: string) => place.get(id) ?? ids.length;
+  const releases = [...crate.releases].sort((a, b) => at(a.id) - at(b.id));
+  if (releases.every((r, i) => r.id === before[i])) return () => {};
+  crate.releases = releases;
+  writeCrates(crates);
+  return () => void arrangeCrate(crateId, before);
+}
+
 // ── Backward-compatible playlist shims ───────────────────────────
 /** All releases across every crate (deduped) — used by the recommender. */
 export function getPlaylist(): Release[] {

@@ -213,14 +213,14 @@ function describePlayFailure(audio: HTMLAudioElement, err: unknown): string {
     case 2:
       return "Network error loading the preview";
     case 3:
-      return "This preview couldn't be decoded";
+      return "This preview couldn’t be decoded";
     case 4:
       return "Preview unavailable from the source";
   }
   if (name === "NotAllowedError") return "Your browser blocked audio — tap play again";
   if (name === "NotSupportedError") return "Preview format not supported here";
   if (name === "AbortError") return "Playback interrupted — tap play to retry";
-  if (!audio.currentSrc && !audio.getAttribute("src")) return "Preview didn't load — tap play to retry";
+  if (!audio.currentSrc && !audio.getAttribute("src")) return "Preview didn’t load — tap play to retry";
   return name ? `Playback failed (${name})` : "Playback failed — tap play to retry";
 }
 
@@ -1066,7 +1066,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
           let late: ReturnType<typeof setTimeout> | undefined;
           const found = await Promise.race([
             engine.start(release, at, ctl.signal),
-            new Promise<never>((_, no) => (late = setTimeout(() => no(new Error("The service didn't answer.")), WAIT.lookup))),
+            new Promise<never>((_, no) => (late = setTimeout(() => no(new Error("The service didn’t answer.")), WAIT.lookup))),
           ]).finally(() => clearTimeout(late));
           if (!live()) return;
           if (!found) {

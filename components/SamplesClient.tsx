@@ -10,6 +10,7 @@ import { SourceRow } from "./SourceRow";
 import { usePlate } from "@/lib/usePlate";
 import { useSampleLookup } from "@/lib/useSampleLookup";
 import { useOwnWords } from "@/lib/useOwnWords";
+import { searchLocal, searchNear } from "@/lib/search";
 import { useSongSearch } from "@/lib/useSongSearch";
 import { mostSampledSources, catalogSamplers } from "@/lib/samples-catalog";
 import { catalogSongs, mostSampledArtists, sourceDecades, type SongKey } from "@/lib/samples-graph";
@@ -63,23 +64,23 @@ export function SamplesClient({
   const suggest = useMemo(() => {
     const seen = new Set<string>();
     const key = (a: string, t: string) => `${a.toLowerCase()}::${t.toLowerCase()}`;
-    const all: (Release | (SongKey & { artwork_url?: string }))[] = [];
+    // Looked through by name alone: "soul" here is a title, not every soul record.
+    const all: { artist: string; title: string; it: Release | SongKey }[] = [];
     for (const r of releases) {
       if (seen.has(key(r.artist, r.title))) continue;
       seen.add(key(r.artist, r.title));
-      all.push(r);
+      all.push({ artist: r.artist, title: r.title, it: r });
     }
     for (const s of songs) {
       if (seen.has(key(s.artist, s.title))) continue;
       seen.add(key(s.artist, s.title));
-      all.push(s);
+      all.push({ artist: s.artist, title: s.title, it: s });
     }
     return (q: string) => {
-      const t = q.trim().toLowerCase();
-      if (t.length < 2) return [] as (Release | SongKey)[];
-      return all
-        .filter((s) => s.artist.toLowerCase().includes(t) || s.title.toLowerCase().includes(t))
-        .slice(0, 8);
+      if (q.trim().length < 2) return [] as (Release | SongKey)[];
+      // As the wall's search does it: "jay z", "asap", and a slip or two forgiven.
+      const hits = searchLocal(all, q);
+      return (hits.length ? hits : searchNear(all, q)).slice(0, 8).map((s) => s.it);
     };
   }, [releases, songs]);
 
@@ -235,6 +236,7 @@ export function SamplesClient({
             samples={viewing.samples}
             releases={releases}
             onClose={close}
+            addressed
             onLookup={(artist, title) => lookup(artist, title)}
           />
         )}
