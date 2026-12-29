@@ -85,6 +85,10 @@ async function oldRecord() {
   const res0 = await fetch(`${SITE}/api/search?q=love`, { signal: AbortSignal.timeout(20_000) });
   const { releases = [] } = await res0.json();
   const oldest = releases.filter((r) => /^[0-9a-f]{8}-/.test(r.id)).at(-1);
+  // What is on the wall, by whose id it has.
+  const home = await fetch(SITE, { signal: AbortSignal.timeout(30_000) }).then((r) => r.text());
+  const kinds = [...home.matchAll(/\\"id\\":\\"([^"\\]+)\\",\\"artist/g)].map(([, id]) => (/^feed-/.test(id) ? "from the feed" : /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(id) ? "from the archive" : "the shop's own"));
+  console.log(`On the wall: ${[...new Set(kinds)].map((k) => `${kinds.filter((x) => x === k).length} ${k}`).join(", ") || "nothing"}; ${Math.round(home.length / 1024)} kB.`);
   console.log(`The archive, as the site sees it: ${health.status}, ${health.releaseCount ?? "no"} records${health.note ? `, “${String(health.note).slice(0, 160)}”` : ""}. The search answered ${res0.status}, with ${releases.length}.`);
   if (!oldest) {
     // The site is made to do without an archive, so this isn't its fault. It is worth saying every time.
