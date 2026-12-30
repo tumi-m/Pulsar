@@ -9,6 +9,7 @@
  *   npm run known             the known answers (test/known/list.ts); "1/3" for a third of them
  *   npm run known -- shop     every record in the shop: when it came out, says who
  *   npm run known -- samples  every hand-checked sample: does MusicBrainz know it
+ *   npm run known -- songs    every known song: which records MusicBrainz has it on
  *   npm run known -- --keep <log> <file>   the lines of a log, for test/known
  */
 
@@ -18,7 +19,7 @@ import { CATALOG } from "../lib/catalog";
 import { creditName, musicbrainz, quoted } from "../lib/musicbrainz";
 import { SAMPLE_CATALOG } from "../lib/samples-catalog";
 import { sameArtist, sameSong } from "../lib/samples-match";
-import { KNOWN as ALL } from "../test/known/list";
+import { KNOWN as ALL, SONGS } from "../test/known/list";
 
 const MARK = "KNOWN ";
 type Row = Record<string, unknown>;
@@ -119,6 +120,26 @@ async function samples() {
   }
 }
 
+async function songs() {
+  for (const { artist, title } of SONGS) {
+    const got = await musicbrainz<Row>(`recording/?query=${encodeURIComponent(`artist:${quoted(artist)} AND recording:${quoted(title)}`)}&fmt=json&limit=100`, until).catch(() => null);
+    say(
+      `mb song ${artist} | ${title}`,
+      Array.isArray(got?.recordings)
+        ? (got.recordings as Row[]).map((r) => ({
+            ...few([r], ["title", "first-release-date", "video"])![0],
+            artist: creditName(r["artist-credit"]),
+            on: ((r.releases ?? []) as Row[]).map((x) => {
+              const g = (x["release-group"] ?? {}) as Row;
+              // A tuple, for there are thousands: the group, its name, its kinds, whose, when, how many songs, official or not.
+              return [g.id, g.title ?? x.title, g["primary-type"] ?? "", ((g["secondary-types"] ?? []) as string[]).join("+"), creditName(x["artist-credit"]) ?? "", x.date ?? "", x["track-count"] ?? 0, x.status ?? ""];
+            }),
+          }))
+        : null
+    );
+  }
+}
+
 /** The lines of a log, squeezed, for the tests to read. */
 function keep(log: string, file: string) {
   const all: Record<string, unknown> = {};
@@ -134,4 +155,4 @@ function keep(log: string, file: string) {
 
 const [what = "", log, file] = process.argv.slice(2);
 if (what === "--keep") keep(log, file);
-else void ({ shop, samples }[what] ?? (() => known(what || undefined)))().then(() => process.exit(0));
+else void ({ shop, samples, songs }[what] ?? (() => known(what || undefined)))().then(() => process.exit(0));
