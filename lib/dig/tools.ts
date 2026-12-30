@@ -2,6 +2,7 @@ import type { TalkTool } from "../ai/converse";
 import type { ToolParse } from "../ai/ollama";
 import { namedRecord } from "../clips/feed";
 import { printed } from "../liner/book";
+import { EDITION, pick } from "../identity";
 import { discography } from "../lookup/artist";
 import { tracklist } from "../lookup/album";
 import { articleOn } from "../lookup/article";
@@ -213,7 +214,9 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void, deep = f
           names.map(async ({ artist, title }) => {
             const has = numbers.of(artist, title);
             if (has !== undefined) return void found.push(`${has}|${artist}|${title}`);
-            const r = (await searchReleases(`${artist} ${title}`, 3).catch(() => []))[0] ?? (await namedOutside(artist, title, names.length <= 6).catch(() => undefined));
+            // The archive answers with whatever has the words in it, and that may be another record of theirs.
+            const ours = pick(await searchReleases(`${artist} ${title}`, 10).catch(() => []), { artist, title }, (x) => x, EDITION);
+            const r = ours ?? (await namedOutside(artist, title, names.length <= 6).catch(() => undefined));
             if (r === undefined) unasked.push(`${title} by ${artist}`);
             else if (r) found.push(row(numbers.add(r), r));
             else lost.push(`${title} by ${artist}`);
@@ -278,7 +281,8 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void, deep = f
         return artist && title ? ok({ artist, title, song: obj(v).song === true }) : no("artist and title are needed.");
       },
       run: async ({ artist, title, song }) => {
-        const [article, sleeve] = await Promise.all([articleOn({ artist, title, song }).catch(() => null), song ? null : printed(artist, title).catch(() => null)]);
+        const [article, sleeve] = await Promise.all([articleOn({ artist, title, song }).catch(() => undefined), song ? null : printed(artist, title).catch(() => null)]);
+        if (article === undefined && !sleeve) return { error: "The encyclopedia didn't answer. Say only what you are sure of, and that you couldn't look it up." };
         if (!article && !sleeve) return { found: 0, note: "Nothing was found to read. Say only what you are sure of." };
         return { found: 1, ...(sleeve ? { liner_notes: sleeve.paragraphs.join("\n") } : {}), ...(article ? { article: article.text.slice(0, READ) } : {}) };
       },

@@ -46,13 +46,17 @@ async function fromITunes(artist: string, title: string): Promise<AlbumResult | 
     { signal: AbortSignal.timeout(8000), next: { revalidate: 86400 } }
   );
   const lookup = await answerOf<{
-    results?: { wrapperType?: string; kind?: string; trackNumber?: number; trackName?: string; trackTimeMillis?: number; previewUrl?: string }[];
+    results?: { wrapperType?: string; kind?: string; discNumber?: number; trackCount?: number; trackNumber?: number; trackName?: string; trackTimeMillis?: number; previewUrl?: string }[];
   }>(lookupRes);
   const items = lookup.results ?? [];
-  const tracks = items
-    .filter((i) => i.wrapperType === "track" && i.kind === "song" && i.trackName)
+  const songs = items.filter((i) => i.wrapperType === "track" && i.kind === "song" && i.trackName);
+  // Every disc counts from one. Sorted by that alone, a double album was two albums shuffled.
+  const sides = new Map<number, number>();
+  for (const i of songs) sides.set(i.discNumber ?? 1, Math.max(sides.get(i.discNumber ?? 1) ?? 0, i.trackCount ?? 0, i.trackNumber ?? 0));
+  const before = (disc: number) => [...sides].reduce((n, [d, count]) => (d < disc ? n + count : n), 0);
+  const tracks = songs
     .map((i) => ({
-      number: i.trackNumber ?? 0,
+      number: before(i.discNumber ?? 1) + (i.trackNumber ?? 0),
       title: i.trackName!,
       durationMs: i.trackTimeMillis ?? 0,
       previewUrl: i.previewUrl ? proxied(i.previewUrl) : null,
@@ -83,7 +87,7 @@ async function fromDeezer(artist: string, title: string): Promise<AlbumResult | 
     }),
     firstOut({ artist, title }),
   ]);
-  const alb = await answerOf<{ release_date?: string; tracks?: { data?: { track_position?: number; title?: string; duration?: number; preview?: string }[] } }>(albRes);
+  const alb = await answerOf<{ release_date?: string; tracks?: { data?: { title?: string; duration?: number; preview?: string }[] } }>(albRes);
   const releaseDate: string | null = first.date
     ? first.date
     : !first.sure
@@ -93,7 +97,8 @@ async function fromDeezer(artist: string, title: string): Promise<AlbumResult | 
       : null;
   const listed = alb.tracks?.data ?? [];
   const tracks: Track[] = listed.map((t, i) => ({
-    number: t.track_position ?? i + 1,
+    // In the order it gives them, which is the record's: its positions begin again on every disc.
+    number: i + 1,
     title: t.title ?? "",
     durationMs: (t.duration ?? 0) * 1000,
     previewUrl: t.preview ? proxied(t.preview) : null,

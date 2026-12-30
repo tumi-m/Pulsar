@@ -6,7 +6,7 @@ import type { LinerEvent, LinerNotes } from "@/lib/liner/types";
 import { printed } from "@/lib/liner/book";
 import { plainBack } from "@/lib/liner/plain";
 import { NotWritten, theRecord, writeLiner } from "@/lib/liner/write";
-import { recordKey } from "@/lib/match";
+import { recordKey } from "@/lib/identity";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -26,8 +26,18 @@ const PER_HOUR = 12;
 const PLAIN_PER_HOUR = 60;
 const PULSE_MS = 8_000;
 /** Goes up when the writing changes enough to be done again. */
-const EDITION = "6";
+const EDITION = "7";
 const KEEP_S = 180 * 86_400;
+/** One written while somebody who should have been asked wasn't answering: long enough to be read twice. */
+const FOR_NOW_MS = 20 * 60_000;
+const MOST_FOR_NOW = 200;
+const forNow = new Map<string, { notes: LinerNotes; until: number }>();
+/** Thrown past the cache, which keeps whatever it is given. */
+class ForNow extends Error {
+  constructor(readonly notes: LinerNotes) {
+    super("for now");
+  }
+}
 
 type Writing = { done: Promise<LinerNotes | null>; heard: Set<(text: string) => void>; last: string };
 /** Being written now, by record: whoever asks second listens in. */
@@ -49,6 +59,8 @@ function notesFor(artist: string, title: string, may: () => boolean, tell: (text
     now.heard.add(tell);
     return now.done;
   }
+  const had = forNow.get(key);
+  if (had && had.until > Date.now()) return Promise.resolve(had.notes);
   const w: Writing = { done: Promise.resolve(null), heard: new Set([tell]), last: "" };
   const say = (text: string) => {
     w.last = text;
@@ -60,11 +72,21 @@ function notesFor(artist: string, title: string, may: () => boolean, tell: (text
       const record = await theRecord(artist, title);
       if (!record) throw new NotWritten("unknown");
       // Not given up when the reader leaves: it is paid for, and the next one gets it.
-      return writeLiner(record, say);
+      const notes = await writeLiner(record, say);
+      if (notes?.partial) throw new ForNow(notes);
+      return notes;
     },
     ["liner", EDITION, key],
     { revalidate: KEEP_S }
-  )().finally(() => writing.delete(key));
+  )()
+    .catch((err: unknown) => {
+      if (!(err instanceof ForNow)) throw err;
+      forNow.delete(key);
+      forNow.set(key, { notes: err.notes, until: Date.now() + FOR_NOW_MS });
+      if (forNow.size > MOST_FOR_NOW) forNow.delete(forNow.keys().next().value!);
+      return err.notes;
+    })
+    .finally(() => writing.delete(key));
   writing.set(key, w);
   return w.done;
 }

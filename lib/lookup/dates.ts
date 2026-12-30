@@ -75,14 +75,20 @@ export async function firstOut(r: Named): Promise<{ date: string | null; sure: b
   return { date, sure };
 }
 
+export interface Days {
+  day: (r: Named) => string | null;
+  /** When false, no day means that nobody could be asked, and the edition's own isn't to be believed. */
+  sure: boolean;
+}
+
 /** The same for everything an artist has made, in two questions. */
-export async function daysBy(artist: string): Promise<(r: Named) => string | null> {
-  const [shop, book] = await Promise.all([apple(artist, "&attribute=artistTerm&limit=200").catch(() => []), groups(`artist:${quoted(artist)}`, 100).catch(() => [])]);
-  return (r) => dayOf(r, shop) ?? dayOf(r, book);
+export async function daysBy(artist: string): Promise<Days> {
+  const [shop, book] = await Promise.all([apple(artist, "&attribute=artistTerm&limit=200").catch(() => null), groups(`artist:${quoted(artist)}`, 100).catch(() => null)]);
+  return { day: (r) => dayOf(r, shop ?? []) ?? dayOf(r, book ?? []), sure: Boolean(shop && book) };
 }
 
 /** The same for whatever a few words find, in one. */
-export async function daysFor(words: string): Promise<(r: Named) => string | null> {
-  const shop = await apple(words, "&limit=50").catch(() => []);
-  return (r) => dayOf(r, shop);
+export async function daysFor(words: string): Promise<Days> {
+  const shop = await apple(words, "&limit=50").catch(() => null);
+  return { day: (r) => dayOf(r, shop ?? []), sure: Boolean(shop) };
 }

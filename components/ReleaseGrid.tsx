@@ -12,7 +12,7 @@ import { SearchBar } from "./SearchBar";
 import { Segmented } from "./Segmented";
 import { FloatingDock } from "./FloatingDock";
 import { usePlayerActions, type QueueInit } from "./player/PlayerProvider";
-import { recordKey } from "@/lib/match";
+import { recordKey } from "@/lib/identity";
 import { findRecords, searchLocal } from "@/lib/search";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
 import { useFound } from "@/lib/useFound";

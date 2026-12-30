@@ -1,4 +1,4 @@
-import { artistFit, CLOSE, COMPANY, EDITION, IMITATION, isOther, titleFit, titleRank, VERSION } from "./identity";
+import { artistFit, CLOSE, COMPANY, EDITION, IMITATION, isOther, SAME, titleFit, titleRank, VERSION } from "./identity";
 
 /**
  * Matching rules for resolving a 30-second preview to the right record.
@@ -29,8 +29,9 @@ export const isCompilation = (artist: string): boolean =>
  * The candidate that is most surely the record, and how sure that is (lib/identity):
  * its own album by name, with a song that is as it is on the record, then the
  * song by name wherever it is. With somebody else in the credit it is never quite
- * sure: "Calm Down" with Selena Gomez is the remix. A live take or a remix is only for when there is
- * nothing else. Null when none of them is it.
+ * sure: "Calm Down" with Selena Gomez is the remix. A live take or a remix of the
+ * song isn't the song, however little else there is: 231 records everybody knows
+ * never needed one (test/known). Null when none of them is it.
  */
 export function pickPreview<T>(
   candidates: readonly T[],
@@ -48,12 +49,13 @@ export function pickPreview<T>(
     const track = anyone ? 0 : titleFit(want.title, got.track);
     const who = anyone ? 3 : artistFit(want.artist, got.artist);
     const fits = Math.max(album, track);
-    if (!who || fits < (anyone || who === 1 ? EDITION : VERSION)) continue;
-    if (!anyone && IMITATION.test(`${got.artist} ${got.track}`) && !IMITATION.test(`${want.artist} ${want.title}`)) continue;
     // "Creep (Acoustic)" is no more Creep for being on the Creep EP.
-    const other = isOther(got.track) && !isOther(want.title);
-    const score = (other ? VERSION : titleRank(want.title, got.album) * 1.1 + track) - COMPANY[who];
-    if (score > top) [best, top] = [{ hit: c, sure: other ? VERSION : Math.min(fits, who < 3 ? CLOSE : fits) }, score];
+    if (!who || track === VERSION || fits < (anyone || who === 1 ? EDITION : CLOSE)) continue;
+    if (!anyone && IMITATION.test(`${got.artist} ${got.track}`) && !IMITATION.test(`${want.artist} ${want.title}`)) continue;
+    // The live song at the end of a reissue is on the record, and the last of it to play.
+    const extra = isOther(got.track) && !isOther(want.title);
+    const score = titleRank(want.title, got.album) * 1.1 + track - COMPANY[who] - (extra ? SAME : 0);
+    if (score > top) [best, top] = [{ hit: c, sure: Math.min(fits, who < 3 ? CLOSE : fits) }, score];
   }
   return best;
 }

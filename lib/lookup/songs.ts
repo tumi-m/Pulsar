@@ -1,5 +1,5 @@
-import { IMITATION } from "../identity";
-import { nameKey, normaliseTitle } from "../match";
+import { IMITATION, titleKey } from "../identity";
+import { nameKey } from "../match";
 import { answerOf, eitherOf } from "./either";
 
 /**
@@ -29,7 +29,7 @@ export function tidy(found: readonly (FoundSong & { album?: string })[], limit =
     if (!s.artist || !s.title || IMITATION.test(`${s.artist} ${s.title} ${album ?? ""}`)) continue;
     const title = songTitle(s.title);
     // "Kanye West, JAY-Z & Rihanna" and "Kanye West" are one song between them.
-    const key = `${nameKey(s.artist.split(/,|&|\bfeat\b|\bft\b/i)[0])}::${nameKey(normaliseTitle(title)) || nameKey(title)}`;
+    const key = `${nameKey(s.artist.split(/,|&|\bfeat\b|\bft\b/i)[0])}::${titleKey(title)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ ...s, title });

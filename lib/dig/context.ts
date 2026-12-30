@@ -1,5 +1,5 @@
 import { getCrates, getFavorites } from "../collection";
-import { recordKey } from "../match";
+import { recordKey } from "../identity";
 import { buildTaste } from "../quests/client";
 import { buildList, parse, type Parsed } from "../selector";
 import type { Release } from "../types";

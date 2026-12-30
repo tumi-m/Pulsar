@@ -1,7 +1,7 @@
 import { finder } from "../dig/context";
 import { slim } from "../dig/talk";
 import { on } from "../events";
-import { recordKey } from "../match";
+import { recordKey } from "../identity";
 import { isOffline, within } from "../net";
 import { buildTaste } from "../quests/client";
 import type { Release } from "../types";

@@ -4,7 +4,7 @@ import { CATALOG } from "../catalog";
 import { line } from "../dig/ask";
 import { theShop } from "../dig/shop";
 import { songOn, songOutside } from "../lookup/records";
-import { nameKey, recordKey } from "../match";
+import { recordKey, titleKey } from "../identity";
 import { shelfFor } from "../shelf-near";
 import type { Release } from "../types";
 import { HANDFUL, type StationAsk, type StationReply, type StationSong } from "./types";
@@ -126,7 +126,7 @@ async function find(p: Pick): Promise<StationSong | null> {
   if (record && recordKey(record.artist, record.title) === recordKey(p.artist, title)) {
     // A single is a song. An album is a shelf of them, and a station plays one.
     const best = record.type === "single" ? null : await songOn(record).catch(() => null);
-    if (!best || nameKey(best) === nameKey(record.title)) return { release: record, ...why };
+    if (!best || titleKey(best) === titleKey(record.title)) return { release: record, ...why };
     title = best;
   }
   const song = await songOutside(p.artist, title).catch(() => null);

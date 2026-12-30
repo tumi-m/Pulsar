@@ -1,3 +1,4 @@
+import { titleKey } from "../identity";
 import { nameKey } from "../match";
 import { sameArtist } from "../samples-match";
 import { stableId, type Found } from "../release-id";
@@ -100,6 +101,8 @@ export interface Discography {
   artist: string | null;
   /** Newest first. */
   releases: Release[];
+  /** When false, some have no year because nobody who knows was answering. */
+  sure: boolean;
   /** Who their listeners also play. Only when asked for. */
   near?: string[];
 }
@@ -109,30 +112,33 @@ export async function discography(name: string, withNear = false): Promise<Disco
   const search = (await deezer(`https://api.deezer.com/search/artist?q=${encodeURIComponent(name)}&limit=10`)) as { data?: DeezerArtist[] } | null;
   if (!search?.data) return null;
   const artist = pickArtist(search.data, name);
-  if (!artist) return { artist: null, releases: [] };
+  if (!artist) return { artist: null, releases: [], sure: true };
   const by = artist.name!;
-  const [albums, related, first] = (await Promise.all([
+  const [albums, related, days] = (await Promise.all([
     deezer(`https://api.deezer.com/artist/${artist.id}/albums?limit=100`),
     withNear ? deezer(`https://api.deezer.com/artist/${artist.id}/related?limit=12`) : null,
     daysBy(by),
   ])) as [{ data?: DeezerAlbum[] } | null, { data?: DeezerArtist[] } | null, Awaited<ReturnType<typeof daysBy>>];
   if (!albums?.data) return null;
 
-  const seen = new Set<string>();
-  const releases: Release[] = [];
+  const named = new Map<string, Release>();
+  let sure = true;
   for (const a of albums.data) {
     const title = a.title?.trim();
     const art = a.cover_xl ?? a.cover_big;
     if (!title || !art) continue;
-    const key = nameKey(title);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const key = titleKey(title);
     const type: ReleaseType =
       a.record_type === "single" ? "single" : a.record_type === "ep" ? "ep" : "album";
-    const date = first({ artist: by, title }) ?? (a.release_date && /^\d{4}-\d{2}-\d{2}$/.test(a.release_date) ? a.release_date : "");
-    releases.push(asRelease({ artist: by, title, type, cover: art, date, ...(a.id ? { found: `deezer-${a.id}` } : {}) }));
+    // One of each, and the album rather than the single it is named after.
+    const has = named.get(key);
+    if (has && (has.type !== "single" || type === "single")) continue;
+    const first = days.day({ artist: by, title });
+    if (!first && !days.sure) sure = false;
+    const date = first ?? (days.sure ? a.release_date : null);
+    named.set(key, asRelease({ artist: by, title, type, cover: art, date, ...(a.id ? { found: `deezer-${a.id}` } : {}) }));
   }
   // newest first
-  releases.sort((a, b) => (a.release_date < b.release_date ? 1 : -1));
-  return { artist: by, releases, ...(withNear ? { near: (related?.data ?? []).flatMap((a) => (a.name ? [a.name] : [])) } : {}) };
+  const releases = [...named.values()].sort((a, b) => b.release_date.localeCompare(a.release_date));
+  return { artist: by, releases, sure, ...(withNear ? { near: (related?.data ?? []).flatMap((a) => (a.name ? [a.name] : [])) } : {}) };
 }

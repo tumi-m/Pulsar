@@ -1,7 +1,7 @@
 import { creditName, musicbrainz, quoted } from "../musicbrainz";
 import type { RelationRole, SampleRef } from "../sample-ref";
 import { knownSamples } from "../samples-known";
-import { CLOSE, titleFit } from "../identity";
+import { CLOSE, isOther, titleFit, titleKey, VERSION } from "../identity";
 import { lookupKey, sameArtist, sameRecord, sameSong, sameTaker } from "../samples-match";
 import { lookupTiming } from "../samples-media";
 
@@ -114,11 +114,11 @@ export async function sampleLinksOf(songs: readonly { artist: string; title: str
   // The search's own order is no use: it goes by the words, and they all have
   // the same words. By its first five, "Never Let Me Down" samples nothing. The
   // recording on the most releases is the one people have written about. It has
-  // to BE the song, all the same.
+  // to BE the song, all the same: a remix is built from something else.
   const turns = rest.map((r) => ({
     ...r,
     ids: recordings
-      .filter((x) => sameSong(x.title ?? "", r.song.title) && sameArtist(creditName(x["artist-credit"]) ?? "", r.song.artist))
+      .filter((x) => sameSong(x.title ?? "", r.song.title) && titleFit(r.song.title, x.title ?? "") !== VERSION && sameArtist(creditName(x["artist-credit"]) ?? "", r.song.artist))
       .sort((a, b) => (b.releases?.length ?? 0) - (a.releases?.length ?? 0))
       .slice(0, each)
       .map((x) => x.id as string),
@@ -187,10 +187,11 @@ export async function albumLinks(artist: string, album: string): Promise<{ track
   const tracks = new Map<string, TrackLinks & { seen: Set<string> }>();
   for (const recording of editions.flatMap((e: any) => (e.media ?? []).flatMap((m: any) => (m.tracks ?? []).map((t: any) => t.recording)))) {
     if (!recording?.title) continue;
-    const key = lookupKey(artist, recording.title);
+    const key = titleKey(recording.title);
     let track = tracks.get(key);
     if (!track) {
-      const known = knownSamples(artist, recording.title);
+      // The book is about the songs, and not about the remixes at the end of a reissue.
+      const known = isOther(recording.title) ? [] : knownSamples(artist, recording.title);
       track = { title: recording.title, samples: known, seen: new Set(known.map((h) => keyOf(h.role, h.artist, h.title))) };
       tracks.set(key, track);
     }

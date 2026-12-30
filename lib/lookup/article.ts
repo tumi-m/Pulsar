@@ -1,5 +1,7 @@
-import { CLOSE, titleFit } from "../identity";
+import { artistFit, CLOSE, titleFit } from "../identity";
 import { fold } from "../match";
+import { Unanswered } from "../musicbrainz";
+import { songTitle } from "./songs";
 
 /**
  * What the encyclopedia has on a record: its Wikipedia article, as plain text.
@@ -30,27 +32,33 @@ const LONGEST = 15_000;
 /** Lists, sales and footnotes: nothing anybody reads a sleeve for. */
 const SKIPPED = /^(?:track ?listing|charts?|certifications?.*|sales.*|references?|notes|footnotes|citations|sources|bibliography|works cited|external links|further reading|see also|release history|accolades|awards.*|commercial performance|singles|tour|promotion)$/i;
 
-async function ask(params: Record<string, string>): Promise<Page[] | null> {
+/** Throws Unanswered when it won't say, which used to be printed on the sleeve as there being no article. */
+async function ask(params: Record<string, string>): Promise<Page[]> {
   const res = await fetch(`${API}&${new URLSearchParams(params)}`, {
     headers: { "User-Agent": "liner-notes/1.0", Accept: "application/json" },
     signal: AbortSignal.timeout(8_000),
     next: { revalidate: WEEK },
   }).catch(() => null);
-  if (!res?.ok) return null;
-  const body = (await res.json().catch(() => null)) as { query?: { pages?: Page[] } } | null;
-  return body?.query?.pages ?? [];
+  const body = res?.ok ? ((await res.json().catch(() => null)) as { error?: unknown; query?: { pages?: Page[] } } | null) : null;
+  if (!body || body.error) throw new Unanswered(`the encyclopedia: ${res && !res.ok ? res.status : "no answer"}`);
+  return body.query?.pages ?? [];
 }
 
-/** "Blue (Joni Mitchell album)" without what is in the brackets. */
-const bare = (title: string) => title.replace(/\s*\((?:[^()]*\b)?(?:album|EP|mixtape|soundtrack|song|single|record)\)\s*$/i, "");
+/** "Blue (Joni Mitchell album)" without what is in the brackets. "Weezer (Green Album)" is a name, and keeps it. */
+const bare = (title: string, artist: string) =>
+  title.replace(/\s*\(([^()]*?)\s*\b(?:album|EP|mixtape|soundtrack|song|single|record)\)\s*$/i, (all, whose: string) => (!whose || /^(?:studio|(?:19|20)\d\d)$/i.test(whose) || artistFit(artist, whose) ? "" : all));
 
 /** Its words with a space each side, so that "Air" isn't found in "chair". */
 const words = (s: string) => ` ${fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
 /** Whether an article is about this record, by its name and its first lines. The band called Slowdive has one too. */
-export function isAbout(p: Pick<Page, "title" | "extract" | "pageprops">, r: { artist: string; title: string; song?: boolean }): boolean {
-  if (!p.title || !p.extract || p.pageprops?.disambiguation !== undefined || titleFit(r.title, bare(p.title)) < CLOSE) return false;
+export function isAbout(p: Pick<Page, "title" | "extract" | "pageprops">, r: { artist: string; title: string; song?: boolean; year?: string }): boolean {
+  if (!p.title || !p.extract || p.pageprops?.disambiguation !== undefined) return false;
+  const fits = titleFit(r.title, bare(p.title, r.artist));
+  if (fits < CLOSE) return false;
   const opening = p.extract.slice(0, 700);
+  // "Weezer" is the first words of six of their records. The one that came out that year is this one.
+  if (fits === CLOSE && r.year && !p.extract.slice(0, 1_500).includes(r.year)) return false;
   // "Thriller is a song", or "Thriller is the sixth studio album": whichever is said first.
   const kind = /\b(?:is|was)\b[^\n]{0,160}?\b(album|EP|extended play|mixtape|soundtrack|single|song|record|compilation|LP|instrumental|composition)\b/i.exec(opening)?.[1];
   if (!kind || /^(?:single|song|instrumental|composition)$/i.test(kind) !== Boolean(r.song)) return false;
@@ -77,14 +85,17 @@ export function worthReading(text: string): string {
   return cut.slice(0, Math.max(cut.lastIndexOf(". ") + 1, LONGEST - 600));
 }
 
-/** Null when there is none, or it can't be told apart from something else's. */
-export async function articleOn(r: { artist: string; title: string; song?: boolean }): Promise<Article | null> {
+/** The year a record came out, when anybody knows it. */
+export const yearOf = (r: { release_date: string }): string | undefined => (r.release_date.startsWith("1900") ? undefined : r.release_date.slice(0, 4));
+
+/** Null when there is none, or it can't be told apart from something else's. Throws Unanswered. */
+export async function articleOn(r: { artist: string; title: string; song?: boolean; year?: string }): Promise<Article | null> {
   const { artist, title } = r;
-  const plain = title.replace(/\s*[([].*?[)\]]\s*/g, " ").trim() || title;
+  const plain = songTitle(title);
   const found = await ask({ generator: "search", gsrsearch: `"${plain.replace(/"/g, " ")}" ${artist} ${r.song ? "song" : "album"}`, gsrlimit: "6", prop: "extracts|pageprops", ppprop: "disambiguation", exintro: "1", explaintext: "1", exlimit: "6" });
-  const hit = found?.find((p) => isAbout(p, { ...r, title: plain }));
+  const hit = found.find((p) => isAbout(p, { ...r, title: plain }));
   if (!hit?.pageid) return null;
-  const [page] = (await ask({ pageids: String(hit.pageid), prop: "extracts|info", inprop: "url", explaintext: "1", exsectionformat: "wiki" })) ?? [];
+  const [page] = await ask({ pageids: String(hit.pageid), prop: "extracts|info", inprop: "url", explaintext: "1", exsectionformat: "wiki" });
   const text = worthReading(page?.extract ?? hit.extract ?? "");
   if (text.length < 200) return null;
   return { title: page?.title ?? hit.title!, url: page?.fullurl ?? `https://en.wikipedia.org/?curid=${hit.pageid}`, text };

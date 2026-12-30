@@ -1,6 +1,5 @@
 import { namedRecord } from "../clips/feed";
 import { artistFit, EDITION, pick, SAME, titleFit, VERSION } from "../identity";
-import { nameKey } from "../match";
 import { Unanswered } from "../musicbrainz";
 import type { Release, ReleaseType } from "../types";
 import { asRelease, deezer } from "./artist";
@@ -105,14 +104,14 @@ export async function songOn(r: Pick<Release, "artist" | "title">): Promise<stri
   const album = pick(found, r, albumName);
   if (!album?.id) return null;
   const songs = ((await deezer(`https://api.deezer.com/album/${album.id}`)) as { tracks?: { data?: { title?: string; rank?: number }[] } } | null)?.tracks?.data?.filter((t) => t.title) ?? [];
-  const same = songs.find((t) => nameKey(t.title!) === nameKey(r.title));
+  const same = songs.find((t) => titleFit(r.title, t.title!) >= EDITION);
   return (same ?? songs.sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0))[0])?.title ?? null;
 }
 
 /** Records for a few words. Null when Deezer wouldn't answer. */
 export async function wordsOutside(words: string, limit = 10): Promise<Release[] | null> {
-  const [found, first] = await Promise.all([deezer(`https://api.deezer.com/search/album?q=${encodeURIComponent(words)}&limit=${limit}`) as Promise<{ data?: Album[] } | null>, daysFor(words)]);
+  const [found, days] = await Promise.all([deezer(`https://api.deezer.com/search/album?q=${encodeURIComponent(words)}&limit=${limit}`) as Promise<{ data?: Album[] } | null>, daysFor(words)]);
   if (!found?.data) return null;
-  const records = await Promise.all(found.data.slice(0, limit).map((a, i) => whole(a, i < 6, async (r) => first(r) ?? undefined)));
+  const records = await Promise.all(found.data.slice(0, limit).map((a, i) => whole(a, i < 6, async (r) => days.day(r) ?? (days.sure ? undefined : null))));
   return records.filter((r): r is Release => r !== null);
 }

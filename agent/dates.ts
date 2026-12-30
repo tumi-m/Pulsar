@@ -14,6 +14,7 @@
  */
 
 import { deezer, deezerCount } from "../lib/deezer";
+import { EDITION, titleFit } from "../lib/identity";
 import { nameKey } from "../lib/match";
 import { supabaseAdmin } from "../lib/supabase";
 import { everything } from "./archive";
@@ -41,7 +42,7 @@ const picture = (url: string | null | undefined) => /\/cover\/([0-9a-f]{32})\//.
 /** When Deezer says it came out. Null when it hasn't got this very record, or doesn't say. */
 export async function cameOut(r: Pick<Row, "artist" | "title" | "artwork_url">, until: number): Promise<string | null> {
   const found = await deezer<{ data?: { id?: number; title?: string; cover_xl?: string; artist?: { name?: string } }[] }>(`search/album?q=${encodeURIComponent(`${r.artist} ${r.title}`)}&limit=25`, until);
-  const same = (found?.data ?? []).filter((a) => a.id && nameKey(a.artist?.name ?? "") === nameKey(r.artist) && nameKey(a.title ?? "") === nameKey(r.title));
+  const same = (found?.data ?? []).filter((a) => a.id && nameKey(a.artist?.name ?? "") === nameKey(r.artist) && titleFit(r.title, a.title ?? "") >= EDITION);
   // Two of the same name are told apart by the sleeve.
   const album = same.find((a) => picture(a.cover_xl) && picture(a.cover_xl) === picture(r.artwork_url)) ?? same[0];
   if (!album) return null;

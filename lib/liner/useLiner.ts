@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { SILENCE_MS, eventsOf } from "../dig/talk";
-import { recordKey } from "../match";
+import { recordKey } from "../identity";
 import type { LinerEvent, LinerNotes } from "./types";
 
 type How = Extract<LinerEvent, { t: "end" }>["how"];

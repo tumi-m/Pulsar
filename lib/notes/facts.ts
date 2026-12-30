@@ -1,7 +1,8 @@
 import { discography } from "../lookup/artist";
 import { coversFor } from "../covers";
-import { articleOn } from "../lookup/article";
-import { nameKey } from "../match";
+import { articleOn, yearOf } from "../lookup/article";
+import { EDITION, titleFit } from "../identity";
+import { Unanswered } from "../musicbrainz";
 import type { Release } from "../types";
 import type { NoteFacts } from "./note";
 
@@ -34,17 +35,19 @@ export async function coverOf(address: string | null | undefined): Promise<strin
 }
 
 const ENOUGH_ABOUT = 1_600;
-/** What the encyclopedia opens with, if it has the record. */
-export async function aboutIt(r: Pick<Release, "artist" | "title" | "type">): Promise<Pick<NoteFacts, "about">> {
-  const article = await articleOn({ artist: r.artist, title: r.title, song: r.type === "single" }).catch(() => null);
+/** What the encyclopedia opens with, if it has the record. Throws when it wouldn't say. */
+export async function aboutIt(r: Pick<Release, "artist" | "title" | "type" | "release_date">): Promise<Pick<NoteFacts, "about">> {
+  const article = await articleOn({ artist: r.artist, title: r.title, song: r.type === "single", year: yearOf(r) });
   return article ? { about: article.text.slice(0, ENOUGH_ABOUT).replace(/\s+/g, " ").replace(/[^.]*$/, "") } : {};
 }
 
-/** Where the artist sits, when the artist Deezer has by that name is this one: they made this record. */
+/** Where the artist sits, when the artist Deezer has by that name is this one: they made this record. Throws when nobody would say. */
 export async function placeOf(r: Pick<Release, "artist" | "title" | "release_date">): Promise<Pick<NoteFacts, "near" | "before">> {
-  const all = await discography(r.artist, true).catch(() => null);
-  if (!all?.releases.some((x) => nameKey(x.title) === nameKey(r.title))) return {};
-  const before = all.releases.filter((x) => !x.release_date.startsWith("1900") && x.release_date < r.release_date && nameKey(x.title) !== nameKey(r.title));
+  const all = await discography(r.artist, true);
+  if (!all) throw new Unanswered("Deezer didn't answer");
+  const is = (x: Release) => titleFit(r.title, x.title) >= EDITION;
+  if (!all.releases.some(is)) return {};
+  const before = all.releases.filter((x) => !x.release_date.startsWith("1900") && x.release_date < r.release_date && !is(x));
   // Albums say more about somebody than their last eight singles.
   before.sort((a, b) => Number(a.type === "single") - Number(b.type === "single") || (a.release_date < b.release_date ? 1 : -1));
   return { near: all.near, before: before.map((x) => ({ title: x.title, year: x.release_date.slice(0, 4) })) };

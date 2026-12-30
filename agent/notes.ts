@@ -42,7 +42,7 @@ export interface NotesResult {
   written: number;
   missed: number;
   /** Why it stopped before the end, if it did. */
-  stopped?: "time" | "no-model" | "failing" | "plan";
+  stopped?: "time" | "no-model" | "no-answers" | "failing" | "plan";
 }
 
 const IN_A_ROW = 6;
@@ -78,6 +78,7 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
   const out: NotesResult = { waiting: rows.length, written: 0, missed: 0 };
   let next = 0;
   let row = 0;
+  let silent = 0;
   let last = "";
   let blank = 0;
   let again = 0;
@@ -89,7 +90,18 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
       if (Date.now() > until) return void (out.stopped = "time");
       if (!(await plentyLeft(...PLENTY))) return void (out.stopped = "plan");
       const r = rows[next++];
-      const [songs, cover, place, about] = await Promise.all([r.type === "single" ? null : tracklist(r.artist, r.title).catch(() => null), coverOf(r.artwork_url), placeOf(r), aboutIt(r)]);
+      // The other desk took the last one while this one was asking.
+      if (!r) return;
+      // A note is for good, so one that somebody didn't answer for waits for another night.
+      const asked = await Promise.all([r.type === "single" ? null : tracklist(r.artist, r.title), coverOf(r.artwork_url), placeOf(r), aboutIt(r)]).catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
+      if (typeof asked === "string") {
+        out.missed++;
+        last = asked;
+        if (++silent >= IN_A_ROW) out.stopped = out.written ? "failing" : "no-answers";
+        continue;
+      }
+      silent = 0;
+      const [songs, cover, place, about] = asked;
       const got = await writeNote({ record: r, tracks: songs?.tracks.map((t) => t.title) ?? [], ...place, ...about, cover }, { config: cfg, requireKey: false, signal });
       if (!got.ok) {
         out.missed++;

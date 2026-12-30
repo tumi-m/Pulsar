@@ -22,7 +22,7 @@ import { soFar } from "../lib/ai/meter";
 import { CATALOG } from "../lib/catalog";
 import { toPrint, type Printed } from "../lib/liner/book";
 import { THIN, writeLiner } from "../lib/liner/write";
-import { recordKey } from "../lib/match";
+import { recordKey } from "../lib/identity";
 
 const BOOK = "lib/liner/book.json";
 const MARK = "SLEEVE ";
@@ -57,10 +57,13 @@ export async function writeSleeves(range: string, minutes: number, atOnce: numbe
   const desk = async () => {
     while (next < rows.length && Date.now() < until && row < IN_A_ROW && (enough &&= await room())) {
       const r = rows[next++];
+      // The other desk took the last one while this one was asking.
+      if (!r) return;
       const began = Date.now();
       const page = await writeLiner(r, (_, struck) => struck && shown < SHOWN && (shown += struck.length, struck.forEach((x) => console.log(`  struck from ${r.title}: ${x.line} (${x.why})`))), undefined, true).catch((err: unknown) => (err instanceof Error ? err : new Error(String(err))));
-      if (page instanceof Error || !page) {
-        missed.push(`${r.artist}, ${r.title}: ${page ? page.message : "nothing certain"}`);
+      // A printed one is for good: one that somebody didn't answer for waits.
+      if (page instanceof Error || !page || page.partial) {
+        missed.push(`${r.artist}, ${r.title}: ${page instanceof Error ? page.message : page ? "somebody didn't answer" : "nothing certain"}`);
         row = page ? row + 1 : 0;
         continue;
       }

@@ -6,7 +6,9 @@ import { keptFeed } from "@/lib/feed-kept";
 import { CATALOG, keptId } from "@/lib/catalog";
 import { printed } from "@/lib/liner/book";
 import { albumAt } from "@/lib/lookup/albums";
-import { recordKey } from "@/lib/match";
+import { recordKey } from "@/lib/identity";
+import { inScript } from "@/lib/in-script";
+import { Unanswered } from "@/lib/musicbrainz";
 import { foundAt, releaseHref } from "@/lib/release-id";
 import { SOCIAL } from "@/lib/social";
 import type { Release } from "@/lib/types";
@@ -28,28 +30,26 @@ export const revalidate = 300;
  * which is dozens of requests. One the shop never had is asked for where it was
  * found (lib/release-id). cache(): the metadata and the page ask for the
  * same record in the same request.
+ *
+ * "Gone from the shelf" is only said when everybody who might have it was heard.
+ * Otherwise this throws, which nobody keeps: a page that was made before stays up,
+ * and a new one says to try again.
  */
 const findRelease = cache(async (id: string): Promise<Release | null> => {
   const known = CATALOG.find((r) => r.id === keptId(id));
   if (known) return known;
   const at = foundAt(id);
   if (at) {
-    const there = await albumAt(at.by, at.id).catch(() => null);
+    const there = await albumAt(at.by, at.id);
     // The shop may keep it, with its notes and its sleeve.
     const key = there && recordKey(there.artist, there.title);
     return CATALOG.find((r) => recordKey(r.artist, r.title) === key) ?? there;
   }
-  try {
-    const hit = await getRelease(id);
-    if (hit) return hit;
-  } catch {
-    /* ignore — try the next source */
-  }
-  try {
-    return (await keptFeed()).find((r) => r.id === id) ?? null;
-  } catch {
-    return null;
-  }
+  let silent = false;
+  const heard = <T,>(asked: Promise<T>): Promise<T | null> => asked.catch(() => ((silent = true), null));
+  const hit = (await heard(getRelease(id))) ?? (await heard(keptFeed()))?.find((r) => r.id === id) ?? null;
+  if (!hit && silent) throw new Unanswered("nobody would say whether there is such a record");
+  return hit;
 });
 
 export async function generateMetadata({
@@ -58,7 +58,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const r = await findRelease(id);
+  // The page says what went wrong, if anything did.
+  const r = await findRelease(id).catch(() => null);
   if (!r) return { title: "A record on Pulsar" };
   const title = `${r.title} by ${r.artist}, on Pulsar`;
   const description =
@@ -107,7 +108,7 @@ export default async function ReleasePage({
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: inScript(jsonLd) }}
       />
       <ReleasePlate release={r} />
       <LinerSection release={r} notes={await printed(r.artist, r.title)} />

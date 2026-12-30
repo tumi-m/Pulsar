@@ -11,7 +11,7 @@ import { lower } from "@/lib/lower";
 /** A record in the book with something to listen for, whatever the book holds. */
 const [key, page] = Object.entries(book as unknown as Record<string, { listen: { song: string; line: string }[] }>).find(([k, p]) => p.listen.length > 1 && !k.startsWith("various"))!;
 const { CATALOG } = await import("@/lib/catalog");
-const { recordKey } = await import("@/lib/match");
+const { recordKey } = await import("@/lib/identity");
 const record = CATALOG.find((r) => recordKey(r.artist, r.title) === key)!;
 const ask = (get: (r: NextRequest) => Promise<Response>, path: string) => get(new NextRequest(`https://pulsar.example/api/${path}?artist=${encodeURIComponent(record.artist)}&title=${encodeURIComponent(record.title)}`));
 

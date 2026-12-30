@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { SampleRef, RelationRole } from "@/lib/sample-ref";
-import { creditName, musicbrainz, quoted } from "@/lib/musicbrainz";
-import { lookupKey, sameArtist, sameSong } from "@/lib/samples-match";
+import { sampleLinksOf } from "@/lib/lookup/samples";
+import type { RelationRole } from "@/lib/sample-ref";
+import { lookupKey, sameRecord } from "@/lib/samples-match";
 import { traceChains } from "@/lib/samples-graph";
 import { guard } from "@/lib/rate-limit";
 
@@ -24,6 +24,9 @@ export const maxDuration = 60;
 
 /** How long the walk may take. What it has by then is what is shown. */
 const WALK = 12_000;
+const MAX_DEPTH = 4;
+const MOST_PARENTS = 5;
+const MOST_ABREAST = 12;
 
 interface ChainNode {
   id: string;          // stable graph id
@@ -35,49 +38,8 @@ interface ChainNode {
   role: RelationRole;  // how the parent relates to this node
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-/** What one recording samples (one hop up the tree), and whether that is all of it. */
-async function samplesOf(artist: string, title: string, until: number): Promise<{ found: SampleRef[]; whole: boolean }> {
-  const found: SampleRef[] = [];
-  try {
-    const query = encodeURIComponent(`artist:${quoted(artist)} AND recording:${quoted(title)}`);
-    const searchData = await musicbrainz<any>(`recording/?query=${query}&fmt=json&limit=5`, until);
-    const targets: any[] = (searchData.recordings ?? [])
-      .filter(
-        (r: any) =>
-          (r.score ?? 0) >= 80 &&
-          sameSong(r.title ?? "", title) &&
-          sameArtist(creditName(r["artist-credit"]) ?? "", artist)
-      )
-      .slice(0, 3);
-    for (const rec of targets) {
-      const d = await musicbrainz<any>(`recording/${rec.id}?inc=recording-rels+artist-credits&fmt=json`, until);
-      for (const rel of d.relations ?? []) {
-        if (!rel.type || !/sampl/i.test(rel.type)) continue;
-        if (rel.direction === "backward") continue; // "sampled by" — wrong direction
-        const target = rel.recording ?? rel.work;
-        if (!target?.title) continue;
-        found.push({
-          role: "samples",
-          title: target.title,
-          artist: creditName(rel.recording?.["artist-credit"]),
-          year: (rel.recording?.["first-release-date"] || "")?.slice(0, 4) || null,
-          partial: false,
-          timing: null,
-          description: "",
-          mbid: rel.recording?.id ?? null,
-        });
-      }
-    }
-    return { found, whole: true };
-  } catch {
-    return { found, whole: false };
-  }
-}
-
 export async function GET(req: NextRequest) {
-  // Depth-4 MusicBrainz BFS fans out to dozens of upstream calls per hit.
+  // Four generations can be a dozen seconds of everybody's turns at MusicBrainz.
   const limited = guard(req, "chain", { limit: 30, windowMs: 3_600_000 });
   if (limited) return limited;
 
@@ -88,7 +50,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "artist and title required" }, { status: 400 });
   }
 
-  const MAX_DEPTH = 4;
   const nodes: ChainNode[] = [];
   const edges: { from: string; to: string; role: RelationRole }[] = [];
   const idByKey = new Map<string, string>();
@@ -121,47 +82,32 @@ export async function GET(req: NextRequest) {
   let whole = true;
   let frontier: ChainNode[] = [nodes[0]];
   let counter = nodes.length;
-  const rootLevel = nodes[0].level;
-  for (let depth = rootLevel + 1; depth <= MAX_DEPTH; depth++) {
-    if (frontier.length === 0) break;
+  for (let depth = nodes[0].level + 1; depth <= MAX_DEPTH && frontier.length; depth++) {
     const next: ChainNode[] = [];
-    // Bound the fan-out so a prolific track doesn't explode the graph.
-    const CONC = 6;
-    let idx = 0;
-    const worker = async () => {
-      while (idx < frontier.length) {
-        const node = frontier[idx++];
-        const { found: parents, whole: all } = await samplesOf(node.artist, node.title, until);
-        if (!all) whole = false;
-        for (const p of parents.slice(0, 5)) {
-          const key = keyOf(p.artist ?? "", p.title);
-          const existingId = idByKey.get(key);
-          if (existingId) {
-            // Already in the graph (usually via the catalog) - still connect.
-            if (!edges.some((e) => e.from === node.id && e.to === existingId)) {
-              edges.push({ from: node.id, to: existingId, role: "samples" });
-            }
-            continue;
-          }
-          const id = `n${counter++}`;
-          const child: ChainNode = {
-            id,
-            artist: p.artist ?? node.artist,
-            title: p.title,
-            year: p.year,
-            level: depth,
-            parentId: node.id,
-            role: "samples",
-          };
-          nodes.push(child);
-          idByKey.set(key, id);
-          edges.push({ from: node.id, to: id, role: "samples" });
-          next.push(child);
+    // A whole generation is one search and then its songs in turns: song by song, two of them took all the time there is.
+    const links = await sampleLinksOf(frontier, until, { all: true });
+    for (const [i, node] of frontier.entries()) {
+      if (!links[i].whole) whole = false;
+      // Whose it is isn't always written down, and then it isn't said: it used to be put down to whoever sampled it.
+      const parents = links[i].samples.filter((p) => p.role === "samples" && p.artist).slice(0, MOST_PARENTS);
+      for (const p of parents) {
+        const named = { artist: p.artist!, title: p.title };
+        const id = idByKey.get(keyOf(named.artist, named.title)) ?? nodes.find((n) => sameRecord(n, named))?.id;
+        if (id) {
+          // Already in the graph (usually via the catalog) - still connect.
+          if (id !== node.id && !edges.some((e) => e.from === node.id && e.to === id)) edges.push({ from: node.id, to: id, role: "samples" });
+          continue;
         }
+        const child: ChainNode = { id: `n${counter++}`, ...named, year: p.year, level: depth, parentId: node.id, role: "samples" };
+        nodes.push(child);
+        idByKey.set(keyOf(named.artist, named.title), child.id);
+        edges.push({ from: node.id, to: child.id, role: "samples" });
+        next.push(child);
       }
-    };
-    await Promise.all(Array.from({ length: Math.min(CONC, frontier.length) }, worker));
-    frontier = next;
+    }
+    // Bound the fan-out so a prolific track doesn't explode the graph.
+    frontier = next.slice(0, MOST_ABREAST);
+    if (next.length > MOST_ABREAST) whole = false;
   }
 
   // Kept for a week when it is all there is, and a minute when it was cut short.

@@ -1,6 +1,5 @@
 import { CATALOG } from "../catalog";
-import { songTitle } from "../lookup/songs";
-import { nameKey, recordKey } from "../match";
+import { recordKey, titleKey } from "../identity";
 import type { LinerNotes } from "./types";
 
 /**
@@ -10,7 +9,7 @@ import type { LinerNotes } from "./types";
  * and need no model. Server-only: it is a big book.
  */
 
-export interface Printed extends Omit<LinerNotes, "next" | "plain"> {
+export interface Printed extends Omit<LinerNotes, "next" | "plain" | "partial"> {
   /** By id, so a sleeve doesn't carry three other records around. */
   next: { id: string; why: string }[];
 }
@@ -18,13 +17,13 @@ export interface Printed extends Omit<LinerNotes, "next" | "plain"> {
 let book: Promise<Record<string, Printed>> | null = null;
 const open = () => (book ??= import("./book.json").then((m) => m.default as unknown as Record<string, Printed>));
 
-export const toPrint = ({ next, ...n }: LinerNotes): Printed => ({ ...n, next: next.map(({ release, why }) => ({ id: release.id, why })) });
+export const toPrint = ({ next, partial: _, ...n }: LinerNotes): Printed => ({ ...n, next: next.map(({ release, why }) => ({ id: release.id, why })) });
 
 /** What each of a record's songs is worth listening for, by any of the names a catalogue gives it. */
 export async function listenFor(artist: string, title: string): Promise<(song: string) => string | undefined> {
   const page = (await open())[recordKey(artist, title)];
-  const lines = new Map((page?.listen ?? []).map((l) => [nameKey(songTitle(l.song)), l.line]));
-  return (song) => lines.get(nameKey(songTitle(song)));
+  const lines = new Map((page?.listen ?? []).map((l) => [titleKey(l.song), l.line]));
+  return (song) => lines.get(titleKey(song));
 }
 
 /** A record's back if it is in the book. */

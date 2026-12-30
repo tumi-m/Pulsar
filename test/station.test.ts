@@ -3,7 +3,7 @@ import { _resetMeter } from "@/lib/ai/meter";
 import { CATALOG } from "@/lib/catalog";
 import { theShop } from "@/lib/dig/shop";
 import { emit } from "@/lib/events";
-import { recordKey } from "@/lib/match";
+import { recordKey } from "@/lib/identity";
 import { makeQueue, planNext, withShuffle } from "@/lib/queue";
 import { askedFor, fromTheShelf, pickNext, readPicks } from "@/lib/station/pick";
 import { readStation } from "@/lib/station/read";

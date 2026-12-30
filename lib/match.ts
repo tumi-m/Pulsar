@@ -1,7 +1,6 @@
 /**
- * Names as keys: for telling two records in a list apart, and for finding one
- * again. Whether what a catalogue found is what was asked for is decided in
- * lib/identity.
+ * Names as letters. Whether two of them are the same record is decided in
+ * lib/identity, and so is the key to file one under.
  */
 
 /**
@@ -13,7 +12,11 @@ export function fold(s: string): string {
   return (s ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-/** Lowercase, drop bracketed asides and punctuation, collapse whitespace. */
+/**
+ * Lowercase, drop bracketed asides and punctuation, collapse whitespace. Drops
+ * "(Blue Album)" and "(Live)" as well: for a quest's step, and never for telling
+ * two records apart.
+ */
 export function normaliseTitle(s: string): string {
   return fold(s)
     .replace(/\(.*?\)|\[.*?\]/g, "") // (Deluxe Edition), [Explicit]
@@ -24,7 +27,7 @@ export function normaliseTitle(s: string): string {
 }
 
 /**
- * A name as a key: letters and digits of any script, run together. A name that
+ * Somebody's name as a key: letters and digits of any script, run together. A name that
  * is all signs or all brackets ("÷", "( )") stays as it is written. Keys that
  * kept a-z only made every Japanese record the same record.
  */
@@ -32,12 +35,6 @@ export function nameKey(s: string): string {
   const whole = fold(s).replace(/\s+/g, "");
   const bare = whole.replace(/\(.*?\)|\[.*?\]/g, "");
   return bare.replace(/&/g, "and").replace(/[^\p{L}\p{N}]/gu, "") || bare || whole;
-}
-
-/** One record, however its artist and edition are written. */
-export function recordKey(artist: string, title: string): string {
-  const the = (s: string) => s.trim().replace(/^the\s+/i, "");
-  return `${nameKey(the(artist))}::${nameKey(normaliseTitle(the(title))) || nameKey(title)}`;
 }
 
 export function normaliseArtist(s: string): string {

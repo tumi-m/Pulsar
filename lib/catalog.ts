@@ -891,7 +891,7 @@ import { EXPANSION2 } from "./catalog-expansion-2";
 import { EXPANSION3 } from "./catalog-expansion-3";
 import { CHILLWAVE } from "./catalog-chillwave";
 import { labelFor } from "./labels";
-import { recordKey } from "./match";
+import { recordKey } from "./identity";
 
 const CORE: Release[] = RELEASES.map((r, i) => ({
   id: `catalog-${String(i).padStart(3, "0")}`,

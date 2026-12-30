@@ -2,11 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-import { EDITION } from "@/lib/identity";
+import { EDITION, titleKey } from "@/lib/identity";
 import { listenFor } from "@/lib/liner/book";
 import { answerOf, eitherOf } from "@/lib/lookup/either";
 import { songTitle } from "@/lib/lookup/songs";
-import { nameKey } from "@/lib/match";
 import { guard } from "@/lib/rate-limit";
 import { isCompilation, pickPreview, previewCaching, previewGoodFor } from "@/lib/preview-match";
 
@@ -70,7 +69,8 @@ async function fromITunes(artist: string, title: string): Promise<Found | null> 
       if (sure >= EDITION) break;
     }
   }
-  if (refused === urls.length) throw new Error("refused");
+  // The one that was refused may be the one that has it.
+  if (refused && !found) throw new Error("refused");
   return found;
 }
 
@@ -115,7 +115,7 @@ export async function GET(req: NextRequest) {
   const over = guard(req, "preview", { limit: 400, windowMs: 600_000 });
   if (over) return over;
 
-  // What one shop has only live or remixed, the other may have as it is.
+  // What one shop has only nearly, the other may have exactly.
   let next: Found | null = null;
   const surely = (look: typeof fromITunes) => async () => {
     const got = await look(artist, title);
@@ -124,9 +124,15 @@ export async function GET(req: NextRequest) {
     return null;
   };
   let found: Found | null;
+  let silent = false;
   try {
-    found = (await eitherOf(surely(fromITunes), surely(fromDeezer))) ?? next;
+    found = await eitherOf(surely(fromITunes), surely(fromDeezer));
   } catch {
+    [found, silent] = [null, true];
+  }
+  // Nearly it will do, and for a minute if the other shop may yet have it exactly.
+  found ??= next;
+  if (!found && silent) {
     // "No preview available" is only for a song that has none.
     return NextResponse.json({ error: "nobody answered" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
@@ -141,5 +147,5 @@ export async function GET(req: NextRequest) {
   // Asked for a record, it plays one song of it: say which, unless that is what was asked for.
   const song = songTitle(preview.track);
   const hear = (await listenFor(artist, title))(song);
-  return NextResponse.json({ ...preview, ...(hear || nameKey(song) !== nameKey(title) ? { song, hear } : {}) }, { headers: previewCaching(preview.goodFor) });
+  return NextResponse.json({ ...preview, ...(hear || titleKey(song) !== titleKey(title) ? { song, hear } : {}) }, { headers: previewCaching(silent ? Math.min(60, preview.goodFor) : preview.goodFor) });
 }

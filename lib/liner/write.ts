@@ -5,10 +5,12 @@ import { isRecord, type JSONSchema } from "../ai/ollama";
 import { CATALOG } from "../catalog";
 import { line } from "../dig/ask";
 import { tracklist } from "../lookup/album";
-import { articleOn, type Article } from "../lookup/article";
+import { articleOn, yearOf, type Article } from "../lookup/article";
 import { namedOutside } from "../lookup/records";
 import { albumLinks, sampleLinks } from "../lookup/samples";
-import { fold, nameKey, recordKey } from "../match";
+import { CLOSE, recordKey, titleFit, titleKey } from "../identity";
+import { fold } from "../match";
+import { Unanswered } from "../musicbrainz";
 import { coverOf, placeOf } from "../notes/facts";
 import { factsOf } from "../notes/note";
 import { sampleSaid } from "../sample-ref";
@@ -27,14 +29,16 @@ import type { LinerNotes } from "./types";
  * lines out. Server-only.
  */
 
-/** The record by that name: the shop's, the archive's, or one Deezer has. Null when nobody has heard of it. */
+/** The record by that name: the shop's, the archive's, or one Deezer has. Null when nobody has heard of it. Throws when somebody who may have wouldn't say. */
 export async function theRecord(artist: string, title: string): Promise<Release | null> {
   const key = recordKey(artist, title);
   const is = (r: Release) => recordKey(r.artist, r.title) === key;
   const shop = CATALOG.find(is);
   if (shop) return shop;
-  const archive = (await searchReleases(`${artist} ${title}`, 20).catch(() => [])).find(is);
-  return archive ?? namedOutside(artist, title, true);
+  const archive = await searchReleases(`${artist} ${title}`, 20).catch(() => null);
+  const found = archive?.find(is) ?? (await namedOutside(artist, title, true));
+  if (!found && !archive) throw new Unanswered("the archive didn't answer");
+  return found;
 }
 
 interface Facts {
@@ -46,20 +50,24 @@ interface Facts {
   cover?: string;
   near: Release[];
   from: string[];
+  /** Somebody asked didn't answer. What they would have said is not known, which isn't the same as there being nothing. */
+  partial: boolean;
 }
 
 export async function gather(record: Release): Promise<Facts> {
   const song = record.type === "single";
+  let partial = false;
+  const heard = <T>(asked: Promise<T>): Promise<T | null> => asked.catch(() => ((partial = true), null));
   const [album, links, place, cover, article] = await Promise.all([
-    song ? null : tracklist(record.artist, record.title).catch(() => null),
-    song ? sampleLinks(record.artist, record.title).then((s) => [{ title: record.title, samples: s.samples }]) : albumLinks(record.artist, record.title).then((a) => a.tracks),
-    placeOf(record),
+    song ? null : heard(tracklist(record.artist, record.title)),
+    song ? sampleLinks(record.artist, record.title).then((s) => ({ whole: s.whole, tracks: [{ title: record.title, samples: s.samples }] })) : albumLinks(record.artist, record.title),
+    heard(placeOf(record)),
     coverOf(record.artwork_url),
-    articleOn({ artist: record.artist, title: record.title, song }).catch(() => null),
+    heard(articleOn({ artist: record.artist, title: record.title, song, year: yearOf(record) })),
   ]);
   // "(2019 Remaster)" is the shelf it came off, not the song.
   const songs = album?.tracks.map((t) => t.title.replace(/\s*(?:[([][^()[\]]*\bremaster(?:ed)?\b[^()[\]]*[)\]]|-\s[^-]*\bremaster(?:ed)?\b.*$)/gi, "").trim() || t.title) ?? [];
-  const samples = links.flatMap((t) => t.samples.slice(0, 4).map((s) => `"${t.title}": ${sampleSaid(s)}`)).slice(0, 24);
+  const samples = links.tracks.flatMap((t) => t.samples.slice(0, 4).map((s) => `"${t.title}": ${sampleSaid(s)}`)).slice(0, 24);
   const near = shelfFor(record, 40);
   const said = [
     factsOf({ record, tracks: songs, ...place }),
@@ -67,7 +75,7 @@ export async function gather(record: Release): Promise<Facts> {
     ...(record.curator_note ? [`The shop's own line on it: ${record.curator_note}`] : []),
     ...(article ? [`\nThe encyclopedia's article on it:\n${article.text}`] : []),
   ].join("\n");
-  return { record, said, article, songs, cover, near, from: [cover && "its cover", songs.length && "its track list", samples.length && "the sample books", place.before?.length && "what they made before"].filter((x): x is string => Boolean(x)) };
+  return { record, said, article, songs, cover, near, partial: partial || !links.whole, from: [cover && "its cover", songs.length && "its track list", samples.length && "the sample books", place?.before?.length && "what they made before"].filter((x): x is string => Boolean(x)) };
 }
 
 const SYSTEM = `You write the backs of record sleeves for Pulsar, a record shop that lives on the
@@ -171,7 +179,8 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
       ? rows(args.listen).flatMap((l) => {
           const said = line(l.line, 160).replace(/\s*—\s*|\s+–\s+/g, ", ");
           // By the track list's own spelling, or it isn't one of its songs.
-          const song = facts.songs.find((s) => nameKey(s) === nameKey(line(l.song, 200)));
+          const named = line(l.song, 200);
+          const song = facts.songs.find((s) => titleKey(s) === titleKey(named)) ?? facts.songs.find((s) => titleFit(s, named) >= CLOSE);
           return song && said ? [{ song, line: said }] : [];
         })
       : [];
@@ -363,6 +372,10 @@ export async function writeLiner(record: Release, tell: (text: string, struck?: 
     const better = await writeLiner(record, tell, signal, true, true).catch(() => null);
     if (better && lengthOf(better) > lengthOf(page)) return better;
   }
-  if (page.paragraphs.join(" ").length < 60) return null;
-  return { ...page, from: facts.from, by: plainName(modelName(aiConfig())), ...(facts.article ? { article: { title: facts.article.title, url: facts.article.url } } : {}) };
+  if (page.paragraphs.join(" ").length < 60) {
+    // There may be plenty to say, once whoever knows it answers.
+    if (facts.partial) throw new NotWritten("failed");
+    return null;
+  }
+  return { ...page, ...(facts.partial ? { partial: true as const } : {}), from: facts.from, by: plainName(modelName(aiConfig())), ...(facts.article ? { article: { title: facts.article.title, url: facts.article.url } } : {}) };
 }

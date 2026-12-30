@@ -1,5 +1,5 @@
 import { tracklist } from "../lookup/album";
-import { articleOn } from "../lookup/article";
+import { articleOn, yearOf } from "../lookup/article";
 import { shelfFor } from "../shelf-near";
 import type { Release } from "../types";
 import type { LinerNotes } from "./types";
@@ -21,7 +21,7 @@ export async function plainBack(record: Release): Promise<LinerNotes | null> {
   const song = record.type === "single";
   const [album, article] = await Promise.all([
     song ? null : tracklist(record.artist, record.title).catch(() => null),
-    articleOn({ artist: record.artist, title: record.title, song }).catch(() => null),
+    articleOn({ artist: record.artist, title: record.title, song, year: yearOf(record) }).catch(() => null),
   ]);
   const songs = album?.tracks.slice(0, 40).map((t) => ({ title: t.title, ms: t.durationMs })) ?? [];
   const quote = article ? introduction(article.text) : "";

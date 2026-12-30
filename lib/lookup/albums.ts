@@ -1,5 +1,4 @@
-import { IMITATION } from "../identity";
-import { recordKey } from "../match";
+import { IMITATION, recordKey } from "../identity";
 import { searchLocal, searchNear } from "../search";
 import type { Release, ReleaseType } from "../types";
 import { asRelease } from "./artist";

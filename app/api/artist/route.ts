@@ -25,8 +25,7 @@ export async function GET(req: NextRequest) {
   const found = await discography(name).catch(() => null);
   if (!found) return unavailable();
   if (!found.artist) return NextResponse.json({ releases: [] });
-  return NextResponse.json(
-    { releases: found.releases },
-    { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
-  );
+  // Without its years for a minute, rather than with the wrong ones for a day.
+  const age = `public, max-age=${found.sure ? 86_400 : 60}`;
+  return NextResponse.json({ releases: found.releases }, { headers: { "Cache-Control": age, "CDN-Cache-Control": age, "Netlify-Vary": "query" } });
 }

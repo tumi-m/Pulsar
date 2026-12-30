@@ -622,7 +622,7 @@ const ENTRIES: Entry[] = [
   },
   {
     artist: "Fred again..",
-    title: "Actual Life 3",
+    title: "Actual Life 3 (January 1 - September 9 2022)",
     release_date: "2022-10-28",
     genre: "Electronic / House",
     tags: ["electronic", "house", "uk", "dance"],

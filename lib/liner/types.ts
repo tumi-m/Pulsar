@@ -16,6 +16,8 @@ export interface LinerNotes {
   by: string;
   /** The article it had to go on. */
   article?: { title: string; url: string };
+  /** Somebody who should have been asked didn't answer: good for now, and not for keeping. */
+  partial?: true;
   /** Nobody wrote this one. It has what is certain: its songs, and what it is filed next to. */
   plain?: { songs: { title: string; ms: number }[]; quote?: string };
 }

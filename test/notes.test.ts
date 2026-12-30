@@ -22,6 +22,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The catalogues and the encyclopedia, answering, with nothing on this one. */
+const NOTHING_ON_IT = () => Response.json({ data: [], results: [], "release-groups": [] });
+const isBook = (url: string) => /deezer|wikipedia|itunes\.apple|musicbrainz/.test(url);
 const calls = (name: string, args: unknown) => Response.json({ message: { role: "assistant", content: "", tool_calls: [{ function: { name, arguments: args } }] }, prompt_eval_count: 900, eval_count: 60 });
 const passes = () => calls("print", { ok: true });
 
@@ -156,7 +159,7 @@ describe("the notes desk", () => {
     archive(rows(2), [], new Set(["r0"]));
     model(
       Array.from({ length: 4 }, () => () => calls("write_note", { knows: "artist", note: "The quiet one, by the look of the titles.", mood: "tender", sonics: ["late night"] })),
-      () => new Response("")
+      (url) => (isBook(url) ? NOTHING_ON_IT() : new Response(""))
     );
     let i = 0;
     const real = globalThis.fetch;
@@ -170,7 +173,7 @@ describe("the notes desk", () => {
     const asked: string[] = [];
     const sent = model(
       Array.from({ length: 6 }, () => () => calls("write_note", { knows: "artist", note: "The quiet one, by the look of the titles.", mood: "tender", sonics: ["late night"] })),
-      (url) => (/deezer|wikipedia/.test(url) ? null : asked.push(url), new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } }))
+      (url) => (isBook(url) ? NOTHING_ON_IT() : (asked.push(url), new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } })))
     );
     // One at a time, so the readings come between the notes.
     let i = 0;
@@ -191,7 +194,7 @@ describe("the notes desk", () => {
     vi.stubEnv("OLLAMA_BASE_URL", "https://ollama.example");
     vi.stubEnv("OLLAMA_API_KEY", "sk-notes-test");
     vi.stubGlobal("fetch", vi.fn(async (u: string, init?: RequestInit) => {
-      if (!String(u).endsWith("/api/chat")) return Response.json({});
+      if (!String(u).endsWith("/api/chat")) return NOTHING_ON_IT();
       const b = JSON.parse(String(init?.body));
       return b.tools[0].function.name === "print" ? passes() : calls("write_note", { knows: "artist", note: says(/Title \d/.exec(b.messages[1].content)![0]) });
     }));
@@ -202,12 +205,37 @@ describe("the notes desk", () => {
 
   it("stops asking when nobody is there", async () => {
     const saved = archive(rows(40));
-    model([]);
+    model([], NOTHING_ON_IT);
     const { writeNotes } = await import("@/agent/notes");
     const got = await writeNotes({ limit: 40, minutes: 1, concurrency: 2 });
     expect(got).toMatchObject({ written: 0, stopped: "no-model" });
     expect(got.missed).toBeLessThan(10);
     expect(saved).toEqual([]);
+  });
+
+  it("leaves a record for another night when the encyclopedia didn't answer", async () => {
+    const saved = archive(rows(3));
+    const sent = model([() => calls("write_note", { knows: "artist", note: "The quiet one, by the look of the titles." }), passes], (url) => (/wikipedia/.test(url) && !/Title\+1|Title%201/.test(url) ? new Response("", { status: 503 }) : NOTHING_ON_IT()));
+    const { writeNotes } = await import("@/agent/notes");
+    expect(await writeNotes({ limit: 3, minutes: 1, concurrency: 1 })).toEqual({ waiting: 3, written: 1, missed: 2 });
+    expect(saved.map((s) => s.id)).toEqual(["r1"]);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("stops when nobody it looks things up in is answering", async () => {
+    archive(rows(40));
+    model([]);
+    const { writeNotes } = await import("@/agent/notes");
+    const got = await writeNotes({ limit: 40, minutes: 1, concurrency: 2 });
+    expect(got).toMatchObject({ written: 0, stopped: "no-answers" });
+    expect(got.missed).toBeLessThan(10);
+  });
+
+  it("ends quietly when two desks reach for the last one", async () => {
+    archive(rows(3));
+    model([]);
+    const { writeNotes } = await import("@/agent/notes");
+    expect(await writeNotes({ limit: 3, minutes: 1, concurrency: 2 })).toMatchObject({ waiting: 3, missed: 3 });
   });
 
   it("asks for nothing when told to write nothing", async () => {

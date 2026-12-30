@@ -12,7 +12,7 @@
  * The answer is how good it is and not only whether, for the best one there is
  * to be taken: a live take will do when there is nothing else, and not before.
  */
-import { fold } from "./match";
+import { fold, nameKey } from "./match";
 
 /** The same title. */
 export const SAME = 4;
@@ -212,6 +212,19 @@ export function titleRank(want: string, got: string): number {
   const t = titleFit(want, got);
   return read(whats, got, what).small && !read(whats, want, what).small ? Math.min(t, EDITION) - 0.01 : t;
 }
+
+/**
+ * A title as a key: one for every edition of a record, and another for another
+ * record. Brackets used to be dropped whatever was in them, which made one record
+ * of Weezer's Blue, Green and Red, and Taylor Swift's 1989 of her other one.
+ */
+export function titleKey(title: string): string {
+  const w = read(whats, title, what);
+  return w.said ? `${w.full}~${w.said.replace(/ /g, "")}` : w.full;
+}
+
+/** One record, however its artist and edition are written. */
+export const recordKey = (artist: string, title: string): string => `${nameKey(artist.trim().replace(/^the\s+/i, ""))}::${titleKey(title)}`;
 
 /** Whether a title says it is a remix, a live take or another version of something. */
 export const isOther = (title: string): boolean => read(whats, title, what).other !== "";

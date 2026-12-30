@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG, keptId } from "@/lib/catalog";
-import { recordKey } from "@/lib/match";
+import { recordKey } from "@/lib/identity";
 
 describe("the shop's own records", () => {
   it("has each one once, and a link to the other copy still finds it", () => {

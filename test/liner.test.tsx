@@ -172,6 +172,31 @@ describe("GET /api/liner", () => {
     expect(await theRecord("miles davis", "KIND OF BLUE")).toBe(blue);
   });
 
+  it("writes with what there is when the encyclopedia is down, and doesn't keep it", async () => {
+    const all = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal("fetch", (async (u: string, init?: RequestInit) => (String(u).includes("wikipedia") && down ? new Response("", { status: 503 }) : all(u, init))) as typeof fetch);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    try {
+      const notes = async () => ((await get("Burial", "Untrue")).find((e) => e.t === "notes") as { notes: Notes }).notes;
+      expect(await notes()).toMatchObject({ partial: true });
+      const wrote = asked.length;
+      // The next reader has it too, and it isn't written again for them.
+      expect(await notes()).toMatchObject({ partial: true });
+      expect(asked).toHaveLength(wrote);
+      down = false;
+      vi.setSystemTime(Date.now() + 21 * 60_000);
+      expect(await notes()).not.toHaveProperty("partial");
+      expect(asked.length).toBeGreaterThan(wrote);
+      vi.setSystemTime(Date.now() + 86_400_000);
+      const whole = asked.length;
+      await notes();
+      expect(asked).toHaveLength(whole);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops at a dozen new ones an hour, and still hands out old ones", async () => {
     const { rateLimit } = await import("@/lib/rate-limit");
     for (let i = 0; i < 12; i++) rateLimit("liner:9.9.9.9", { limit: 12, windowMs: 3_600_000 });

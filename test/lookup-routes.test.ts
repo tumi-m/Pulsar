@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { nameKey, recordKey } from "@/lib/match";
+import { recordKey } from "@/lib/identity";
+import { nameKey } from "@/lib/match";
 import { personSlug } from "@/lib/credits";
 import { _resetMusicbrainz, creditName, musicbrainz, quoted, Unanswered } from "@/lib/musicbrainz";
 

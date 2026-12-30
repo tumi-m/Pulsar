@@ -1,4 +1,5 @@
-import { fold, recordKey } from "./match";
+import { recordKey } from "./identity";
+import { fold } from "./match";
 import type { Release } from "./types";
 
 /**

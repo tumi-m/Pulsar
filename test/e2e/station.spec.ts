@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { CATALOG } from "../../lib/catalog";
-import { recordKey } from "../../lib/match";
+import { recordKey } from "../../lib/identity";
 
 /** A station from a record, and the back of its sleeve. The model's answers are canned; everything they are done with is real. */
 const SIZES = [
