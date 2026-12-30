@@ -95,7 +95,8 @@ export interface Days {
 }
 
 /** What Apple and MusicBrainz each have by somebody; null from whoever didn't answer. */
-export const bothBy = (artist: string) => Promise.all([apple(artist, "&attribute=artistTerm&limit=200").catch(() => null), groups(`artist:${quoted(artist)}`, 100).catch(() => null)]);
+export const bothBy = (artist: string, until = Date.now() + PATIENCE_MS) =>
+  Promise.all([apple(artist, "&attribute=artistTerm&limit=200", until).catch(() => null), groups(`artist:${quoted(artist)}`, 100, until).catch(() => null)]);
 
 /** The same for everything an artist has made, in two questions. */
 export async function daysBy(artist: string): Promise<Days> {
