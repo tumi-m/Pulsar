@@ -255,6 +255,12 @@ describe("reading the lines", () => {
 });
 
 describe("who is asking", () => {
+  it("says how many are in a crate too big to send", () => {
+    newCrate("Everything", Array.from({ length: 41 }, (_, i) => ({ ...a, id: `r${i}`, title: `Record ${i}` })));
+    const [big] = whoIsAsking(null, "Everything").crates!;
+    expect(big).toMatchObject({ name: "Everything", all: 41 });
+    expect(big.records).toHaveLength(40);
+  });
   it("sends crates with records in them, the one asked about first", () => {
     newCrate("First", [a]);
     createCrate("Empty");
@@ -265,6 +271,7 @@ describe("who is asking", () => {
     expect(who.crates!.map((x) => x.name).slice(0, 2).sort()).toEqual(["First", "Second"]);
     expect(who.crates![0].name).toBe("Second");
     expect(who.crates!.some((x) => x.name === "Empty")).toBe(false);
+    expect(who.crates![0]).not.toHaveProperty("all");
     expect(who.playing).toMatchObject({ id: c.id, title: c.title });
     expect(who.fresh).toHaveLength(3);
     expect(JSON.stringify(who)).not.toContain("undefined");

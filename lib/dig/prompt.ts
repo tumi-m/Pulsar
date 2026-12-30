@@ -1,6 +1,6 @@
 import type { Said } from "../ai/converse";
 import { flat, theShop, type Numbers } from "./shop";
-import type { DigAsk, Slim } from "./types";
+import type { DigAsk, SentCrate, Slim } from "./types";
 
 /**
  * What the Selector is told. The first message is the same for everybody, so
@@ -84,6 +84,10 @@ const leaning = (w: Record<string, number> | undefined) =>
     .map(([k, n]) => `${k} ${Math.round(n * 100)}`)
     .join(", ");
 
+/** How much of a crate this is. Left unsaid, records from the shop were talked of as if they were in it. */
+const held = ({ records, all }: SentCrate) =>
+  all ? `${all} records, and these are the first ${records.length}; you can't see the rest` : records.length === 1 ? "this one record, and nothing else" : `these ${records.length} records in this order, and nothing else`;
+
 /** Who is asking, and what is in front of them. */
 function notes(ask: DigAsk, numbers: Numbers): string {
   const out: string[] = [];
@@ -92,11 +96,14 @@ function notes(ask: DigAsk, numbers: Numbers): string {
   if (ask.about) {
     out.push(`THEY ARE ASKING ABOUT THIS RECORD\n${listed(numbers, [ask.about])}${ask.about.facts?.length ? `\nWhat Pulsar has on it:\n${ask.about.facts.map((f) => `- ${f}`).join("\n")}` : ""}`);
   }
-  if (ask.crate) out.push(`THEY ARE ASKING ABOUT THEIR CRATE "${ask.crate}", listed below. To put it in another order or add to it, make a new crate: theirs stays as it is.`);
+  const about = ask.crate ? ask.crates?.find((c) => c.name === ask.crate && c.records.length) : undefined;
+  if (about) {
+    out.push(`THEY ARE ASKING ABOUT THEIR CRATE "${about.name}". In it: ${held(about)}.\n${listed(numbers, about.records)}\nAnything else you name or show isn't in it, and you say so ("not in here, but"). To put it in another order or add to it, make a new crate: theirs stays as it is.`);
+  } else if (ask.crate) out.push(`THEY ARE ASKING ABOUT THEIR CRATE "${ask.crate}", and there is nothing in it yet.`);
   const genres = leaning(ask.taste?.genres);
   const moods = leaning(ask.taste?.moods);
   if (genres || moods) out.push(`WHAT THEY LEAN TOWARDS, out of 100\n${[genres, moods].filter(Boolean).join("\n")}`);
-  for (const c of ask.crates ?? []) if (c.records.length) out.push(`THEIR CRATE "${c.name}"\n${listed(numbers, c.records)}`);
+  for (const c of ask.crates ?? []) if (c.records.length && c !== about) out.push(`THEIR CRATE "${c.name}": ${held(c)}\n${listed(numbers, c.records)}`);
   if (ask.loved?.length) out.push(`THEIR FAVOURITES\n${listed(numbers, ask.loved)}`);
   // Most of the wall is the shelf again when there is no archive behind it.
   const fresh = (ask.fresh ?? []).filter((r) => numbers.of(r.artist, r.title) === undefined);

@@ -14,6 +14,7 @@ import type { DigAsk, DigEnd, DigRecord } from "./types";
  */
 
 const FRESH = 160;
+const IN_CRATE = 40;
 
 /** What the Selector may know about them. Only sent with a question they asked. */
 export function whoIsAsking(playing: Release | null, crate?: string): Partial<DigAsk> {
@@ -27,7 +28,7 @@ export function whoIsAsking(playing: Release | null, crate?: string): Partial<Di
       // The one being asked about is never one of those left out.
       .sort((a, b) => Number(b.name === crate) - Number(a.name === crate))
       .slice(0, 12)
-      .map((c) => ({ name: c.name, records: c.releases.slice(0, 40).map(slim) })),
+      .map((c) => ({ name: c.name, records: c.releases.slice(0, IN_CRATE).map(slim), ...(c.releases.length > IN_CRATE ? { all: c.releases.length } : {}) })),
     loved: getFavorites().slice(0, 40).map(slim),
     taste: { genres: taste.genres, moods: taste.moods },
     fresh: newest.map(slim),

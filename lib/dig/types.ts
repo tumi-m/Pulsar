@@ -34,6 +34,13 @@ export interface DigMessage {
   records?: Slim[];
 }
 
+/** `all`: how many are in it, when that is more than were sent. */
+export interface SentCrate {
+  name: string;
+  records: Slim[];
+  all?: number;
+}
+
 export interface DigAsk {
   /** Oldest first; the last one is the question. */
   messages: DigMessage[];
@@ -46,7 +53,7 @@ export interface DigAsk {
   /** The crate being asked about, by its name in `crates`. */
   crate?: string;
   playing?: Slim;
-  crates?: { name: string; records: Slim[] }[];
+  crates?: SentCrate[];
   loved?: Slim[];
   /** Genres and moods they lean towards, 0 to 1. */
   taste?: { genres?: Record<string, number>; moods?: Record<string, number> };

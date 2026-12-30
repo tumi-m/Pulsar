@@ -72,7 +72,9 @@ export function readAsk(body: unknown): DigAsk | null {
     crates: each(body.crates, LIMITS.crates, (c) => {
       if (!isObject(c)) return null;
       const name = line(c.name, 60);
-      return name ? { name, records: each(c.records, LIMITS.inCrate, slim) } : null;
+      const records = each(c.records, LIMITS.inCrate, slim);
+      const all = typeof c.all === "number" && Number.isInteger(c.all) && c.all > records.length && c.all < 100_000 ? c.all : undefined;
+      return name ? { name, records, ...(all ? { all } : {}) } : null;
     }),
     loved: each(body.loved, LIMITS.loved, slim),
     fresh: each(body.fresh, LIMITS.fresh, slim),

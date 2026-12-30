@@ -103,6 +103,25 @@ describe("what it is told about them", () => {
     // The shelf is in its head already: only what isn't there is new.
     expect(who.content.split("NEW IN")[1].trim().split("\n")).toHaveLength(2);
   });
+  it("says that what is in a crate is all there is in it, or how much more there is", () => {
+    const late = { name: "Late", records: [rec(1), rec(2)] };
+    const [, who] = told({ crate: "Late", crates: [late, { name: "Big", records: [rec(3)], all: 90 }, { name: "One", records: [rec(4)] }] });
+    expect(who.content).toMatch(/ASKING ABOUT THEIR CRATE "Late"\. In it: these 2 records in this order, and nothing else\.\n7001\|Artist 1\|Title 1.*\n7002\|Artist 2/);
+    // Told once, not twice.
+    expect(who.content.match(/\|Artist 1\|/g)).toHaveLength(1);
+    expect(who.content).toContain(`THEIR CRATE "Big": 90 records, and these are the first 1; you can't see the rest\n`);
+    expect(who.content).toContain('THEIR CRATE "One": this one record, and nothing else\n');
+  });
+  it("doesn't say an empty crate is listed below", () => {
+    const [, who] = told({ crate: "Later", crates: [{ name: "Late", records: [rec(1)] }] });
+    expect(who.content).toContain('ASKING ABOUT THEIR CRATE "Later", and there is nothing in it yet.');
+    expect(who.content).not.toContain("In it:");
+  });
+  it("takes a crate's size from the page only when it can be one", () => {
+    const read = (all: unknown) => readAsk({ messages: [{ role: "user", content: "x" }], crates: [{ name: "A", records: [rec(1), rec(2)], all }] })!.crates![0];
+    expect(read(90)).toMatchObject({ all: 90 });
+    for (const no of [2, 1, -1, 2.5, "90", null, Infinity, 1e9, undefined]) expect(read(no)).not.toHaveProperty("all");
+  });
   it("notes what was shown beside an answer, not in it", () => {
     const out = told({ messages: [{ role: "user", content: "a" }, { role: "assistant", content: "These.", records: [rec(1), rec(2)] }, { role: "user", content: "the second" }] });
     expect(out.map((m) => m.role)).toEqual(["system", "system", "user", "assistant", "system", "user"]);
