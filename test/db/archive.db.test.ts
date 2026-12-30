@@ -72,6 +72,33 @@ describe("a record saved to the archive", () => {
   });
 });
 
+/** The one on the live site was, for weeks: only its owner can run supabase/schema.sql. */
+describe("a database that is behind", () => {
+  const link = "https://boomplay.example";
+  /** PostgREST knows the columns by heart, and is told when to look again. */
+  const learnt = async (there: boolean) => {
+    sql("notify pgrst, 'reload schema'");
+    const nobody = "00000000-0000-0000-0000-000000000000";
+    const asked = () => db.supabaseAdmin().from("releases").update({ boomplay: link } as never).eq("id", nobody);
+    await vi.waitFor(async () => expect((await asked()).error?.code).toBe(there ? undefined : "PGRST204"), { timeout: 5_000, interval: 50 });
+  };
+
+  it("is given what it has a column for, and a record with no other news isn't a failure", async () => {
+    await db.saveRelease(KATE);
+    sql("alter table releases drop column boomplay");
+    try {
+      await learnt(false);
+      const got = await Promise.all([db.saveRelease({ ...KATE, boomplay: link }), db.saveRelease({ ...KATE, title: "The Dreaming", boomplay: link })]);
+      expect(got.map((r) => r.title)).toEqual(["Hounds of Love", "The Dreaming"]);
+      expect((await db.saveRelease({ ...KATE, genre: "Pop", boomplay: link })).genre).toBe("Pop");
+      expect(kept()).toHaveLength(2);
+    } finally {
+      sql("alter table releases add column if not exists boomplay text");
+      await learnt(true);
+    }
+  });
+});
+
 describe("a line that drops", () => {
   it("is tried once more for a read, and never for a write", async () => {
     many(1);

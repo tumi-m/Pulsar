@@ -35,4 +35,6 @@ for (const [path, what] of [
   [`songs?${q({ q: "spaceship kanye" })}`, (d) => `${d.songs.length} songs`],
 ]) {
   console.log(`/api/${path}\n  ${await timed(`${SITE}/api/${path}`, what)}`);
+  // The same address again is the CDN's to answer, and it says HIT.
+  console.log(`  again: ${await timed(`${SITE}/api/${path}`, () => "")}`);
 }

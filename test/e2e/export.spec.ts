@@ -121,7 +121,8 @@ test("nothing is created when none of the crate is on Spotify", async ({ page })
 
   await expect(page.getByText("Road Trip didn’t export")).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/None of the 3/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save as CSV" })).toBeVisible();
+  // The sheet it was asked for in has one too, and may still be on its way out.
+  await expect(page.getByRole("region", { name: "Export failed" }).getByRole("button", { name: "Save as CSV" })).toBeVisible();
   expect(posts).toHaveLength(0);
 });
 

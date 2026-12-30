@@ -249,10 +249,15 @@ type Stored = Partial<Release> & { id: string };
  */
 const absent = new Set<string>();
 
-/** Write a row, leaving out whatever the table has no column for. */
+/**
+ * Write a row, leaving out whatever the table has no column for. When that is all
+ * there was to write, nothing is asked and `data` is null: an update of nothing
+ * answers that there is no such row, and that was taken for a record not saved.
+ */
 async function writeRow(values: Record<string, unknown>, write: (v: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>) {
   for (;;) {
     const has = Object.fromEntries(Object.entries(values).filter(([k]) => !absent.has(k)));
+    if (!Object.keys(has).length) return { data: null, error: null };
     const out = await write(has);
     const column = out.error?.code === "PGRST204" ? /'(\w+)' column/.exec(out.error.message)?.[1] : undefined;
     if (!column || !(column in has)) return out;
@@ -287,12 +292,9 @@ async function findExisting(db: Db, release: AgentRelease): Promise<Stored | nul
 
 async function update(db: Db, stored: Stored, release: AgentRelease): Promise<Release> {
   let kept = stored as Release;
-  const news = Object.fromEntries(Object.entries(newsIn(release, stored)).filter(([k]) => !absent.has(k)));
-  if (Object.keys(news).length) {
-    const { data, error } = await writeRow(news, (v) => db.from("releases").update(v as never).eq("id", stored.id).select().single());
-    if (error) throw new Error(`Failed to save release: ${error.message}`);
-    kept = data as Release;
-  }
+  const { data, error } = await writeRow(newsIn(release, stored), (v) => db.from("releases").update(v as never).eq("id", stored.id).select().single());
+  if (error) throw new Error(`Failed to save release: ${error.message}`);
+  if (data) kept = data as Release;
   // Somebody has written about one nobody had: theirs, unless the notes desk has got there since.
   if (release.curator_note && stored.curator_note == null) {
     const words = { curator_note: release.curator_note, ...(release.mood ? { mood: release.mood } : {}), tags: [...new Set([...(stored.tags ?? []), ...(release.tags ?? [])])] };

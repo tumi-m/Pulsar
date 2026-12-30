@@ -15,7 +15,7 @@ export default defineConfig({
     exclude: ["test/e2e/**", "test/db/**", "node_modules/**", ".next/**"],
     coverage: {
       provider: "v8",
-      include: ["lib/**"],
+      include: ["lib/**/*.{ts,tsx}"],
       // Exclude pure data dumps and browser-only hooks/UI
       // modules that aren't unit-testable logic (they need a real DOM / Supabase
       // session). Logic modules stay in coverage.
