@@ -13,6 +13,7 @@ import type { StationAsk } from "../lib/station/types";
  *   npm run tryout -- "Burial | Untrue; Air | Moon Safari"
  *   npm run tryout -- crates       whether the Selector knows what is in one (./crates.ts)
  *   npm run tryout -- articles     whether the encyclopedia has them (./articles.ts)
+ *   npm run tryout -- "book: …"    what MusicBrainz answers to a query (./ask-book.ts)
  *   npm run tryout -- years        what year everything somebody made is given (./years.ts)
  *   npm run tryout -- hostile      facts that tell it what to write (./hostile.ts)
  */
@@ -49,6 +50,7 @@ async function sleeve(artist: string, title: string): Promise<void> {
 }
 
 export async function tryOut(wanted = ""): Promise<void> {
+  if (wanted.trim().startsWith("book:")) return (await import("./ask-book")).askBook(wanted.trim().slice(5));
   if (wanted.trim() === "articles") return (await import("./articles")).articles();
   if (wanted.trim() === "years") return (await import("./years")).years();
   if (!aiConfigured()) return console.log("No model here: set OLLAMA_BASE_URL and OLLAMA_API_KEY.");

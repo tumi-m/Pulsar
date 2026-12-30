@@ -533,7 +533,7 @@ const ENTRIES: Entry[] = [
   {
     artist: "Sonic Youth",
     title: "Daydream Nation",
-    release_date: "1988-10-03",
+    release_date: "1988-10-18",
     genre: "Noise Rock / Alternative",
     tags: ["noise-rock", "alt-rock", "nyc"],
     mood: "raw",
@@ -614,7 +614,7 @@ const ENTRIES: Entry[] = [
   {
     artist: "Steve Lacy",
     title: "Gemini Rights",
-    release_date: "2022-06-29",
+    release_date: "2022-07-15",
     genre: "R&B / Funk / Indie",
     tags: ["r&b", "funk", "indie", "grammy-winner"],
     mood: "euphoric",

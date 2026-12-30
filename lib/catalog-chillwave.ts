@@ -198,7 +198,7 @@ const ENTRIES: CWEntry[] = [
   {
     "artist": "Slowdive",
     "title": "Souvlaki",
-    "release_date": "1993-05-17",
+    "release_date": "1993-06-01",
     "genre": "Shoegaze / Dream Pop",
     "tags": [
       "shoegaze",
