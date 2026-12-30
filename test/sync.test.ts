@@ -156,6 +156,23 @@ describe("a collection on two devices", () => {
     expect(crates()["Late night"]).toEqual(["d", "c", "b", "a"]);
   });
 
+  it.each([["stopped", 0], ["ten minutes slow", -600_000]])("puts what is added last on top, by a clock that is %s", async (_, off) => {
+    const from = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(from);
+    await pair();
+    clock.mockReturnValue(from + off);
+    toggleInCrate(crateId("Late night"), r("d"));
+    toggleFavorite(r("f3"));
+    await pushCollection("me");
+    toggleInCrate(crateId("Late night"), r("e"));
+    toggleFavorite(r("f4"));
+    await pushCollection("me");
+    on("laptop");
+    await syncCollection("me");
+    expect(crates()["Late night"]).toEqual(["e", "d", "c", "b", "a"]);
+    expect(favs()).toEqual(["f4", "f3", "f2", "f1"]);
+  });
+
   it("lets a removal stay removed on both", async () => {
     await pair();
     toggleFavorite(r("f1"));

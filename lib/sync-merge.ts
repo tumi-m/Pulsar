@@ -47,6 +47,8 @@ export interface SyncBase {
   sending?: string[];
   /** What the database wouldn't have, by `refusal`: not sent again until the next full sync. */
   refused?: string[];
+  /** The latest time this device has seen or put on a row. What it sends comes after, whatever its own clock says. */
+  clock?: number;
 }
 
 /** A record in the hearts (no crate) or in a crate, or a crate itself, for `refused`. */

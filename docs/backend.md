@@ -63,6 +63,8 @@ account. The cost is a merge, which is where the bugs were:
 - **What was meant.** Before something is sent it is noted that it is being
   sent. If the answer is lost, the next look tells "it got there" from "it was
   taken out since", and a record that was taken out stays out.
+- **What order.** A row's place is a time. Devices' clocks don't agree, so each
+  remembers the latest time it has seen or given, and puts what it adds after it.
 - **A row the database won't have** is found by halving the batch, put aside and
   said on the page. The rest goes up. One bad row used to hold up everything
   behind it, for good.

@@ -262,12 +262,12 @@ const here = (): Collection => ({ favorites: getFavorites(), crates: getCrates()
 /** A record as it was kept: in full, before what can be worked out was left out (lib/wire). */
 const kept = (r: Release | Packed): Release => ("spotify" in r && !("l" in r) ? (r as Release) : unpack(r as Packed));
 
-/** What the server holds. Throws when it couldn't all be read. */
-async function pull(user: string): Promise<Collection> {
+/** What the server holds, and the latest time on any of it. Throws when it couldn't all be read. */
+async function pull(user: string): Promise<Collection & { clock: number }> {
   const [favs, crateRows] = await Promise.all([
-    every<{ release: Release }>((from, to) =>
+    every<{ release: Release; added_at: string }>((from, to) =>
       table("favorites")
-        .select("release", { count: "exact" })
+        .select("release, added_at", { count: "exact" })
         .eq("user_id", user)
         .order("added_at", { ascending: false })
         .order("id")
@@ -284,28 +284,35 @@ async function pull(user: string): Promise<Collection> {
   ]);
   const crates: Crate[] = crateRows.map((c) => ({ id: c.id, name: c.name, releases: [] }));
   const byId = new Map(crates.map((c) => [c.id, c]));
+  let clock = favs.reduce((t, r) => Math.max(t, Date.parse(r.added_at) || 0), 0);
   for (const some of chunked(crates, IDS)) {
-    const items = await every<{ crate_id: string; release: Release }>((from, to) =>
+    const items = await every<{ crate_id: string; release: Release; added_at: string }>((from, to) =>
       table("crate_items")
-        .select("crate_id, release", { count: "exact" })
+        .select("crate_id, release, added_at", { count: "exact" })
         .in("crate_id", some.map((c) => c.id))
         .order("added_at", { ascending: false })
         .order("id")
         .range(from, to)
     );
-    for (const i of items) byId.get(i.crate_id)?.releases.push(kept(i.release));
+    for (const i of items) {
+      byId.get(i.crate_id)?.releases.push(kept(i.release));
+      clock = Math.max(clock, Date.parse(i.added_at) || 0);
+    }
   }
-  return { favorites: favs.map((r) => kept(r.release)), crates };
+  return { favorites: favs.map((r) => kept(r.release)), crates, clock };
 }
 
 /**
  * Rows in the order they are shown. The server only knows order by time, and
- * a batch written together shares one, so each gets its own millisecond. Six
- * search links in Japanese are six kilobytes, and nothing the record doesn't say.
+ * a batch written together shares one, so each gets its own millisecond. And all
+ * of them come after whatever is known to be there: a phone two minutes slow
+ * filed what was just added underneath what was there before.
+ * Six search links in Japanese are six kilobytes, and nothing the record doesn't say.
  */
-const inOrder = (releases: readonly Release[], owner: Record<string, string>) => {
-  const now = Date.now();
-  return releases.map((release, i) => ({ ...owner, release: pack(release), added_at: new Date(now - i).toISOString() }));
+const inOrder = (base: SyncBase, releases: readonly Release[], owner: Record<string, string>) => {
+  const top = Math.max(Date.now(), (base.clock ?? 0) + releases.length);
+  if (releases.length) base.clock = top;
+  return releases.map((release, i) => ({ ...owner, release: pack(release), added_at: new Date(top - i).toISOString() }));
 };
 
 /** Send rows a hundred at a time, and find the ones the database won't have by halves. */
@@ -341,7 +348,7 @@ async function send(user: string, base: SyncBase): Promise<void> {
   await put(
     user,
     "favorites",
-    inOrder(favorites.add, { user_id: user }),
+    inOrder(base, favorites.add, { user_id: user }),
     "user_id,release_id",
     (some) => land(() => base.favorites.unshift(...idsOf(some))),
     (some) => refuse(...idsOf(some).map((id) => refusal(null, id)))
@@ -378,7 +385,7 @@ async function send(user: string, base: SyncBase): Promise<void> {
     const at = base.crates.find((b) => b.id === id)!;
     if (add.length) land(() => (at.sending = [...new Set([...(at.sending ?? []), ...add.map((r) => r.id)])]));
     const lost = new Set<string>();
-    await put(user, "crate_items", inOrder(whole ? crate.releases : add, { crate_id: id }), "crate_id,release_id", () => {}, (some) => {
+    await put(user, "crate_items", inOrder(base, whole ? crate.releases : add, { crate_id: id }), "crate_id,release_id", () => {}, (some) => {
       idsOf(some).forEach((r) => lost.add(r));
       refuse(...idsOf(some).map((r) => refusal(crate.id, r)));
     });
@@ -440,7 +447,7 @@ async function both(user: string): Promise<void> {
   const { favorites, crates, base } = mergeCollections(local, remote, known);
   if (JSON.stringify({ favorites, crates }) !== JSON.stringify(local) && !replaceCollection(favorites, crates))
     throw new Error("this browser's storage is full");
-  const next = { user, ...base };
+  const next = { user, ...base, clock: Math.max(remote.clock, known?.clock ?? 0) };
   saveBase(next);
   await send(user, next);
 }

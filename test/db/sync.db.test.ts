@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { device, person, record } from "./device";
 import { calm, fault, rows, seen, sql } from "./stand";
 
@@ -34,6 +34,25 @@ describe("a collection on two devices", () => {
     expect(ids(phone).f.sort()).toEqual(["a", "b", "c", "d"]);
     expect(ids(laptop).f.sort()).toEqual(["a", "b", "c", "d"]);
     expect(ids(phone).c).toEqual(ids(laptop).c);
+  });
+
+  it("keeps the order things were added in, though the second device's clock is ten minutes slow", async () => {
+    const phone = await used();
+    phone.on(() => ["a", "b", "c"].forEach((x) => phone.shelf.toggleFavorite(record(x))));
+    expect(await phone.on(() => phone.sync.pushCollection(ME))).toBe(true);
+    const laptop = await device(ME);
+    expect(await laptop.on(() => laptop.sync.syncCollection(ME))).toBe(true);
+    const now = Date.now;
+    const slow = vi.spyOn(Date, "now").mockImplementation(() => now() - 600_000);
+    try {
+      laptop.on(() => laptop.shelf.toggleFavorite(record("d")));
+      expect(await laptop.on(() => laptop.sync.pushCollection(ME))).toBe(true);
+    } finally {
+      slow.mockRestore();
+    }
+    expect(hearts()).toEqual(["d", "c", "b", "a", "old"]);
+    expect(await phone.on(() => phone.sync.syncCollection(ME))).toBe(true);
+    expect(phone.on(() => phone.shelf.getFavorites().map((r) => r.id))).toEqual(["d", "c", "b", "a", "old"]);
   });
 
   it("makes one crate when the answer to making it is lost", async () => {
