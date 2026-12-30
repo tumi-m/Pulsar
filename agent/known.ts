@@ -9,6 +9,7 @@
  *   npm run known             the known answers (test/known/list.ts); "1/3" for a third of them
  *   npm run known -- shop     every record in the shop: when it came out, says who
  *   npm run known -- samples  every hand-checked sample: does MusicBrainz know it
+ *   npm run known -- sources  and when the songs they took from came out
  *   npm run known -- songs    every known song: which records MusicBrainz has it on
  *   npm run known -- --keep <log> <file>   the lines of a log, for test/known
  */
@@ -24,7 +25,6 @@ import { KNOWN as ALL, SONGS } from "../test/known/list";
 const MARK = "KNOWN ";
 type Row = Record<string, unknown>;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const until = Date.now() + 100 * 60_000;
 const say = (q: string, a: unknown) => console.log(MARK + JSON.stringify([q, a]));
 
 /** One at a time, `gap` apart, and longer after a refusal. */
@@ -46,6 +46,16 @@ function patient(gap: number, refused: (r: Response, body: Row) => boolean) {
 // Apple lets one address search about twenty times a minute.
 const apple = patient(3_100, () => false);
 const deezer = patient(120, (_, b) => (b.error as { code?: number } | undefined)?.code === 4);
+
+/** MusicBrainz refuses whoever shares an address with somebody busy; the question is put again until it is answered. */
+async function book(path: string): Promise<Row | null> {
+  for (let tries = 0; tries < 6; tries++) {
+    const got = await musicbrainz<Row>(path, Date.now() + 60_000).catch(() => null);
+    if (got) return got;
+    await wait(5_000 * (tries + 1));
+  }
+  return null;
+}
 
 const few = (rows: unknown, keys: string[]) => (Array.isArray(rows) ? (rows as Row[]).map((r) => Object.fromEntries(keys.filter((k) => r[k] != null && r[k] !== "").map((k) => [k, r[k]]))) : null);
 const APPLE = ["artistName", "collectionArtistName", "trackName", "collectionName", "collectionId", "trackId", "trackCount", "releaseDate", "primaryGenreName"];
@@ -92,7 +102,7 @@ async function known(part = "1/1") {
 }
 
 async function groups(artist: string, title: string) {
-  const got = await musicbrainz<Row>(`release-group?query=${encodeURIComponent(`releasegroup:${quoted(title)} AND artist:${quoted(artist)}`)}&fmt=json&limit=15`, until).catch(() => null);
+  const got = await book(`release-group?query=${encodeURIComponent(`releasegroup:${quoted(title)} AND artist:${quoted(artist)}`)}&fmt=json&limit=15`);
   return Array.isArray(got?.["release-groups"])
     ? (got["release-groups"] as Row[]).map((g) => ({ artist: creditName(g["artist-credit"]), title: g.title, first: g["first-release-date"], type: g["primary-type"], also: g["secondary-types"], score: g.score, releases: g.count }))
     : null;
@@ -105,12 +115,12 @@ async function shop() {
 async function samples() {
   const songs = new Map(SAMPLE_CATALOG.map((s) => [`${s.artist} | ${s.title}`, s]));
   for (const [name, s] of songs) {
-    const found = await musicbrainz<Row>(`recording/?query=${encodeURIComponent(`artist:${quoted(s.artist)} AND recording:${quoted(s.title)}`)}&fmt=json&limit=50`, until).catch(() => null);
+    const found = await book(`recording/?query=${encodeURIComponent(`artist:${quoted(s.artist)} AND recording:${quoted(s.title)}`)}&fmt=json&limit=50`);
     const same = ((found?.recordings ?? []) as Row[]).filter((x) => sameSong(String(x.title ?? ""), s.title) && sameArtist(creditName(x["artist-credit"]) ?? "", s.artist));
     const first = same.map((x) => String(x["first-release-date"] ?? "")).filter(Boolean).sort()[0] ?? null;
     const from: unknown[] = [];
     for (const x of [...same].sort((a, b) => ((b.releases as unknown[])?.length ?? 0) - ((a.releases as unknown[])?.length ?? 0)).slice(0, 4)) {
-      const d = await musicbrainz<Row>(`recording/${x.id}?inc=recording-rels+work-rels+artist-credits&fmt=json`, until).catch(() => null);
+      const d = await book(`recording/${x.id}?inc=recording-rels+work-rels+artist-credits&fmt=json`);
       for (const rel of (d?.relations ?? []) as Row[]) {
         const to = rel.recording as Row | undefined;
         if (/sampl/i.test(String(rel.type)) && rel.direction !== "backward" && to) from.push([creditName(to["artist-credit"]), to.title, to["first-release-date"]]);
@@ -120,9 +130,20 @@ async function samples() {
   }
 }
 
+/** When the songs that were sampled came out: the years in the list are somebody's word. */
+async function sources() {
+  const from = new Map(SAMPLE_CATALOG.map((s) => [`${s.sourceArtist} | ${s.sourceTitle}`, s]));
+  for (const [name, s] of from) {
+    const found = await book(`recording/?query=${encodeURIComponent(`artist:${quoted(s.sourceArtist)} AND recording:${quoted(s.sourceTitle)}`)}&fmt=json&limit=100`);
+    const same = ((found?.recordings ?? []) as Row[]).filter((x) => sameSong(String(x.title ?? ""), s.sourceTitle) && sameArtist(creditName(x["artist-credit"]) ?? "", s.sourceArtist));
+    const days = same.map((x) => String(x["first-release-date"] ?? "")).filter(Boolean).sort();
+    say(`source ${name}`, { answered: Boolean(found), ours: s.sourceYear, days: days.slice(0, 6), many: same.length });
+  }
+}
+
 async function songs() {
   for (const { artist, title } of SONGS) {
-    const got = await musicbrainz<Row>(`recording/?query=${encodeURIComponent(`artist:${quoted(artist)} AND recording:${quoted(title)}`)}&fmt=json&limit=100`, until).catch(() => null);
+    const got = await book(`recording/?query=${encodeURIComponent(`artist:${quoted(artist)} AND recording:${quoted(title)}`)}&fmt=json&limit=100`);
     say(
       `mb song ${artist} | ${title}`,
       Array.isArray(got?.recordings)
@@ -155,4 +176,4 @@ function keep(log: string, file: string) {
 
 const [what = "", log, file] = process.argv.slice(2);
 if (what === "--keep") keep(log, file);
-else void ({ shop, samples, songs }[what] ?? (() => known(what || undefined)))().then(() => process.exit(0));
+else void ({ shop, samples, sources, songs }[what] ?? (() => known(what || undefined)))().then(() => process.exit(0));
