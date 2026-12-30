@@ -16,6 +16,7 @@ import { recordKey } from "@/lib/identity";
 import { findRecords, searchLocal } from "@/lib/search";
 import { genreBucket, GENRE_BUCKETS, type GenreBucket } from "@/lib/utils";
 import { useFound } from "@/lib/useFound";
+import { historyBusy } from "@/lib/useBackClose";
 import { watchWall } from "@/lib/headings";
 import {
   buildAllSectionHeaders,
@@ -139,6 +140,23 @@ function FilterRow({ label, children }: { label: string; children: ReactNode }) 
       {children}
     </div>
   );
+}
+
+/**
+ * To the top of the wall, once the page has been put back where it was: whatever
+ * was over it unlocks the page as it goes, and the browser has its own say when
+ * the panel's step in the history goes. That is a frame on a computer and several
+ * on a phone, which was left half a screen short of the wall it had just arranged.
+ */
+function landAtWall(behavior: ScrollBehavior) {
+  let frames = 40;
+  let still = 0;
+  const land = () => {
+    still = document.body.style.position === "fixed" || historyBusy() ? 0 : still + 1;
+    if (frames-- > 0 && still < 3) return void requestAnimationFrame(land);
+    document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior });
+  };
+  requestAnimationFrame(land);
 }
 
 export function ReleaseGrid({ releases }: ReleaseGridProps) {
@@ -597,7 +615,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
       setView(v);
       freezeTaste(profileRef.current);
       setVisible(PAGE);
-      requestAnimationFrame(() => document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior: reducedRef.current ? "instant" : "smooth" }));
+      landAtWall(reducedRef.current ? "instant" : "smooth");
     });
     return () => {
       offWall();
@@ -966,15 +984,7 @@ export function ReleaseGrid({ releases }: ReleaseGridProps) {
         onExitComplete={() => {
           if (!toWall.current) return;
           toWall.current = false;
-          // Once the page has been put back where it was. That took a frame
-          // on a computer and several on a phone, which was left half a screen
-          // short of the wall it had just arranged.
-          let frames = 40;
-          const land = () => {
-            if (frames-- > 0 && document.body.style.position === "fixed") return void requestAnimationFrame(land);
-            document.querySelector(".grid-wrap")?.scrollIntoView({ block: "start", behavior: "instant" });
-          };
-          requestAnimationFrame(() => requestAnimationFrame(land));
+          landAtWall("instant");
         }}
       >
         {survey && (

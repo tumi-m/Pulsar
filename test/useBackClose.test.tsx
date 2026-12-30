@@ -74,3 +74,57 @@ describe("useBackClose with stacked overlays", () => {
     expect(queryByTestId("outer")).not.toBeNull();
   });
 });
+
+describe("one overlay opening as another shuts", () => {
+  /** The crate, and a record opened from it. `wait` is how long the record takes to come. */
+  async function swap(wait: number, address?: string) {
+    const useBackClose = await load();
+    function One({ name, open, onClose, at }: { name: string; open: boolean; onClose: () => void; at?: string }) {
+      useBackClose(open, onClose, at);
+      return open ? <div data-testid={name}>{name}</div> : null;
+    }
+    function Page() {
+      const [open, setOpen] = useState<string | null>("crate");
+      const go = () => {
+        if (!wait) return setOpen("record");
+        setOpen(null);
+        setTimeout(() => setOpen("record"), wait);
+      };
+      return (
+        <>
+          <One name="crate" open={open === "crate"} onClose={() => setOpen(null)} at={address} />
+          <One name="record" open={open === "record"} onClose={() => setOpen(null)} />
+          <button onClick={go}>open it</button>
+          <button onClick={() => setOpen(null)}>✕</button>
+        </>
+      );
+    }
+    window.history.replaceState({ page: true }, "", "/wall");
+    const ui = render(<Page />);
+    await tick();
+    fireEvent.click(ui.getByText("open it"));
+    await act(() => new Promise((r) => setTimeout(r, wait + 60)));
+    expect(ui.queryByTestId("record")).not.toBeNull();
+    return ui;
+  }
+
+  // 0: in the same moment. 1: while the first one's entry is on its way out.
+  it.each([0, 1, 40])("has an entry of its own, so Back shuts it and stays on the page (%i ms)", async (wait) => {
+    const { queryByTestId } = await swap(wait);
+    expect(window.history.state?.pulsarOverlay).toBeGreaterThan(0);
+    await act(async () => window.history.back());
+    await tick();
+    expect(queryByTestId("record")).toBeNull();
+    expect(window.history.state).toEqual({ page: true });
+  });
+  it.each([0, 1, 40])("leaves nothing behind when it is shut by its key (%i ms)", async (wait) => {
+    const { getByText } = await swap(wait);
+    fireEvent.click(getByText("✕"));
+    await tick();
+    expect(window.history.state).toEqual({ page: true });
+  });
+  it("doesn't go by the address of the one before", async () => {
+    await swap(0, "/wall?crate=1");
+    expect(window.location.pathname + window.location.search).toBe("/wall");
+  });
+});

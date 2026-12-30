@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useId } from "react";
 import { sleeveFor } from "@/lib/sleeve";
 import "./sleeve.css";
 
@@ -12,6 +12,10 @@ interface SleeveProps {
 export const Sleeve = memo(function Sleeve({ artist, title, genre }: SleeveProps) {
   const s = sleeveFor(artist, title, genre);
   const { ink } = s;
+  // The same record can be on the page twice. Sharing ids, the copy you see would
+  // take its colours from the other, and have none when that one is hidden.
+  const mine = useId().replace(/\W/g, "");
+  const art = s.art.includes("url(#") ? s.art.replace(/(id="|url\(#)/g, `$1${mine}`) : s.art;
   // A record named after whoever made it says so once.
   const own = artist.trim().toLowerCase() === title.trim().toLowerCase();
   return (
@@ -24,7 +28,7 @@ export const Sleeve = memo(function Sleeve({ artist, title, genre }: SleeveProps
       style={{ background: ink.stock, color: ink.type }}
     >
       {s.picture && (
-        <svg viewBox="0 0 1000 1000" className="sleeve-art" aria-hidden dangerouslySetInnerHTML={{ __html: s.art }} />
+        <svg viewBox="0 0 1000 1000" className="sleeve-art" aria-hidden dangerouslySetInnerHTML={{ __html: art }} />
       )}
       {s.setting === "poster" ? (
         // The title is the picture: printed down the sleeve, an ink at a time.

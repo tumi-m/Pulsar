@@ -202,13 +202,8 @@ interface PanelBack {
 const PanelBackContext = createContext<PanelBack | null>(null);
 
 /** Holds the panel's history entry while it is mounted (see above). */
-function BackEntry({ onBack, idRef }: { onBack: () => void; idRef: RefObject<unknown> }) {
+function BackEntry({ onBack }: { onBack: (byBack: boolean) => void }) {
   useBackClose(true, onBack);
-  // Runs after useBackClose's pushState: remember which entry is ours, so a
-  // pop can tell Back (entry gone) from Escape (entry still current).
-  useEffect(() => {
-    idRef.current = (window.history.state as { pulsarOverlay?: unknown } | null)?.pulsarOverlay ?? null;
-  }, [idRef]);
   return null;
 }
 
@@ -226,18 +221,17 @@ export function usePanelBack(open: boolean, onClose: () => void): Back {
   }, [onClose]);
 
   const pops = useRef<Array<() => void>>([]);
-  const entryId = useRef<unknown>(null);
   const [arm, setArm] = useState(0);
 
-  const onBack = useCallback(() => {
+  const onBack = useCallback((byBack: boolean) => {
     const pop = pops.current[pops.current.length - 1];
     if (!pop) {
       onCloseRef.current();
       return;
     }
     pop();
-    const current = (window.history.state as { pulsarOverlay?: unknown } | null)?.pulsarOverlay;
-    if (current !== entryId.current) setArm((n) => n + 1);
+    // Back has used the entry up; Escape hasn't.
+    if (byBack) setArm((n) => n + 1);
   }, []);
 
   const back = useMemo<PanelBack>(
@@ -253,7 +247,7 @@ export function usePanelBack(open: boolean, onClose: () => void): Back {
     []
   );
 
-  const entry = open ? <BackEntry key={arm} onBack={onBack} idRef={entryId} /> : null;
+  const entry = open ? <BackEntry key={arm} onBack={onBack} /> : null;
   return { back, entry };
 }
 
