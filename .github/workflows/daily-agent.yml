@@ -38,7 +38,8 @@ on:
 # One at a time, the next one waiting: two would write about the same records, and
 # between them leave no turn at the model for whoever is on the site.
 concurrency:
-  group: pulsar-daily
+  # Asking the catalogues about known records writes nothing and needs no model.
+  group: ${{ inputs.known && format('pulsar-known-{0}', inputs.known) || 'pulsar-daily' }}
   cancel-in-progress: false
 
 permissions:
