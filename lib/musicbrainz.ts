@@ -84,10 +84,15 @@ export async function musicbrainz<T = Record<string, unknown>>(path: string, unt
       headers: { "User-Agent": UA, Accept: "application/json" },
       signal,
       next: { revalidate: keep },
-    }).catch(() => null);
+    }).catch((why: Error) => {
+      if (why.message === BUSY) throw new Unanswered(BUSY);
+      return null;
+    });
     if (res?.ok) return (await res.json().catch(() => Promise.reject(new Unanswered("MusicBrainz sent half an answer")))) as T;
     // It has nothing under that id: an answer.
     if (res?.status === 404) return {} as T;
+    // On a bad day it drops every other connection. Once more, if that wasn't our own time running out.
+    if (!res && !tries && !signal.aborted) continue;
     if (tries >= AGAIN || !res || (res.status !== 503 && res.status !== 429)) throw new Unanswered(`MusicBrainz ${res?.status ?? "did not answer"}`);
     const told = Number(res.headers.get("retry-after")) * 1000;
     line.next = Math.max(line.next, Date.now() + Math.max(EACH * (tries + 1), told || 0));

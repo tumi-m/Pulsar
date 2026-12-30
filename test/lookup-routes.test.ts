@@ -137,6 +137,18 @@ describe("asking MusicBrainz", () => {
     expect(replies).toEqual([200]);
   });
 
+  it("asks once more when the connection was dropped, and not when the time ran out", async () => {
+    vi.useFakeTimers();
+    let n = 0;
+    const drops = (times: number) => vi.spyOn(globalThis, "fetch").mockImplementation(async () => { if (n++ < times) throw new TypeError("fetch failed"); return Response.json({ ok: 1 }); });
+    drops(1);
+    await expect(musicbrainz("x", Date.now() + 8_000)).resolves.toEqual({ ok: 1 });
+    n = 0;
+    drops(9);
+    await expect(musicbrainz("x", Date.now() + 8_000)).rejects.toBeInstanceOf(Unanswered);
+    expect(n).toBe(2);
+  });
+
   it("waits as long as it is told to, or says at once that there isn't time", async () => {
     vi.useFakeTimers();
     let n = 0;
