@@ -29,7 +29,7 @@ has an end.
 |---|---|---|
 | 1 | "There is none" and "nobody answered" are different answers. Only the first may be kept, or shown as a fact. A refusal that comes as a 200 is made a refusal before anything keeps it. | `lib/lookup/either.ts`, `Unanswered` and `paced` in `lib/musicbrainz.ts`; 404 and 502 `no-store` |
 | 2 | A song, sleeve or date is only used if it is the one asked for. No match beats a wrong one. | `lib/identity.ts`, and nowhere else |
-| 3 | A year is when the record first came out, by the earliest source that has it, or it isn't given. | `lib/lookup/dates.ts` |
+| 3 | A year is when the record first came out, or it isn't given. Apple's day is taken, and doubted from when there was a shop to put a record up again in; the day of the edition on sale is nobody's. | `lib/lookup/dates.ts` |
 | 4 | The model can only name a record it was shown, by its number. What it writes about one is checked against what it read. | `Numbers` in `lib/dig/shop.ts`, `Evidence` in `lib/quests/evidence.ts`, `lib/liner/plain.ts` |
 | 5 | A record is in the archive once; a heart, a record in a crate and a quest once a person. | unique constraints in `supabase/schema.sql` |
 | 6 | A person reads and writes their own rows and nobody else's. Only the nightly job writes to the archive. | grants and row level security, both |
@@ -209,6 +209,16 @@ only turn it off for them.
   wrongly ("the quietest in here" from the whole shop, ninety records counted as
   forty). Right before the question, and whole, 21 of 22 were right and the last
   one said nothing. `npm run tryout -- crates` asks them again.
+- **A day is doubted only for a reason.** Of the albums everybody knows Apple had
+  no year wrong. Of 546 records by sixteen people, EPs and all, it had some from
+  the day they were put up again: Burial's *Kindred* in 2014. "The earliest wins"
+  would mend those and break others, since MusicBrainz has *Kid A* from its
+  pre-order and *100th Window* from a list. So it wins with a full day in an
+  earlier year, over a day the shop was open on, and otherwise loses
+  (`npm run tryout -- years` prints what both say).
+- **People are looked for by their own name as well as the sleeve's.** *Expensive
+  Shit* is by Fela Ransome Kuti there, and wasn't found, so it got the day of the
+  edition on sale: 2013, for a record from 1975.
 - **Kept out:** guessing a YouTube id, a date from the edition on sale, and a
   model's word for anything that can be looked up.
 

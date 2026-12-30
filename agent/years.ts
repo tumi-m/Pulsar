@@ -29,7 +29,7 @@ export async function years(): Promise<void> {
     }
     const ours = (made?.releases ?? []).map((r) => [r.title, r.type, r.release_date.startsWith("1900") ? null : r.release_date]);
     const row = (d: { title: string; artist: string; date: string; weight: number; kind?: string }) => [d.title, d.artist, d.date, d.weight, d.kind ?? null];
-    console.log(`YEARS ${JSON.stringify({ by, sure: made?.sure ?? null, ours, apple: apple?.map(row) ?? null, book: book?.map(row) ?? null })}`);
+    console.log(`YEARS ${JSON.stringify({ by, sure: made?.sure ?? null, ours, apple: apple?.map(row) ?? null, book: book?.list.map((d) => [...row(d), d.by ?? null, d.exact ?? false]) ?? null, whole: book?.whole ?? null })}`);
     all += ours.length;
     none += ours.filter((o) => !o[2]).length;
   }

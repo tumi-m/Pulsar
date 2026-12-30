@@ -90,6 +90,9 @@ export function paceUnderCache(fetch: typeof globalThis.fetch): typeof globalThi
 /** Words for a search, inside quotes: its own quotes and slashes would end them early ("Heroes"). */
 export const quoted = (s: string): string => `"${s.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim()}"`;
 
+/** By whoever it is, however the sleeve has them: Fela Kuti made records as Fela Ransome Kuti, and as Fela Anikulapo Kuti. */
+export const madeBy = (artist: string): string => `(artist:${quoted(artist)} OR artistname:${quoted(artist)})`;
+
 /**
  * Ask for `path`, by `until` (a time). It counts what comes from one address,
  * and a server's address is shared with strangers: being refused says nothing
@@ -124,6 +127,11 @@ export async function musicbrainz<T = Record<string, unknown>>(path: string, unt
 export function creditName(credit: unknown): string | null {
   if (!Array.isArray(credit)) return null;
   return credit.map((c) => `${c.name ?? c.artist?.name ?? ""}${c.joinphrase ?? ""}`).join("").trim() || null;
+}
+
+/** The same by their own names: "Fela Kuti" where the sleeve says "Fela Ransome Kuti". */
+export function properName(credit: unknown): string | null {
+  return Array.isArray(credit) ? creditName(credit.map((c) => ({ ...c, name: c.artist?.name ?? c.name }))) : null;
 }
 
 /** Tests only. */

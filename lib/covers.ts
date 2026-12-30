@@ -11,7 +11,7 @@
  * The rule the previews follow holds here too: no cover beats the wrong one.
  */
 import { artistFit, CLOSE, COMPANY, EDITION, SAME, titleFit, titleRank } from "./identity";
-import { creditName, musicbrainz, quoted } from "./musicbrainz";
+import { creditName, madeBy, musicbrainz, properName, quoted } from "./musicbrainz";
 import { isCompilation } from "./preview-match";
 
 export interface CoverHit {
@@ -89,11 +89,17 @@ async function deezer(artist: string, title: string, kind: "album" | "track"): P
  */
 const LAST_RESORT_MS = 2_500;
 
+/** The name on the sleeve, or their own when that is the one that was asked for. */
+const whose = (credit: unknown, artist: string): string => {
+  const [sleeve, own] = [creditName(credit) ?? "", properName(credit) ?? ""];
+  return artistFit(artist, own) > artistFit(artist, sleeve) ? own : sleeve;
+};
+
 async function releaseGroups(artist: string, title: string): Promise<CoverHit[]> {
-  const query = isCompilation(artist) ? `releasegroup:${quoted(title)}` : `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`;
+  const query = isCompilation(artist) ? `releasegroup:${quoted(title)}` : `releasegroup:${quoted(title)} AND ${madeBy(artist)}`;
   const data = await musicbrainz<Row>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=5`, Date.now() + LAST_RESORT_MS);
   return rows(data["release-groups"]).map((r) => ({
-    artist: creditName(r["artist-credit"]) ?? "",
+    artist: whose(r["artist-credit"], artist),
     names: [str(r.title)],
     url: `https://coverartarchive.org/release-group/${str(r.id)}/front-1200`,
   }));

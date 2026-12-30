@@ -135,7 +135,8 @@ export async function discography(name: string, withNear = false): Promise<Disco
     if (has && (has.type !== "single" || type === "single")) continue;
     const first = days.day({ artist: by, title });
     if (!first && !days.sure) sure = false;
-    const date = first ?? (days.sure ? a.release_date : null);
+    // Deezer has the day of its edition: a single's is as good as any, and an album's only when nobody else has the album.
+    const date = first ?? (days.sure && (days.whole || type === "single") ? a.release_date : null);
     named.set(key, asRelease({ artist: by, title, type, cover: art, date, ...(a.id ? { found: `deezer-${a.id}` } : {}) }));
   }
   // newest first

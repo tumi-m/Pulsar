@@ -1,5 +1,5 @@
 import { artistFit, EDITION, fit, type Named, songTitle, titleFit } from "../identity";
-import { creditName, musicbrainz, quoted } from "../musicbrainz";
+import { creditName, madeBy, musicbrainz, properName, quoted } from "../musicbrainz";
 import { answerOf } from "./either";
 
 /**
@@ -10,10 +10,19 @@ import { answerOf } from "./either";
  * the record's own day, and had none wrong and 21 missing; MusicBrainz had 2
  * wrong and 11 missing (test/known). So Apple is asked, then MusicBrainz, and
  * Deezer's own day is only for a record that neither of them has.
+ *
+ * That holds for the albums everybody knows. Of an EP, or anything on a small
+ * label, Apple may have the day it was put up again: three of Burial's from
+ * 2012 and 2013 came out on 1 July 2014. So its day is doubted, but only when it
+ * can be that: from when there was a shop to put anything in.
  */
 
 /** As long as a page may wait for a year, whoever is asked. */
 const PATIENCE_MS = 2_500;
+/** And for a second opinion, when there is a year already. */
+const SECOND_MS = 1_200;
+/** The day Apple's shop opened. */
+const OPENED = "2003-04-28";
 
 const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) && d > "1901";
 
@@ -23,6 +32,10 @@ interface Dated extends Named {
   weight: number;
   /** What MusicBrainz says it is: "Album", "EP", "Single". */
   kind?: string;
+  /** Whose it is by their own name, when the sleeve has another. */
+  by?: string;
+  /** It knows the day, and not only the month or the year. */
+  exact?: boolean;
 }
 
 async function apple(words: string, more: string, until = Date.now() + PATIENCE_MS): Promise<Dated[]> {
@@ -39,17 +52,21 @@ interface Group {
   "artist-credit"?: unknown;
   count?: number;
 }
-async function groups(query: string, limit: number, until = Date.now() + PATIENCE_MS): Promise<Dated[]> {
-  const found = await musicbrainz<{ "release-groups"?: Group[] }>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`, until);
-  return (found["release-groups"] ?? []).flatMap((g) => {
+async function groups(query: string, limit: number, until = Date.now() + PATIENCE_MS): Promise<{ list: Dated[]; whole: boolean }> {
+  const found = await musicbrainz<{ count?: number; "release-groups"?: Group[] }>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`, until);
+  const all = found["release-groups"] ?? [];
+  const list = all.flatMap((g) => {
     const first = g["first-release-date"] ?? "";
     // It may know the year and not the day.
     const date = /^\d{4}$/.test(first) ? `${first}-01-01` : /^\d{4}-\d{2}$/.test(first) ? `${first}-01` : first;
     if (!g.title || !isDay(date)) return [];
     // An album before a single, a demo or a live one of the same name.
     const plain = g["primary-type"] === "Album" && !g["secondary-types"]?.length;
-    return { artist: creditName(g["artist-credit"]) ?? "", title: g.title, date, weight: (plain ? 1000 : 0) + (g.count ?? 0), kind: g["primary-type"] };
+    const artist = creditName(g["artist-credit"]) ?? "";
+    const by = properName(g["artist-credit"]) ?? artist;
+    return { artist, title: g.title, date, weight: (plain ? 1000 : 0) + (g.count ?? 0), kind: g["primary-type"], exact: first === date && !date.endsWith("-01-01"), ...(by === artist ? {} : { by }) };
   });
+  return { list, whole: (found.count ?? 0) <= all.length };
 }
 
 /**
@@ -63,51 +80,89 @@ export const properTitle = ({ artist, title }: Named): string => {
   return m?.index && artistFit(artist, m[1]) >= 2 ? title.slice(0, m.index) : title;
 };
 
-export function dayOf(asked: Named, among: readonly Dated[]): string | null {
-  const r = { artist: asked.artist, title: properTitle(asked) };
+/**
+ * "Kindred EP" and "Cheetah - EP", without the letters; null when it isn't
+ * called one, or is called nothing else. Only here: a record's page goes by its
+ * name, and the Slowdive EP is not Slowdive.
+ */
+export function withoutEp(title: string): string | null {
+  const bare = title.trim().replace(/(?:\s+[-–—])?\s+e\.?p\.?$/i, "");
+  return bare === title.trim() || /^(?:the|an?|my|our|your|this|first|debut|live|demo|remix(?:es)?)$/i.test(bare) ? null : bare;
+}
+
+function find(asked: Named, among: readonly Dated[]): Dated | null {
+  const whole = properTitle(asked);
+  const bare = withoutEp(whole);
+  const r = { artist: asked.artist, title: bare ?? whole };
   let best: Dated | null = null;
   let top = 0;
   for (const d of among) {
+    const proper = properTitle(d);
+    const its = bare && withoutEp(proper);
+    // An album of the same name is another record.
+    if (bare && !its && d.kind !== "EP" && d.kind !== "Single") continue;
+    // Either side of a single is known by itself: "Truant / Rough Sleeper". Two albums on one CD aren't.
+    const side = d.exact && (d.kind === "Single" || d.kind === "EP") ? proper.split(/\s+\/\s+/).find((s, _, all) => all.length > 1 && titleFit(r.title, s) >= EDITION) : undefined;
+    const title = side ?? (its || proper);
     // A live album has a day of its own.
-    const title = properTitle(d);
     if (titleFit(r.title, title) < EDITION) continue;
+    const theirs = Math.max(fit(r, { artist: d.artist, title }), d.by ? fit(r, { artist: d.by, title }) : 0);
+    // However big an album it is, it isn't theirs.
+    if (!theirs) continue;
     // One that is called just that comes first, and one with more to it after.
-    const f = fit(r, { artist: d.artist, title }) - (title === d.title ? 0 : 0.02) + d.weight / 1e6;
+    const f = theirs - (proper === d.title && !side ? 0 : 0.02) + d.weight / 1e6;
     if (f > top) [best, top] = [d, f];
   }
-  return best?.date ?? null;
+  return best;
 }
+
+/**
+ * The shop's day, unless the book has one in an earlier year. A month or a year
+ * in the book isn't a day, and is as often when a record was announced; in the
+ * same year it is as often the single's, or the pre-order's (Kid A in August).
+ */
+function settle(shop: Dated | null, book: Dated | null): string | null {
+  if (!shop || !book) return (shop ?? book)?.date ?? null;
+  return shop.date >= OPENED && book.exact && book.date.slice(0, 4) < shop.date.slice(0, 4) ? book.date : shop.date;
+}
+export const dayOf = (asked: Named, shop: readonly Dated[], book: readonly Dated[]): string | null => settle(find(asked, shop), find(asked, book));
 
 /** The day `r` first came out, or null. `sure` when everybody who might know was heard. */
 export async function firstOut(r: Named): Promise<{ date: string | null; sure: boolean }> {
-  let sure = true;
   const until = Date.now() + PATIENCE_MS;
-  const missed = () => ((sure = false), [] as Dated[]);
   // Looked for without "(2012 Remaster)", which the first one didn't have.
   const title = songTitle(r.title);
-  const date =
-    dayOf(r, await apple(`${r.artist} ${title}`, "&limit=25", until).catch(missed)) ?? dayOf(r, await groups(`releasegroup:${quoted(title)} AND artist:${quoted(r.artist)}`, 15, until).catch(missed));
-  return { date, sure };
+  const sold = await apple(`${r.artist} ${title}`, "&limit=25", until).catch(() => null);
+  const shop = sold && find(r, sold);
+  if (shop && shop.date < OPENED) return { date: shop.date, sure: true };
+  const written = await groups(`releasegroup:${quoted(withoutEp(title) ?? title)} AND ${madeBy(r.artist)}`, 15, shop ? Math.min(until, Date.now() + SECOND_MS) : until).catch(() => null);
+  return { date: settle(shop, written && find(r, written.list)), sure: Boolean(shop || (sold && written)) };
 }
 
 export interface Days {
   day: (r: Named) => string | null;
   /** When false, no day means that nobody could be asked, and the edition's own isn't to be believed. */
   sure: boolean;
+  /** When false, there is more by them than either would list, and no day only means that it isn't among those. */
+  whole: boolean;
 }
 
 /** What Apple and MusicBrainz each have by somebody; null from whoever didn't answer. */
 export const bothBy = (artist: string, until = Date.now() + PATIENCE_MS) =>
-  Promise.all([apple(artist, "&attribute=artistTerm&limit=200", until).catch(() => null), groups(`artist:${quoted(artist)}`, 100, until).catch(() => null)]);
+  Promise.all([
+    apple(artist, "&attribute=artistTerm&limit=200", until).catch(() => null),
+    // Radiohead have 592 there, bootlegs and all, and a hundred is the most it says at once.
+    groups(`${madeBy(artist)} AND status:official AND NOT secondarytype:compilation`, 100, until).catch(() => null),
+  ]);
 
 /** The same for everything an artist has made, in two questions. */
 export async function daysBy(artist: string): Promise<Days> {
   const [shop, book] = await bothBy(artist);
-  return { day: (r) => dayOf(r, shop ?? []) ?? dayOf(r, book ?? []), sure: Boolean(shop && book) };
+  return { day: (r) => dayOf(r, shop ?? [], book?.list ?? []), sure: Boolean(shop && book), whole: book?.whole ?? false };
 }
 
 /** The same for whatever a few words find, in one. */
 export async function daysFor(words: string): Promise<Days> {
   const shop = await apple(words, "&limit=50").catch(() => null);
-  return { day: (r) => dayOf(r, shop ?? []), sure: Boolean(shop) };
+  return { day: (r) => dayOf(r, shop ?? [], []), sure: Boolean(shop), whole: true };
 }

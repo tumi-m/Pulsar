@@ -84,7 +84,7 @@ export async function replay(input: string | URL | Request): Promise<Response> {
         (r.on as unknown[][]).map(([id, title, type, also, artist, date, , status]) => ({ title, date, status, "artist-credit": by(artist), "release-group": { id, title, "primary-type": type, "secondary-types": also ? String(also).split("+") : [] } }));
       return got ? say({ recordings: got.map((r) => ({ title: r.title, video: r.video, "artist-credit": by(r.artist), releases: releases(r) })) }) : say({}, 503);
     }
-    const m = /^releasegroup:"(.*)" AND artist:"(.*)"$/.exec(p.get("query") ?? "");
+    const m = /^releasegroup:"(.*)" AND \(artist:"(.*)" OR artistname:"\2"\)$/.exec(p.get("query") ?? "");
     const got = m && list("mb album", `${m[2].replace(/\\(.)/g, "$1")} ${m[1].replace(/\\(.)/g, "$1")}`);
     return got ? say({ "release-groups": got.map((r) => ({ id: mark(r), title: r.title, score: r.score, "first-release-date": r.first, "primary-type": r.type, "secondary-types": r.also, "artist-credit": [{ name: r.artist }] })) }) : say({}, 503);
   }
