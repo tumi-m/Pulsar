@@ -71,6 +71,10 @@ export interface DigRecord {
   why?: string;
 }
 
+/** Records sent of a crate, and of the one that is being asked about. */
+export const IN_CRATE = 40;
+export const IN_ASKED_CRATE = 300;
+
 export const DIG_PLACES = ["clips", "mixtapes", "samples", "room", "quests", "crates"] as const;
 export type DigPlace = (typeof DIG_PLACES)[number];
 

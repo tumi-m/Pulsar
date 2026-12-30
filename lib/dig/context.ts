@@ -5,7 +5,7 @@ import { buildList, parse, type Parsed } from "../selector";
 import type { Release } from "../types";
 import { anyShelf, getShelf } from "./shelf";
 import { slim, type Exchange, type ShelfAnswer } from "./talk";
-import type { DigAsk, DigEnd, DigRecord } from "./types";
+import { IN_ASKED_CRATE, IN_CRATE, type DigAsk, type DigEnd, type DigRecord } from "./types";
 
 /**
  * The page's half of a question: who is asking, which of the records named in
@@ -14,7 +14,6 @@ import type { DigAsk, DigEnd, DigRecord } from "./types";
  */
 
 const FRESH = 160;
-const IN_CRATE = 40;
 
 /** What the Selector may know about them. Only sent with a question they asked. */
 export function whoIsAsking(playing: Release | null, crate?: string): Partial<DigAsk> {
@@ -28,7 +27,10 @@ export function whoIsAsking(playing: Release | null, crate?: string): Partial<Di
       // The one being asked about is never one of those left out.
       .sort((a, b) => Number(b.name === crate) - Number(a.name === crate))
       .slice(0, 12)
-      .map((c) => ({ name: c.name, records: c.releases.slice(0, IN_CRATE).map(slim), ...(c.releases.length > IN_CRATE ? { all: c.releases.length } : {}) })),
+      .map((c) => {
+        const most = c.name === crate ? IN_ASKED_CRATE : IN_CRATE;
+        return { name: c.name, records: c.releases.slice(0, most).map(slim), ...(c.releases.length > most ? { all: c.releases.length } : {}) };
+      }),
     loved: getFavorites().slice(0, 40).map(slim),
     taste: { genres: taste.genres, moods: taste.moods },
     fresh: newest.map(slim),

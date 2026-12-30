@@ -96,19 +96,34 @@ function notes(ask: DigAsk, numbers: Numbers): string {
   if (ask.about) {
     out.push(`THEY ARE ASKING ABOUT THIS RECORD\n${listed(numbers, [ask.about])}${ask.about.facts?.length ? `\nWhat Pulsar has on it:\n${ask.about.facts.map((f) => `- ${f}`).join("\n")}` : ""}`);
   }
-  const about = ask.crate ? ask.crates?.find((c) => c.name === ask.crate && c.records.length) : undefined;
-  if (about) {
-    out.push(`THEY ARE ASKING ABOUT THEIR CRATE "${about.name}". In it: ${held(about)}.\n${listed(numbers, about.records)}\nAnything else you name or show isn't in it, and you say so ("not in here, but"). To put it in another order or add to it, make a new crate: theirs stays as it is.`);
-  } else if (ask.crate) out.push(`THEY ARE ASKING ABOUT THEIR CRATE "${ask.crate}", and there is nothing in it yet.`);
   const genres = leaning(ask.taste?.genres);
   const moods = leaning(ask.taste?.moods);
   if (genres || moods) out.push(`WHAT THEY LEAN TOWARDS, out of 100\n${[genres, moods].filter(Boolean).join("\n")}`);
-  for (const c of ask.crates ?? []) if (c.records.length && c !== about) out.push(`THEIR CRATE "${c.name}": ${held(c)}\n${listed(numbers, c.records)}`);
+  for (const c of ask.crates ?? []) if (c.records.length && c.name !== ask.crate) out.push(`THEIR CRATE "${c.name}": ${held(c)}\n${listed(numbers, c.records)}`);
   if (ask.loved?.length) out.push(`THEIR FAVOURITES\n${listed(numbers, ask.loved)}`);
   // Most of the wall is the shelf again when there is no archive behind it.
   const fresh = (ask.fresh ?? []).filter((r) => numbers.of(r.artist, r.title) === undefined);
   if (fresh.length) out.push(`NEW IN, this week's arrivals, newest first: number|artist|title|year|genre\n${listed(numbers, fresh)}`);
   return out.length ? out.join("\n\n") : "Nothing is known about them yet.";
+}
+
+/**
+ * The crate they have open, said right before the question. Among the notes it
+ * was one of a dozen things, and "the quietest in here" was looked for in the
+ * whole shop.
+ */
+function openCrate({ crate: name, crates }: DigAsk, numbers: Numbers): Said[] {
+  if (!name) return [];
+  const crate = crates?.find((c) => c.name === name && c.records.length);
+  const means = `They have their own crate "${name}" open, and are asking from inside it. "This", "these", "here" and "it" mean that crate, not the shop and not another crate. Never ask which one.`;
+  return [
+    {
+      role: "system",
+      content: crate
+        ? `${means} In it: ${held(crate)}.\n${listed(numbers, crate.records)}\nAnswer from that list. A record that isn't on it isn't in the crate: name or show one only if they ask for more, and say it isn't in there. To put it in another order or add to it, make a new crate: theirs stays as it is.`
+        : `${means} It is empty: there is nothing in it. Say so first, and then offer something to start it with.`,
+    },
+  ];
 }
 
 export function messagesFor(ask: DigAsk, numbers: Numbers): Said[] {
@@ -122,6 +137,7 @@ export function messagesFor(ask: DigAsk, numbers: Numbers): Said[] {
     // takes to writing its own that way.
     ...ask.messages.flatMap((m, i): Said[] => {
       const said: Said = i === last && ask.picture ? { role: "user", content: m.content || "Here's a picture.", images: [ask.picture] } : { role: m.role, content: m.content };
+      if (i === last) return [...openCrate(ask, numbers), said];
       if (!m.records?.length) return [said];
       const shown: Said = { role: "system", content: `Shown with that answer, in this order: ${m.records.map((r) => `${numbers.addTheirs(r)}|${flat(r.artist)}|${flat(r.title)}`).join("; ")}` };
       return m.content ? [said, shown] : [shown];

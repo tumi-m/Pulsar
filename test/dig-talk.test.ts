@@ -257,9 +257,12 @@ describe("reading the lines", () => {
 describe("who is asking", () => {
   it("says how many are in a crate too big to send", () => {
     newCrate("Everything", Array.from({ length: 41 }, (_, i) => ({ ...a, id: `r${i}`, title: `Record ${i}` })));
-    const [big] = whoIsAsking(null, "Everything").crates!;
-    expect(big).toMatchObject({ name: "Everything", all: 41 });
-    expect(big.records).toHaveLength(40);
+    const sent = (open?: string) => whoIsAsking(null, open).crates!.find((c) => c.name === "Everything")!;
+    expect(sent()).toMatchObject({ all: 41 });
+    expect(sent().records).toHaveLength(40);
+    // The one that is open goes whole.
+    expect(sent("Everything").records).toHaveLength(41);
+    expect(sent("Everything")).not.toHaveProperty("all");
   });
   it("sends crates with records in them, the one asked about first", () => {
     newCrate("First", [a]);

@@ -1,4 +1,4 @@
-import { DIG_PLACES, LARGEST_PICTURE, type DigAsk, type DigMessage, type DigPlace, type Slim } from "./types";
+import { DIG_PLACES, IN_ASKED_CRATE, IN_CRATE, LARGEST_PICTURE, type DigAsk, type DigMessage, type DigPlace, type Slim } from "./types";
 
 /**
  * What the page sent, made safe to pay for: every field is cut to a size and
@@ -17,7 +17,7 @@ const each = <T>(v: unknown, max: number, read: (x: unknown) => T | null): T[] =
   return out;
 };
 
-export const LIMITS = { messages: 14, said: 1_200, records: 24, crates: 12, inCrate: 40, loved: 40, fresh: 160, facts: 8, picture: LARGEST_PICTURE } as const;
+export const LIMITS = { messages: 14, said: 1_200, records: 24, crates: 12, inCrate: IN_CRATE, loved: 40, fresh: 160, facts: 8, picture: LARGEST_PICTURE } as const;
 
 const slim = (v: unknown): Slim | null => {
   if (!isObject(v)) return null;
@@ -61,18 +61,19 @@ export function readAsk(body: unknown): DigAsk | null {
   if (last?.role !== "user" || (!last.content && !picture)) return null;
 
   const about = slim(body.about);
+  const crate = line(body.crate, 60) || undefined;
   const taste = isObject(body.taste) ? { genres: weights(body.taste.genres), moods: weights(body.taste.moods) } : undefined;
   return {
     messages,
     picture,
     deep: body.deep === true,
     about: about ? { ...about, facts: each(isObject(body.about) ? body.about.facts : null, LIMITS.facts, (f) => line(f, 500) || null) } : undefined,
-    crate: line(body.crate, 60) || undefined,
+    crate,
     playing: slim(body.playing) ?? undefined,
     crates: each(body.crates, LIMITS.crates, (c) => {
       if (!isObject(c)) return null;
       const name = line(c.name, 60);
-      const records = each(c.records, LIMITS.inCrate, slim);
+      const records = each(c.records, name && name === crate ? IN_ASKED_CRATE : LIMITS.inCrate, slim);
       const all = typeof c.all === "number" && Number.isInteger(c.all) && c.all > records.length && c.all < 100_000 ? c.all : undefined;
       return name ? { name, records, ...(all ? { all } : {}) } : null;
     }),

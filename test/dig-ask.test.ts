@@ -98,24 +98,30 @@ describe("the shop in its head", () => {
 describe("what it is told about them", () => {
   const told = (o: Partial<DigAsk>) => messagesFor({ messages: [{ role: "user", content: "hi" }], ...o }, new Numbers());
   it("says what is playing, asked about, kept and new, by number", () => {
-    const [, who] = told({ playing: rec(1), about: { ...rec(2), facts: ["Cut in one night."] }, crates: [{ name: "Late", records: [rec(3)] }], crate: "Late", loved: [rec(4)], fresh: [rec(5), { id: "a", artist: CATALOG[0].artist, title: CATALOG[0].title }], taste: { genres: { House: 0.6 } }, now: "Tuesday 9 pm" });
-    for (const bit of ["Tuesday 9 pm", "PLAYING NOW\n7001|Artist 1", "Cut in one night.", 'THEIR CRATE "Late"', 'ASKING ABOUT THEIR CRATE "Late"', "THEIR FAVOURITES", "House 60"]) expect(who.content).toContain(bit);
+    const [, who] = told({ playing: rec(1), about: { ...rec(2), facts: ["Cut in one night."] }, crates: [{ name: "Late", records: [rec(3)] }], loved: [rec(4)], fresh: [rec(5), { id: "a", artist: CATALOG[0].artist, title: CATALOG[0].title }], taste: { genres: { House: 0.6 } }, now: "Tuesday 9 pm" });
+    for (const bit of ["Tuesday 9 pm", "PLAYING NOW\n7001|Artist 1", "Cut in one night.", 'THEIR CRATE "Late"', "THEIR FAVOURITES", "House 60"]) expect(who.content).toContain(bit);
     // The shelf is in its head already: only what isn't there is new.
     expect(who.content.split("NEW IN")[1].trim().split("\n")).toHaveLength(2);
   });
-  it("says that what is in a crate is all there is in it, or how much more there is", () => {
+  it("puts the crate they have open right before the question, and all that is in it", () => {
     const late = { name: "Late", records: [rec(1), rec(2)] };
-    const [, who] = told({ crate: "Late", crates: [late, { name: "Big", records: [rec(3)], all: 90 }, { name: "One", records: [rec(4)] }] });
-    expect(who.content).toMatch(/ASKING ABOUT THEIR CRATE "Late"\. In it: these 2 records in this order, and nothing else\.\n7001\|Artist 1\|Title 1.*\n7002\|Artist 2/);
-    // Told once, not twice.
-    expect(who.content.match(/\|Artist 1\|/g)).toHaveLength(1);
-    expect(who.content).toContain(`THEIR CRATE "Big": 90 records, and these are the first 1; you can't see the rest\n`);
-    expect(who.content).toContain('THEIR CRATE "One": this one record, and nothing else\n');
+    const out = told({ crate: "Late", messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "the last one?" }], crates: [late, { name: "Big", records: [rec(3)], all: 90 }, { name: "One", records: [rec(4)] }] });
+    expect(out.map((m) => m.role)).toEqual(["system", "system", "user", "assistant", "system", "user"]);
+    expect(out[4].content).toMatch(/their own crate "Late" open.*In it: these 2 records in this order, and nothing else\.\n\d+\|Artist 1\|Title 1.*\n\d+\|Artist 2/);
+    // Said once, not twice; and the others say how much of them this is.
+    expect(out[1].content).not.toContain("Late");
+    expect(out[1].content).toContain(`THEIR CRATE "Big": 90 records, and these are the first 1; you can't see the rest\n`);
+    expect(out[1].content).toContain('THEIR CRATE "One": this one record, and nothing else\n');
   });
-  it("doesn't say an empty crate is listed below", () => {
-    const [, who] = told({ crate: "Later", crates: [{ name: "Late", records: [rec(1)] }] });
-    expect(who.content).toContain('ASKING ABOUT THEIR CRATE "Later", and there is nothing in it yet.');
-    expect(who.content).not.toContain("In it:");
+  it("says that an empty one is empty, and nothing when none is open", () => {
+    const crates = [{ name: "Late", records: [rec(1)] }];
+    expect(told({ crate: "Later", crates }).at(-2)!.content).toMatch(/crate "Later" open.*It is empty/);
+    expect(told({ crates }).map((m) => m.role)).toEqual(["system", "system", "user"]);
+  });
+  it("takes all of the crate that is open, and some of the others", () => {
+    const many = Array.from({ length: 400 }, (_, i) => rec(i));
+    const read = readAsk({ messages: [{ role: "user", content: "x" }], crate: "Open", crates: [{ name: "Shut", records: many, all: 400 }, { name: "Open", records: many, all: 400 }] })!;
+    expect(read.crates!.map((c) => [c.records.length, c.all])).toEqual([[40, 400], [300, 400]]);
   });
   it("takes a crate's size from the page only when it can be one", () => {
     const read = (all: unknown) => readAsk({ messages: [{ role: "user", content: "x" }], crates: [{ name: "A", records: [rec(1), rec(2)], all }] })!.crates![0];
