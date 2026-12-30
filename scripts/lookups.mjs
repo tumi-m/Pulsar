@@ -73,7 +73,7 @@ const YEARS = {
   Burial: { "Kindred EP": 2012, Truant: 2012, "Rival Dealer": 2013, Untrue: 2007 },
   "Fela Kuti": { "Expensive Shit": 1975, Gentleman: 1973, "Yellow Fever": 1976, Zombie: 1977 },
   Radiohead: { "Pablo Honey": 1993, "Hail To the Thief": 2003, "Kid A": 2000 },
-  "Nina Simone": { "Little Girl Blue": 1959, "Wild Is the Wind": 1966 },
+  "Nina Simone": { "Little Girl Blue": 1959, "Pastel Blues": 1965 },
   "Black Coffee": { "Pieces Of Me": 2015 },
 };
 const letters = (s) => s.toLowerCase().replace(/\([^)]*\)|[^a-z0-9]/g, "");

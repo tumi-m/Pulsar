@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cameOut, isGuess } from "@/agent/dates";
 import { _resetDeezer } from "@/lib/deezer";
-import { daysBy, firstOut, properTitle } from "@/lib/lookup/dates";
+import { bothBy, daysBy, firstOut, properTitle } from "@/lib/lookup/dates";
 import { _resetMusicbrainz } from "@/lib/musicbrainz";
 
 const cover = (c: string) => `https://cdn/images/cover/${c.repeat(32)}/1000x1000-000000-80-0-0.jpg`;
@@ -150,6 +150,44 @@ describe("somebody credited by another name", () => {
   it("and somebody else isn't", async () => {
     catalogues("Fela Kuti", [], [["Expensive Shit", "1975", "Album", "Seun Kuti", "Seun Kuti"]]);
     expect((await firstOut({ artist: "Fela Kuti", title: "Expensive Shit" })).date).toBeNull();
+  });
+});
+
+describe("a question that takes longer than anybody waits", () => {
+  const slowly = (ms: number) => {
+    const heard: string[] = [];
+    _resetMusicbrainz();
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+      if (String(input).includes("apple")) return Response.json({ results: [] });
+      await new Promise((ok, no) => {
+        setTimeout(ok, ms);
+        init.signal!.addEventListener("abort", () => no(init.signal!.reason));
+      });
+      heard.push("all of it");
+      return Response.json({ count: 0, "release-groups": [] });
+    });
+    return heard;
+  };
+  it("is given up on in time, and goes on without them", async () => {
+    const heard = slowly(200);
+    const from = Date.now();
+    expect((await bothBy("Fela Kuti", from + 50))[1]).toBeNull();
+    expect(Date.now() - from).toBeLessThan(150);
+    expect(heard).toEqual([]);
+    await vi.waitFor(() => expect(heard).toEqual(["all of it"]));
+  });
+  it("isn't put a second time when it is refused after that", async () => {
+    let asked = 0;
+    _resetMusicbrainz();
+    vi.stubGlobal("fetch", async (input: string) => {
+      if (String(input).includes("apple")) return Response.json({ results: [] });
+      asked++;
+      await new Promise((r) => setTimeout(r, 80));
+      return new Response(null, { status: 503 });
+    });
+    expect((await bothBy("Fela Kuti", Date.now() + 40))[1]).toBeNull();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(asked).toBe(1);
   });
 });
 

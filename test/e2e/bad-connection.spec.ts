@@ -113,6 +113,8 @@ test("the sample search reaches songs Pulsar doesn't have, and says when nobody 
 test("a search the archive didn't answer is not a search with no matches", async ({ page }) => {
   let down = true;
   await page.route("**/api/search?*", (r) => (down ? r.fulfill({ status: 502, json: {} }) : r.fulfill({ json: { releases: [], count: 0 } })));
+  // The shops have nothing, and say so at once: the real ones stand in line behind every other test here.
+  await page.route("**/api/albums?*", (r) => r.fulfill({ json: { releases: [] } }));
   await home(page);
   await page.getByPlaceholder("Search artists, albums…").fill("zzyx nobody");
   await expect(page.getByText(/Not everybody answered/)).toBeVisible();

@@ -1,6 +1,7 @@
 import { artistFit, EDITION, fit, type Named, songTitle, titleFit } from "../identity";
 import { creditName, madeBy, musicbrainz, properName, quoted } from "../musicbrainz";
 import { answerOf } from "./either";
+import { orLater } from "./later";
 
 /**
  * When a record first came out.
@@ -21,6 +22,8 @@ import { answerOf } from "./either";
 const PATIENCE_MS = 2_500;
 /** And for a second opinion, when there is a year already. */
 const SECOND_MS = 1_200;
+/** As long as MusicBrainz may take over it, when nobody is waiting any more. */
+const HEARD_MS = 15_000;
 /** The day Apple's shop opened. */
 const OPENED = "2003-04-28";
 
@@ -53,7 +56,7 @@ interface Group {
   count?: number;
 }
 async function groups(query: string, limit: number, until = Date.now() + PATIENCE_MS): Promise<{ list: Dated[]; whole: boolean }> {
-  const found = await musicbrainz<{ count?: number; "release-groups"?: Group[] }>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`, until);
+  const found = await orLater(musicbrainz<{ count?: number; "release-groups"?: Group[] }>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`, until, undefined, Date.now() + HEARD_MS), until);
   const all = found["release-groups"] ?? [];
   const list = all.flatMap((g) => {
     const first = g["first-release-date"] ?? "";

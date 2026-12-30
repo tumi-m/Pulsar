@@ -97,12 +97,14 @@ export const madeBy = (artist: string): string => `(artist:${quoted(artist)} OR 
  * Ask for `path`, by `until` (a time). It counts what comes from one address,
  * and a server's address is shared with strangers: being refused says nothing
  * about us, so there is no giving up on the second refusal with time in hand.
+ *
+ * `heard` is by when the answer has to be in, if that is later (lib/lookup/later):
+ * the question still has to have gone by `until`, and isn't put again after it.
  */
-export async function musicbrainz<T = Record<string, unknown>>(path: string, until: number, keep = WEEK): Promise<T> {
+export async function musicbrainz<T = Record<string, unknown>>(path: string, until: number, keep = WEEK, heard = until): Promise<T> {
   for (let tries = 0; ; tries++) {
-    const left = until - Date.now();
-    if (left <= 0) throw new Unanswered("MusicBrainz took too long");
-    const signal = AbortSignal.timeout(left);
+    if (Date.now() >= until) throw new Unanswered("MusicBrainz took too long");
+    const signal = AbortSignal.timeout(Math.max(until, heard) - Date.now());
     book.due.set(signal, until);
     const res = await (book.under ? fetch : paced(fetch))(`${BASE}${path}`, {
       headers: { "User-Agent": UA, Accept: "application/json" },

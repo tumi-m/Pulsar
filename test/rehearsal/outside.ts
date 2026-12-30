@@ -36,11 +36,14 @@ async function world(url: string): Promise<Response> {
   }
   if (u.host === "api.deezer.com") {
     const pics = { cover_xl: "https://cdn-images.dzcdn.net/x/1000x1000.jpg", cover_big: "https://cdn-images.dzcdn.net/x/500x500.jpg" };
-    if (u.pathname === "/search/artist") return Response.json({ data: [{ id: 7, name: p.get("q"), nb_fan: 1000 }] });
+    if (u.pathname === "/search/artist") return Response.json({ data: [{ id: p.get("q") === "Fela Kuti" ? 8 : 7, name: p.get("q"), nb_fan: 1000 }] });
+    // One record, with the day of the edition on sale.
+    if (u.pathname === "/artist/8/albums") return Response.json({ data: [{ id: 1, title: "Expensive Shit", record_type: "album", release_date: "2013-03-04", ...pics }] });
     if (u.pathname.startsWith("/artist/7/")) return Response.json({ data: [] });
     const kind = u.pathname === "/search/album" ? "album" : "song";
     if (u.pathname.startsWith("/search")) return Response.json({ data: search(`deezer ${kind}`, p.get("q") ?? "", most).map((r) => ({ ...r, artist: { name: r.artist }, ...(kind === "album" ? pics : { album: { title: r.album, ...pics }, preview: "" }) })) });
   }
+  if (u.host === "musicbrainz.org" && p.get("query")?.includes('artistname:"Fela Kuti"')) return Response.json({ count: 1, "release-groups": [{ title: "Expensive Shit", "first-release-date": "1975", "primary-type": "Album", "artist-credit": [{ name: "Fela Ransome Kuti", artist: { name: "Fela Kuti" } }] }] });
   return u.host === "musicbrainz.org" ? Response.json({ recordings: [], "release-groups": [], releases: [] }) : got;
 }
 

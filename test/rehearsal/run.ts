@@ -196,6 +196,18 @@ async function rehearse(): Promise<void> {
   }
   must("memory levels off, with a heap of 256 MB", grew[4] < 600 && grew[4] - grew[3] < 60, `${grew.join(" → ")} MB over ${n} of them`);
 
+  console.log("\nA question that takes MusicBrainz longer than anybody waits");
+  await well();
+  say({ "musicbrainz.org": { ms: 5_000 } });
+  const year = (a: { body: string }) => /"release_date":"(\d{4})/.exec(a.body)?.[1];
+  const held = await ask("/api/artist?name=Fela+Kuti", household(), { ms: 20_000 });
+  must("doesn't hold up the page, which has no year rather than the wrong one", held.status === 200 && held.ms < 4_000 && year(held) === "1900", `${held.ms} ms, ${year(held)}`);
+  await rest(4_500);
+  // Nobody is there to be asked now: it can only come from what was kept.
+  say({ "musicbrainz.org": { hang: true } });
+  const kept = await ask("/api/artist?name=Fela+Kuti&again=1", household(), { ms: 20_000 });
+  must("and is answered for whoever comes next", kept.status === 200 && kept.ms < 1_000 && year(kept) === "1975", `${kept.ms} ms, ${year(kept)}`);
+
   console.log("\nTold to stop with forty answers on their way");
   say({ "itunes.apple.com": { hang: true } });
   const going = Array.from({ length: 40 }, (_, i) => ask(`/api/preview?artist=Nobody${Date.now()}${i}&title=Nothing`, `10.7.7.${i}`));

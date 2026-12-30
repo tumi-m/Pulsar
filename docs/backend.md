@@ -152,6 +152,7 @@ only turn it off for them.
 |---|---|
 | Apple is down | Deezer and MusicBrainz are asked. All down: 502, `no-store`, and the page says it couldn't look, not that there is nothing. |
 | MusicBrainz is busy | It is asked again, more slowly, until the deadline; then the answer goes out as incomplete and is kept for minutes. |
+| MusicBrainz takes longer over a date than a page waits | The page goes out without the year. The question goes on for up to fifteen seconds and is kept, so whoever comes next has it (`lib/lookup/later.ts`). It had to have had its turn while somebody was waiting, so what is left behind can't pile up. |
 | The model is slow, down or used up | Quests fall back to templates, stations to the sample book and the shelf, the Selector to the shelf. The host is asked what is left of the plan, and at 3 % nothing more is sent. |
 | The model takes a question and never answers | Three wait it out (25 seconds at most, with something on the page). After that nobody does: it is left alone, and one question a minute goes to see. |
 | Everybody asks the model at once | They wait here, up to fifteen seconds, and are then told there is a queue and answered from the shelf. One visitor may have two going and four waiting. |
