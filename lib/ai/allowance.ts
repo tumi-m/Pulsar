@@ -27,14 +27,28 @@ export function leftIn(body: unknown): Left | null {
 }
 
 let last: { at: number; asked: Promise<Left | null> } | null = null;
+/** What it said when it last said anything. */
+let told: { at: number; left: Left } | null = null;
+/** It didn't answer: not worth believing for as long as an answer is. */
+const AGAIN_MS = 30_000;
+/** How long the one before stands in for an answer that didn't come. */
+const STANDS_MS = 1_800_000;
 
-/** What is left, asked again once the last answer is `age` old. Null when nobody says: another host, another kind of plan, no answer. */
+/** What is left, asked again once the last answer is `age` old. Null when nobody says: another host, another kind of plan, no answer for a long while. */
 export function planLeft(age = 120_000, cfg: AiConfig = aiConfig()): Promise<Left | null> {
   if (!cfg.apiKey || !/^https:\/\/(?:[\w-]+\.)*ollama\.com(?:[:/]|$)/i.test(cfg.baseUrl)) return Promise.resolve(null);
   if (last && Date.now() - last.at < age) return last.asked;
   const asked = fetch(`${cfg.baseUrl}/api/balance`, { headers: { Authorization: `Bearer ${cfg.apiKey}`, Accept: "application/json" }, signal: AbortSignal.timeout(10_000), cache: "no-store" })
-    .then(async (res) => (res.ok ? leftIn(await res.json()) : null))
-    .catch(() => null);
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`answered ${res.status}`);
+      const left = leftIn(await res.json());
+      told = left && { at: Date.now(), left };
+      return left;
+    })
+    .catch(() => {
+      if (last?.asked === asked) last.at = Date.now() - Math.max(0, age - AGAIN_MS);
+      return told && Date.now() - told.at < STANDS_MS ? told.left : null;
+    });
   last = { at: Date.now(), asked };
   return asked;
 }
@@ -57,4 +71,4 @@ export function untilPlenty(left: Left | null, session: number, weekly: number, 
 }
 
 /** Tests only. */
-export const _forgetPlan = (): void => void (last = null);
+export const _forgetPlan = (): void => void (last = told = null);

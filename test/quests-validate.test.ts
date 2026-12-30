@@ -12,6 +12,8 @@ import {
   validateQuestDraft,
   type QuestDraft,
   type ValidateContext,
+  miscounts,
+  namesIt,
 } from "@/lib/quests/validate";
 import { QUEST_ACCENTS, TEXT_LIMITS, type Quest } from "@/lib/quests/types";
 import type { Release } from "@/lib/types";
@@ -109,6 +111,28 @@ function questFor(mutate: (d: QuestDraft) => void = () => {}, c: ValidateContext
   if (!res.ok) throw new Error(`expected a valid draft, got: ${res.errors.join(" | ")}`);
   return res.quest;
 }
+
+describe("a step's label and what the step asks for", () => {
+  it("are put right, or sent back, when they differ", () => {
+    const quest = questFor((d) => {
+      d.steps[0].label = "Play Blue Lines by Massive Attack";
+      d.steps[2].label = "Crate the night bus one";
+      d.steps[3].label = "Look underneath";
+    });
+    expect(quest.steps.map((s) => s.label)).toEqual(["Play Dummy by Portishead", "Play 2 trip-hop records", "Crate Untrue by Burial", "Open the samples on Stronger by Kanye West", "Export the crate"]);
+    expect(errorsFor((d) => void (d.steps[1].label = "Play 5 trip-hop records"))).toEqual(['step 2 (listen_matching) label: gives a different number from "count", which is 2. Make them agree.']);
+  });
+  it("agree about how many", () => {
+    for (const [label, count] of [["Play 3 jazz records", 3], ["Play three jazz records", 3], ["Play some jazz", 3], ["Play two 90s records", 2], ["Crate the one that got away, and the one after", 2], ["Play 3 records from the 1990s", 3]] as const)
+      expect([label, miscounts(label, count)]).toEqual([label, false]);
+    for (const [label, count] of [["Play 5 jazz records", 3], ["Play one jazz record", 2], ["Crate four (4) tapes", 2]] as const) expect([label, miscounts(label, count)]).toEqual([label, true]);
+  });
+  it("mean the same record", () => {
+    const song = { artist: "Pete Rock & C.L. Smooth", title: "They Reminisce Over You (T.R.O.Y.)" };
+    for (const label of ["Open They Reminisce Over You", "Play the C.L. Smooth one", "Play They Reminisce over you by Pete Rock and CL Smooth"]) expect([label, namesIt(label, song)]).toEqual([label, true]);
+    for (const label of ["Play Untrue by Burial", "Play the record that started it"]) expect([label, namesIt(label, song)]).toEqual([label, false]);
+  });
+});
 
 describe("Evidence", () => {
   it("records releases and songs by normalised key", () => {

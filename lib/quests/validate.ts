@@ -21,7 +21,8 @@
  */
 
 import { z } from "zod";
-import { fold, normaliseArtist } from "../match";
+import { holds } from "../identity";
+import { fold, normaliseArtist, normaliseTitle } from "../match";
 import type { MoodTag, Release } from "../types";
 import { NAME_MAX, type Evidence } from "./evidence";
 import { matchable, releaseMatchesFilter, songKey } from "./match";
@@ -433,6 +434,32 @@ export function countMatching(catalog: readonly Release[], filter: QuestFilter):
   return keys.size;
 }
 
+const COUNTED = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
+/** Does the label give a number, and not the step's own? "Play 5 jazz records" on a step that wants three. */
+export function miscounts(label: string, count: number): boolean {
+  const said = fold(label)
+    .split(/\s+/)
+    .map((w) => w.replace(/^[("'“‘]+|[)"'”’.,:;!?]+$/g, ""))
+    // "The one you'd keep" isn't a count; "Play one" is.
+    .flatMap((w, i) => (/^\d{1,2}$/.test(w) ? [Number(w)] : w === "one" && i !== 1 ? [] : COUNTED.indexOf(w) > 0 ? [COUNTED.indexOf(w)] : []));
+  return said.length > 0 && !said.includes(count);
+}
+
+/** Does the label say which record it means: its title, or somebody billed on it? */
+export function namesIt(label: string, song: { artist: string; title: string }): boolean {
+  return [normaliseTitle(song.title), song.title, song.artist, ...song.artist.split(BILLING)].some((name) => holds(label, name));
+}
+
+const DOING: Partial<Record<QuestStepKind, string>> = { listen: "Play", crate: "Crate", favorite: "Favorite", open_samples: "Open the samples on" };
+
+/** The label as written, or a plain one when it doesn't name the record the step is for: "Go back one", or another record altogether. */
+function said(kind: QuestStepKind, label: string, song: { artist: string; title: string }): string {
+  if (!label || namesIt(label, song)) return label;
+  const whole = `${DOING[kind]} ${song.title} by ${song.artist}`;
+  return whole.length <= TEXT_LIMITS.stepLabel ? whole : clipQuestText(`${DOING[kind]} ${song.title}`, TEXT_LIMITS.stepLabel);
+}
+
 function currentDecade(createdAt: string): number {
   const t = Date.parse(createdAt);
   const year = Number.isFinite(t) ? new Date(t).getUTCFullYear() : new Date().getUTCFullYear();
@@ -538,7 +565,7 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
         errors.push(`${where}: at most ${MAX_OUTSIDE_STEPS} steps can be on records from find_records; use one from the catalogue here.`);
         return;
       }
-      steps.push({ ...base, kind: s.kind as "listen" | "crate" | "favorite", release: { ...release } });
+      steps.push({ ...base, label: said(s.kind, label, release), kind: s.kind as "listen" | "crate" | "favorite", release: { ...release } });
       return;
     }
 
@@ -559,7 +586,7 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
         return;
       }
       if (!fresh(`open_samples:${songKey(song.artist, song.title)}`)) return;
-      steps.push({ ...base, kind: "open_samples", song });
+      steps.push({ ...base, label: said(s.kind, label, song), kind: "open_samples", song });
       return;
     }
 
@@ -587,6 +614,10 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
         return;
       }
       if (!countOk || !fresh(`${s.kind}:${filterKey(filter)}`)) return;
+      if (miscounts(label, count)) {
+        errors.push(`${where} label: gives a different number from "count", which is ${count}. Make them agree.`);
+        return;
+      }
       steps.push({ ...base, kind: s.kind as "listen_matching" | "crate_matching", filter, count });
       return;
     }

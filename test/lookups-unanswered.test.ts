@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as album } from "@/app/api/album/route";
 import { GET as preview } from "@/app/api/preview/route";
+import { GET as sampleCover } from "@/app/api/sample-cover/route";
 
 /** "Nobody has it" and "nobody answered" are different sentences on the page, so they are different answers here. */
 const ask = (get: (r: NextRequest) => Promise<Response>, path: string) => get(new NextRequest(`https://pulsar.example/api/${path}?artist=Beach%20House&title=Bloom`));
@@ -47,5 +48,33 @@ describe("the second place to look", () => {
     expect(res.status).toBe(200);
     // Deezer's day is its edition's: with nobody to say when the record came out, there is no saying.
     expect(await res.json()).toMatchObject({ releaseDate: null, tracks: [{ number: 1, title: "Myth", durationMs: 258_000, previewUrl: null }] });
+  });
+});
+
+describe("a sampled song's sleeve", () => {
+  const recording = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
+  const get = (n: number) => sampleCover(new NextRequest(`https://pulsar.example/api/sample-cover?mbid=${recording(n)}`));
+  const groups = { "release-groups": [{ id: "live", "secondary-types": ["Live"] }, { id: "studio" }] };
+  const both = (mb: () => Response, archive: () => Response) => vi.stubGlobal("fetch", async (url: string) => (String(url).includes("musicbrainz.org") ? mb() : archive()));
+
+  it("is the studio record's, and is kept", async () => {
+    both(() => Response.json(groups), () => new Response(null, { status: 200 }));
+    const res = await get(1);
+    expect(await res.json()).toEqual({ url: "https://coverartarchive.org/release-group/studio/front-250" });
+    expect(res.headers.get("cache-control")).toContain("max-age=2592000");
+  });
+
+  it("isn't there when they say so, and couldn't be looked up when they don't", async () => {
+    for (const [n, mb, archive, status] of [
+      [2, () => Response.json({ "release-groups": [] }), down, 404],
+      [3, () => Response.json(groups), () => new Response("", { status: 404 }), 404],
+      [4, () => Response.json(groups), down, 502],
+      [5, () => new Response("", { status: 500 }), down, 502],
+    ] as const) {
+      both(mb, archive);
+      const res = await get(n);
+      expect(res.status).toBe(status);
+      if (status === 502) expect(res.headers.get("cache-control")).toBe("no-store");
+    }
   });
 });

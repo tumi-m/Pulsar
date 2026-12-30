@@ -37,6 +37,27 @@ describe("what is left of the plan", () => {
     expect(asked.mock.calls[0][0]).toBe("https://ollama.com/api/balance");
   });
 
+  it("goes by the last answer for a while when the host doesn't give one, and asks again before long", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-23T09:00:00Z") });
+    try {
+      host(says(2, 60));
+      expect((await planLeft(300_000))?.session).toBe(2);
+      vi.advanceTimersByTime(300_001);
+      const down = host({ error: "busy" }, 503);
+      // Two per cent left is still two per cent: silence is not leave to spend it.
+      expect((await planLeft(300_000))?.session).toBe(2);
+      await planLeft(300_000);
+      expect(down).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(30_001);
+      await planLeft(300_000);
+      expect(down).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1_800_000);
+      expect(await planLeft(300_000)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops nothing when nobody can say", async () => {
     host({ error: "not found" }, 404);
     expect(await plentyLeft(99, 99)).toBe(true);

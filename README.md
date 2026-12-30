@@ -119,6 +119,13 @@ first, de-duplicated.
 
 ---
 
+## The backend
+
+What the server side promises, how it keeps it, and what happens when something
+is slow, down or hostile: [docs/backend.md](docs/backend.md).
+
+---
+
 ## AI (Ollama)
 
 One model does all of it, set by `OLLAMA_MODEL`; the default is
