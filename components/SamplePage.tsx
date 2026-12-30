@@ -446,6 +446,21 @@ function SampleCard({
 
   const player = usePlayer();
   const [showVideo, setShowVideo] = useState(false);
+  // One song at a time: whichever was asked for last.
+  const quiet = useRef(() => {});
+  useEffect(() => {
+    quiet.current = () => {
+      if (player.playing || player.loading) player.toggle();
+    };
+  });
+  useEffect(() => {
+    if (playing) quiet.current();
+  }, [playing]);
+  const [sounding, setSounding] = useState(player.playing);
+  if (sounding !== player.playing) {
+    setSounding(player.playing);
+    if (player.playing) setPlaying(false);
+  }
 
   /**
    * Hear a record from a moment in it: in Pulsar's own player when a service is
@@ -614,7 +629,11 @@ function SampleCard({
         {hasVideo ? (
           <div className="mt-3">
             <button
-              onClick={() => setShowVideo((v) => !v)}
+              onClick={() => {
+                setShowVideo((v) => !v);
+                // Put away, it has stopped: left "on", it came back as an empty black box.
+                setPlaying(false);
+              }}
               aria-expanded={showVideo}
               className="deck-key press-key flex min-h-11 w-full items-center justify-between px-3.5 text-[14px] font-medium"
             >

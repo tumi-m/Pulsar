@@ -6,7 +6,7 @@
  */
 
 import type { Release } from "../types";
-import { ensureDspConfig, providerConfigured, providerMissing } from "../dsp";
+import { ensureDspConfig, providerConfigured, providerMissing, providersKnown } from "../dsp";
 import { saveTrip } from "../dsp/shared";
 import { StopError } from "../dsp/asking";
 import { spotifyCanListen, spotifySignIn } from "../dsp/spotify";
@@ -36,8 +36,12 @@ export type Readiness = { ok: true } | { ok: false; missing: string[] };
 
 /** Which services this Pulsar is set up to play from, and what the others lack. */
 export async function readiness(): Promise<Record<ServiceId, Readiness>> {
-  await ensureDspConfig(true).catch(() => {});
-  const yt = await fetch("/api/ytvideo?probe=1", { signal: within(WAIT.quick) }).then((r) => r.json()).catch(() => null);
+  const [yt] = await Promise.all([
+    fetch("/api/ytvideo?probe=1", { signal: within(WAIT.quick) }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ensureDspConfig(true).catch(() => {}),
+  ]);
+  // Not having heard is not the same as not being set up.
+  if (!yt || !providersKnown()) throw new Error("nobody answered");
   const of = (id: "spotify" | "apple_music"): Readiness =>
     providerConfigured(id) ? { ok: true } : { ok: false, missing: providerMissing(id) };
   return {

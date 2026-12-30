@@ -105,8 +105,8 @@ let configPromise: Promise<DspRuntimeConfig> | null = null;
 export function loadDspConfig(force = false): Promise<DspRuntimeConfig> {
   if (typeof window === "undefined") return Promise.resolve(BUILD_TIME_CONFIG);
   if (!force && configPromise) return configPromise;
-  configPromise = fetch("/api/dsp-config", { cache: "no-store", signal: within(WAIT.quick) })
-    .then((r) => (r.ok ? r.json() : BUILD_TIME_CONFIG))
+  const asked: Promise<DspRuntimeConfig> = fetch("/api/dsp-config", { cache: "no-store", signal: within(WAIT.quick) })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((c: Partial<DspRuntimeConfig>) => ({
       spotifyClientId: c.spotifyClientId || BUILD_TIME_CONFIG.spotifyClientId,
       googleClientId: c.googleClientId || BUILD_TIME_CONFIG.googleClientId,
@@ -114,8 +114,12 @@ export function loadDspConfig(force = false): Promise<DspRuntimeConfig> {
       appleEnabled: c.appleEnabled ?? BUILD_TIME_CONFIG.appleEnabled,
       missing: c.missing ?? null,
     }))
-    .catch(() => BUILD_TIME_CONFIG);
-  return configPromise;
+    .catch(() => {
+      // A dropped connection isn't an answer for the rest of the visit.
+      if (configPromise === asked) configPromise = null;
+      return BUILD_TIME_CONFIG;
+    });
+  return (configPromise = asked);
 }
 
 // ── OAuth failure messages (survive the redirect round-trip) ──────
@@ -551,6 +555,8 @@ export function rememberDspConfig(c: DspRuntimeConfig): DspRuntimeConfig {
   }
   return lastConfig;
 }
+/** Whether the server has said what is set up. Until it has, "not set up" is only a guess. */
+export const configKnown = () => haveServerConfig;
 /** Settings a provider still needs on the server, or [] when ready / unknown. */
 export function missingConfig(provider: string): string[] {
   return lastConfig.missing?.[provider] ?? [];

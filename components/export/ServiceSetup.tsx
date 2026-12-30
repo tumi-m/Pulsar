@@ -2,7 +2,7 @@
 
 import { Copy } from "lucide-react";
 import { useEffect, useState } from "react";
-import { ensureDspConfig, providerConfigured, providerMissing } from "@/lib/dsp";
+import { ensureDspConfig, providerConfigured, providerMissing, providersKnown } from "@/lib/dsp";
 import { request } from "@/lib/events";
 import { PLATFORMS } from "../platforms";
 
@@ -48,14 +48,20 @@ const SETUP: Record<string, { console: string; consoleLabel: string; steps: stri
 /** For whoever runs the site, on /admin: which services playlists can be made on, and what the others are waiting for. */
 export function ServiceSetup() {
   const [origin, setOrigin] = useState<string | null>(null);
+  const [known, setKnown] = useState(true);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let on = true;
-    const show = () => on && setOrigin(`${window.location.origin}/`);
+    const show = () => {
+      if (!on) return;
+      setKnown(providersKnown());
+      setOrigin(`${window.location.origin}/`);
+    };
     ensureDspConfig(true).then(show, show);
     return () => {
       on = false;
     };
-  }, []);
+  }, [tries]);
 
   return (
     <section aria-labelledby="services" className="mt-16 border-t border-white/10 pt-10">
@@ -80,6 +86,14 @@ export function ServiceSetup() {
             <Copy size={16} className="flex-shrink-0" aria-hidden />
             <span className="sr-only">Copy</span>
           </button>
+          {!known && (
+            <div role="alert" className="mt-6 flex items-center gap-3 text-[15px] leading-snug text-ink/85">
+              <p className="min-w-0 flex-1">The settings couldn’t be looked up just now, so there is no saying which are ready.</p>
+              <button type="button" onClick={() => setTries((n) => n + 1)} className="deck-key press-key h-11 flex-shrink-0 px-4 text-[14px] font-medium">
+                Try again
+              </button>
+            </div>
+          )}
           <ul className="mt-6 divide-y divide-white/10">
             {PLATFORMS.filter((p) => SETUP[p.key]).map((p) => {
               const ready = providerConfigured(p.key);
@@ -89,7 +103,7 @@ export function ServiceSetup() {
                 <li key={p.key} className="py-5">
                   <h3 className="flex flex-wrap items-baseline justify-between gap-x-4 text-[17px] font-medium">
                     {p.label}
-                    <span className={`text-[14px] font-normal ${ready ? "text-aqua" : "text-ink/75"}`}>{ready ? "Ready" : "Not set up"}</span>
+                    <span className={`text-[14px] font-normal ${ready ? "text-aqua" : "text-ink/75"}`}>{ready ? "Ready" : known ? "Not set up" : "Not known"}</span>
                   </h3>
                   {!ready && (
                     <>

@@ -11,6 +11,7 @@ import type { Release } from "../types";
 import {
   clearPending,
   clearToken,
+  configKnown,
   loadDspConfig,
   missingConfig,
   readPending,
@@ -64,6 +65,9 @@ export function providerConfigured(key: string): boolean {
   const p = PROVIDERS[key];
   return !!p && p.configured() && missingConfig(key).length === 0;
 }
+
+/** Whether anybody has been able to say what is set up here. */
+export const providersKnown = (): boolean => configKnown();
 
 /** Which server settings a service still needs before it can create playlists. */
 export function providerMissing(key: string): string[] {

@@ -109,6 +109,9 @@ export function useYouTubePlayer(
   const hostRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
   const [status, setStatus] = useState<YouTubeStatus>("idle");
+  /** It takes no orders before it is ready. What it is wanted for is kept until then. */
+  const readyRef = useRef(false);
+  const wantedRef = useRef<{ videoId: string; startSeconds: number } | null>(null);
 
   // Read at player-creation time only — a changing start must not re-run the
   // effect and tear the player down mid-play.
@@ -118,6 +121,7 @@ export function useYouTubePlayer(
   useEffect(() => {
     if (!enabled || !videoId) return;
     let cancelled = false;
+    const wanted = (wantedRef.current = { videoId, startSeconds: Math.max(0, Math.floor(startRef.current)) });
     setStatus((s) => (s === "ready" ? s : "loading"));
 
     loadYouTubeApi().then((ok) => {
@@ -130,10 +134,7 @@ export function useYouTubePlayer(
       }
 
       if (playerRef.current) {
-        playerRef.current.loadVideoById({
-          videoId,
-          startSeconds: Math.max(0, Math.floor(startRef.current)),
-        });
+        if (readyRef.current) playerRef.current.loadVideoById(wantedRef.current ?? wanted);
         return;
       }
 
@@ -144,21 +145,25 @@ export function useYouTubePlayer(
       mount.style.height = "100%";
       host.appendChild(mount);
 
-      playerRef.current = new YT.Player(mount, {
+      const player = (playerRef.current = new YT.Player(mount, {
         videoId,
         playerVars: {
           autoplay: 1,
           playsinline: 1,
           rel: 0,
           modestbranding: 1,
-          start: Math.max(0, Math.floor(startRef.current)),
+          start: wanted.startSeconds,
         },
         events: {
           onReady: () => {
-            if (!cancelled) setStatus("ready");
+            if (playerRef.current !== player) return;
+            readyRef.current = true;
+            // The other side was asked for, or another moment, while it was getting ready.
+            if (wantedRef.current && wantedRef.current !== wanted) player.loadVideoById(wantedRef.current);
+            setStatus("ready");
           },
         },
-      });
+      }));
     });
 
     return () => {
@@ -170,6 +175,8 @@ export function useYouTubePlayer(
   // leaves audio running underneath it.
   useEffect(() => {
     if (enabled) return;
+    readyRef.current = false;
+    wantedRef.current = null;
     try {
       playerRef.current?.destroy();
     } catch {
@@ -203,6 +210,10 @@ export function useYouTubePlayer(
   }, []);
 
   const seek = useCallback((seconds: number) => {
+    if (!readyRef.current) {
+      if (wantedRef.current) wantedRef.current = { ...wantedRef.current, startSeconds: Math.max(0, Math.floor(seconds)) };
+      return;
+    }
     try {
       playerRef.current?.seekTo(Math.max(0, seconds), true);
       playerRef.current?.playVideo();

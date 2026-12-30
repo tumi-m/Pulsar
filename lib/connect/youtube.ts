@@ -22,6 +22,7 @@ import { abortIf, finder, MOST_PLAYLISTS, MOST_SONGS, ServiceError, type EngineE
 const ENDED = 0;
 const PLAYING = 1;
 const PAUSED = 2;
+const BUFFERING = 3;
 
 const idIn = (url: string | null | undefined) => url?.match(/(?:watch\?(?:[^#]*&)?v=|youtu\.be\/)([\w-]{11})/)?.[1] ?? null;
 
@@ -52,7 +53,8 @@ export function youtubeEngine(): ListenEngine {
   let well: HTMLDivElement | null = null;
   /** Settles the start in flight: true once it plays, false if it can't be. */
   let settle: ((ok: boolean) => void) | null = null;
-  let state = -1;
+  /** As the key says it: a video that has stopped to load is still on. */
+  let on = false;
   let track = 0;
 
   const show = (on: boolean) => {
@@ -82,7 +84,7 @@ export function youtubeEngine(): ListenEngine {
   const engine: ListenEngine = {
     id: "youtube_music",
     events: { playing() {}, ended() {}, failed() {} } as EngineEvents,
-    isPlaying: () => state === PLAYING,
+    isPlaying: () => on,
     position: () => {
       try {
         return { at: player?.getCurrentTime() ?? 0, duration: player?.getDuration() ?? 0 };
@@ -111,6 +113,7 @@ export function youtubeEngine(): ListenEngine {
       const p = await open();
       abortIf(signal);
       settle?.(false);
+      on = false;
       show(true);
       cancelAnimationFrame(track);
       follow();
@@ -149,7 +152,7 @@ export function youtubeEngine(): ListenEngine {
           events: {
             onReady: () => resolve((player = made)),
             onStateChange: ({ data }: { data: number }) => {
-              state = data;
+              if (data !== BUFFERING) on = data === PLAYING;
               if (data === PLAYING) {
                 settle?.(true);
                 engine.events.playing(true);

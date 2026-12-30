@@ -22,7 +22,13 @@ const withYouTube = async (page: Page) => {
           el.replaceWith(f);
           setTimeout(() => o.events.onReady(), 30);
         }
-        loadVideoById() { setTimeout(() => this.o.events.onStateChange({ data: 1 }), 30); }
+        loadVideoById(v: { startSeconds?: number }) {
+          this.at = v.startSeconds ?? 0;
+          const w = window as unknown as { loaded?: { at: number }[]; ahead?(s: number): void };
+          (w.loaded ??= []).push({ at: this.at });
+          w.ahead = (s) => (this.at += s);
+          setTimeout(() => this.o.events.onStateChange({ data: 1 }), 30);
+        }
         playVideo() { this.o.events.onStateChange({ data: 1 }); }
         pauseVideo() { this.o.events.onStateChange({ data: 2 }); }
         stopVideo() {}
@@ -178,4 +184,25 @@ test("a song to be named by ear is never shown: it plays as a preview", async ({
   }).toPass({ timeout: 12_000 });
   await expect(video(page)).toBeHidden();
   expect(asked).toBe(0);
+});
+
+test("a sample is heard before what was made of it, however far into its song it is", async ({ page }) => {
+  await withYouTube(page);
+  await page.goto("/clips");
+  await page.getByRole("button", { name: "Samples", exact: true }).tap();
+  const now = page.locator(".clip:not([inert])");
+  const loaded = () => page.evaluate(() => (window as unknown as { loaded?: { at: number }[] }).loaded ?? []);
+  // One that was taken from past the first ten seconds.
+  await expect(async () => {
+    if (!(await loaded()).length) await now.click({ position: { x: 30, y: 200 }, timeout: 800 });
+    else if ((await loaded()).at(-1)!.at < 10) await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(700);
+    expect((await loaded()).at(-1)?.at ?? 0).toBeGreaterThanOrEqual(10);
+  }).toPass({ timeout: 20_000 });
+  const n = (await loaded()).length;
+  await page.waitForTimeout(1_500);
+  expect(await loaded()).toHaveLength(n);
+  // It has had its turn.
+  await page.evaluate(() => (window as unknown as { ahead(s: number): void }).ahead(11));
+  await expect.poll(async () => (await loaded()).length).toBe(n + 1);
 });

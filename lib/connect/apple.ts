@@ -15,6 +15,8 @@ const PAUSED = 3;
 const STOPPED = 4;
 const ENDED = 5;
 const COMPLETED = 10;
+/** Loading, seeking, waiting, stalled. */
+const BETWEEN = new Set([1, 6, 8, 9]);
 
 const findSong = finder(async (r) => {
   const music = await loadMusicKit();
@@ -28,12 +30,14 @@ export function appleEngine(): ListenEngine {
   let music: any = null;
   let mine = false; // MusicKit reports the outgoing song's end while a new one loads
   let ended = false;
+  /** As the key says it: a song that has stopped to load, or is being moved along, is still on. */
+  let on = false;
 
   const engine: ListenEngine = {
     id: "apple_music",
     events: { playing() {}, ended() {}, failed() {} } as EngineEvents,
     prepare: (r) => void findSong(r).catch(() => {}),
-    isPlaying: () => music?.playbackState === PLAYING,
+    isPlaying: () => music?.playbackState === PLAYING || (on && BETWEEN.has(music?.playbackState)),
     position: () => ({ at: music?.currentPlaybackTime ?? 0, duration: music?.currentPlaybackDuration ?? 0 }),
     play: () => void music?.play()?.catch?.(() => engine.events.failed("Apple Music couldn't carry on.")),
     pause: () => void music?.pause?.(),
@@ -49,6 +53,7 @@ export function appleEngine(): ListenEngine {
         });
         music.addEventListener("playbackStateDidChange", ({ state }: { state: number }) => {
           if (!mine) return;
+          if (!BETWEEN.has(state)) on = state === PLAYING;
           if (state === PLAYING) {
             ended = false;
             engine.events.playing(true);
@@ -65,7 +70,7 @@ export function appleEngine(): ListenEngine {
       const id = await findSong(r);
       abortIf(signal);
       if (!id) return false;
-      mine = false;
+      mine = on = false;
       await music.setQueue({ song: id, startTime: Math.max(0, at) });
       abortIf(signal);
       mine = true;

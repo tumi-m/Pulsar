@@ -288,6 +288,9 @@ export function askNext(q: Queue, release: Release): Queue {
   return { ...out, items: put(out.items, item), urls: out.urls && put(out.urls, undefined as unknown as null), asked, edits };
 }
 
+/** Shuffle switched on or off in the middle of a list: what was asked for next is still next. */
+export const reshuffle = (q: Queue, shuffle: boolean, rng: () => number = Math.random): Queue => carry(q, withShuffle(q, shuffle, rng));
+
 /** What was asked for is still wanted when the list around it changes. */
 export function carry(from: Queue | null, to: Queue): Queue {
   if (from === to) return to;

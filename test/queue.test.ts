@@ -28,6 +28,7 @@ import {
   type Entry,
   type Queue,
   type QueueInit,
+  reshuffle,
 } from "@/lib/queue";
 import type { Release } from "@/lib/types";
 
@@ -229,6 +230,14 @@ describe("shuffle", () => {
     const q = withShuffle(makeQueue({ source: "crate", label: "C", items: list(5) }, 2, false), true, seeded(2));
     expect(q.order![0]).toBe(2);
     expect(q.orderPos).toBe(0);
+  });
+
+  it.each([true, false])("switched %s, what was asked for next is still next", (on) => {
+    const q = askNext(askNext(makeQueue({ source: "crate", label: "C", items: list(12) }, 3, !on, seeded(4)), r("first")), r("second"));
+    const next = reshuffle(q, on, seeded(11));
+    const ids = walk(next, { shuffle: on, forward: 0, pool: false });
+    expect(ids.slice(1, 3)).toEqual(["first", "second"]);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("moving the cursor keeps the permutation position in step", () => {

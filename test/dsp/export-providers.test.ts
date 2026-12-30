@@ -426,6 +426,30 @@ describe("readiness", () => {
     expect(dsp.providerConfigured("youtube_music")).toBe(false);
     expect(dsp.providerMissing("youtube_music")).toEqual(["GOOGLE_CLIENT_SECRET"]);
   });
+
+  it("doesn't send anybody to Spotify without an id, for Spotify to say it is wrong", async () => {
+    fakeFetch([[/\/api\/dsp-config/, () => json({}, 502)]]);
+    const { spotifySignIn } = await import("@/lib/dsp/spotify");
+    await expect(spotifySignIn()).rejects.toThrow(/couldn't look up its Spotify settings/);
+  });
+
+  it("doesn't take a dropped connection for an answer: it is asked again, and nobody is told that nothing is set up", async () => {
+    let up = false;
+    fakeFetch([
+      [/\/api\/dsp-config/, () => (up ? json({ spotifyClientId: "s", googleClientId: "", tidalClientId: "", appleEnabled: false, missing: { spotify: [], youtube_music: [], tidal: [], apple_music: [] } }) : json({}, 502))],
+      [/\/api\/ytvideo/, () => json({ ready: true })],
+    ]);
+    const dsp = await import("@/lib/dsp");
+    const { readiness } = await import("@/lib/connect");
+    await expect(readiness()).rejects.toThrow();
+    expect(dsp.providersKnown()).toBe(false);
+    up = true;
+    // Not forced: what is already known would do, and nothing is.
+    await dsp.ensureDspConfig();
+    expect(dsp.providersKnown()).toBe(true);
+    expect(dsp.providerConfigured("spotify")).toBe(true);
+    expect((await readiness()).spotify).toEqual({ ok: true });
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

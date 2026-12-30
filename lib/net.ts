@@ -45,3 +45,7 @@ export const isOffline = (): boolean => typeof navigator !== "undefined" && navi
 /** Did this fail because of the connection? Browsers each have their own words for it, and none of them are for people. */
 export const isLost = (e: unknown): boolean =>
   (e instanceof DOMException && e.name === "TimeoutError") || (e instanceof TypeError && /failed to fetch|networkerror|load failed|network connection/i.test(e.message));
+
+/** Did a part of the page that is fetched when it is first wanted never come? */
+export const notArrived = (e: unknown): boolean =>
+  isLost(e) || (e instanceof Error && (e.name === "ChunkLoadError" || /dynamically imported module|importing a module script/i.test(e.message)));

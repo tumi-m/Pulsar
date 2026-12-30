@@ -158,6 +158,7 @@ async function beginAuth(scopes: string) {
   // server before bouncing out to Spotify — otherwise the authorize screen
   // can only answer INVALID_CLIENT.
   if (!CLIENT_ID) setSpotifyClientId((await loadDspConfig()).spotifyClientId);
+  if (!CLIENT_ID) throw new Error("Pulsar couldn't look up its Spotify settings. Check your connection and try again.");
   const verifier = randomString(48);
   const challenge = base64url(await sha256(verifier));
   setVerifier(verifier);

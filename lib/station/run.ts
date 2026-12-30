@@ -42,6 +42,7 @@ export function run(seed: Release, player: StationPlayer): void {
 
   const end = () => {
     over.abort();
+    asking?.abort();
     clearTimeout(again);
     offs.forEach((off) => off());
     if (stop === end) stop = null;
@@ -67,7 +68,7 @@ export function run(seed: Release, player: StationPlayer): void {
       now: new Date().toLocaleString("en-GB", { weekday: "long", hour: "numeric", minute: "2-digit", hour12: true }),
     };
     try {
-      const res = await fetch("/api/station", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: within(WAIT_MS, AbortSignal.any([over.signal, mine.signal])) });
+      const res = await fetch("/api/station", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: within(WAIT_MS, mine.signal) });
       if (!res.ok) throw new Error(String(res.status));
       const got = (await res.json()) as StationReply;
       if (over.signal.aborted || mine.signal.aborted) return;

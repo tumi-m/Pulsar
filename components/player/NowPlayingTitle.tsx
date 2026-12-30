@@ -236,13 +236,14 @@ export function MiniDeck() {
 /** "0:14 / 0:30", the only part of the strip that ticks. */
 function MiniTime() {
   const { elapsed, duration } = useTransport();
+  const { service } = usePlayerState();
   return (
     <span
       className="font-mono text-[13px] tabular-nums text-ink/75"
     >
       {/* The length used to fall back to a hard-coded "0:30" — a guess shown as a fact. */}
       {duration ? clock(elapsed) : "-:--"} / {duration ? clock(duration) : "-:--"}
-      <span className="ml-1.5 text-ink/50">preview</span>
+      {!service && <span className="ml-1.5 text-ink/50">preview</span>}
     </span>
   );
 }

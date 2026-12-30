@@ -6,6 +6,7 @@ import { Player, type PlayerRef } from "@remotion/player";
 import { Download, Share2, Square } from "lucide-react";
 import { useReducedMotion, EASE, DUR } from "@/lib/motion";
 import { useIsTouch } from "@/lib/useIsTouch";
+import { isOffline, notArrived } from "@/lib/net";
 import { playSfx } from "@/lib/sfx";
 import { CrateRecap } from "@/remotion/CrateRecap";
 import { normalizeRecapProps, recapDurationInFrames, recapPosterFrame, slugify } from "@/remotion/props";
@@ -98,7 +99,9 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
   useEffect(() => () => abortRef.current?.abort(), []);
   useEffect(() => {
     if (!doneUrl) return;
-    return () => URL.revokeObjectURL(doneUrl);
+    // Not at once: shut as soon as it is ready, the sheet would take the file
+    // back while Safari is still saving it.
+    return () => void setTimeout(() => URL.revokeObjectURL(doneUrl), 60_000);
   }, [doneUrl]);
   // On a phone the result lands below the fold; bring it up.
   useEffect(() => {
@@ -206,7 +209,9 @@ export function CrateVideoSheet({ crateName, releases, onClose }: CrateVideoProp
       console.error("Crate video export failed", err);
       setPhase({
         kind: "failed",
-        message: `The video couldn't be made on this device${err instanceof Error && err.message ? `: ${err.message}` : "."}`,
+        message: notArrived(err)
+          ? `What makes the video didn’t load. ${isOffline() ? "Try again when you’re back online." : "Try again in a moment."}`
+          : `The video couldn't be made on this device${err instanceof Error && err.message ? `: ${err.message}` : "."}`,
       });
       playSfx("error");
     } finally {

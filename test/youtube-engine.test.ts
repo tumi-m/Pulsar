@@ -69,6 +69,23 @@ describe("whole songs from YouTube", () => {
     expect(failed).not.toHaveBeenCalled(); // the player goes on to a preview instead
   });
 
+  it("is still on while it stops to load, so the key that says Pause pauses", async () => {
+    const engine = youtubeEngine();
+    const a = await start(engine, "a");
+    yt.state(3);
+    expect(engine.isPlaying()).toBe(false);
+    yt.state(1);
+    await a.done;
+    yt.state(3);
+    expect(engine.isPlaying()).toBe(true);
+    yt.state(2);
+    yt.state(3); // moved along while it is paused
+    expect(engine.isPlaying()).toBe(false);
+    yt.state(1);
+    yt.state(0);
+    expect(engine.isPlaying()).toBe(false);
+  });
+
   it("leaves the video on screen to be tapped when a phone won't start it", async () => {
     const engine = youtubeEngine();
     const a = await start(engine, "a");

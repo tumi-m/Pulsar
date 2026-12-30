@@ -7,7 +7,7 @@ import { PLATFORMS } from "../platforms";
 import { usePlayerActions } from "../player/PlayerProvider";
 import { useTrackState } from "@/lib/playerStore";
 import { importCrate } from "@/lib/collection";
-import { SERVICES, serviceLabel, setConnect, useConnect, type ServiceId } from "@/lib/connect/store";
+import { listeningWith, SERVICES, serviceLabel, setConnect, useConnect, type ServiceId } from "@/lib/connect/store";
 import type { Readiness, ServicePlaylist } from "@/lib/connect";
 import { onRequest, request } from "@/lib/events";
 import { useSheetModule } from "@/lib/useSheetModule";
@@ -43,6 +43,9 @@ export function ServicesPanel() {
   /** What the listener was trying to hear when this opened. */
   const [wanted, setWanted] = useState<Wanted | null>(null);
   const [ready, setReady] = useState<Record<ServiceId, Readiness> | null>(null);
+  /** Which services are set up couldn't be looked up; and how often it has been tried. */
+  const [lost, setLost] = useState(false);
+  const [tries, setTries] = useState(0);
   const [view, setView] = useState<ServicePlaylist | null>(null);
 
   useEffect(() => {
@@ -67,12 +70,12 @@ export function ServicesPanel() {
     let live = true;
     void services()
       .then((m) => m.readiness())
-      .then((r) => live && setReady(r))
-      .catch(() => {});
+      .then((r) => live && (setReady(r), setLost(false)))
+      .catch(() => live && setLost(true));
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, tries]);
 
   if (!sheet) return null;
   const { ResponsivePanel, PanelViews } = sheet;
@@ -81,8 +84,9 @@ export function ServicesPanel() {
   const pick = async (id: ServiceId) => {
     const m = await services();
     await m.connect(id);
-    // Only the services that connect without leaving the page get here connected.
-    if (wanted?.play && id !== "spotify") {
+    // Only the services that connect without leaving the page get here connected,
+    // and when it came to nothing the panel is where it says why.
+    if (wanted?.play && listeningWith() === id) {
       close();
       if (!wanted.at || !playAt(wanted.play, wanted.at)) play(wanted.play);
     }
@@ -113,6 +117,22 @@ export function ServicesPanel() {
                 <p role="alert" className="mt-3 rounded-2xl bg-butter/15 px-3 py-2.5 text-[15px] leading-snug text-butter">
                   {problem}
                 </p>
+              )}
+
+              {lost && !ready && (
+                <div role="alert" className="mt-4 flex items-center gap-3 text-[15px] leading-snug text-ink/85">
+                  <p className="min-w-0 flex-1">Couldn’t look up which services are set up here.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLost(false);
+                      setTries((n) => n + 1);
+                    }}
+                    className="deck-key press-key h-11 flex-shrink-0 px-4 text-[14px] font-medium"
+                  >
+                    Try again
+                  </button>
+                </div>
               )}
 
               <ul className="mt-5 grid gap-2">
@@ -316,7 +336,7 @@ function PlaylistView({
                 type="button"
                 onClick={() => {
                   const { added } = importCrate(playlist.name, songs);
-                  request("pulsar-toast", added ? `${playlist.name} is a crate now. ${added} ${added === 1 ? "song" : "songs"} added.` : `${playlist.name} is already a crate, and up to date.`);
+                  if (added !== null) request("pulsar-toast", added ? `${playlist.name} is a crate now. ${added} ${added === 1 ? "song" : "songs"} added.` : `${playlist.name} is already a crate, and up to date.`);
                 }}
                 className="deck-key press-key flex h-11 items-center gap-2 px-4"
               >

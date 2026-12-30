@@ -36,7 +36,7 @@ import {
   shouldAutoSkip,
   upcoming,
   urlAt,
-  withShuffle,
+  reshuffle,
   type Entry,
   type Move,
   type PlayMode,
@@ -108,7 +108,7 @@ export interface PlayerActions {
   /**
    * Change what comes after the record that is on, without touching the sound.
    * False when it isn't in the list, or when `only` is given and what is
-   * playing now is some other kind of queue.
+   * playing now is some other kind of queue, or another crate.
    */
   keepOn(q: QueueInit, only?: QueueSource): boolean;
   /** Next, whatever the list was going to do. "on": it is what is playing. With nothing on, it plays. */
@@ -614,6 +614,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     endRef.current = () => {
       setPlaying(false);
       setProgress(0);
+      setElapsed(0);
       // Shuffle or CONT: advance (§5.2). With nothing next it simply stops at
       // the end; in LOOP the element loops and never gets here. A new run of
       // auto-skips starts from zero.
@@ -683,6 +684,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const onError = () => failed(isOffline() ? sayMiss("lost") : "Couldn’t load this preview");
     const failed = (message: string) => {
       if (reqIdRef.current === 0 || engineRef.current) return;
+      // Something else has been asked for since: this is the last one's.
+      if (lookingRef.current === reqIdRef.current) return;
       flowing();
       if (recoverRef.current()) return;
       setError(message);
@@ -962,6 +965,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       forgetPreview(release.id);
       const kept = keptRef.current;
       keptRef.current = false;
+      // Paused before it failed: it is looked up again when it is wanted, and not before.
+      if (heldRef.current) {
+        setHasAudio(false);
+        setPlaying(false);
+        setStarting(null);
+        setLoading(false);
+        return true;
+      }
       if (kept) {
         void lookup(release, recordRef.current, null, true);
         return true;
@@ -1397,6 +1408,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     (init: QueueInit, only?: QueueSource): boolean => {
       const cur = currentRef.current;
       if (!cur || (only && queueRef.current?.source !== only)) return false;
+      if (only === "crate" && queueRef.current?.label !== init.label) return false;
       const joined = rejoin(queueRef.current, init, cur, shuffleRef.current);
       if (!joined) return false;
       if (init.mode && init.mode !== modeRef.current) setMode(init.mode);
@@ -1520,7 +1532,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const on = !shuffleRef.current;
     shuffleRef.current = on;
     setShuffle(on);
-    if (queueRef.current) queueRef.current = withShuffle(queueRef.current, on);
+    if (queueRef.current) queueRef.current = reshuffle(queueRef.current, on);
     forwardRef.current = [];
     // Shuffled, it goes on: nobody shuffles one song.
     if (on && modeRef.current === "loop") setMode("cont");

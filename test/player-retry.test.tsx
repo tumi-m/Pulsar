@@ -1157,3 +1157,48 @@ describe("a sound that never arrives, or runs dry", () => {
     expect(waits).not.toHaveBeenCalled();
   });
 });
+
+describe("a preview that fails", () => {
+  const other = { ...release, id: "r2", title: "Raver" } as Release;
+  const fail = () => act(async () => void audio!.dispatchEvent(new Event("error")));
+  const playing = async () => {
+    plays = 1; // allowed from the start
+    const player = await mount();
+    cachePreview(release.id, PREVIEW);
+    await act(async () => player.current!.play(release));
+    await flush();
+    expect(player.current!.playing).toBe(true);
+    return player;
+  };
+
+  it("doesn't start again by itself after it was paused", async () => {
+    const asked = vi.fn(async (_: string) => Response.json({ previewUrl: "https://audio.example/new.m4a" }));
+    vi.stubGlobal("fetch", asked);
+    const player = await playing();
+    await act(async () => player.current!.toggle());
+    await fail();
+    await flush();
+    expect(asked).not.toHaveBeenCalled();
+    expect(player.current).toMatchObject({ playing: false, loading: false, error: null });
+    // Wanted again, it is looked up again.
+    await act(async () => player.current!.toggle());
+    await flush();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(player.current!.playing).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it("isn't held against the song that was asked for since", async () => {
+    let answer!: (r: Response) => void;
+    vi.stubGlobal("fetch", () => new Promise((r) => (answer = r)));
+    const player = await playing();
+    await act(async () => void player.current!.play(other));
+    await fail();
+    expect(player.current).toMatchObject({ loading: true, error: null });
+    expect(player.current!.current!.id).toBe("r2");
+    await act(async () => answer(Response.json({ previewUrl: "https://audio.example/raver.m4a" })));
+    await flush();
+    expect(player.current!.playing).toBe(true);
+    vi.unstubAllGlobals();
+  });
+});

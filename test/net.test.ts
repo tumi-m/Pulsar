@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isLost, isOffline, within } from "@/lib/net";
+import { isLost, isOffline, notArrived, within } from "@/lib/net";
 import { either } from "@/lib/lookup/either";
 
 const net = (on: boolean) => Object.defineProperty(navigator, "onLine", { value: on, configurable: true });
@@ -92,5 +92,13 @@ describe("either: two places to ask, the better one first", () => {
     const p = either(after(3000, null), after(1000, null), 2500);
     await vi.advanceTimersByTimeAsync(4000);
     expect(await p).toBeNull();
+  });
+});
+
+describe("notArrived: a part of the page that never came", () => {
+  it("is known by each browser's own words for it", () => {
+    for (const m of ["Failed to fetch dynamically imported module: https://x.example/a.js", "error loading dynamically imported module", "Importing a module script failed."]) expect(notArrived(new TypeError(m))).toBe(true);
+    expect(notArrived(Object.assign(new Error("Loading chunk 12 failed."), { name: "ChunkLoadError" }))).toBe(true);
+    expect(notArrived(new Error("No encoder for this size"))).toBe(false);
   });
 });

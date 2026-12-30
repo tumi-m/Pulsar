@@ -221,6 +221,25 @@ describe("a station while it plays", () => {
     await vi.waitFor(() => expect(player.next).toHaveBeenCalledTimes(1));
   });
 
+  it("goes on in a Safari that can't join two signals, and stops asking when it is over", async () => {
+    vi.stubGlobal("AbortSignal", Object.assign(Object.create(AbortSignal), { any: undefined }));
+    let signal: AbortSignal | undefined;
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      asks.push(JSON.parse(String(init.body)));
+      signal = init.signal!;
+      return reply();
+    });
+    startStation(start, player);
+    await settled(1);
+    reply = () => new Promise(() => {});
+    move(song(0), song(1), 1);
+    move(song(1), song(2), 1);
+    await vi.waitFor(() => expect(asks).toHaveLength(2));
+    expect(signal!.aborted).toBe(false);
+    (await import("@/lib/station/run"))._stopStation();
+    expect(signal!.aborted).toBe(true);
+  });
+
   it("lets go when they put something else on", async () => {
     startStation(start, player);
     await settled(1);
