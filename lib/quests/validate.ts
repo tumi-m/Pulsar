@@ -39,6 +39,7 @@ import {
   type QuestFilter,
   type QuestStep,
   type QuestStepKind,
+  type SongRef,
 } from "./types";
 
 /* ── the draft: exactly what submit_quest takes ─────────────────── */
@@ -334,6 +335,13 @@ export function clipQuestText(s: string, max: number): string {
   return `${s.slice(0, end).trimEnd()}…`;
 }
 
+/** As many whole sentences as fit, or null when that leaves too little to stand by itself. */
+function wholeSentences(s: string, max: number): string | null {
+  const end = [...s.slice(0, max).matchAll(/[.!?][”’"']?(?=\s)/g)].at(-1);
+  const kept = end ? s.slice(0, end.index + end[0].length) : "";
+  return kept.length >= max / 3 ? kept : null;
+}
+
 /** Model text quoted back in an error, kept short so one error can't flood the retry. */
 const quote = (s: string) => JSON.stringify(clipQuestText(cleanQuestText(s), 80));
 
@@ -502,7 +510,9 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
   };
 
   const title = text("title", d.title, TEXT_LIMITS.title);
-  const blurb = text("blurb", d.blurb, TEXT_LIMITS.blurb);
+  // A sentence too many isn't worth a turn, or a quest: it goes without.
+  const wrote = cleanQuestText(d.blurb);
+  const blurb = text("blurb", (wrote.length > TEXT_LIMITS.blurb && wholeSentences(wrote, TEXT_LIMITS.blurb)) || wrote, TEXT_LIMITS.blurb);
   const badgeName = text("badge.name", d.badge.name, TEXT_LIMITS.badgeName);
   const accent = d.badge.accent.trim().toLowerCase() as QuestAccent;
   if (!QUEST_ACCENTS.includes(accent)) {
@@ -579,8 +589,21 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
       }
       const song = ctx.evidence.getSong(artist, songTitle);
       if (!song || ctx.evidence.isOutside(song)) {
+        // Told only that it was wrong, the model tried another from memory, and
+        // another, until it had no turns left. So: what there is by them, and
+        // then by the others in this quest.
+        const who = (name: string | undefined) => songKey(cleanQuestText(name), "");
+        const others = new Set(d.steps.map((x) => who(x.artist)));
+        const near = (x: SongRef) => (who(x.artist) === who(artist) ? 0 : 1);
+        const can = ctx.evidence
+          .songs()
+          .filter((x) => others.has(who(x.artist)) && matchable(x) && !seenTargets.has(`open_samples:${songKey(x.artist, x.title)}`))
+          .sort((a, b) => near(a) - near(b))
+          .slice(0, 5);
         errors.push(
-          `${where}: no tool returned the song ${quote(`${artist} — ${songTitle}`)}. Only songs the sample-graph or catalogue tools returned have a breakdown to open.`
+          `${where}: no tool returned the song ${quote(`${artist} — ${songTitle}`)}, and only songs they returned have a breakdown to open. ${
+            can.length ? `By the artists in this quest there is ${can.map((x) => quote(`${x.artist} — ${x.title}`)).join("; ")}.` : "There is none by anybody in this quest: make this step a different kind."
+          }`
         );
         return;
       }

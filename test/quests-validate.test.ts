@@ -324,6 +324,16 @@ describe("validateQuestDraft — text", () => {
     expect(errors).toContain(`step 3 (crate) label: ${TEXT_LIMITS.stepLabel + 1} characters, the limit is ${TEXT_LIMITS.stepLabel}. Shorten it.`);
   });
 
+  it("leaves out a sentence too many of a blurb, and keeps the quest", () => {
+    const fits = "Bristol in the rain, three ways. Start with the slow one, then hear who was listening.";
+    const q = questFor((d) => {
+      d.blurb = `${fits} ${"And then there is more to say about it, as there always is, and it goes on for a good while longer than anybody was going to read on a phone. ".repeat(2)}`;
+    });
+    expect(q.blurb).toBe(fits);
+    // Too little left to stand by itself: that one is sent back.
+    expect(errorsFor((d) => void (d.blurb = `Rain. ${"word ".repeat(60)}`))[0]).toMatch(/^blurb: \d+ characters/);
+  });
+
   it("refuses empty text", () => {
     const errors = errorsFor((d) => {
       d.title = `  ${RLO} `;
@@ -392,6 +402,13 @@ describe("validateQuestDraft — steps", () => {
       d.steps[3] = { kind: "open_samples", label: "Open Power", artist: "Kanye West", title: "Power" };
     });
     expect(errors[0]).toMatch(/^step 4 \(open_samples\): no tool returned the song "Kanye West — Power"/);
+    // And says which would do, or that none would, rather than leave it to guess again.
+    expect(errors[0]).toMatch(/By the artists in this quest there is "Kanye West — Stronger"\.$/);
+    expect(
+      errorsFor((d) => {
+        d.steps[3] = { kind: "open_samples", label: "Open Teardrop", artist: "Massive Attack", title: "Teardrop" };
+      })[0]
+    ).toMatch(/There is none by anybody in this quest: make this step a different kind\.$/);
     const missing = errorsFor((d) => {
       d.steps[3] = { kind: "open_samples", label: "Open it" };
     });
