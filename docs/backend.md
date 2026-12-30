@@ -204,6 +204,11 @@ only turn it off for them.
   had every key there is in its environment.
 - **What the model writes is judged by code, and not only by the model.** A second
   model reading the first can be talked round by the same sentence.
+- **What a question is about is said beside it.** The crate somebody has open was
+  one of a dozen notes, and five of nine plain questions about one were answered
+  wrongly ("the quietest in here" from the whole shop, ninety records counted as
+  forty). Right before the question, and whole, 21 of 22 were right and the last
+  one said nothing. `npm run tryout -- crates` asks them again.
 - **Kept out:** guessing a YouTube id, a date from the edition on sale, and a
   model's word for anything that can be looked up.
 

@@ -211,6 +211,10 @@ async function listen(cfg: AiConfig, payload: Naming, silenceMs: number, signal:
 
 type Wire = Said | { role: "assistant"; content: string; thinking?: string; tool_calls: WireToolCall[] } | { role: "tool"; tool_name: string; tool_call_id?: string; content: string };
 
+/** All it has said is that it is about to look. "Let's see what's in there." and a card is no answer. */
+const ONLY_STARTING =
+  /^(?:(?:ok(?:ay)?|right|sure|alright|well|hm+)[,.!]?\s+)?(?:let(?:[’']s| us| me)\s+(?:just\s+)?(?:see|look|check|have a (?:look|dig)|take a look|find|dig|pull)|give me a (?:second|moment|minute)|one (?:moment|second)|(?:hang|hold) on)\b[^.!?…]*[.!?…:]*$/i;
+
 export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
   const cfg = opts.config ?? aiConfig();
   const maxRounds = opts.maxRounds ?? 6;
@@ -230,6 +234,13 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
   let text = "";
   /** Something was put in front of them: enough of an answer, if the rest is lost. */
   let given = false;
+  /** A beginning that was taken back: better than nothing, should nothing follow it. */
+  let begun = "";
+  const orBegun = () => {
+    if (text.trim() || !begun) return;
+    onEvent({ type: "text", text: begun });
+    text = begun;
+  };
   const end = (status: ConverseResult["status"], error?: string): ConverseResult => ({ status, text: text.trim(), rounds, lookups, ...(error ? { error } : {}) });
   if (!aiConfigured(cfg)) return end("unconfigured");
 
@@ -301,10 +312,12 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
       const { turn } = got;
       if (!got.ok) {
         text = turn.text || text;
+        orBegun();
         return end(text.trim() || given ? "cut" : got.error === CROWDED ? "crowded" : "failed", got.error);
       }
       if (!turn.calls.length) {
         text = turn.text || text;
+        orBegun();
         return end(text.trim() || given ? "answered" : "failed", text.trim() || given ? undefined : "it said nothing");
       }
 
@@ -323,13 +336,21 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
       // Every call of the turn starts before any of them is waited for.
       const results = await abortable(Promise.all(turn.calls.map((c, i) => execute(c, `${round}.${i}`))), run.signal).catch(() => null);
       if (!results) return end(text.trim() || given ? "cut" : "failed", errorText(run.signal.reason));
-      if (closing && given && text.trim()) return end("answered");
+      const starting = !begun && round < maxRounds && ONLY_STARTING.test(text.trim());
+      if (closing && given && text.trim() && !starting) return end("answered");
       turn.calls.forEach((c, i) => wire.push({ role: "tool", tool_name: c.name, ...(c.id ? { tool_call_id: c.id } : {}), content: results[i] }));
+      if (closing && given && starting) {
+        begun = text;
+        text = "";
+        onEvent({ type: "aside" });
+        wire.push({ role: "system", content: "That was only a beginning, and they have the records in front of them. Now the answer itself, in words. Show nothing more." });
+      }
       if (!enough && (round >= maxRounds - 1 || Date.now() - from > (opts.lookForMs ?? Infinity))) {
         enough = true;
         wire.push({ role: "system", content: "That was the last look-up. Answer now with what you have." });
       }
     }
+    orBegun();
     return end(text.trim() || given ? "answered" : "failed", "it never got to an answer");
   } finally {
     clearTimeout(deadline);

@@ -101,6 +101,26 @@ describe("converse", () => {
     expect(heard.some((e) => e.type === "aside")).toBe(false);
   });
 
+  it("isn't done when all it has said is that it is about to look", async () => {
+    script(calls("Let’s see what’s in there.", ["show", { n: 4 }]), says("One record, and a quiet one."));
+    const { out, heard } = await run();
+    expect(out).toMatchObject({ status: "answered", text: "One record, and a quiet one.", rounds: 2 });
+    expect(heard.map((e) => e.type)).toContain("aside");
+    expect(sent[1].messages.at(-1)).toMatchObject({ role: "system", content: expect.stringContaining("Now the answer itself") });
+  });
+  it("lets that stand when nothing comes after it, and asks no more than once", async () => {
+    script(calls("Let me have a look.", ["show", { n: 4 }]), says(""));
+    const first = await run();
+    expect(first.out).toMatchObject({ status: "answered", text: "Let me have a look.", rounds: 2 });
+    expect(first.heard.filter((e) => e.type === "text").at(-1)).toEqual({ type: "text", text: "Let me have a look." });
+    script(calls("Let me see.", ["show", { n: 4 }]), calls("Hold on.", ["show", { n: 4 }]));
+    expect((await run()).out).toMatchObject({ status: "answered", text: "Hold on.", rounds: 2 });
+  });
+  it.each(["Let me put this on for you.", "Let’s see: it’s Pink Moon. Nothing else is in there.", "Right, Pink Moon it is.", "Playing it now.", "Look no further than Pink Moon."])("takes %s for the answer it is", async (words) => {
+    script(calls(words, ["show", { n: 4 }]));
+    expect((await run()).out).toMatchObject({ status: "answered", text: words, rounds: 1 });
+  });
+
   it("goes round again when what it showed doesn't exist", async () => {
     script(calls("Try this.", ["show", { n: 0 }]), calls("This one, then.", ["show", { n: 2 }]));
     const { out } = await run();
