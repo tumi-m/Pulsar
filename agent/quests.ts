@@ -14,8 +14,8 @@
  * Needs Supabase (service-role key) and a model (OLLAMA_*, lib/ai/config.ts).
  * Missing either is a clean, successful skip: without Supabase there is
  * nowhere to write, and without a model the route serves the deterministic
- * template daily, which needs no storing. So is a project that hasn't had
- * migration 0005 applied yet: the table is checked before the model is paid
+ * template daily, which needs no storing. So is a project whose database
+ * is behind (supabase/schema.sql): the table is checked before the model is paid
  * to write anything, and the site serves quests without it. A day that
  * already has a quest is left alone.
  */
@@ -74,15 +74,15 @@ export async function runDailyQuests(now: Date = new Date()): Promise<DailyQuest
     if (status === "missing-table") {
       // Every write would fail, so don't pay the model for quests that can't
       // be kept. Not a failure: the site serves quests without the table, and
-      // a repo that merged this before applying the migration shouldn't get
+      // a project that hasn't run the schema again shouldn't get
       // a failed run (and an email) every night until someone does.
       console.log(
         "ℹ️  The daily_quests table doesn't exist yet — skipping daily quests.\n" +
-          "   Apply supabase/migrations/0005_quests.sql to have them written ahead.\n"
+          "   Run supabase/schema.sql to have them written ahead.\n"
       );
       // Shown on the run's summary in GitHub Actions, without failing it.
       if (process.env.GITHUB_ACTIONS === "true") {
-        console.log("::warning title=Daily quests skipped::daily_quests table not found — apply supabase/migrations/0005_quests.sql");
+        console.log("::warning title=Daily quests skipped::daily_quests table not found — run supabase/schema.sql");
       }
       return { skipped: true, reason: "no-table", days };
     }

@@ -12,7 +12,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./test/setup.ts"],
     include: ["test/**/*.{test,spec}.{ts,tsx}"],
-    exclude: ["test/e2e/**", "node_modules/**", ".next/**"],
+    exclude: ["test/e2e/**", "test/db/**", "node_modules/**", ".next/**"],
     coverage: {
       provider: "v8",
       include: ["lib/**"],

@@ -56,8 +56,8 @@ npm install
 ### 2. Set up Supabase
 
 1. Create a new project at [supabase.com](https://supabase.com)
-2. In the SQL editor, run: `supabase/schema.sql`. Run it again after an update that
-   adds a table or a column: it adds what is missing and keeps every row
+2. In the SQL editor, run: `supabase/schema.sql`. Run it again whenever it
+   changes: wherever the database starts from it ends up the same, and keeps every row
 3. Copy your project URL and keys
 
 ### 3. Configure environment

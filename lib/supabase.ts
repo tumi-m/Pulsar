@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { within } from "./net";
 import { searchTerms } from "./search";
 import { plainDates } from "./utils";
 import type { Release, AgentRelease } from "./types";
@@ -52,8 +53,34 @@ class NoSocket {
     throw new Error("Live updates need Node 22 or later.");
   }
 }
+/**
+ * How long any one request may take, the answer's last byte included. The
+ * library sets no limit, and one request that was never answered held up
+ * syncing in every tab for as long as the browser cared to wait. Postgres gives
+ * up on a visitor's query after three seconds, so past this nothing is coming.
+ */
+const PATIENCE = typeof window === "undefined" ? 8_000 : 15_000;
+
+/**
+ * A read that was cut off is tried once more, inside the same limit. The
+ * library's own way was three more, each waiting longer: a page whose database
+ * had gone was forty seconds finding out.
+ */
+const inTime: typeof fetch = async (input, init) => {
+  const signal = within(PATIENCE, init?.signal);
+  const ask = () => fetch(input, { ...init, signal });
+  try {
+    return await ask();
+  } catch (e) {
+    if (signal.aborted || !/^(GET|HEAD)$/i.test(init?.method ?? "GET")) throw e;
+    return ask();
+  }
+};
+
 const open = (key: string | undefined, auth?: { persistSession: boolean }) =>
   createClient(cleanUrl(), (key ?? "").trim(), {
+    global: { fetch: inTime },
+    db: { retry: false },
     ...(auth ? { auth } : {}),
     ...(typeof WebSocket === "undefined" ? { realtime: { transport: NoSocket as never } } : {}),
   });
@@ -119,7 +146,7 @@ export async function getRelease(id: string): Promise<Release | null> {
 /** Its note as somebody would say it: a few were written with the date as the database has it. */
 const told = (r: Release): Release => (r.curator_note && /\d{4}-\d\d-\d\d/.test(r.curator_note) ? { ...r, curator_note: plainDates(r.curator_note) } : r);
 
-export async function getTodaysReleases(): Promise<Release[]> {
+export async function getTodaysReleases(limit = MAX_RELEASES_LIMIT): Promise<Release[]> {
   const today = new Date().toISOString().split("T")[0];
   const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
 
@@ -127,63 +154,48 @@ export async function getTodaysReleases(): Promise<Release[]> {
     .from("releases")
     .select("*")
     .in("release_date", [today, yesterday])
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(limit);
 
   if (error) throw new Error(`Failed to fetch today's releases: ${error.message}`);
-  return (data as Release[]) ?? [];
+  return ((data as Release[]) ?? []).map(told);
 }
 
+/** A new record's row: the facts, and whatever words came with it. */
+function rowFor(release: AgentRelease): Record<string, unknown> {
+  const { artist, title, tags, mood, curator_note } = release;
+  return {
+    artist,
+    title,
+    ...Object.fromEntries(FACTS.map((k) => [k, release[k] || null])),
+    tags: tags ?? [],
+    ...(mood ? { mood } : {}),
+    ...(curator_note ? { curator_note } : {}),
+  };
+}
 
 /**
- * Build the upsert payload for a release.
- *
- * The subtlety is what is DELIBERATELY OMITTED. PostgREST's upsert only writes
- * the columns present in the payload — `ON CONFLICT DO UPDATE SET col =
- * EXCLUDED.col` for those columns and no others — so leaving a key out means
- * "keep whatever is already stored".
- *
- * That matters because the notes desk (agent/notes.ts) writes about only so many
- * per run and then saves ALL of them. Writing `curator_note: null` and
- * `tags: []` for the unenriched majority wiped the curator notes and sonic
- * descriptors of every release enriched on a previous run — so enrichment
- * could never accumulate, and the descriptors the Selector now matches against
- * would be erased nightly for everything outside the newest slice.
- *
- * Enrichment fields are therefore written only when they carry something.
- * Factual fields (artwork, links, dates) are always written, because a fresh
- * value from the feed should win.
+ * The ingest's columns. The rest (note, mood, tags) are the notes desk's from
+ * the moment a record is in: the feed only has a genre and a guess at a mood,
+ * and brings the same records back every night. Two jobs that each write what
+ * they last read undo one another; two that never write the same column can't.
  */
-export function upsertPayload(release: AgentRelease): Record<string, unknown> {
-  const payload: Record<string, unknown> = {
-    artist: release.artist,
-    title: release.title,
-    type: release.type,
-    artwork_url: release.artwork_url,
-    release_date: release.release_date,
-    genre: release.genre ?? null,
-    spotify: release.spotify,
-    apple_music: release.apple_music,
-    tidal: release.tidal,
-    soundcloud: release.soundcloud,
-    youtube_music: release.youtube_music,
-    boomplay: release.boomplay ?? null,
-  };
-  // Only overwrite enrichment when this run actually produced some.
-  if (release.tags && release.tags.length > 0) payload.tags = release.tags;
-  if (release.mood) payload.mood = release.mood;
-  if (release.curator_note) payload.curator_note = release.curator_note;
-  return payload;
+const FACTS = ["type", "artwork_url", "release_date", "genre", "spotify", "apple_music", "tidal", "soundcloud", "youtube_music", "boomplay"] as const;
+
+/** What tonight's copy knows that the one we keep doesn't. */
+export function newsIn(release: AgentRelease, stored: Partial<Release>, today = new Date().toISOString().slice(0, 10)): Record<string, unknown> {
+  const news: Record<string, unknown> = {};
+  // A blank is never better than something.
+  for (const k of FACTS) if (release[k] && release[k] !== stored[k]) news[k] = release[k];
+  // One that isn't out yet can be put back. Once it is, a later date is a reissue's.
+  const { release_date: was } = stored;
+  if (was && was <= today && release.release_date > was) delete news.release_date;
+  return news;
 }
 
 type Db = ReturnType<typeof supabaseAdmin>;
 
-interface Stored {
-  id: string;
-  artist?: string;
-  title?: string;
-  tags?: string[] | null;
-  curator_note?: string | null;
-}
+type Stored = Partial<Release> & { id: string };
 
 /**
  * Columns this database hasn't got. One made before a column was added, and never
@@ -209,18 +221,18 @@ const literally = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /**
  * The row this is, or null: spelled the same if there is one, or else the oldest
- * that differs only in its capitals. A database from before 0003 has both kinds,
- * and the oldest can't be given a name the other already has. Errors read as "none".
+ * that differs only in its capitals. Throws when it couldn't be asked, which isn't
+ * the same as there being none: a double would be made of it.
  */
 async function findExisting(db: Db, release: AgentRelease): Promise<Stored | null> {
   const { data, error } = await db
     .from("releases")
-    .select("id,artist,title,tags,curator_note")
+    .select("*")
     .ilike("artist", literally(release.artist))
     .ilike("title", literally(release.title))
     .order("created_at", { ascending: true })
     .limit(50);
-  if (error) return null;
+  if (error) throw new Error(`Failed to look for a release: ${error.message}`);
   // A star is "anything" to PostgREST and nothing can be done about it there:
   // "S**t" is found with every other S…t of theirs, and would be written over one.
   const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
@@ -228,49 +240,38 @@ async function findExisting(db: Db, release: AgentRelease): Promise<Stored | nul
   return rows.find((r) => r.artist === release.artist && r.title === release.title) ?? rows[0] ?? null;
 }
 
-/**
- * The feed has every record's genre for a tag and a mood guessed from it, and
- * brings the same records back every night. Written over what was there, they
- * undid the words and the mood somebody had listened for.
- */
-function onTopOf(stored: Stored, release: AgentRelease): Record<string, unknown> {
-  const payload = upsertPayload(release);
-  if (Array.isArray(payload.tags) && stored.tags?.length) payload.tags = [...new Set([...stored.tags, ...(payload.tags as string[])])];
-  if (stored.curator_note && !release.curator_note) delete payload.mood;
-  return payload;
-}
-
 async function update(db: Db, stored: Stored, release: AgentRelease): Promise<Release> {
-  const { data, error } = await writeRow(onTopOf(stored, release), (v) => db.from("releases").update(v).eq("id", stored.id).select().single());
-  if (error) throw new Error(`Failed to save release: ${error.message}`);
-  return data as Release;
+  let kept = stored as Release;
+  const news = Object.fromEntries(Object.entries(newsIn(release, stored)).filter(([k]) => !absent.has(k)));
+  if (Object.keys(news).length) {
+    const { data, error } = await writeRow(news, (v) => db.from("releases").update(v as never).eq("id", stored.id).select().single());
+    if (error) throw new Error(`Failed to save release: ${error.message}`);
+    kept = data as Release;
+  }
+  // Somebody has written about one nobody had: theirs, unless the notes desk has got there since.
+  if (release.curator_note && stored.curator_note == null) {
+    const words = { curator_note: release.curator_note, ...(release.mood ? { mood: release.mood } : {}), tags: [...new Set([...(stored.tags ?? []), ...(release.tags ?? [])])] };
+    const { data, error } = await db.from("releases").update(words as never).eq("id", stored.id).is("curator_note", null).select();
+    if (error) throw new Error(`Failed to save a note: ${error.message}`);
+    kept = (data as Release[] | null)?.[0] ?? kept;
+  }
+  return kept;
 }
 
 /**
- * Insert a release, or update the row it duplicates.
+ * Put a record in the archive, or bring the one that is there up to date.
  *
- * This used to finish with `.upsert(..., { onConflict: "artist,title" })`.
- * Migration 0003 replaced the plain (artist, title) unique constraint with a
- * unique EXPRESSION index on (lower(artist), lower(title)) — and Postgres can
- * only infer an ON CONFLICT target from an index whose columns match it
- * exactly. With the constraint gone, `ON CONFLICT (artist, title)` raises
- * 42P10 ("no unique or exclusion constraint matching the ON CONFLICT
- * specification") at plan time, whether or not any row conflicts. Every NEW
- * release failed to save; only updates to rows that already existed worked,
- * which is why the nightly run could report "found N, saved none" while the
- * site looked healthy.
- *
- * The case-insensitive lookup below was already the real dedupe, so the
- * write is now a plain insert. The lower() unique index stays as the backstop:
- * if a concurrent writer lands a case variant between our lookup and our
- * insert, Postgres raises 23505 and we update that row instead. This works
- * whether or not 0003 has been applied.
+ * Looked for by name first, whatever its capitals. The unique index on the
+ * lower-case names is what makes it true: when two jobs bring the same new
+ * record at once, the second is refused (23505) and updates the first's row.
+ * It can't be an upsert, because PostgREST's on_conflict takes columns and the
+ * index is on an expression.
  */
 export async function saveRelease(release: AgentRelease, db: Db = supabaseAdmin()): Promise<Release> {
   const existing = await findExisting(db, release);
   if (existing) return update(db, existing, release);
 
-  const { data, error } = await writeRow(upsertPayload(release), (v) => db.from("releases").insert(v).select().single());
+  const { data, error } = await writeRow(rowFor(release), (v) => db.from("releases").insert(v as never).select().single());
   if (!error) return data as Release;
 
   if (error.code === "23505") {

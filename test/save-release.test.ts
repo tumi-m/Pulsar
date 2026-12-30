@@ -2,9 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { saveRelease } from "@/lib/supabase";
 
 /**
- * saveRelease against a fake PostgREST client that behaves like the real
- * schema AFTER migration 0003: the (artist, title) constraint is gone and only
- * the lower() expression index remains.
+ * saveRelease against a pretend PostgREST. The same is asked of a real one in
+ * test/db/archive.db.test.ts; this has what is hard to arrange there, a database
+ * that is a column behind and a race lost at the worst moment.
  *
  * The old code upserted with onConflict "artist,title". On that schema Postgres
  * rejects the statement outright (42P10) — it cannot infer an expression index
@@ -95,7 +95,7 @@ const release = {
   youtube_music: null,
 };
 
-describe("saveRelease on the post-0003 schema", () => {
+describe("saveRelease", () => {
   it("inserts a brand-new release instead of failing with 42P10", async () => {
     const { db, rows, calls } = fakeDb();
     const saved = await saveRelease(release, db);
@@ -143,7 +143,7 @@ describe("saveRelease on the post-0003 schema", () => {
   it("keeps the words and the mood somebody listened for when the feed brings it back", async () => {
     const { db } = fakeDb([{ id: "old", artist: "Burial", title: "Untrue", created_at: "2025-01-01", tags: ["dubstep", "3am rain"], curator_note: "Rain on a night bus.", mood: "tender" }]);
     const saved = await saveRelease({ ...release, tags: ["dubstep", "electronic"], mood: "hypnotic" }, db);
-    expect(saved.tags).toEqual(["dubstep", "3am rain", "electronic"]);
+    expect(saved.tags).toEqual(["dubstep", "3am rain"]);
     expect(saved.mood).toBe("tender");
     expect(saved.curator_note).toBe("Rain on a night bus.");
   });

@@ -37,6 +37,22 @@ jobs:
           path: coverage/
           retention-days: 7
 
+  # The runner has Postgres; test/db/stand.ts fetches PostgREST and starts both.
+  database:
+    name: a real database
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Every version of the schema there has been, to bring each up to date.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:db
+
   e2e:
     name: playwright e2e
     runs-on: ubuntu-latest

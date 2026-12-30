@@ -39,10 +39,9 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("the account client", () => {
   it("stays on the shelf for a visitor with no account", async () => {
-    const { currentUserId, onAuthChange, signOut } = await import("@/lib/sync");
+    const { onAuthChange, signOut } = await import("@/lib/sync");
     const heard = vi.fn();
     onAuthChange(heard);
-    expect(await currentUserId()).toBeNull();
     await signOut();
     expect(world.fetched).toBe(0);
     expect(heard).not.toHaveBeenCalled();
@@ -51,11 +50,10 @@ describe("the account client", () => {
   it("is fetched for a session kept here, and says who it is", async () => {
     localStorage.setItem(KEY, "{}");
     world.session = me;
-    const { currentUserId, onAuthChange } = await import("@/lib/sync");
+    const { onAuthChange } = await import("@/lib/sync");
     const heard = vi.fn();
     const off = onAuthChange(heard);
     await vi.waitFor(() => expect(heard).toHaveBeenCalledWith("u1"));
-    expect(await currentUserId()).toBe("u1");
     expect(world.fetched).toBe(1);
     off();
     expect(world.tell).toHaveLength(0);

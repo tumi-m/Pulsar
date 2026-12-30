@@ -129,7 +129,7 @@ describe("where an artist sits", () => {
 
 describe("the notes desk", () => {
   const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, artist: `Artist ${i}`, title: `Title ${i}`, type: "single", genre: "Soul", release_date: "2026-12-18", artwork_url: i ? "https://elsewhere.example/a.jpg" : "https://is1-ssl.mzstatic.com/image/thumb/a/100x100bb.jpg", tags: ["soul"], mood: null }));
-  const archive = (waiting: unknown[], old: unknown[] = []) => {
+  const archive = (waiting: unknown[], old: unknown[] = [], taken = new Set<string>()) => {
     const saved: { id: string; values: Record<string, unknown> }[] = [];
     vi.doMock("@/lib/supabase", () => ({
       supabaseAdmin: () => ({
@@ -138,7 +138,12 @@ describe("the notes desk", () => {
             is: () => ({ order: () => ({ limit: async (n: number) => ({ data: waiting.slice(0, n), error: null }) }) }),
             like: () => ({ order: () => ({ limit: async () => ({ data: old, error: null }) }) }),
           }),
-          update: (values: Record<string, unknown>) => ({ eq: (_: string, id: string) => ({ is: async () => (saved.push({ id, values }), { error: null }), eq: async (_c: string, was: string) => (saved.push({ id, values: { ...values, was } }), { error: null }) }) }),
+          update: (values: Record<string, unknown>) => ({
+            eq: (_: string, id: string) => {
+              const over = (was: object) => ({ select: async () => (saved.push({ id, values: { ...values, ...was } }), { data: taken.has(id) ? [] : [{ id }], error: null }) });
+              return { is: () => over({}), eq: (_c: string, was: string) => over({ was }) };
+            },
+          }),
         }),
       }),
     }));
@@ -146,6 +151,19 @@ describe("the notes desk", () => {
   };
   beforeEach(() => vi.resetModules());
   afterEach(() => vi.doUnmock("@/lib/supabase"));
+
+  it("doesn't count one that somebody else had written meanwhile", async () => {
+    archive(rows(2), [], new Set(["r0"]));
+    model(
+      Array.from({ length: 4 }, () => () => calls("write_note", { knows: "artist", note: "The quiet one, by the look of the titles.", mood: "tender", sonics: ["late night"] })),
+      () => new Response("")
+    );
+    let i = 0;
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (async (u: string, init?: RequestInit) => (String(u).endsWith("/api/chat") && i++ % 2 ? passes() : real(u, init))) as typeof fetch);
+    const { writeNotes } = await import("@/agent/notes");
+    expect(await writeNotes({ limit: 2, minutes: 1, concurrency: 1 })).toEqual({ waiting: 2, written: 1, missed: 1 });
+  });
 
   it("writes about the records with nothing on them, and adds to their tags", async () => {
     const saved = archive(rows(3));

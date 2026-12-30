@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
-import { cleanUrl, upsertPayload } from "@/lib/supabase";
+import { cleanUrl, newsIn } from "@/lib/supabase";
 
 beforeEach(() => {
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -52,51 +52,43 @@ describe("cleanUrl", () => {
     expect(cleanUrl()).toBe("https://example.supabase.co");
   });
 });
-describe("upsertPayload", () => {
-  const base = {
+
+describe("what tonight's copy adds to the one we keep", () => {
+  const tonight = {
     artist: "Burial",
     title: "Untrue",
     type: "album" as const,
-    artwork_url: "https://example.test/a.jpg",
+    artwork_url: "https://example.test/new.jpg",
     release_date: "2007-11-05",
+    genre: "Electronic",
     spotify: null,
-    apple_music: null,
+    apple_music: "https://music.example/untrue",
     tidal: null,
     soundcloud: null,
     youtube_music: null,
   };
+  const kept = { ...tonight, id: "x", tags: ["night bus"], mood: "tender" as const, curator_note: "Rain on a bus window." };
+  const news = (r: object, k: object = {}) => newsIn({ ...tonight, ...r }, { ...kept, ...k } as never, "2026-12-30");
 
-  it("omits enrichment fields entirely when this run produced none", () => {
-    // PostgREST only writes the columns present, so an omitted key means
-    // "keep what's stored". Writing null here wiped notes and descriptors
-    // saved by an earlier run — enrichment could never accumulate.
-    const p = upsertPayload({ ...base });
-    expect("curator_note" in p).toBe(false);
-    expect("mood" in p).toBe(false);
-    expect("tags" in p).toBe(false);
+  it("is nothing when nothing has changed, so nothing is written", () => {
+    expect(news({})).toEqual({});
   });
 
-  it("writes enrichment when this run produced some", () => {
-    const p = upsertPayload({
-      ...base,
-      curator_note: "Rain on a bus window at 3am.",
-      mood: "melancholic",
-      tags: ["late night", "crackling", "sparse"],
-    });
-    expect(p.curator_note).toBe("Rain on a bus window at 3am.");
-    expect(p.mood).toBe("melancholic");
-    expect(p.tags).toEqual(["late night", "crackling", "sparse"]);
+  it("is only what is different, and never the words", () => {
+    expect(news({ genre: "Dubstep", tags: ["electronic"], mood: "raw", curator_note: "Another." })).toEqual({ genre: "Dubstep" });
   });
 
-  it("treats an empty tag array as nothing to write", () => {
-    expect("tags" in upsertPayload({ ...base, tags: [] })).toBe(false);
+  it("is never a blank in place of something", () => {
+    expect(news({ genre: undefined, artwork_url: "", apple_music: null })).toEqual({});
   });
 
-  it("always writes the factual fields, so fresh feed data wins", () => {
-    const p = upsertPayload({ ...base });
-    expect(p.artist).toBe("Burial");
-    expect(p.artwork_url).toBe("https://example.test/a.jpg");
-    expect(p.release_date).toBe("2007-11-05");
-    expect("boomplay" in p).toBe(true);
+  it("moves a date back and not forward, once the record is out", () => {
+    expect(news({ release_date: "2018-11-16" })).toEqual({});
+    expect(news({ release_date: "2007-11-01" })).toEqual({ release_date: "2007-11-01" });
+  });
+
+  it("lets one that isn't out yet be put back, or brought forward", () => {
+    expect(news({ release_date: "2027-03-01" }, { release_date: "2027-02-01" })).toEqual({ release_date: "2027-03-01" });
+    expect(news({ release_date: "2027-01-15" }, { release_date: "2027-02-01" })).toEqual({ release_date: "2027-01-15" });
   });
 });

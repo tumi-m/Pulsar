@@ -26,7 +26,7 @@ import type { Release } from "@/lib/types";
 
 interface Call {
   table: string;
-  op: "select" | "upsert" | "delete" | "";
+  op: "select" | "upsert" | "update" | "delete" | "";
   args: unknown[];
   filters: unknown[][];
 }
@@ -51,20 +51,32 @@ vi.mock("@/lib/supabase", () => {
     const apply = () => {
       const live = db.live!;
       if (call.op === "select") return { data: [...live.values()].map((r) => structuredClone(r)), error: null };
+      const hit = [...live.values()].filter((r) =>
+        call.filters.every(([how, col, v]) => {
+          const at = (r as Record<string, unknown>)[col as string];
+          // Nobody else's rows are in here, and rows put in by hand don't say whose they are.
+          if (col === "user_id") return true;
+          return how === "in" ? (v as unknown[]).includes(at) : how === "is" ? (at ?? null) === v : at === v;
+        })
+      );
+      const done: Record<string, unknown>[] = [];
       if (call.op === "upsert") {
-        for (const row of call.args[0] as Record<string, unknown>[]) live.set(row.quest_id as string, structuredClone(row));
+        for (const row of call.args[0] as Record<string, unknown>[]) {
+          if (live.has(row.quest_id as string) && (call.args[1] as { ignoreDuplicates?: boolean }).ignoreDuplicates) continue;
+          live.set(row.quest_id as string, structuredClone(row));
+          done.push(row);
+        }
       }
-      if (call.op === "delete") {
-        for (const id of (call.filters.find((f) => f[0] === "in")?.[2] ?? []) as string[]) live.delete(id);
-      }
-      return { data: null, error: null };
+      if (call.op === "update") for (const r of hit) done.push(Object.assign(r, structuredClone(call.args[0])));
+      if (call.op === "delete") for (const r of hit) live.delete(r.quest_id as string);
+      return { data: done, error: null };
     };
     const result = () =>
       db.live
         ? apply()
         : call.op === "select"
           ? { data: db.readError ? null : db.rows, error: db.readError }
-          : { data: null, error: db.writeError };
+          : { data: db.writeError ? null : [call.args[0]].flat(), error: db.writeError };
     const run = async () => {
       const res = result();
       const gate = call.op === "select" ? db.hold : null;
@@ -75,7 +87,12 @@ vi.mock("@/lib/supabase", () => {
       return res;
     };
     const b: Record<string, unknown> = {
-      select: (...a: unknown[]) => ((call.op = "select"), (call.args = a), b),
+      // After a write it only says what to answer with.
+      select: (...a: unknown[]) => (call.op || ((call.op = "select"), (call.args = a)), b),
+      update: (...a: unknown[]) => ((call.op = "update"), (call.args = a), b),
+      is: (...a: unknown[]) => (call.filters.push(["is", ...a]), b),
+      order: () => b,
+      limit: () => b,
       upsert: (...a: unknown[]) => ((call.op = "upsert"), (call.args = a), b),
       delete: () => ((call.op = "delete"), b),
       eq: (...a: unknown[]) => (call.filters.push(["eq", ...a]), b),
@@ -349,7 +366,7 @@ describe("pull / push", () => {
 
     const upsert = db.calls.find((c) => c.op === "upsert")!;
     expect(upsert.table).toBe("quest_progress");
-    expect(upsert.args[1]).toEqual({ onConflict: "user_id,quest_id" });
+    expect(upsert.args[1]).toEqual({ onConflict: "user_id,quest_id", ignoreDuplicates: true });
     const rows = upsert.args[0] as Record<string, unknown>[];
     expect(rows.map((r) => [r.quest_id, r.completed_at])).toEqual([
       ["a", null],
@@ -363,8 +380,8 @@ describe("pull / push", () => {
 
   it("push never rolls back what another device did", async () => {
     const q = quest("a");
-    addQuest(q, NOW);
-    const theirs = startProgress(q, T0);
+    addQuest(q, T0);
+    const theirs = startProgress(q, T1); // this device began it first, so there is something to say
     theirs.steps.s3 = { count: 1, done: true, seen: ["massiveattack::mezzanine"], doneAt: T1.toISOString() };
     db.rows = [
       { quest_id: "a", progress: theirs, completed_at: null },
@@ -374,9 +391,12 @@ describe("pull / push", () => {
     ];
     addQuest(quest("z"), NOW);
     await pushQuests("u1");
-    const rows = db.calls.find((c) => c.op === "upsert")!.args[0] as Record<string, unknown>[];
-    expect(rows.map((r) => r.quest_id)).toEqual(["a"]);
-    expect((rows[0].progress as QuestProgress).steps.s3.done).toBe(true);
+    const writes = db.calls.filter((c) => c.op === "upsert" || c.op === "update");
+    expect(writes).toHaveLength(1);
+    expect(writes[0].filters).toContainEqual(["eq", "quest_id", "a"]);
+    // Over what was read, and nothing written since.
+    expect(writes[0].filters).toContainEqual(["is", "completed_at", null]);
+    expect((writes[0].args[0] as { progress: QuestProgress }).progress.steps.s3.done).toBe(true);
     expect(db.calls.some((c) => c.op === "delete")).toBe(false);
   });
 
@@ -467,7 +487,7 @@ describe("pull / push", () => {
     expect(s.active.map((q) => q.id)).toEqual(["local", "remote"]);
     expect(s.badges.map((b) => b.questId)).toEqual(["old"]);
     const rows = db.calls.find((c) => c.op === "upsert")!.args[0] as Record<string, unknown>[];
-    expect(rows.map((r) => r.quest_id)).toEqual(["local", "remote"]); // "old" is already finished there
+    expect(rows.map((r) => r.quest_id)).toEqual(["local"]); // the server has the others, just so
   });
 
   /* ── dead dailies ── */

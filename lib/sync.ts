@@ -51,22 +51,6 @@ export function mayBeSignedIn(): boolean {
   }
 }
 
-/**
- * Currently signed-in user id, or null. From the session this browser holds:
- * asking the server each time cost a request per counted play, and answered
- * "signed out" whenever the connection dropped. Row security checks the token
- * on every write either way.
- */
-export async function currentUserId(): Promise<string | null> {
-  if (!mayBeSignedIn()) return null;
-  try {
-    const { data } = await (await accounts()).auth.getSession();
-    return data?.session?.user?.id ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** Those waiting to hear who signs in, until there is a client to ask. */
 const waiting = new Set<() => void>();
 const tellWaiting = () => [...waiting].forEach((listen) => listen());
@@ -155,7 +139,8 @@ const BASE_KEY = "pulsar_sync_base_v1";
 const PAGE = 1000;
 /** Ids in one delete: they travel in the URL. */
 const IDS = 80;
-const ROWS = 400;
+/** Records in one write, about a hundred kilobytes: a poor connection gets it there inside the limit (lib/supabase). */
+const ROWS = 100;
 
 function readBase(user: string): SyncBase | null {
   try {
@@ -276,7 +261,7 @@ async function send(user: string, base: SyncBase): Promise<void> {
   };
 
   for (const some of chunked(inOrder(favorites.add, { user_id: user }), ROWS)) {
-    await sent("favorites", table("favorites").upsert(some, { onConflict: "user_id,release_id" })); // needs migration 0004
+    await sent("favorites", table("favorites").upsert(some, { onConflict: "user_id,release_id" }));
     land(() => base.favorites.unshift(...some.map((r) => r.release.id)));
   }
   for (const some of chunked(favorites.remove, IDS)) {
@@ -285,17 +270,16 @@ async function send(user: string, base: SyncBase): Promise<void> {
     land(() => (base.favorites = base.favorites.filter((id) => !gone.has(id))));
   }
 
-  // One at a time, so each new crate is known by its own id even when two
-  // share a name. The server makes the id: ours isn't a uuid.
+  // One at a time, and each written down before it is asked for. An answer can
+  // be lost when the crate was made, and asking again has to find that one.
   const fill = [...crates.fill];
-  for (const crate of crates.create) {
-    const { data, error } = (await table("crates")
-      .insert({ user_id: user, name: crate.name })
-      .select("id")
-      .single()) as { data: { id: string } | null; error: { message: string } | null };
-    if (error || !data) throw new Error(`crates: ${error?.message ?? "no id"}`);
-    land(() => base.crates.push({ id: data.id, local: crate.id, name: crate.name, releases: [] }));
-    if (crate.releases.length) fill.push({ id: data.id, crate, remove: [] });
+  for (const { crate, id: asked } of crates.create) {
+    const id = asked ?? crypto.randomUUID();
+    const at = (): SyncBase["crates"][number] => base.crates.find((b) => b.id === id)!;
+    if (!asked) land(() => base.crates.push({ id, local: crate.id, name: crate.name, releases: [], making: true }));
+    await sent("crates", table("crates").upsert({ id, user_id: user, name: crate.name }, { onConflict: "id" }));
+    land(() => (delete at().making, (at().name = crate.name)));
+    if (crate.releases.length) fill.push({ id, crate, remove: [] });
   }
   for (const { id, name } of crates.rename) {
     await sent("crates", table("crates").update({ name }).eq("id", id).eq("user_id", user));
@@ -303,7 +287,7 @@ async function send(user: string, base: SyncBase): Promise<void> {
   }
   for (const { id, crate, remove } of fill) {
     for (const some of chunked(inOrder(crate.releases, { crate_id: id }), ROWS))
-      await sent("crate_items", table("crate_items").upsert(some, { onConflict: "crate_id,release_id" })); // 0004 again
+      await sent("crate_items", table("crate_items").upsert(some, { onConflict: "crate_id,release_id" }));
     for (const some of chunked(remove, IDS))
       await sent("crate_items", table("crate_items").delete().eq("crate_id", id).in("release_id", some));
     land(() => (base.crates.find((b) => b.id === id)!.releases = crate.releases.map((r) => r.id)));
@@ -355,15 +339,4 @@ export async function pushCollection(user: string): Promise<boolean> {
       return base ? send(user, base) : both(user);
     })
   );
-}
-
-/** Record a listen for the taste/daily-mix history (best-effort). */
-export async function recordListen(userId: string, release: Release): Promise<void> {
-  if (!syncConfigured()) return;
-  try {
-    await accounts();
-    await table("listen_history").insert({ user_id: userId, release });
-  } catch {
-    /* non-fatal */
-  }
 }

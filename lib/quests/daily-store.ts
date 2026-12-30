@@ -1,13 +1,13 @@
 /**
  * Pulsar — quests: where the day's quest is kept.
  *
- * One row per UTC day in Supabase `daily_quests` (migration 0005). The daily
+ * One row per UTC day in Supabase `daily_quests` (supabase/schema.sql). The daily
  * job (npm run quests:daily) writes tomorrow's and today's ahead of time, and
  * /api/quests/daily writes one it had to generate itself. Every server reads
  * the same row, so every instance serves the same AI quest.
  *
  * Optional like the rest of Supabase in Pulsar: with no project configured,
- * or with the migration not yet applied, reads answer null and writes false,
+ * or with no such table there yet, reads answer null and writes false,
  * and callers carry on with what they have (lookupDailyQuest says which of
  * those it was). Nothing here throws, and nothing here waits long — the
  * daily route is on the request path.
@@ -63,7 +63,7 @@ export function dailyStoreWritable(): boolean {
 
 const warned = new Set<string>();
 
-/** PostgREST's "no such table" (PGRST205) and Postgres's (42P01): the migration isn't applied. */
+/** PostgREST's "no such table" (PGRST205) and Postgres's (42P01): the schema hasn't been run. */
 const missingTable = (e: DbError) => e?.code === "PGRST205" || e?.code === "42P01";
 
 function warnOnce(op: "read" | "write", error: DbError | string): void {
@@ -72,7 +72,7 @@ function warnOnce(op: "read" | "write", error: DbError | string): void {
   if (warned.has(key)) return;
   warned.add(key);
   if (text === "missing-table") {
-    console.warn(`[quests] ${DAILY_QUESTS_TABLE} table not found — apply supabase/migrations/0005_quests.sql. Serving quests without it.`);
+    console.warn(`[quests] ${DAILY_QUESTS_TABLE} table not found — run supabase/schema.sql. Serving quests without it.`);
   } else {
     console.warn(`[quests] daily quest ${op} failed: ${text.slice(0, 200)}`);
   }
@@ -145,7 +145,7 @@ export function parseStoredQuest(value: unknown, day: string): Quest | null {
  *  - ok:            the table answered; `quest` is the day's, or null for none
  *                   (or for a row that isn't a usable quest)
  *  - unconfigured:  no Supabase keys for the client asked for
- *  - missing-table: migration 0005 isn't applied
+ *  - missing-table: supabase/schema.sql hasn't been run
  *  - failed:        timed out, or any other error
  */
 export type DailyReadStatus = "ok" | "unconfigured" | "missing-table" | "failed";

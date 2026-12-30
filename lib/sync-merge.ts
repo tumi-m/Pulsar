@@ -25,6 +25,11 @@ export interface BaseCrate {
   name: string;
   /** Record ids, in order. */
   releases: string[];
+  /**
+   * Asked for, and the answer hasn't come. The id is ours and is written down
+   * before asking, so that asking again can't make a second one.
+   */
+  making?: true;
 }
 
 /** What the server held when this device last heard. */
@@ -137,7 +142,9 @@ export function mergeCollections(
       continue;
     }
     const was = [...known.values()].find((b) => b.local === c.id);
-    if (was && !onServer.has(was.id)) {
+    // Asked for once and not there: it is asked for again, by the same id.
+    if (was?.making && !onServer.has(was.id)) links.push(was);
+    else if (was && !onServer.has(was.id)) {
       // Deleted on another device. Records added here since are a reason to keep it.
       const before = new Set(was.releases);
       if (!c.releases.some((x) => !before.has(x.id))) continue;
@@ -155,8 +162,8 @@ export function mergeCollections(
 export interface Changes {
   favorites: { add: Release[]; remove: string[] };
   crates: {
-    /** On this device only: to be made there. */
-    create: Crate[];
+    /** On this device only: to be made there. With an id if it has been asked for before. */
+    create: { crate: Crate; id?: string }[];
     rename: { id: string; name: string }[];
     /** Whole crates whose records or order changed. */
     fill: { id: string; crate: Crate; remove: string[] }[];
@@ -179,8 +186,8 @@ export function changesSince(base: Omit<SyncBase, "user">, local: Collection): C
   const byLocal = new Map(base.crates.filter((b) => b.local).map((b) => [b.local, b]));
   for (const c of local.crates) {
     const b = byLocal.get(c.id);
-    if (!b) {
-      out.crates.create.push({ ...c, releases: once(c.releases) });
+    if (!b || b.making) {
+      out.crates.create.push({ crate: { ...c, releases: once(c.releases) }, ...(b ? { id: b.id } : {}) });
       continue;
     }
     if (b.name !== c.name) out.crates.rename.push({ id: b.id, name: c.name });

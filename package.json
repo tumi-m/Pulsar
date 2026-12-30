@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:db": "vitest run -c vitest.db.config.mts",
     "test:e2e": "playwright test",
     "agent": "tsx agent/index.ts",
     "agent:schedule": "tsx agent/scheduler.ts",

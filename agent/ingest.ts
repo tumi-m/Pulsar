@@ -169,8 +169,7 @@ if (process.argv[1] && /ingest\.ts$/.test(process.argv[1]) && look > 0) {
             `   • NEXT_PUBLIC_SUPABASE_URL is the bare project origin —\n` +
             `     https://<project>.supabase.co  (NOT .../rest/v1/)\n` +
             `   • SUPABASE_SERVICE_ROLE_KEY is the service-role (secret) key\n` +
-            `   • supabase/schema.sql has been applied (the upsert needs the\n` +
-            `     unique (artist, title) constraint)\n`
+            `   • supabase/schema.sql has been run, all of it\n`
         );
         process.exit(1);
       }

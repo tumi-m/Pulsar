@@ -10,9 +10,9 @@
  * laptop. On sign-in the remote copy is MERGED in, never written over the
  * local one; after that every change is pushed up.
  *
- * Best-effort throughout. Signed out, Supabase unconfigured, offline, or the
- * quests migration (0005) not applied yet: every call resolves quietly and the
- * quests carry on locally.
+ * Best-effort throughout. Signed out, Supabase unconfigured, offline, or no
+ * such table there yet (supabase/schema.sql): every call resolves quietly and
+ * the quests carry on locally.
  *
  * Loaded on demand by SyncBridge — only a signed-in listener ever needs it,
  * so it stays out of the first load.
@@ -155,12 +155,13 @@ interface QuestRow {
   quest: unknown;
   progress: unknown;
   completed_at: string | null;
+  updated_at?: string | null;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /**
- * A missing table (migration 0005 not applied) fails every call the same way.
+ * A missing table (supabase/schema.sql not run) fails every call the same way.
  * Say so once per page, not on every change.
  */
 let warned = false;
@@ -245,6 +246,22 @@ export function rowsToQuestState(rows: QuestRow[]): QuestState {
   return { version: QUEST_SCHEMA_VERSION, active, progress, badges: badges.sort(newestFirst) };
 }
 
+/** The server hands out a thousand at most, whatever is asked for. */
+const PAGE = 1000;
+
+/** Every row of theirs, a page at a time. */
+async function everyRow(userId: string, columns: string): Promise<{ rows: QuestRow[]; error: unknown }> {
+  const rows: QuestRow[] = [];
+  for (;;) {
+    let page = table().select(columns).eq("user_id", userId).order("quest_id").limit(PAGE);
+    if (rows.length) page = page.gt("quest_id", rows[rows.length - 1].quest_id);
+    const { data, error } = await page;
+    if (error) return { rows: [], error };
+    if (Array.isArray(data)) rows.push(...(data as QuestRow[]).filter((r) => r?.quest_id));
+    if (!Array.isArray(data) || data.length < PAGE) return { rows, error: null };
+  }
+}
+
 /**
  * The server's quests for `userId`, or null when there are none (or no
  * table, or no network) — the caller then keeps the local copy untouched.
@@ -252,15 +269,12 @@ export function rowsToQuestState(rows: QuestRow[]): QuestState {
 export async function pullQuests(userId: string): Promise<QuestState | null> {
   if (!syncConfigured()) return null;
   try {
-    const { data, error } = await table()
-      .select("quest_id, quest, progress, completed_at")
-      .eq("user_id", userId);
+    const { rows, error } = await everyRow(userId, "quest_id, quest, progress, completed_at");
     if (error) {
       warnOnce("pull", error);
       return null;
     }
-    if (!Array.isArray(data) || !data.length) return null;
-    return rowsToQuestState(data as QuestRow[]);
+    return rows.length ? rowsToQuestState(rows) : null;
   } catch (err) {
     warnOnce("pull", err);
     return null;
@@ -268,10 +282,11 @@ export async function pullQuests(userId: string): Promise<QuestState | null> {
 }
 
 /**
- * Mirror this device's quests up for `userId`. Upserts on (user_id,
- * quest_id), the table's unique key, and never moves the server backwards:
+ * Mirror this device's quests up for `userId`, and never move the server
+ * backwards:
  *  • a running quest's progress is merged with the server's before it is
- *    written, so a device that is behind doesn't undo what another did;
+ *    written, and written only over what it was merged with. If another device
+ *    has written since, nothing is, and it is all read and merged again;
  *  • a quest the server already has as finished is left finished;
  *  • finished rows are never deleted — a badge is earned for good, even when
  *    this device has never heard of it;
@@ -299,86 +314,111 @@ export function pushQuests(userId: string): Promise<void> {
   return run;
 }
 
+/** Times to start over because another device wrote first. The next change tries again anyway. */
+const AGAIN = 4;
+
 async function pushNow(userId: string): Promise<void> {
   if (!syncConfigured()) return;
   try {
-    const s = getQuestState();
-    const mine = heldBy(userId);
-    const { data: remoteRows, error: readError } = await table()
-      .select("quest_id, progress, completed_at")
-      .eq("user_id", userId);
-    if (readError) {
-      warnOnce("read", readError);
-      return;
-    }
-    const remote = new Map<string, Omit<QuestRow, "quest">>();
-    for (const r of (remoteRows ?? []) as QuestRow[]) if (r?.quest_id) remote.set(r.quest_id, r);
-
-    const now = new Date();
-    const updatedAt = now.toISOString();
-    // This device's current day: today, or a later daily it was already given.
-    const currentDay = [utcDay(now), s.dailyDay ?? ""].sort().pop()!;
-    const retired = (id: string) => {
-      const day = dailyIdDay(id);
-      return day !== null && day < currentDay;
-    };
-    // A daily still on this board past its day (a tab open across midnight,
-    // before any event retired it) isn't written back up as running.
-    const live = s.active.filter((q) => !retired(q.id));
-
-    const rows: Record<string, unknown>[] = [];
-    for (const quest of live) {
-      const there = remote.get(quest.id);
-      if (there?.completed_at) continue; // finished elsewhere; the next sign-in brings the badge down
-      const mine = s.progress[quest.id] ?? startProgress(quest, now);
-      const theirs = isObj(there?.progress) && there.progress.questId === quest.id
-        ? (there.progress as unknown as QuestProgress)
-        : undefined;
-      rows.push({
-        user_id: userId,
-        quest_id: quest.id,
-        quest,
-        progress: mergeQuestProgress(quest, mine, theirs) ?? mine,
-        completed_at: null,
-        updated_at: updatedAt,
-      });
-    }
-    for (const b of s.badges) {
-      if (remote.get(b.questId)?.completed_at) continue; // already there
-      rows.push({
-        user_id: userId,
-        quest_id: b.questId,
-        // The full quest isn't kept once it's earned — the shelf only needs
-        // what the badge shows, and that is all a pull reads back.
-        quest: { id: b.questId, title: b.title, badge: b.badge },
-        progress: { questId: b.questId, steps: {}, startedAt: b.completedAt, completedAt: b.completedAt },
-        completed_at: b.completedAt,
-        updated_at: updatedAt,
-      });
-    }
-
-    const keep = new Set([...live.map((q) => q.id), ...s.badges.map((b) => b.questId)]);
-    const stale = [...remote.values()]
-      .filter((r) => !r.completed_at && !keep.has(r.quest_id) && (mine.has(r.quest_id) || retired(r.quest_id)))
-      .map((r) => r.quest_id);
-    if (stale.length) {
-      const { error } = await table().delete().eq("user_id", userId).in("quest_id", stale);
-      if (error) warnOnce("delete", error);
-      else for (const id of stale) mine.delete(id);
-    }
-
-    for (let i = 0; i < rows.length; i += 200) {
-      const chunk = rows.slice(i, i + 200);
-      const { error } = await table().upsert(chunk, { onConflict: "user_id,quest_id" });
-      if (error) {
-        warnOnce("upsert", error);
-        return;
-      }
-      for (const row of chunk) mine.add(row.quest_id as string);
-    }
+    for (let n = 0; n < AGAIN; n++) if (await pushOnce(userId)) return;
   } catch (err) {
     warnOnce("push", err);
   }
+}
+
+/** The same whatever order the keys are in: Postgres keeps its own. */
+const plain = (v: unknown): string =>
+  JSON.stringify(v, (_, x: unknown) => (isObj(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
+interface Outcome {
+  data?: unknown[] | null;
+  error: { message: string } | null;
+}
+
+/** False when another device had written in between, and it has to be done again. */
+async function pushOnce(userId: string): Promise<boolean> {
+  const s = getQuestState();
+  const mine = heldBy(userId);
+  const { rows, error: readError } = await everyRow(userId, "quest_id, progress, completed_at, updated_at");
+  if (readError) {
+    warnOnce("read", readError);
+    return true;
+  }
+  const remote = new Map<string, Omit<QuestRow, "quest">>(rows.map((r) => [r.quest_id, r]));
+
+  const now = new Date();
+  // This device's current day: today, or a later daily it was already given.
+  const currentDay = [utcDay(now), s.dailyDay ?? ""].sort().pop()!;
+  const retired = (id: string) => {
+    const day = dailyIdDay(id);
+    return day !== null && day < currentDay;
+  };
+  // A daily still on this board past its day (a tab open across midnight,
+  // before any event retired it) isn't written back up as running.
+  const live = s.active.filter((q) => !retired(q.id));
+
+  const news: Record<string, unknown>[] = [];
+  const changed: { row: Record<string, unknown>; over: Omit<QuestRow, "quest"> }[] = [];
+  const put = (row: { quest_id: string; quest: unknown; progress: unknown; completed_at: string | null }) => {
+    const whole = { user_id: userId, ...row, updated_at: now.toISOString() };
+    const over = remote.get(row.quest_id);
+    if (over) changed.push({ row: whole, over });
+    else news.push(whole);
+  };
+  for (const quest of live) {
+    const there = remote.get(quest.id);
+    if (there?.completed_at) continue; // finished elsewhere; the next sign-in brings the badge down
+    const here = s.progress[quest.id] ?? startProgress(quest, now);
+    const theirs = isObj(there?.progress) && there.progress.questId === quest.id ? (there.progress as unknown as QuestProgress) : undefined;
+    const progress = mergeQuestProgress(quest, here, theirs ?? here) ?? here;
+    mine.add(quest.id);
+    if (theirs && plain(progress) === plain(theirs)) continue; // it has all of it
+    put({ quest_id: quest.id, quest, progress, completed_at: null });
+  }
+  for (const b of s.badges) {
+    if (remote.get(b.questId)?.completed_at) continue; // already there
+    put({
+      quest_id: b.questId,
+      // The full quest isn't kept once it's earned — the shelf only needs
+      // what the badge shows, and that is all a pull reads back.
+      quest: { id: b.questId, title: b.title, badge: b.badge },
+      progress: { questId: b.questId, steps: {}, startedAt: b.completedAt, completedAt: b.completedAt },
+      completed_at: b.completedAt,
+    });
+  }
+
+  const keep = new Set([...live.map((q) => q.id), ...s.badges.map((b) => b.questId)]);
+  const stale = [...remote.values()]
+    .filter((r) => !r.completed_at && !keep.has(r.quest_id) && (mine.has(r.quest_id) || retired(r.quest_id)))
+    .map((r) => r.quest_id);
+  if (stale.length) {
+    // Still running, that is: another device may have finished it a moment ago.
+    const { error } = await table().delete().eq("user_id", userId).in("quest_id", stale).is("completed_at", null);
+    if (error) warnOnce("delete", error);
+    else for (const id of stale) mine.delete(id);
+  }
+
+  let clean = true;
+  for (let i = 0; i < news.length; i += 50) {
+    const some = news.slice(i, i + 50);
+    // One that has turned up since is left alone, and merged next time round.
+    const { data, error } = (await table().upsert(some, { onConflict: "user_id,quest_id", ignoreDuplicates: true }).select("quest_id")) as Outcome;
+    if (error) {
+      warnOnce("insert", error);
+      return true;
+    }
+    if ((data?.length ?? 0) < some.length) clean = false;
+  }
+  for (const { row, over } of changed) {
+    const write = table().update(row).eq("user_id", userId).eq("quest_id", row.quest_id).is("completed_at", null);
+    const { data, error } = (await (over.updated_at ? write.eq("updated_at", over.updated_at) : write.is("updated_at", null)).select("quest_id")) as Outcome;
+    if (error) {
+      warnOnce("update", error);
+      return true;
+    }
+    if (!data?.length) clean = false;
+  }
+  return clean;
 }
 
 /**

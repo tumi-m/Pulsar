@@ -12,7 +12,6 @@ import {
 } from "react";
 import type { Sound } from "@/lib/beat/ear";
 import type { Release } from "@/lib/types";
-import { currentUserId, recordListen } from "@/lib/sync";
 import { emit, request } from "@/lib/events";
 import {
   AUTO_SKIP_DELAY_MS,
@@ -600,19 +599,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
     const onTime = () => tickRef.current(audio.currentTime || 0, audio.duration || 0);
     tickRef.current = (at, length) => {
-      // Count a listen once a few seconds have really played: for everyone on
-      // the bus (quests), and in the listen history for signed-in users (it
-      // feeds the taste engine). It used to be logged as soon as the source
+      // Count a listen once a few seconds have really played, for everyone on
+      // the bus (quests, taste). It used to be logged as soon as the source
       // was assigned — before play() had even been attempted — so blocked,
       // dead and immediately-skipped previews all counted as taste.
-      const pending = takeCountedListen(pendingListenRef, at);
-      if (pending) {
-        currentUserId()
-          .then((uid) => {
-            if (uid) void recordListen(uid, pending);
-          })
-          .catch(() => {});
-      }
+      takeCountedListen(pendingListenRef, at);
       setElapsed(at);
       if (length) {
         setDuration(length);

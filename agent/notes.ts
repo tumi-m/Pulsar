@@ -111,10 +111,10 @@ export async function writeNotes(o: { limit: number; minutes: number; concurrenc
         .update({ curator_note: note, ...(mood ? { mood } : {}), ...(sonics.length ? { tags: [...new Set([...(r.tags ?? []), ...sonics])] } : {}) } as never)
         .eq("id", r.id);
       // Somebody else may have got there first, and theirs stands.
-      const { error: failed } = await (r.curator_note ? saving.eq("curator_note", r.curator_note) : saving.is("curator_note", null));
-      if (failed) {
+      const { data: saved, error: failed } = await (r.curator_note ? saving.eq("curator_note", r.curator_note) : saving.is("curator_note", null)).select("id");
+      if (failed || !(saved as unknown[] | null)?.length) {
         out.missed++;
-        last = failed.message;
+        last = failed?.message ?? "somebody else had written it";
         continue;
       }
       knew[knows]++;

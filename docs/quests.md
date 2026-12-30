@@ -91,12 +91,14 @@ id: catalogue ids are positional and shift.
 
 ## Supabase
 
-Migration `supabase/migrations/0005_quests.sql`:
+In `supabase/schema.sql`:
 
 - `daily_quests (day date primary key, quest jsonb not null, created_at timestamptz default now())`
   — readable by everyone, written by the service role (the daily job).
 - `quest_progress (id uuid pk, user_id uuid references auth.users on delete cascade, quest_id text not null, quest jsonb not null, progress jsonb not null, completed_at timestamptz, updated_at timestamptz default now(), unique (user_id, quest_id))`
-  — owner-only RLS, like `favorites`.
+  — owner-only RLS, like `favorites`. A device writes a quest only over what it
+  read (`updated_at`), so two at once can't undo each other, and a finished one
+  stays finished.
 
 ## Safety
 

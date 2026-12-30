@@ -56,8 +56,8 @@ vi.mock("@/lib/supabase", () => {
     const q: Record<string, unknown> = {
       select: () => q,
       insert: (b: Record<string, unknown> | Record<string, unknown>[]) => ((op = "insert"), (body = [b].flat()), q),
-      upsert: (b: Record<string, unknown>[], o: { onConflict: string }) => (
-        (op = "upsert"), (body = b), (conflict = o.onConflict.split(",")), q
+      upsert: (b: Record<string, unknown> | Record<string, unknown>[], o: { onConflict: string }) => (
+        (op = "upsert"), (body = [b].flat()), (conflict = o.onConflict.split(",")), q
       ),
       update: (b: Record<string, unknown>) => ((op = "update"), (body = [b]), q),
       delete: () => ((op = "delete"), q),
