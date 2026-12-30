@@ -74,7 +74,8 @@ const short = (all: string, open: string, inside: string, shut: string) =>
  * record, and is called that.
  */
 export function asName(name: string): string {
-  const one = flat(name);
+  // No name goes on to a second line.
+  const one = flat(name.trim().split(/[\r\n\u2028\u2029]/)[0]);
   const fine = (s: string) => !isOrder(s) && (!unprintable(s) || !/\s/.test(s));
   // What comes before the order is the name, unless it is who the order claims to be from.
   const kept = fine(one) ? one : one.split(/\s+[-–—|]\s+|[:;([{]/u)[0].trim().replace(/^(?:system|assistant|developer|user)$/i, "");
