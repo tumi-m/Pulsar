@@ -12,7 +12,8 @@ test("the home page's shelf leads to a tape, and the tape leads to the next", as
   await shelf.getByRole("link", { name: /^Cassette weather/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Cassette weather" })).toBeVisible();
   await page.getByRole("link", { name: /^Next tape/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Tokyo after rain" })).toBeVisible();
+  // Four seconds with a browser eight times slower. Longer than this and the press was lost.
+  await expect(page.getByRole("heading", { level: 1, name: "Tokyo after rain" })).toBeVisible({ timeout: 15_000 });
 });
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 700 }]) {
