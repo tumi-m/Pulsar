@@ -10,7 +10,7 @@
  *
  * The rule the previews follow holds here too: no cover beats the wrong one.
  */
-import { artistFit, CLOSE, COMPANY, EDITION, titleFit, titleRank } from "./identity";
+import { artistFit, CLOSE, COMPANY, EDITION, SAME, titleFit, titleRank } from "./identity";
 import { creditName, musicbrainz, quoted } from "./musicbrainz";
 import { isCompilation } from "./preview-match";
 
@@ -99,12 +99,25 @@ async function releaseGroups(artist: string, title: string): Promise<CoverHit[]>
   }));
 }
 
-/** Where to ask, a round at a time: a later round only runs if the earlier found nothing. */
-const ROUNDS: ((artist: string, title: string) => Promise<CoverHit[]>)[][] = [
-  [(a, t) => itunes(a, t, "album"), (a, t) => itunes(a, t, "song")],
-  [(a, t) => deezer(a, t, "album"), (a, t) => deezer(a, t, "track")],
-  [releaseGroups],
-];
+/**
+ * Its albums, and then its songs, unless one of the albums is theirs and has the
+ * very name: no song's cover is preferred to that. It is half the questions.
+ */
+const albumsThenSongs =
+  <K extends string>(ask: (artist: string, title: string, kind: K) => Promise<CoverHit[]>, album: K, song: K) =>
+  async (artist: string, title: string): Promise<CoverHit[]> => {
+    const albums = await ask(artist, title, album);
+    const it = albums.some((h) => h.url && (isCompilation(artist) || artistFit(artist, h.artist) === 3) && titleRank(title, h.names[0] ?? "") === SAME);
+    if (it) return albums;
+    return ask(artist, title, song).then(
+      (songs) => [...albums, ...songs],
+      // It had enough of us half way. What there is may do.
+      (why) => (bestCover(albums, artist, title) ? albums : Promise.reject(why))
+    );
+  };
+
+/** Where to ask, one after the other: a later one is only asked if the earlier found nothing. */
+const ROUNDS: ((artist: string, title: string) => Promise<CoverHit[]>)[] = [albumsThenSongs(itunes, "album", "song"), albumsThenSongs(deezer, "album", "track"), releaseGroups];
 
 /** How long a round has to itself. After that the next one is asked as well. */
 const PATIENCE_MS = 2_500;
@@ -120,14 +133,12 @@ export async function* coversFor(artist: string, title: string): AsyncGenerator<
   let next = 0;
   const start = () => {
     const round = next++;
-    const asked = Promise.allSettled(ROUNDS[round].map((ask) => ask(artist, title)));
     going.set(
       round,
-      asked.then((answers) => ({
-        round,
-        url: bestCover(answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])), artist, title),
-        sure: answers.every((a) => a.status === "fulfilled"),
-      }))
+      ROUNDS[round](artist, title).then(
+        (hits) => ({ round, url: bestCover(hits, artist, title), sure: true }),
+        () => ({ round, url: null, sure: false })
+      )
     );
   };
 

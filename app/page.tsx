@@ -48,7 +48,13 @@ async function getPageData(): Promise<{
   dbReleases: Release[];
 }> {
   const [dbReleases, liveFeed] = await Promise.all([
-    getReleases({ limit: 300 }).catch(() => [] as Release[]),
+    // A page without the archive would be kept for five minutes in place of the
+    // one with it. Thrown, the one there is stays up. A build has none yet.
+    getReleases({ limit: 300 }).catch((why) => {
+      if (process.env.NEXT_PHASE !== "phase-production-build") throw why;
+      console.error("[page] built without the archive:", why instanceof Error ? why.message : why);
+      return [] as Release[];
+    }),
     keptFeed().catch(() => [] as Release[]),
   ]);
   return { dbReleases, liveFeed };

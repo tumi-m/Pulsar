@@ -65,16 +65,33 @@ describe("/api/preview/stream", () => {
     expect((await ask("bytes=0-1")).headers.get("cdn-cache-control")).toBeNull();
   });
 
-  it("does not keep a failure, or follow an allowed host somewhere else", async () => {
+  it("does not keep a failure", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("no", { status: 403 }));
     const gone = await ask();
     expect(gone.status).toBe(502);
     expect(gone.headers.get("cache-control")).toBe("no-store");
-    const elsewhere = new Response(SOUND);
-    Object.defineProperty(elsewhere, "url", { value: "http://169.254.169.254/latest" });
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(elsewhere);
-    expect((await ask()).status).toBe(403);
     expect((await ask(undefined, "https://evil.example/a.mp3")).status).toBe(403);
+  });
+
+  // It used to be followed first and looked at afterwards.
+  it("never knocks at a door an allowed host sends it to, unless that is allowed too", async () => {
+    const asked: string[] = [];
+    const to: Record<string, string> = { [SRC]: "https://is1-ssl.mzstatic.com/a.m4a", "https://is1-ssl.mzstatic.com/a.m4a": "/b.m4a" };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      asked.push(String(url));
+      const location = to[String(url)];
+      if (location && init?.redirect !== "manual") throw new Error("it went by itself");
+      return location ? new Response(null, { status: 302, headers: { location } }) : new Response(SOUND);
+    });
+    expect((await ask()).status).toBe(200);
+    expect(asked).toEqual([SRC, "https://is1-ssl.mzstatic.com/a.m4a", "https://is1-ssl.mzstatic.com/b.m4a"]);
+    for (const inside of ["http://169.254.169.254/latest", "https://evil.example/a.mp3", "http://is1-ssl.mzstatic.com/a.m4a"]) {
+      to[SRC] = inside;
+      expect((await ask()).status).toBe(403);
+      expect(asked).not.toContain(inside);
+    }
+    to[SRC] = SRC;
+    expect((await ask()).status).toBe(502);
   });
 });
 

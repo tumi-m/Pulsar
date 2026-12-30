@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readJson } from "@/lib/body";
-import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { served, rateLimit } from "@/lib/rate-limit";
 import { fromTheShelf, pickNext } from "@/lib/station/pick";
 import { readStation } from "@/lib/station/read";
 
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   const ask = readStation(body);
   if (!ask) return NextResponse.json({ error: "What does it start from?" }, { status: 400 });
   const headers = { "Cache-Control": "no-store" };
-  if (!rateLimit(`station:${clientKey(req)}`, { limit: PER_HOUR, windowMs: 3_600_000 }).ok) {
+  if (!rateLimit(`station:${served(req)}`, { limit: PER_HOUR, windowMs: 3_600_000 }).ok) {
     return NextResponse.json({ songs: fromTheShelf(ask), by: "shelf" }, { headers });
   }
   return NextResponse.json(await pickNext(ask, req.signal), { headers });

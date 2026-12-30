@@ -5,7 +5,7 @@ import { readJson } from "@/lib/body";
 import { LIMITS, readAsk } from "@/lib/dig/ask";
 import { dig } from "@/lib/dig/run";
 import type { DigCan, DigEvent } from "@/lib/dig/types";
-import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { served, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
   const ask = readAsk(body);
   if (!ask) return only({ t: "end", how: "failed" }, 400);
   if (!aiConfigured()) return only({ t: "end", how: "off" });
-  if (!rateLimit(`dig:${clientKey(req)}`, { limit: PER_HOUR, windowMs: 3_600_000 }).ok) return only({ t: "end", how: "busy" });
+  if (!rateLimit(`dig:${served(req)}`, { limit: PER_HOUR, windowMs: 3_600_000 }).ok) return only({ t: "end", how: "busy" });
 
   const left = new AbortController();
   const gone = () => left.abort();

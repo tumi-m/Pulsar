@@ -14,6 +14,7 @@
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { nowServing } from "./turns";
 
 /** Whole again at, in ms. Whoever asked last is at the end. */
 const whole = new Map<string, number>();
@@ -73,6 +74,13 @@ export function household(ip: string): string {
   return `${groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":")}::/64`;
 }
 
+/** Who is asking, and from here on whose turns it uses (lib/turns). */
+export function served(req: NextRequest): string {
+  const who = clientKey(req);
+  nowServing(who);
+  return who;
+}
+
 /** Who is asking. The host says, in a header it writes itself; with no host in front, everybody is "local". */
 export function clientKey(req: NextRequest): string {
   const ip = (process.env.NETLIFY && req.headers.get("x-nf-client-connection-ip")) || req.headers.get("x-forwarded-for")?.split(",")[0] || req.headers.get("x-real-ip");
@@ -89,7 +97,7 @@ export function tooMany(result: RateLimitResult): NextResponse {
 
 /** A 429 when the caller is over, or null to carry on. */
 export function guard(req: NextRequest, name: string, opts: RateLimitOptions): NextResponse | null {
-  const result = rateLimit(`${name}:${clientKey(req)}`, opts);
+  const result = rateLimit(`${name}:${served(req)}`, opts);
   return result.ok ? null : tooMany(result);
 }
 

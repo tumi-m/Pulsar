@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pinnedVideoId } from "@/lib/samples-media";
-import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { served, rateLimit } from "@/lib/rate-limit";
 import { bestHit, liveHit, type Snippet } from "@/lib/youtubeMatch";
 
 export const runtime = "nodejs";
@@ -66,6 +66,12 @@ export interface YtVideoResponse {
   reason: YtVideoReason;
 }
 
+/** One visitor's searches in a day. */
+const PER_DAY = 40;
+/** Told the day's searches are gone, it isn't asked again for a while: every one of those was a visitor waiting for a no. */
+const SPENT_MS = 900_000;
+let spentUntil = 0;
+
 const isVideoId = (v: unknown): v is string =>
   typeof v === "string" && /^[A-Za-z0-9_-]{11}$/.test(v);
 
@@ -95,7 +101,10 @@ async function fromDataApi(
       // A given artist+title resolves to the same video essentially forever.
       next: { revalidate: 60 * 60 * 24 * 30 },
     });
-    if (!res.ok) return { videoId: null, reason: "api-error" };
+    if (!res.ok) {
+      if (res.status === 429 || (res.status === 403 && /quota|ratelimit/i.test(await res.text().catch(() => "")))) spentUntil = Date.now() + SPENT_MS;
+      return { videoId: null, reason: "api-error" };
+    }
     const data = await res.json();
     const items = (data?.items ?? []) as { id?: { videoId?: string }; snippet?: Snippet }[];
     const id = (kind === "live" ? liveHit : bestHit)(artist, title, items)?.id?.videoId;
@@ -148,7 +157,7 @@ export async function GET(req: NextRequest) {
   }
 
   // A key gets about a hundred searches a day, for everybody: one visitor can't have them all.
-  const { videoId, reason } = rateLimit(`ytvideo:${clientKey(req)}`, { limit: 60, windowMs: 3_600_000 }).ok
+  const { videoId, reason } = Date.now() >= spentUntil && rateLimit(`ytvideo:${served(req)}`, { limit: PER_DAY, windowMs: 86_400_000 }).ok
     ? await fromDataApi(artist, title, kind, key)
     : { videoId: null, reason: "api-error" as const };
 

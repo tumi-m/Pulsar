@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { coversFor } from "@/lib/covers";
 import { fetchBegun } from "@/lib/fetch-headers";
-import { guard } from "@/lib/rate-limit";
+import { clientKey, guard } from "@/lib/rate-limit";
+import { nowServing } from "@/lib/turns";
 
 export const runtime = "nodejs";
 
@@ -46,8 +47,11 @@ export async function GET(req: NextRequest) {
   const title = searchParams.get("title")?.trim().slice(0, 200);
   if (!artist || !title) return refused(400, "artist and title required", 0);
 
-  const over = guard(req, "artwork", { limit: 3_000, windowMs: 600_000 });
+  // The whole wall is 700, and what was asked before comes from the CDN.
+  const over = guard(req, "artwork", { limit: 1_000, windowMs: 600_000 });
   if (over) return over;
+  // Sixty covers of theirs aren't to stand in front of the one song they press play on.
+  nowServing(`covers for ${clientKey(req)}`);
 
   const covers = coversFor(artist, title);
   // A sleeve nobody has seen by then isn't coming, and the browser has few connections to wait on.

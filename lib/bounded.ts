@@ -1,4 +1,4 @@
-import { BUSY } from "./musicbrainz";
+import { CROWDED } from "./turns";
 
 /**
  * No request leaves this server without an end.
@@ -37,7 +37,7 @@ export function bounded(fetch: typeof globalThis.fetch, ms = LONGEST_MS): typeof
       return await fetch(input, { ...init, signal: limit });
     } catch (why) {
       // Having no turn to spare is our doing, not theirs.
-      if (!(why instanceof Error && why.message === BUSY)) {
+      if (!(why instanceof Error && why.message === CROWDED)) {
         if (!failed.has(host) || Date.now() - failed.get(host)! >= LEAVE_MS) console.error(`[refresh] ${host} wouldn't say (${why instanceof Error ? why.message : why}): what was kept will do`);
         failed.set(host, Date.now());
       }

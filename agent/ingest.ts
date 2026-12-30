@@ -88,6 +88,7 @@ export async function runIngest({ minutes = 0 }: { minutes?: number } = {}): Pro
         tidal: r.tidal,
         soundcloud: r.soundcloud,
         youtube_music: r.youtube_music,
+        boomplay: r.boomplay,
         curator_note: r.curator_note ?? undefined,
       });
       saved++;

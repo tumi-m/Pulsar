@@ -7,7 +7,7 @@ import { printed } from "@/lib/liner/book";
 import { plainBack } from "@/lib/liner/plain";
 import { NotWritten, theRecord, writeLiner } from "@/lib/liner/write";
 import { recordKey } from "@/lib/identity";
-import { clientKey, rateLimit } from "@/lib/rate-limit";
+import { served, rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 200;
@@ -98,7 +98,7 @@ export async function GET(req: NextRequest) {
   const text = new TextEncoder();
   const off = !aiConfigured();
   // Read here: nothing inside what is kept may look at who is asking.
-  const who = clientKey(req);
+  const who = served(req);
   let open = true;
   return new Response(
     new ReadableStream<Uint8Array>({

@@ -68,4 +68,28 @@ describe("the schema", () => {
     sql(SCHEMA(), "was_messy");
     expect(sql("select count(*) from set_aside", "was_messy")).toBe("2");
   });
+
+  // Two of a kind from before anybody asked when: comparing with nothing says nothing, so both stayed and the rule couldn't go on.
+  it("goes on over doubles that don't say when they were made", () => {
+    project("was_undated");
+    sql(SCHEMA(), "was_undated");
+    sql(
+      `drop index releases_artist_title_lower_uidx;
+       alter table favorites drop constraint favorites_user_release_key;
+       alter table crate_items drop constraint crate_items_crate_release_key;
+       insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000a1');
+       insert into crates (id, user_id, name) values ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000a1', 'One');
+       insert into releases (artist, title, type, artwork_url, release_date, curator_note, created_at) values
+        ('A', 'B', 'album', 'https://x/1', '2001-01-01', 'dated', now()), ('a', 'b', 'album', 'https://x/2', '2001-01-01', 'undated', null), ('A', 'b', 'album', 'https://x/3', '2001-01-01', 'undated too', null)`,
+      "was_undated"
+    );
+    for (const [table, cols, who] of [["favorites", "user_id", "00000000-0000-0000-0000-0000000000a1"], ["crate_items", "crate_id", "00000000-0000-0000-0000-0000000000c1"]])
+      sql(`insert into ${table} (${cols}, release, added_at) select '${who}', '{"id":"r"}', at from (values (null::timestamptz), (null), (now())) as v (at)`, "was_undated");
+    sql(SCHEMA(), "was_undated");
+    expect(rows("select curator_note like 'undated%' from releases", "was_undated")).toEqual([["t"]]);
+    expect(sql("select count(*) from set_aside", "was_undated")).toBe("2");
+    // Of two hearts the one that says when is the newer.
+    for (const table of ["favorites", "crate_items"]) expect(rows(`select added_at is not null from ${table}`, "was_undated")).toEqual([["t"]]);
+    expect(shape("was_undated")).toBe(want);
+  });
 });

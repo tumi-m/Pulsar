@@ -130,14 +130,15 @@ create table if not exists set_aside (
 -- ─────────────────────────────────────────────
 
 -- "The Beatles" and "the beatles" are one band. The oldest row stays, and any
--- other of the same name is set aside, not deleted.
+-- other of the same name is set aside, not deleted. One that doesn't say when it
+-- was made is from before that was asked, and counts as the oldest.
 do $$
 begin
   if to_regclass('releases_artist_title_lower_uidx') is null then
     with extra as (
       delete from releases r using releases keeper
       where lower(r.artist) = lower(keeper.artist) and lower(r.title) = lower(keeper.title)
-        and (keeper.created_at, keeper.id) < (r.created_at, r.id)
+        and (coalesce(keeper.created_at, '-infinity'), keeper.id) < (coalesce(r.created_at, '-infinity'), r.id)
       returning r.id, to_jsonb(r) as held
     )
     insert into set_aside (from_table, held) select distinct on (id) 'releases', held from extra;
@@ -155,7 +156,7 @@ begin
       alter table favorites rename constraint favorites_user_id_release_id_key to favorites_user_release_key;
     else
       delete from favorites f using favorites keeper
-        where f.user_id = keeper.user_id and f.release_id = keeper.release_id and (f.added_at, f.id) < (keeper.added_at, keeper.id);
+        where f.user_id = keeper.user_id and f.release_id = keeper.release_id and (coalesce(f.added_at, '-infinity'), f.id) < (coalesce(keeper.added_at, '-infinity'), keeper.id);
       alter table favorites add constraint favorites_user_release_key unique (user_id, release_id);
     end if;
   end if;
@@ -164,7 +165,7 @@ begin
       alter table crate_items rename constraint crate_items_crate_id_release_id_key to crate_items_crate_release_key;
     else
       delete from crate_items i using crate_items keeper
-        where i.crate_id = keeper.crate_id and i.release_id = keeper.release_id and (i.added_at, i.id) < (keeper.added_at, keeper.id);
+        where i.crate_id = keeper.crate_id and i.release_id = keeper.release_id and (coalesce(i.added_at, '-infinity'), i.id) < (coalesce(keeper.added_at, '-infinity'), keeper.id);
       alter table crate_items add constraint crate_items_crate_release_key unique (crate_id, release_id);
     end if;
   end if;
@@ -215,34 +216,61 @@ begin
   end loop;
 end $$;
 
--- Anybody can make an account, so an account has an end to it. A browser holds
--- a few thousand records at most: nobody using the site will ever meet these.
+-- Anybody can make an account, so an account has an end to it: so many rows, and
+-- so many bytes as they are stored. A record is about a kilobyte, and a browser
+-- keeps a hundred badges: nobody using the site will ever meet these. One count
+-- at a time for each person, or two requests at once would each see the room that
+-- is left and both take it. Whoever waited then counts what the other one wrote.
 create or replace function pulsar_has_room() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
-  over boolean;
+  whose uuid[];
+  who   uuid;
+  n     bigint;
+  size  bigint := 0;
 begin
   if tg_table_name = 'crate_items' then
-    select exists (
-      select 1 from (select distinct c.user_id from added a join public.crates c on c.id = a.crate_id) who
-      where (select count(*) from public.crates c join public.crate_items i on i.crate_id = c.id where c.user_id = who.user_id) > tg_argv[0]::int
-    ) into over;
+    select array_agg(distinct c.user_id order by c.user_id) into whose from added a join public.crates c on c.id = a.crate_id;
   else
-    execute format('select exists (select 1 from (select distinct user_id from added) who
-      where (select count(*) from public.%I t where t.user_id = who.user_id) > $1)', tg_table_name)
-      into over using tg_argv[0]::int;
+    select array_agg(distinct user_id order by user_id) into whose from added;
   end if;
-  if over then
-    raise exception 'That is more than one account can hold.' using errcode = 'program_limit_exceeded';
-  end if;
+  foreach who in array coalesce(whose, '{}') loop
+    perform pg_advisory_xact_lock(hashtextextended(tg_table_name::text || who::text, 0));
+    case tg_table_name
+      when 'favorites' then
+        select count(*), sum(pg_column_size(release)) into n, size from public.favorites where user_id = who;
+      when 'crate_items' then
+        select count(*), sum(pg_column_size(i.release)) into n, size from public.crates c join public.crate_items i on i.crate_id = c.id where c.user_id = who;
+      when 'quest_progress' then
+        select count(*), sum(pg_column_size(quest) + pg_column_size(progress)) into n, size from public.quest_progress where user_id = who;
+      when 'crates' then
+        select count(*) into n from public.crates where user_id = who;
+    end case;
+    if n > tg_argv[0]::int or size > tg_argv[1]::bigint * 1048576 then
+      raise exception 'That is more than one account can hold.' using errcode = 'program_limit_exceeded';
+    end if;
+  end loop;
   return null;
 end $$;
 revoke all on function pulsar_has_room() from public, anon, authenticated;
 
-create or replace trigger favorites_room      after insert on favorites      referencing new table as added for each statement execute function pulsar_has_room('10000');
-create or replace trigger crates_room         after insert on crates         referencing new table as added for each statement execute function pulsar_has_room('1000');
-create or replace trigger crate_items_room    after insert on crate_items    referencing new table as added for each statement execute function pulsar_has_room('10000');
-create or replace trigger quest_progress_room after insert on quest_progress referencing new table as added for each statement execute function pulsar_has_room('5000');
+-- Rows, and megabytes. A row that is changed can grow, so that is counted too.
+do $$
+declare
+  t record;
+begin
+  for t in select * from (values
+    ('favorites',      '5000', '10'),
+    ('crates',         '500',  '1'),
+    ('crate_items',    '5000', '10'),
+    ('quest_progress', '2000', '10')
+  ) as v (tab, most, mb) loop
+    execute format('create or replace trigger %I after insert on %I referencing new table as added for each statement execute function pulsar_has_room(%L, %L)', t.tab || '_room', t.tab, t.most, t.mb);
+    if t.tab <> 'crates' then
+      execute format('create or replace trigger %I after update on %I referencing new table as added for each statement execute function pulsar_has_room(%L, %L)', t.tab || '_room_grown', t.tab, t.most, t.mb);
+    end if;
+  end loop;
+end $$;
 
 -- ─────────────────────────────────────────────
 -- Who may do what

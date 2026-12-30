@@ -65,6 +65,7 @@ export function carry(questions: readonly string[]): Parsed {
 
 const WHY: Partial<Record<DigEnd, string>> = {
   busy: "That’s a lot of questions for one hour, so this one is matched by keyword.",
+  crowded: "Everybody is asking the Selector something at once, so this one is matched by keyword.",
   failed: "The Selector can’t be reached right now, so this is matched by keyword.",
 };
 

@@ -22,7 +22,8 @@
  */
 
 import { aiConfig, aiConfigured, insteadOf, modelName, retire, type AiConfig } from "./config";
-import { answered, refusal, refusedBy, spent, unanswered } from "./meter";
+import { answered, refusal, refusedBy, spent, turn, unanswered } from "./meter";
+import { visitor } from "../turns";
 
 /** A JSON Schema object, passed to the model untouched. */
 export type JSONSchema = Record<string, unknown>;
@@ -159,9 +160,15 @@ async function postChat(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<Posted> {
-  if (signal?.aborted) return { ok: false, kind: "aborted", detail: "aborted" };
+  const who = visitor();
+  let over: () => void;
+  try {
+    over = await turn(signal);
+  } catch (err) {
+    return signal?.aborted ? { ok: false, kind: "aborted", detail: "aborted" } : { ok: false, kind: "http", status: 429, detail: errorText(err) };
+  }
   const no = refusal();
-  if (no) return { ok: false, kind: "http", status: 402, detail: no };
+  if (no) return over(), { ok: false, kind: "http", status: 402, detail: no };
   const ctl = new AbortController();
   let timedOut = false;
   let silent = true;
@@ -207,7 +214,7 @@ async function postChat(
     }
   } catch (err) {
     if (timedOut) {
-      if (silent) unanswered();
+      if (silent) unanswered(who);
       return { ok: false, kind: "timeout", detail: `timed out after ${timeoutMs}ms` };
     }
     if (signal?.aborted) return { ok: false, kind: "aborted", detail: "aborted" };
@@ -218,6 +225,7 @@ async function postChat(
     const detail = `${errorText(err)}${cause ? ` (${redact(cause, cfg).slice(0, 120)})` : ""}`;
     return { ok: false, kind: "network", detail: redact(detail, cfg) };
   } finally {
+    over();
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
   }

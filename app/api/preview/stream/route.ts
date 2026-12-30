@@ -27,6 +27,24 @@ const ALLOWED = [
 
 const allowed = (url: URL) => url.protocol === "https:" && ALLOWED.some((re) => re.test(url.hostname));
 
+/** How often it may be sent on. */
+const HOPS = 3;
+class Elsewhere extends Error {}
+
+/** Follows it itself, and looks where it is being sent before it goes: somewhere else, by way of an allowed host, is still somewhere else. */
+async function fetchAllowed(from: URL, ms: number, init: RequestInit): Promise<Response> {
+  const by = Date.now() + ms;
+  for (let url = from, hops = 0; ; hops++) {
+    if (!allowed(url)) throw new Elsewhere();
+    const res = await fetchBegun(url.toString(), Math.max(1, by - Date.now()), { ...init, redirect: "manual" });
+    const to = res.status >= 300 && res.status < 400 && res.headers.get("location");
+    if (!to) return res;
+    await res.body?.cancel();
+    if (hops >= HOPS || !URL.canParse(to, url)) throw new Error("sent on too often");
+    url = new URL(to, url);
+  }
+}
+
 /** One range, as a player asks for it: `bytes=0-1`, `bytes=4096-`, `bytes=-500`. */
 const RANGE = /^bytes=(\d*)-(\d*)$/;
 /** Thirty seconds of music is about half this, and nothing longer comes through here. */
@@ -91,16 +109,11 @@ export async function GET(req: NextRequest) {
   const part = { "Cache-Control": "private, max-age=86400" };
 
   try {
-    const upstream = await fetchBegun(target.toString(), 12_000, {
+    const upstream = await fetchAllowed(target, 12_000, {
       headers: { Accept: "audio/mpeg,audio/*", ...(range ? { Range: range } : {}) },
       // A part of a file is no use to Next's own cache.
       cache: "no-store",
     });
-    // Somewhere else, by way of an allowed host, is still somewhere else.
-    if (upstream.url && !allowed(new URL(upstream.url))) {
-      await upstream.body?.cancel();
-      return NextResponse.json({ error: "host not allowed" }, { status: 403 });
-    }
     if (upstream.status === 416) return new NextResponse(null, { status: 416, headers: { ...headers, "Cache-Control": "no-store" } });
     if (!upstream.ok || !upstream.body) {
       return NextResponse.json({ error: `upstream ${upstream.status}` }, { status: 502, headers: { "Cache-Control": "no-store" } });
@@ -129,7 +142,8 @@ export async function GET(req: NextRequest) {
     // fetch has already unpacked a compressed body, so its length is not ours.
     const packed = upstream.headers.get("content-encoding");
     return new NextResponse(body, { headers: { ...headers, ...whole, ...(length && !packed ? { "Content-Length": length } : {}) } });
-  } catch {
+  } catch (why) {
+    if (why instanceof Elsewhere) return NextResponse.json({ error: "host not allowed" }, { status: 403 });
     return NextResponse.json({ error: "stream failed" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

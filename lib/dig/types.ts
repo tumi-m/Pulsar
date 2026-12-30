@@ -84,6 +84,8 @@ export type DigEnd =
   | "off"
   /** Too many questions in an hour. */
   | "busy"
+  /** Everybody is asking at once, and there was no turn at the model. */
+  | "crowded"
   /** The model didn't answer. */
   | "failed";
 

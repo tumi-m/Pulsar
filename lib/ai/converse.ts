@@ -16,7 +16,8 @@
  */
 
 import { aiConfig, aiConfigured, modelName, type AiConfig } from "./config";
-import { answered, refusal, refusedBy, spent, unanswered } from "./meter";
+import { CROWDED, visitor } from "../turns";
+import { answered, refusal, refusedBy, spent, turn as myTurn, unanswered } from "./meter";
 import {
   RETRYABLE,
   RETRY_DELAY_CAP_MS,
@@ -88,8 +89,8 @@ export interface ConverseOptions {
 }
 
 export interface ConverseResult {
-  /** cut: it had begun to answer. failed: it hadn't. */
-  status: "answered" | "cut" | "failed" | "unconfigured";
+  /** cut: it had begun to answer. failed: it hadn't. crowded: everybody is asking at once, and there was no turn. */
+  status: "answered" | "cut" | "failed" | "crowded" | "unconfigured";
   text: string;
   rounds: number;
   lookups: number;
@@ -126,10 +127,20 @@ async function* linesOf(body: ReadableStream<Uint8Array>, signal: AbortSignal, h
 }
 
 /** One turn of the model's, handed over as it comes. */
-async function listen(cfg: AiConfig, payload: Naming, silenceMs: number, signal: AbortSignal, onEvent: (e: TalkEvent) => void): Promise<Heard> {
+async function listen(cfg: AiConfig, payload: Naming, silenceMs: number, signal: AbortSignal, onEvent: (e: TalkEvent) => void, queued: (ms: number) => void): Promise<Heard> {
   const turn: Turn = { text: "", thinking: "", calls: [] };
+  const who = visitor();
+  const came = Date.now();
+  let over: () => void;
+  try {
+    // Not counted as the model's silence: it hasn't been asked yet.
+    over = await myTurn(signal);
+    queued(Date.now() - came);
+  } catch (err) {
+    return { ok: false, error: errorText(err), turn };
+  }
   const no = refusal();
-  if (no) return { ok: false, status: 402, error: no, turn };
+  if (no) return over(), { ok: false, status: 402, error: no, turn };
   const ctl = new AbortController();
   const stop = () => ctl.abort(signal.reason);
   if (signal.aborted) stop();
@@ -139,7 +150,7 @@ async function listen(cfg: AiConfig, payload: Naming, silenceMs: number, signal:
   const wait = () => {
     clearTimeout(quiet);
     quiet = setTimeout(() => {
-      if (silent) unanswered();
+      if (silent) unanswered(who);
       ctl.abort(new Error(`nothing for ${silenceMs}ms`));
     }, silenceMs);
   };
@@ -160,7 +171,7 @@ async function listen(cfg: AiConfig, payload: Naming, silenceMs: number, signal:
       refusedBy(res.status, detail);
       return { ok: false, status: res.status, retryMs: retryAfterMs(res.headers.get("retry-after")), error: `HTTP ${res.status}: ${redact(detail, cfg).replace(/\s+/g, " ").slice(0, 200)}`, turn };
     }
-    let over = false;
+    let finished = false;
     for await (const line of linesOf(res.body, ctl.signal, heard)) {
       if (!line.trim()) continue;
       let part: unknown;
@@ -183,15 +194,16 @@ async function listen(cfg: AiConfig, payload: Naming, silenceMs: number, signal:
       turn.calls.push(...readCalls(m));
       if (part.done === true) {
         spent(part);
-        over = true;
+        finished = true;
         break;
       }
     }
-    return over ? { ok: true, turn } : { ok: false, error: "the answer stopped before its end", turn };
+    return finished ? { ok: true, turn } : { ok: false, error: "the answer stopped before its end", turn };
   } catch (err) {
     const why: unknown = ctl.signal.aborted ? ctl.signal.reason : err;
     return { ok: false, error: redact(errorText(why), cfg).slice(0, 200), turn };
   } finally {
+    over();
     clearTimeout(quiet);
     signal.removeEventListener("abort", stop);
   }
@@ -230,7 +242,9 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
   const wire: Wire[] = [...opts.messages];
   const tools = opts.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
   let think = opts.think ?? false;
-  const from = Date.now();
+  /** When it began, and later by as long as it stood in the queue: that isn't looking. */
+  let from = Date.now();
+  const queued = (ms: number) => void (from += ms);
   /** It has been told to answer with what it has. */
   let enough = false;
   /** Look-ups already made, by what was asked. */
@@ -238,16 +252,16 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
 
   const ask = async (): Promise<Heard> => {
     const payload = () => ({ model: modelName(cfg), messages: wire, tools, stream: true, think, options: { temperature: opts.temperature } });
-    const first = await listen(cfg, payload(), silenceMs, run.signal, onEvent);
+    const first = await listen(cfg, payload(), silenceMs, run.signal, onEvent, queued);
     if (first.ok || run.signal.aborted) return first;
     // A model that can't think says so, and can still answer.
     if (think && first.status === 400 && /think/i.test(first.error)) {
       think = false;
-      return listen(cfg, payload(), silenceMs, run.signal, onEvent);
+      return listen(cfg, payload(), silenceMs, run.signal, onEvent, queued);
     }
     if (first.status === undefined || !RETRYABLE.has(first.status)) return first;
     await sleep(Math.min(RETRY_DELAY_CAP_MS, first.retryMs ?? RETRY_DELAY_MS), run.signal);
-    return listen(cfg, payload(), silenceMs, run.signal, onEvent);
+    return listen(cfg, payload(), silenceMs, run.signal, onEvent, queued);
   };
 
   /** One call, start to finish. Never rejects. */
@@ -287,7 +301,7 @@ export async function converse(opts: ConverseOptions): Promise<ConverseResult> {
       const { turn } = got;
       if (!got.ok) {
         text = turn.text || text;
-        return end(text.trim() || given ? "cut" : "failed", got.error);
+        return end(text.trim() || given ? "cut" : got.error === CROWDED ? "crowded" : "failed", got.error);
       }
       if (!turn.calls.length) {
         text = turn.text || text;

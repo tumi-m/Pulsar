@@ -82,6 +82,18 @@ describe("coversFor", () => {
     vi.stubGlobal("fetch", f);
     const first = await coversFor("Sade", "Diamond Life").next();
     expect(first.value).toBe("https://x/1200x1200bb.jpg");
-    expect(f).toHaveBeenCalledTimes(2);
+    // An album of theirs with the very name: its songs needn't be asked about.
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("asks for a song when no album is called that, and does without when that is refused", async () => {
+    const row = (name: string, song?: string) => ({ artistName: "Sade", collectionName: name, trackName: song, artworkUrl100: `https://x/${encodeURIComponent(name)}/100x100bb.jpg` });
+    let songs = true;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (!url.includes("entity=song")) return Response.json({ results: [row("Diamond Life (Remastered)")] });
+      return songs ? Response.json({ results: [row("Diamond Life", "Smooth Operator")] }) : new Response("", { status: 403 });
+    }));
+    expect((await coversFor("Sade", "Smooth Operator").next()).value).toContain("/Diamond%20Life/");
+    songs = false;
+    expect((await coversFor("Sade", "Diamond Life").next()).value).toContain("Remastered");
   });
 });
