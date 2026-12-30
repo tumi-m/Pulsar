@@ -1,4 +1,4 @@
-import { supabase } from "../lib/supabase";
+import { supabaseReader } from "../lib/supabase";
 
 /** As many as the database gives in one go. */
 const PAGE = 1_000;
@@ -9,9 +9,10 @@ const PAGE = 1_000;
  * record saved meanwhile moved everything along, and some came twice.
  */
 export async function everything<T extends { id: string }>(columns: string): Promise<T[]> {
+  const db = supabaseReader();
   const rows: T[] = [];
   for (;;) {
-    let page = supabase.from("releases").select(columns).order("id").limit(PAGE);
+    let page = db.from("releases").select(columns).order("id").limit(PAGE);
     if (rows.length) page = page.gt("id", rows[rows.length - 1].id);
     const { data, error } = await page;
     if (error) throw new Error(`Failed to read the archive: ${error.message}`);

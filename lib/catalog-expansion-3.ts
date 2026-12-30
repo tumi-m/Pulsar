@@ -524,7 +524,7 @@ const ENTRIES: Entry[] = [
   {
     artist: "Bon Iver",
     title: "For Emma, Forever Ago",
-    release_date: "2008-02-19",
+    release_date: "2007-07-08",
     genre: "Indie Folk",
     tags: ["indie-folk", "cabin-folk", "wisconsin"],
     mood: "tender",

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guard, LOOKUPS } from "@/lib/rate-limit";
-import { getReleases, getTodaysReleases } from "@/lib/supabase";
+import { complain, getReleases, getTodaysReleases } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const revalidate = 300; // 5 minutes
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
       }
     );
   } catch (err) {
-    console.error("GET /api/releases error:", err);
+    complain("releases", err);
     return NextResponse.json(
       { error: "the archive did not answer" },
       { status: 502, headers: { "Cache-Control": "no-store" } }

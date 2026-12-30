@@ -77,9 +77,50 @@ const inTime: typeof fetch = async (input, init) => {
   }
 };
 
-const open = (key: string | undefined, auth?: { persistSession: boolean }) =>
+/** A visitor's query is given up by Postgres after three seconds: at five, nobody is there. */
+const VISITOR_MS = 5_000;
+/** How long nobody else is made to wait for an archive that has gone quiet. */
+const QUIET_MS = 10_000;
+const GONE_QUIET = "The archive has gone quiet.";
+let missed = 0;
+let quietUntil = 0;
+
+/** For the log. That it has gone quiet is said once: a line for every visitor told so buries whatever else is wrong. */
+export function complain(where: string, err: unknown): void {
+  const why = err instanceof Error ? err.message : String(err);
+  if (!why.includes(GONE_QUIET)) console.error(`[${where}]`, why);
+}
+
+/**
+ * The same, for what visitors ask for by way of this server. An archive that
+ * takes a request and never answers made every one of them wait out the whole
+ * limit, one after another. Two of those in a row, and the rest are told at
+ * once; every ten seconds one goes to see whether it is back.
+ */
+const forVisitors: typeof fetch = async (input, init) => {
+  const now = Date.now();
+  if (now < quietUntil) throw new Error(GONE_QUIET);
+  if (missed > 1) quietUntil = now + QUIET_MS;
+  const signal = within(VISITOR_MS, init?.signal);
+  try {
+    const res = await inTime(input, { ...init, signal });
+    if (missed > 1) console.warn("[archive] is answering again");
+    missed = quietUntil = 0;
+    return res;
+  } catch (e) {
+    if (!signal.aborted || init?.signal?.aborted) throw e;
+    if (++missed > 1) quietUntil = Date.now() + QUIET_MS;
+    if (missed === 2) console.error("[archive] has gone quiet: nobody waits for it, and one request in ten seconds goes to see");
+    throw e;
+  }
+};
+
+/** Tests only. */
+export const _forgetQuiet = (): void => void (missed = quietUntil = 0);
+
+const open = (key: string | undefined, auth?: { persistSession: boolean }, ask = inTime) =>
   createClient(cleanUrl(), (key ?? "").trim(), {
-    global: { fetch: inTime },
+    global: { fetch: ask },
     db: { retry: false },
     ...(auth ? { auth } : {}),
     ...(typeof WebSocket === "undefined" ? { realtime: { transport: NoSocket as never } } : {}),
@@ -94,11 +135,14 @@ export const supabase = new Proxy({} as ReturnType<typeof open>, {
       return () => buildTimeStub;
     }
     if (!_supabase) {
-      _supabase = open(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+      _supabase = open(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, undefined, typeof window === "undefined" ? forVisitors : inTime);
     }
     return (_supabase as unknown as Record<string | symbol, unknown>)[prop];
   },
 });
+
+/** With the public key, for a job that would rather wait than be told at once. */
+export const supabaseReader = () => open(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { persistSession: false });
 
 export const supabaseAdmin = () => open(process.env.SUPABASE_SERVICE_ROLE_KEY, { persistSession: false });
 

@@ -76,7 +76,7 @@ export async function replay(input: string | URL | Request): Promise<Response> {
     return got ? say({ data: got.map((r) => deezerRow(r, url.pathname === "/search/album")) }) : say({}, 503);
   }
   if (url.host === "musicbrainz.org") {
-    const song = /^artist:"(.*)" AND recording:"(.*)"$/.exec(p.get("query") ?? "");
+    const song = /^artist:"(.*)" AND recording:"([^"]*)" AND status:official/.exec(p.get("query") ?? "");
     if (song) {
       const got = list("mb song", `${song[1]} ${song[2]}`);
       const by = (name: unknown) => [{ name }];

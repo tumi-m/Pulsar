@@ -34,7 +34,7 @@ has an end.
 | 5 | A record is in the archive once; a heart, a record in a crate and a quest once a person. | unique constraints in `supabase/schema.sql` |
 | 6 | A person reads and writes their own rows and nobody else's. Only the nightly job writes to the archive. | grants and row level security, both |
 | 7 | Nothing a listener did is lost: not by a second device, a lost answer, or a day offline. | `lib/sync.ts` (three-way merge), `lib/quests/sync.ts` (facts only add up) |
-| 8 | Everything has an end: every request a deadline, every body a size, every map a limit, every account a number of rows. | `AbortSignal.timeout`, `lib/body.ts`, `lib/rate-limit.ts`, `pulsar_has_room()` |
+| 8 | Everything has an end: every request a deadline, every body a size, every map a limit, every account a number of rows. | `AbortSignal.timeout`, `lib/bounded.ts` under whatever comes without one, `lib/body.ts`, `lib/rate-limit.ts`, `pulsar_has_room()` |
 | 9 | The model's plan is never overspent, and visitors always have one of its three places free. | `lib/ai/allowance.ts`, `lib/ai/meter.ts`; background jobs run two at a time |
 | 10 | No key, balance or address of a visitor is printed. The repository's logs are public. | `redact()` in `lib/ai/ollama.ts`, and care |
 
@@ -112,6 +112,9 @@ is told so at once and doesn't wait to find out.
 | MusicBrainz is busy | It is asked again, more slowly, until the deadline; then the answer goes out as incomplete and is kept for minutes. |
 | The model is slow, down or used up | Quests fall back to templates, stations to the sample book and the shelf, the Selector to the shelf. Nobody waits for it: the host is asked what is left, and at 3 % nothing more is sent. |
 | Supabase is down or slow | The wall shows the shop. Changes stay in the browser and go up later. |
+| Supabase takes a question and never answers | Two people wait five seconds. After that everybody is told at once, one request in ten seconds goes to see whether it is back, and the log says so once. |
+| A catalogue takes a question and never answers | The next one is asked after 2.5 seconds without waiting for the first to give up. |
+| An answer that was kept has gone old | It is given as it is, and asked for again behind it. Next takes the time limit off that second question and, in 15.5, makes the visitor wait for it: `lib/bounded.ts` ends it after four seconds. |
 | The same thing is written twice | The constraint makes it one. A crate's id is made in the browser, so a lost answer doesn't make a second crate. |
 | Two devices change the same thing | Three-way merge: what the server held when this device last looked is what tells "added there" from "taken out here". With nothing to go by, both copies are kept. |
 | Somebody floods it | A limit for each route and household (IPv6 by /64), bodies cut off as they are read, and 429 with `Retry-After`. |

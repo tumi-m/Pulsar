@@ -125,3 +125,99 @@ songs of: The Beatles | The Beatles → The Beatles /  / The Beatles (Remastered
 songs of: The Cure | Disintegration → The Cure /  / Disintegration (2010 Remaster)
 songs of: The Velvet Underground & Nico | The Velvet Underground & Nico → The Velvet Underground & Nico /  / The Velvet Underground & Nico (45th Anniversary Edition)
 songs of: Utada Hikaru | First Love → Hikaru Utada /  / First Love (Remastered 2014)
+is on: Adele | Hello → Adele / 25 / 
+is on: Lionel Richie | Hello → Lionel Richie / Can’t Slow Down / 
+is on: ABBA | Dancing Queen → ABBA / Arrival / 
+is on: Nas | One Love → Nas / Illmatic / 
+is on: Nas | The World Is Yours → Nas / Illmatic / 
+is on: Air | All I Need → Air / Moon Safari / 
+is on: Air | La Femme d'Argent → Air / Moon Safari / 
+is on: Queen | Bohemian Rhapsody → Queen / A Night at the Opera / 
+is on: Queen | Love of My Life → Queen / A Night at the Opera / 
+is on: Prince | Kiss → Prince and The Revolution / Parade / 
+is on: Sia | Chandelier → Sia / 1000 Forms of Fear / 
+is on: Eve | Let Me Blow Ya Mind → Eve / Scorpion / 
+is on: M.I.A. | Paper Planes → M.I.A. / Kala / 
+is on: U2 | One → U2 / Achtung Baby / 
+is on: Metallica | One → Metallica / …And Justice for All / 
+is on: Yes | Roundabout → Yes / Fragile / 
+is on: Can | Vitamin C → Can / Ege Bamyası / 
+is on: Kanye West | Bound 2 → Kanye West / Yeezus / 
+is on: Kanye West | Power → Kanye West / My Beautiful Dark Twisted Fantasy / 
+is on: Kendrick Lamar | i → Kendrick Lamar / To Pimp a Butterfly / 
+is on: Kendrick Lamar | Alright → Kendrick Lamar / To Pimp a Butterfly / 
+is on: Supergrass | Alright → Supergrass / I Should Coco / 
+is on: Radiohead | Creep → Radiohead / Pablo Honey / 
+is on: TLC | Creep → TLC / CrazySexyCool / 
+is on: Gnarls Barkley | Crazy → Gnarls Barkley / St. Elsewhere / 
+is on: Aerosmith | Crazy → Aerosmith / Get a Grip / 
+is on: Seal | Crazy → Seal / Seal / 
+is on: Patsy Cline | Crazy → Patsy Cline / Showcase / 
+is on: Nine Inch Nails | Closer → Nine Inch Nails / The Downward Spiral / 
+is on: The Chainsmokers | Closer → The Chainsmokers / Collage / 
+is on: Ne-Yo | Closer → Ne-Yo / Year of the Gentleman / 
+is on: Michael Bublé | Home → Michael Bublé / It’s Time / 
+is on: Daughtry | Home → Daughtry / Daughtry / 
+is on: Beyoncé | Halo → Beyoncé / I Am… Sasha Fierce / 
+is on: Beyoncé | Crazy in Love → Beyoncé / Dangerously in Love / 
+is on: Jay-Z | Empire State of Mind → Jay‐Z / The Blueprint 3 / 
+is on: Nirvana | Smells Like Teen Spirit → Nirvana / Nevermind / 
+is on: Tori Amos | Smells Like Teen Spirit → Tori Amos / Crucify / 
+is on: Johnny Cash | Hurt → Johnny Cash / American IV: The Man Comes Around / 
+is on: Nine Inch Nails | Hurt → Nine Inch Nails / The Downward Spiral / 
+is on: Christina Aguilera | Hurt → Christina Aguilera / Back to Basics / 
+is on: Whitney Houston | I Will Always Love You → Whitney Houston / The Bodyguard: Original Soundtrack Album / 
+is on: Dolly Parton | I Will Always Love You → Dolly Parton / Jolene / 
+is on: Jeff Buckley | Hallelujah → Jeff Buckley / Grace / 
+is on: Leonard Cohen | Hallelujah → Leonard Cohen / Various Positions / 
+is on: Otis Redding | Respect → Otis Redding / Otis Blue / Otis Redding Sings Soul / 
+is on: Aretha Franklin | Respect → Aretha Franklin / I Never Loved a Man the Way I Love You / 
+is on: Tyla | Water → Tyla / TYLA / 
+is on: Burna Boy | Last Last → Burna Boy / Love, Damini / 
+is on: Rema | Calm Down → Rema / Rave & Roses / 
+is on: BTS | 봄날 → BTS / WINGS / 
+is on: Rosalía | Malamente → ROSALÍA / EL MAL QUERER / 
+is on: Daddy Yankee | Gasolina → Daddy Yankee / Barrio fino / 
+is on: a-ha | Take On Me → a‐ha / Hunting High and Low / 
+is on: Toto | Africa → Toto / Toto IV / 
+is on: Taylor Swift | Love Story → Taylor Swift / Fearless / 
+is on: Taylor Swift | Love Story (Taylor's Version) → Taylor Swift / Fearless (Taylor’s version) / 
+is on: Taylor Swift | Shake It Off → Taylor Swift / 1989 / 
+is on: Daft Punk | One More Time → Daft Punk / Discovery / 
+is on: Daft Punk | Harder, Better, Faster, Stronger → Daft Punk / Discovery / 
+is on: The Notorious B.I.G. | Juicy → The Notorious B.I.G. / Ready to Die / 
+is on: The Notorious B.I.G. | Hypnotize → The Notorious B.I.G. / Life After Death / 
+is on: 2Pac | Changes → 2Pac / Greatest Hits / 
+is on: OutKast | Hey Ya! → OutKast / Speakerboxxx / The Love Below / 
+is on: OutKast | Ms. Jackson → OutKast / Stankonia / 
+is on: Lauryn Hill | Doo Wop (That Thing) → Lauryn Hill / The Miseducation of Lauryn Hill / 
+is on: Fugees | Killing Me Softly With His Song → Fugees / The Score / 
+is on: Roberta Flack | Killing Me Softly With His Song → Roberta Flack / Killing Me Softly / 
+is on: Derek and the Dominos | Layla → Derek and the Dominos / Layla and Other Assorted Love Songs / 
+is on: Pink Floyd | Money → Pink Floyd / The Dark Side of the Moon / 
+is on: Pink Floyd | Another Brick in the Wall, Pt. 2 → Pink Floyd / The Wall / 
+is on: Led Zeppelin | Stairway to Heaven → Led Zeppelin / Led Zeppelin IV / 
+is on: Bob Marley & The Wailers | Could You Be Loved → Bob Marley & The Wailers / Uprising / 
+is on: David Bowie | Space Oddity → David Bowie / David Bowie / 
+is on: Michael Jackson | Billie Jean → Michael Jackson / Thriller / 
+is on: Gotye | Somebody That I Used to Know → Gotye / Making Mirrors / 
+is on: Blur | Song 2 → Blur / Blur / 
+is on: Beck | Loser → Beck / Mellow Gold / 
+is on: Sigur Rós | Hoppípolla → Sigur Rós / Takk… / 
+is on: Portishead | Glory Box → Portishead / Dummy / 
+is on: Massive Attack | Teardrop → Massive Attack / Mezzanine / 
+is on: Chic | Good Times → CHIC / Risqué / 
+is on: Sugarhill Gang | Rapper's Delight → The Sugarhill Gang / Sugarhill Gang / 
+is on: The Winstons | Amen, Brother → The Winstons / Color Him Father / 
+is on: James Brown | Funky Drummer → James Brown / In the Jungle Groove / 
+is on: Dr. Dre | Still D.R.E. → Dr. Dre / 2001 / 
+is on: blink-182 | All the Small Things → blink‐182 / Enema of the State / 
+is on: P!nk | So What → P!nk / Funhouse / 
+is on: Nena | 99 Luftballons → Nena / Nena / 
+is on: The Cure | Lullaby → The Cure / Disintegration / 
+is on: 4 Non Blondes | What's Up? → 4 Non Blondes / Bigger, Better, Faster, More! / 
+is on: Kirk Franklin | I Smile → Kirk Franklin / Hello Fear / 
+is on: The Police | Every Breath You Take → The Police / Synchronicity / 
+is on: R.E.M. | Losing My Religion → R.E.M. / Out of Time / 
+is on: The The | This Is the Day → The The / Soul Mining / 
+is on: Mos Def | Ms. Fat Booty → Mos Def / Black on Both Sides / 

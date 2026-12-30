@@ -106,18 +106,46 @@ const ROUNDS: ((artist: string, title: string) => Promise<CoverHit[]>)[][] = [
   [releaseGroups],
 ];
 
+/** How long a round has to itself. After that the next one is asked as well. */
+const PATIENCE_MS = 2_500;
+
 /**
  * Covers worth trying, one catalogue at a time, so one that won't load falls to
- * the next. Ends with whether every catalogue answered: if not, "none" only
- * means "ask again soon".
+ * the next, and one that doesn't answer doesn't hold up the next. Ends with
+ * whether every catalogue answered: if not, "none" only means "ask again soon".
  */
 export async function* coversFor(artist: string, title: string): AsyncGenerator<string, { sure: boolean }> {
+  type Found = { round: number; url: string | null; sure: boolean };
+  const going = new Map<number, Promise<Found>>();
+  let next = 0;
+  const start = () => {
+    const round = next++;
+    const asked = Promise.allSettled(ROUNDS[round].map((ask) => ask(artist, title)));
+    going.set(
+      round,
+      asked.then((answers) => ({
+        round,
+        url: bestCover(answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])), artist, title),
+        sure: answers.every((a) => a.status === "fulfilled"),
+      }))
+    );
+  };
+
   let sure = true;
-  for (const round of ROUNDS) {
-    const answers = await Promise.allSettled(round.map((ask) => ask(artist, title)));
-    if (answers.some((a) => a.status === "rejected")) sure = false;
-    const url = bestCover(answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])), artist, title);
-    if (url) yield url;
+  start();
+  while (going.size) {
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const slow = new Promise<null>((r) => next < ROUNDS.length && (late = setTimeout(() => r(null), PATIENCE_MS)));
+    const found = await Promise.race([...going.values(), slow]);
+    clearTimeout(late);
+    if (!found) {
+      start();
+      continue;
+    }
+    going.delete(found.round);
+    if (!found.sure) sure = false;
+    if (found.url) yield found.url;
+    if (!going.size && next < ROUNDS.length) start();
   }
   return { sure };
 }

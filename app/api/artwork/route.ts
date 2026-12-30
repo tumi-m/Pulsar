@@ -50,6 +50,8 @@ export async function GET(req: NextRequest) {
   if (over) return over;
 
   const covers = coversFor(artist, title);
+  // A sleeve nobody has seen by then isn't coming, and the browser has few connections to wait on.
+  const until = Date.now() + 10_000;
   let sure = false;
   try {
     for (;;) {
@@ -58,7 +60,9 @@ export async function GET(req: NextRequest) {
         sure = next.value.sure;
         break;
       }
-      const image = await fetchBegun(next.value, 8000).catch(() => null);
+      if (Date.now() > until) break;
+      // The Cover Art Archive sends you on to another library, and that takes its time.
+      const image = await fetchBegun(next.value, next.value.includes("coverartarchive.org") ? 8_000 : 4_000).catch(() => null);
       const type = image?.headers.get("content-type") ?? "";
       if (!image?.ok || !image.body || !PICTURE.test(type)) continue;
       return new NextResponse(image.body, {

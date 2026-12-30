@@ -39,6 +39,8 @@ interface Recording {
 }
 interface Group {
   title: string;
+  /** The artist's own record, and not a film's. */
+  own: boolean;
   artist: string;
   kinds: string;
   first: string;
@@ -55,8 +57,11 @@ export function firstAlbum(recordings: readonly Recording[], artist: string, tit
   const groups = new Map<string, Group>();
   /** When it was first heard at all, on a single or anywhere. */
   let heard = "9999";
-  for (const r of recordings) {
-    if (r.video || titleFit(title, r.title ?? "") < EDITION || artistFit(artist, creditName(r["artist-credit"]) ?? "") < 2) continue;
+  const theirs = recordings.filter((r) => !r.video && artistFit(artist, creditName(r["artist-credit"]) ?? "") >= 2);
+  const called = (least: number) => theirs.filter((r) => titleFit(title, r.title ?? "") >= least);
+  // "Malamente (Cap.1: Augurio)", when there is no plain "Malamente".
+  const song = called(EDITION).length ? called(EDITION) : called(CLOSE);
+  for (const r of song) {
     for (const x of r.releases ?? []) {
       const g = x["release-group"];
       const type = g?.["primary-type"];
@@ -67,7 +72,7 @@ export function firstAlbum(recordings: readonly Recording[], artist: string, tit
       const by = creditName(x["artist-credit"]) ?? artist;
       // A film's record is by everybody on it, and may be where the song is from.
       if (artistFit(artist, by) === 0 && kinds !== "Soundtrack") continue;
-      const at = groups.get(g.id) ?? { title: g.title ?? x.title ?? "", artist: artistFit(artist, by) ? by : artist, kinds, first: x.date, releases: 0 };
+      const at = groups.get(g.id) ?? { title: (g.title ?? x.title ?? "").replace(/^\[(.+)\]$/, "$1"), own: artistFit(artist, by) > 0, artist: artistFit(artist, by) ? by : artist, kinds, first: x.date, releases: 0 };
       at.releases++;
       if (x.date < at.first) at.first = x.date;
       groups.set(g.id, at);
@@ -76,9 +81,13 @@ export function firstAlbum(recordings: readonly Recording[], artist: string, tit
   const all = [...groups.values()].filter((g) => g.title).sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0));
   // The first that was properly pressed. A sampler for the radio came out before
   // the album did, and a later album's big box has the song on it too.
-  const first = (of: Group[]) => of.find((g) => g.releases * 5 >= Math.max(...of.map((x) => x.releases)));
-  const home = first(all.filter((g) => !AFTERWARDS.test(g.kinds)));
+  const proper = all.filter((g) => !AFTERWARDS.test(g.kinds));
+  const most = Math.max(...proper.map((x) => x.releases));
+  const first = (own: boolean) => proper.find((g) => g.own === own && g.releases * 5 >= most);
   const year = (d: string) => Number(d.slice(0, 4));
+  // Of a year often nothing but the year is known, and in one year their own record comes before a film's.
+  const [mine, film] = [first(true), first(false)];
+  const home = mine && film ? (year(mine.first) <= year(film.first) ? mine : film) : (mine ?? film);
   if (home && year(home.first) <= year(heard) + 3) return home;
   // "Changes" was first heard on a Greatest Hits.
   return all.find((g) => g.kinds === "Compilation" && year(g.first) <= year(heard) + 1) ?? home ?? null;
@@ -112,5 +121,5 @@ export async function homeOf(artist: string, title: string): Promise<{ home: Hom
   if (!found) return { home: null, sure };
   if (titleFit(title, found.title) >= CLOSE) return { home: "itself", sure };
   const sleeve = sold.find((r) => r.artworkUrl100 && titleFit(found.title, r.collectionName ?? "") >= EDITION && (!r.collectionArtistName || artistFit(artist, r.collectionArtistName)));
-  return { home: { ...found, artwork: sleeve?.artworkUrl100?.replace("100x100bb", "600x600bb") ?? null }, sure };
+  return { home: { title: found.title, artist: found.artist, artwork: sleeve?.artworkUrl100?.replace("100x100bb", "600x600bb") ?? null }, sure };
 }

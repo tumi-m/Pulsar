@@ -67,6 +67,16 @@ describe("coversFor", () => {
     expect(sure.filter((x) => !x).length).toBeGreaterThanOrEqual(5);
     _resetMusicbrainz();
   });
+  it("doesn't wait out a catalogue that has hung before it asks the next", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes("deezer.com/search/album")) return Promise.resolve(Response.json({ data: [{ title: "Lungu Boy", artist: { name: "Asake" }, cover_xl: "dz" }] }));
+      if (!url.includes("itunes")) return Promise.resolve(Response.json({ data: [], "release-groups": [] }));
+      return new Promise<Response>((_, no) => init?.signal?.addEventListener("abort", () => no(new Error("too long"))));
+    }));
+    const t0 = Date.now();
+    expect((await coversFor("Asake", "Lungu Boy").next()).value).toBe("dz");
+    expect(Date.now() - t0).toBeLessThan(3_200);
+  });
   it("stops at the first catalogue that has it", async () => {
     const f = vi.fn(async (_url: string) => Response.json({ results: [{ artistName: "Sade", collectionName: "Diamond Life", artworkUrl100: "https://x/100x100bb.jpg" }] }));
     vi.stubGlobal("fetch", f);

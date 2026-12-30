@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { searchReleases } from "@/lib/supabase";
+import { complain, searchReleases } from "@/lib/supabase";
 import { labelFor } from "@/lib/labels";
 import { guard, LOOKUPS } from "@/lib/rate-limit";
 
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
       }
     );
   } catch (err) {
-    console.error("[search]", err instanceof Error ? err.message : err);
+    complain("search", err);
     return NextResponse.json({ error: "the archive did not answer" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

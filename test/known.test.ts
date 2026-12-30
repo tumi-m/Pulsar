@@ -142,6 +142,22 @@ describe("asked for a record everybody knows", () => {
     expect(none.sort()).toEqual([...NOWHERE].sort());
     expect((await mark("song", NONE, find)).none).toHaveLength(NONE.length);
   });
+
+  it("knows which album a song is on", async () => {
+    const { GET } = await import("@/app/api/parent/route");
+    const itself: string[] = [];
+    const on = async (k: Known) => {
+      const got = (await (await GET(url("parent", k))).json()) as { album: { artist: string; title: string } | null; itself?: boolean };
+      if (got.itself) itself.push(k.title);
+      return got.album;
+    };
+    const { wrong, none } = await mark("is on", SONGS, on);
+    expect(wrong).toEqual([]);
+    // On the album of the same name, or on none that anybody has written down.
+    expect(itself.sort()).toEqual(["1999", "Back in Black", "Bad", "Black Sabbath", "Heroes", "Jerusalema", "Paranoid", "Pata Pata", "Sweet Dreams (Are Made of This)", "Waterloo", "What's Going On", "Zombie"]);
+    expect(none.filter((q) => !itself.includes(q.split(" | ")[1]))).toEqual(["Brenda Fassie | Vulindlela", "Mafikizolo | Ndihamba Nawe", "PSY | Gangnam Style"]);
+    expect((await mark("is on", NONE, on)).none).toHaveLength(NONE.length);
+  });
 });
 
 it("was asked about all of them", () => {

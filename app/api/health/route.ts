@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { complain, supabase } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export async function GET() {
       latestReleaseDate: (out.data as { release_date: string }[] | null)?.[0]?.release_date ?? null,
     });
   } catch (err) {
-    console.error("[health]", err instanceof Error ? err.message : err);
+    complain("health", err);
     return say({ status: "degraded", supabase: true, note: "The archive isn't answering." });
   }
 }
