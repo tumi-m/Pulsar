@@ -4,14 +4,15 @@
  * Quest steps name records by artist + title, never by catalogue id: ids are
  * positional ("catalog-012") and shift whenever the catalogue changes, so a
  * quest saved last week would point at a different record today. Identity
- * goes through lib/match instead — the same rules the lookup routes use, so
+ * goes through lib/identity instead — the same rules the lookup routes use, so
  * "Donda" never ticks a step that asked for "Donda 2".
  *
  * Client-safe and tiny: this ships with the quest tracker, so it must not
  * import the catalogue, the sample graph or anything server-only.
  */
 
-import { artistMatches, fold, normaliseArtist, normaliseTitle, titleMatches } from "../match";
+import { alike, artistFit } from "../identity";
+import { fold, nameKey, normaliseArtist, normaliseTitle } from "../match";
 import type { Release } from "../types";
 import type { QuestFilter, SongRef } from "./types";
 
@@ -20,20 +21,14 @@ import type { QuestFilter, SongRef } from "./types";
  * DISTINCT matches, so playing the same record twice doesn't count twice.
  */
 export function songKey(artist: string, title: string): string {
-  return `${normaliseArtist(artist)}::${normaliseTitle(title)}`;
+  // A name that is all signs ("÷") is known by them.
+  return `${normaliseArtist(artist) || nameKey(artist)}::${normaliseTitle(title) || nameKey(title)}`;
 }
 
-/** Same record? Artist AND title must both match (lib/match rules). */
-export function sameSong(a: SongRef, b: SongRef): boolean {
-  return artistMatches(a.artist, b.artist) && titleMatches(a.title, b.title);
-}
+/** Same record, in whatever version? Artist AND title must both match. */
+export const sameSong: (a: SongRef, b: SongRef) => boolean = alike;
 
-/**
- * Can a play ever be recognised as this record? lib/match refuses to match a
- * name with no letters or digits left after normalising ("- (Subtract)",
- * "÷", an artist called "!!!"), so a step naming one could never tick.
- * Asked of sameSong itself, so it follows whatever lib/match decides.
- */
+/** Can a play ever be recognised as this record? Not one with no name at all: a step for it could never tick. */
 export function matchable(s: SongRef): boolean {
   return sameSong(s, s);
 }
@@ -90,7 +85,7 @@ export function releaseMatchesFilter(release: Release, filter: QuestFilter): boo
   }
   if (filter.artist != null) {
     checked++;
-    if (!artistMatches(filter.artist, release.artist)) return false;
+    if (!artistFit(filter.artist, release.artist)) return false;
   }
   if (filter.label != null) {
     checked++;

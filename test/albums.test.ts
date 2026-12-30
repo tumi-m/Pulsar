@@ -66,9 +66,18 @@ describe("a record's own page", () => {
   });
 
   it("is asked for there again", async () => {
-    answers((u) => (u.host.includes("apple") ? { results: [apple("Air", "Moon Safari")] } : deezer("Air", "Moon Safari", { release_date: "1998-01-16", label: "Source", genres: { data: [{ name: "Electro" }] } })));
+    const reissue = deezer("Air", "Moon Safari", { release_date: "2015-04-13", label: "Source", genres: { data: [{ name: "Electro" }] } });
+    answers((u) => (u.host.includes("apple") ? { results: [apple("Air", "Moon Safari", { releaseDate: "1998-01-16T08:00:00Z" })] } : reissue));
     expect(await albumAt("apple", "7")).toMatchObject({ title: "Moon Safari", id: stableId("Air", "Moon Safari") });
+    // Deezer has the day of the edition, and Apple the record's own.
     expect(await albumAt("deezer", "9")).toMatchObject({ release_date: "1998-01-16", label: "Source", genre: "Electro", id: stableId("Air", "Moon Safari") });
+    answers((u) => (u.host.includes("apple") ? { results: [] } : u.host.includes("musicbrainz") ? { "release-groups": [{ title: "Moon Safari", "first-release-date": "1998", "primary-type": "Album", "artist-credit": [{ name: "Air" }] }] } : reissue));
+    expect((await albumAt("deezer", "9"))!.release_date).toBe("1998-01-01");
+    // Nobody else has it, so its word is taken; nobody could be asked, so it isn't.
+    answers((u) => (u.host.includes("apple") ? { results: [] } : reissue));
+    expect((await albumAt("deezer", "9"))!.release_date).toBe("2015-04-13");
+    answers((u) => (u.host.includes("deezer") ? reissue : new Response("", { status: 500 })));
+    expect((await albumAt("deezer", "9"))!.release_date).toBe("1900-01-01");
     answers((u) => (u.host.includes("apple") ? { results: [] } : { error: { code: 800 } }));
     expect(await albumAt("apple", "7")).toBeNull();
     expect(await albumAt("deezer", "9")).toBeNull();

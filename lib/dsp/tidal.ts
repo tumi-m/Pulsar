@@ -32,9 +32,9 @@
  *   https://developer.tidal.com/documentation
  */
 
+import { titleFit } from "../identity";
 import { WAIT, within } from "../net";
 import type { Release } from "../types";
-import { normaliseArtist } from "../match";
 import {
   base64url,
   clearToken,
@@ -47,7 +47,8 @@ import {
   setAuthError,
   sha256,
   searchTerm,
-  sameTitle,
+  pickFor,
+  plainTitle,
   catalogId,
   takeAuthError,
   type BuildResult,
@@ -247,16 +248,6 @@ async function api(
   return res.status === 204 ? {} : ((await res.json()) as Record<string, unknown>);
 }
 
-const normalise = (s: string) =>
-  normaliseArtist(s.replace(/\(.*?\)|\[.*?\]/g, ""));
-
-/** Does a TIDAL result actually belong to the artist we asked for? */
-export function tidalArtistMatches(want: string, got: string | undefined): boolean {
-  const w = normalise(want);
-  const g = normalise(got ?? "");
-  return g.length > 0 && (g.includes(w) || w.includes(g));
-}
-
 /** JSON:API resource identifier. */
 interface Ref {
   id?: string;
@@ -357,10 +348,11 @@ export async function trackIdsForRelease(
     }
   }
   const pick = async (kind: "tracks" | "albums") => {
-    const hits = (await search(term, kind, token)).filter((n) => sameTitle(r, n.attributes?.title));
+    // By name first: only those are worth asking who made them.
+    const hits = (await search(term, kind, token)).filter((n) => titleFit(plainTitle(r), n.attributes?.title ?? ""));
     if (!hits.length) return null;
     const names = await artistNames(kind, hits.map((h) => String(h.id)), token);
-    return hits.find((h) => (names.get(String(h.id)) ?? []).some((a) => tidalArtistMatches(r.artist, a))) ?? null;
+    return pickFor(r, hits, (h) => ({ artist: (names.get(String(h.id)) ?? []).join(", "), title: h.attributes?.title }), true);
   };
 
   try {

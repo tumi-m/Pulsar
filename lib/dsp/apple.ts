@@ -10,10 +10,9 @@
 
 import { WAIT, within } from "../net";
 import type { Release } from "../types";
-import { normaliseArtist } from "../match";
 import {
   searchTerm,
-  sameTitle,
+  pickFor,
   catalogId,
   DEFAULT_EXPORT,
   forgetPlaylists,
@@ -154,12 +153,7 @@ export async function amApi(music: any, path: string, init?: RequestInit, attemp
   return res.status === 204 ? null : res.json();
 }
 
-const norm = (x: string) => normaliseArtist(x.replace(/\(.*?\)|\[.*?\]/g, ""));
-const sameArtist = (want: string, got: string | undefined) => {
-  const w = norm(want);
-  const g = norm(got ?? "");
-  return g.length > 0 && (g.includes(w) || w.includes(g));
-};
+const named = (x: any) => ({ artist: x?.attributes?.artistName, title: x?.attributes?.name });
 
 /** The songs of an album, or the one it is known by (Apple marks its popular tracks). */
 function songIds(tracks: any, depth: ExportDepth): string[] {
@@ -201,9 +195,7 @@ export async function songIdsFor(
   try {
     if (r.type === "album" || r.type === "ep") {
       const found = await amApi(music, `/v1/catalog/${storefront}/search?types=albums&limit=5&term=${term}`);
-      const album = (found?.results?.albums?.data ?? []).find(
-        (a: any) => sameArtist(r.artist, a?.attributes?.artistName) && sameTitle(r, a?.attributes?.name)
-      );
+      const album = pickFor<any>(r, found?.results?.albums?.data ?? [], named, true);
       if (album?.id) {
         const tracks = await amApi(music, `/v1/catalog/${storefront}/albums/${album.id}/tracks?limit=100`);
         const ids = songIds(tracks, depth);
@@ -211,9 +203,7 @@ export async function songIdsFor(
       }
     }
     const found = await amApi(music, `/v1/catalog/${storefront}/search?types=songs&limit=5&term=${term}`);
-    const song = (found?.results?.songs?.data ?? []).find(
-      (x: any) => sameArtist(r.artist, x?.attributes?.artistName) && sameTitle(r, x?.attributes?.name)
-    );
+    const song = pickFor<any>(r, found?.results?.songs?.data ?? [], named, true);
     return song?.id ? [String(song.id)] : [];
   } catch (e) {
     if (e instanceof AppleFatalError) throw e;

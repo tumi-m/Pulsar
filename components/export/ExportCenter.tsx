@@ -211,10 +211,12 @@ export function ExportCenter() {
   return (
     <>
       <div className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--player-h,0px)+var(--well-h,0px)+16px)] z-toast flex justify-center sm:inset-x-auto sm:right-4 sm:justify-end">
-        <AnimatePresence mode="wait" initial={false}>
+        {/* One card, and only what is in it changes: made to wait for the last
+            state to leave, a quick export was over before it, and never said so. */}
+        <AnimatePresence initial={false}>
           {card && (
             <motion.section
-              key={card}
+              key="card"
               aria-label={card === "build" ? `Exporting to ${label}` : card === "made" ? "Playlist ready" : "Export failed"}
               initial={reduced ? { opacity: 0 } : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
@@ -222,6 +224,7 @@ export function ExportCenter() {
               transition={{ duration: reduced ? DUR.instant : DUR.base, ease: EASE.out }}
               className="export-card pointer-events-auto w-full sm:w-[400px]"
             >
+              <motion.div key={card} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduced ? DUR.instant : DUR.fast }}>
               {build && (
                 <>
                   <div className="flex items-center gap-3.5">
@@ -388,6 +391,7 @@ export function ExportCenter() {
                   )}
                 </>
               )}
+              </motion.div>
             </motion.section>
           )}
         </AnimatePresence>

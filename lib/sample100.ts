@@ -84,7 +84,7 @@ const ROWS: readonly Row[] = [
   ["Pete Rock & CL Smooth", "Straighten It Out", "1992", "Ernie Hines", "Our Generation", "1972", "The groove and the vocal", [[8.8, 38.2]]],
   ["Naughty by Nature", "Hip Hop Hooray", "1992", "The Five Stairsteps", "Don't Change Your Love", "1968", "The drum break", [[8.4, 0.8]]],
   ["Fat Joe", "Flow Joe", "1993", "Lee Dorsey", "Get Out of My Life, Woman", "1966", "The drum break", [[20, 1]], { coarse: true }],
-  ["Wu-Tang Clan", "Protect Ya Neck", "1993", "The J.B.'s", "The Grunt", "1970", "The saxophone squeal", [[39.9, 0.6]]],
+  ["Wu-Tang Clan", "Protect Ya Neck", "1992", "The J.B.'s", "The Grunt", "1970", "The saxophone squeal", [[39.9, 0.6]]],
   ["Wu-Tang Clan", "C.R.E.A.M.", "1993", "The Charmels", "As Long as I've Got You", "1967", "The piano, under every verse", [[21.4, 0.2]]],
   ["Wu-Tang Clan", "Tearz", "1993", "Wendy Rene", "After Laughter (Comes Tears)", "1964", "The organ, and the chorus whole", [[27.2, 6], [37.3, 0]]],
   ["Wu-Tang Clan", "Wu-Tang Clan Ain't Nuthing ta F' Wit", "1993", "Joe Tex", "Papa Was Too", "1966", "The drums, faint and filtered", [[16.5, 0.7]]],
@@ -102,7 +102,7 @@ const ROWS: readonly Row[] = [
   ["Cypress Hill", "Real Estate", "1991", "All the People", "Cramp Your Style", "1972", "Bass and drums, for an instant", [[113, 4.8]]],
   ["DJ Qbert", "Eight", "1994", "Gary Numan", "Films", "1979", "Drums and synthesiser", [[54.4, 6.2]]],
   ["Ras Kass", "Rasassination", "1998", "Johnny Pate", "Shaft in Africa", "1973", "The brass, with the drums covered", [[5.4, 18.3]]],
-  ["Dr. Dre", "The Next Episode", "2000", "David McCallum", "The Edge", "1967", "The guitar and strings", [[9.9, 5.3]]],
+  ["Dr. Dre", "The Next Episode", "1999", "David McCallum", "The Edge", "1967", "The guitar and strings", [[9.9, 5.3]]],
   ["Jurassic 5", "Quality Control", "2000", "Blowfly", "Outro", "1973", "The groove and the crowd", [[6.1, 3.1]]],
 
   // ── Everywhere, after 1996 ────────────────────────────────

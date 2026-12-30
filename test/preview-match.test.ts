@@ -1,15 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  isCompilation,
-  artistMatches,
-  titleCloseness,
-  candidateAcceptable,
-  pickPreview,
-  previewCaching,
-  previewGoodFor,
-  PREVIEW_GOOD_FOR,
-  titleNear,
-} from "@/lib/preview-match";
+import { isCompilation, pickPreview, previewCaching, previewGoodFor, PREVIEW_GOOD_FOR } from "@/lib/preview-match";
 
 /**
  * The bug these pin down: every result in a Selector search for "dreamy
@@ -36,102 +26,22 @@ describe("isCompilation", () => {
   });
 });
 
-describe("the original failure", () => {
-  it("rejected every real performer on a compilation", () => {
-    // This is what shipped: the guard could never pass.
-    for (const performer of ["Tame Impala", "Washed Out", "Toro y Moi", "Ariana Grande"]) {
-      expect(artistMatches(performer, "Various Artists"), performer).toBe(false);
-    }
-  });
+describe("a compilation", () => {
+  const plays = (artist: string, album: string) => pickPreview([{ artist, album }], { artist: "Various Artists", title: "Chill Drives" }, (c) => ({ ...c, track: "Let It Happen", url: "https://x/y.m4a" })) !== null;
 
-  it("now accepts them when the ALBUM is the one we asked for", () => {
-    expect(
-      candidateAcceptable({
-        wantedArtist: "Various Artists",
-        wantedTitle: "Chill Drives",
-        candidateArtist: "Tame Impala",
-        candidateAlbum: "Chill Drives",
-      })
-    ).toBe(true);
+  it("plays a track by whoever is on it", () => {
+    for (const performer of ["Tame Impala", "Washed Out", "Toro y Moi"]) expect(plays(performer, "Chill Drives"), performer).toBe(true);
+    expect(plays("Tame Impala", "Chill Drives (Deluxe)")).toBe(true);
   });
-
-  it("still refuses a track from a DIFFERENT album", () => {
-    // Dropping the artist check must not become "accept anything".
-    expect(
-      candidateAcceptable({
-        wantedArtist: "Various Artists",
-        wantedTitle: "Chill Drives",
-        candidateArtist: "Tame Impala",
-        candidateAlbum: "Currents",
-      })
-    ).toBe(false);
-  });
-});
-
-describe("compilation series", () => {
-  it("refuses another volume of the same series", () => {
-    expect(
-      candidateAcceptable({
-        wantedArtist: "Various Artists",
-        wantedTitle: "Chill Drives",
-        candidateArtist: "Tame Impala",
-        candidateAlbum: "Chill Drives, Vol. 2",
-      })
-    ).toBe(false);
-  });
-
-  it("still accepts an edition of the same record", () => {
-    expect(
-      candidateAcceptable({
-        wantedArtist: "Various Artists",
-        wantedTitle: "Chill Drives",
-        candidateArtist: "Tame Impala",
-        candidateAlbum: "Chill Drives (Deluxe)",
-      })
-    ).toBe(true);
-  });
-});
-
-describe("normal releases are unaffected", () => {
-  it("still requires the artist to match", () => {
-    expect(
-      candidateAcceptable({
-        wantedArtist: "Burial",
-        wantedTitle: "Untrue",
-        candidateArtist: "Some Other Act",
-        candidateAlbum: "Untrue",
-      })
-    ).toBe(false);
-  });
-
-  it("accepts the right artist", () => {
-    expect(
-      candidateAcceptable({
-        wantedArtist: "Burial",
-        wantedTitle: "Untrue",
-        candidateArtist: "Burial",
-        candidateAlbum: "Untrue",
-      })
-    ).toBe(true);
-  });
-
-  it("tolerates featured-artist credits", () => {
-    expect(artistMatches("Beyoncé feat. Jay-Z", "Beyoncé")).toBe(true);
-  });
-});
-
-describe("titleCloseness", () => {
-  it("scores exact above partial above unrelated", () => {
-    expect(titleCloseness("Chill Drives", "Chill Drives")).toBe(2);
-    expect(titleCloseness("Chill Drives (Deluxe)", "Chill Drives")).toBe(2);
-    expect(titleCloseness("Chill Drives, Vol. 2", "Chill Drives")).toBe(1);
-    expect(titleCloseness("Pop Drive", "Chill Drives")).toBe(0);
+  it("and not from another album, or another volume of it", () => {
+    expect(plays("Tame Impala", "Currents")).toBe(false);
+    expect(plays("Tame Impala", "Chill Drives, Vol. 2")).toBe(false);
   });
 });
 
 describe("the wrong song by the right artist", () => {
   const pick = (artist: string, title: string, found: [artist: string, album: string, track: string][]) =>
-    pickPreview(found, { artist, title }, ([a, al, t]) => ({ artist: a, album: al, track: t, url: "https://x/y.m4a" }))?.[2] ?? null;
+    pickPreview(found, { artist, title }, ([a, al, t]) => ({ artist: a, album: al, track: t, url: "https://x/y.m4a" }))?.hit[2] ?? null;
 
   it("plays nothing rather than another of their records", () => {
     expect(pick("Burial", "Untrue", [["Burial", "Rival Dealer", "Come Down to Us"]])).toBeNull();
@@ -148,22 +58,22 @@ describe("the wrong song by the right artist", () => {
   it("keeps volumes, sequels and compilations apart", () => {
     expect(pick("Kanye West", "Donda", [["Kanye West", "Donda 2", "True Love"]])).toBeNull();
     expect(pick("Various Artists", "Chill Drives", [["Tame Impala", "Chill Drives, Vol. 2", "Let It Happen"]])).toBeNull();
-    expect(titleNear("Come Together - Remastered 2009", "Come Together")).toBe(1);
-    expect(titleNear("Heroes - 2017 Remaster", "Heroes")).toBe(1);
   });
 
-  it("does not find a one-letter name inside every other", () => {
-    expect(titleNear("Next to Me", "x")).toBe(0);
-    expect(titleNear("x (Deluxe)", "x")).toBe(2);
+  it("needs the right artist, and minds who else is in the credit", () => {
+    expect(pick("Burial", "Untrue", [["Some Other Act", "Untrue", "Archangel"]])).toBeNull();
+    expect(pick("Beyoncé feat. Jay-Z", "Crazy in Love", [["Beyoncé", "Dangerously in Love", "Crazy in Love"]])).toBe("Crazy in Love");
   });
 
-  it("can match a name that is only signs", () => {
-    expect(titleNear("( )", "( )")).toBe(2);
-    expect(titleNear("÷ (Deluxe)", "÷")).toBe(2);
+  it("takes the song as it was made before a remix or a live one, and says whether it did", () => {
+    const from: [string, string, string][] = [["Adele", "Hello (Remixes)", "Hello (Dance Mix)"], ["Adele", "Live in New York", "Hello (Live)"], ["Adele", "25", "Hello"]];
+    expect(pick("Adele", "Hello", from)).toBe("Hello");
+    const sure = (rows: typeof from) => pickPreview(rows, { artist: "Adele", title: "Hello" }, ([a, al, t]) => ({ artist: a, album: al, track: t, url: "https://x/y.m4a" }))?.sure ?? 0;
+    expect(sure(from)).toBeGreaterThan(sure(from.slice(0, 2)));
   });
 
   it("skips a match with nothing to play", () => {
-    expect(pickPreview([{ url: undefined }, { url: "https://x/2" }], { artist: "Air", title: "Talkie Walkie" }, (c) => ({ artist: "Air", album: "Talkie Walkie", track: "Venus", url: c.url }))?.url).toBe("https://x/2");
+    expect(pickPreview([{ url: undefined }, { url: "https://x/2" }], { artist: "Air", title: "Talkie Walkie" }, (c) => ({ artist: "Air", album: "Talkie Walkie", track: "Venus", url: c.url }))?.hit.url).toBe("https://x/2");
   });
 });
 

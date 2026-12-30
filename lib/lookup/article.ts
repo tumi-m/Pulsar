@@ -1,4 +1,5 @@
-import { fold, titleMatches } from "../match";
+import { CLOSE, titleFit } from "../identity";
+import { fold } from "../match";
 
 /**
  * What the encyclopedia has on a record: its Wikipedia article, as plain text.
@@ -48,7 +49,7 @@ const words = (s: string) => ` ${fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim()
 
 /** Whether an article is about this record, by its name and its first lines. The band called Slowdive has one too. */
 export function isAbout(p: Pick<Page, "title" | "extract" | "pageprops">, r: { artist: string; title: string; song?: boolean }): boolean {
-  if (!p.title || !p.extract || p.pageprops?.disambiguation !== undefined || !titleMatches(r.title, bare(p.title))) return false;
+  if (!p.title || !p.extract || p.pageprops?.disambiguation !== undefined || titleFit(r.title, bare(p.title)) < CLOSE) return false;
   const opening = p.extract.slice(0, 700);
   // "Thriller is a song", or "Thriller is the sixth studio album": whichever is said first.
   const kind = /\b(?:is|was)\b[^\n]{0,160}?\b(album|EP|extended play|mixtape|soundtrack|single|song|record|compilation|LP|instrumental|composition)\b/i.exec(opening)?.[1];

@@ -50,7 +50,7 @@ export interface SongRef {
  *  - genre:  case-insensitive match against `genre` or any of `tags`
  *  - mood:   exact MoodTag
  *  - decade: 4-digit decade start, e.g. 1990 matches 1990–1999 release_date
- *  - artist: lib/match artistMatches
+ *  - artist: lib/identity artistFit
  *  - label:  case-insensitive equality with `label`
  */
 export interface QuestFilter {

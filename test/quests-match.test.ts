@@ -52,16 +52,15 @@ describe("sameSong", () => {
 });
 
 describe("matchable", () => {
-  it("is false when a name normalises to nothing, so a step naming it could never tick", () => {
+  it("is anything with a name, in letters or in signs, so that a step naming it can tick", () => {
     expect(matchable({ artist: "Burial", title: "Untrue" })).toBe(true);
-    // Non-Latin scripts keep their letters (lib/match), so they still match.
     expect(matchable({ artist: "坂本龍一", title: "async" })).toBe(true);
     for (const title of ["- (Subtract)", "÷", "+", "(untitled)", "[ ]"]) {
-      expect(matchable({ artist: "Ed Sheeran", title }), title).toBe(false);
-      // The reason it matters: the record isn't even the same song as itself.
-      expect(sameSong({ artist: "Ed Sheeran", title }, { artist: "Ed Sheeran", title })).toBe(false);
+      expect(matchable({ artist: "Ed Sheeran", title }), title).toBe(true);
+      expect(sameSong({ artist: "Ed Sheeran", title }, { artist: "Ed Sheeran", title }), title).toBe(true);
     }
-    expect(matchable({ artist: "!!!", title: "Myth Takes" })).toBe(false);
+    expect(sameSong({ artist: "Ed Sheeran", title: "÷" }, { artist: "Ed Sheeran", title: "+" })).toBe(false);
+    expect(matchable({ artist: "Ed Sheeran", title: "  " })).toBe(false);
   });
 });
 

@@ -1,5 +1,6 @@
-import { pickBestMatch } from "../match";
+import { pick } from "../identity";
 import { previewGoodFor } from "../preview-match";
+import { firstOut } from "./dates";
 import { answerOf, eitherOf } from "./either";
 
 /**
@@ -25,7 +26,7 @@ export interface AlbumResult {
 
 async function fromITunes(artist: string, title: string): Promise<AlbumResult | null> {
   const searchRes = await fetch(
-    `https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${title}`)}&entity=album&limit=10`,
+    `https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${title}`)}&entity=album&limit=25`,
     { signal: AbortSignal.timeout(8000), next: { revalidate: 86400 } }
   );
   const search = await answerOf<{ results?: { collectionId?: number; artistName?: string; collectionName?: string; releaseDate?: string }[] }>(searchRes);
@@ -33,7 +34,7 @@ async function fromITunes(artist: string, title: string): Promise<AlbumResult | 
   // Must match artist AND title. There is deliberately no "first album by
   // this artist" fallback — that is what showed Kanye's "Bully" tracklist
   // under "Donda". No match means no tracklist.
-  const album = pickBestMatch(albums, { artist, title }, (a) => ({
+  const album = pick(albums, { artist, title }, (a) => ({
     artist: a.artistName ?? "",
     title: a.collectionName ?? "",
   }));
@@ -62,26 +63,32 @@ async function fromITunes(artist: string, title: string): Promise<AlbumResult | 
 
 async function fromDeezer(artist: string, title: string): Promise<AlbumResult | null> {
   const searchRes = await fetch(
-    `https://api.deezer.com/search/album?q=${encodeURIComponent(`${artist} ${title}`)}&limit=10`,
+    `https://api.deezer.com/search/album?q=${encodeURIComponent(`${artist} ${title}`)}&limit=25`,
     { signal: AbortSignal.timeout(8000), next: { revalidate: 86400 } }
   );
   const search = await answerOf<{ data?: { id?: number; title?: string; artist?: { name?: string } }[] }>(searchRes);
   // This path previously matched on ARTIST ONLY and never looked at the
   // title, so it would happily return any record by the artist.
   const candidates = search.data ?? [];
-  const album = pickBestMatch(candidates, { artist, title }, (a) => ({
+  const album = pick(candidates, { artist, title }, (a) => ({
     artist: a.artist?.name ?? "",
     title: a.title ?? "",
   }));
   if (!album?.id) return null;
-  const albRes = await fetch(`https://api.deezer.com/album/${album.id}`, {
-    signal: AbortSignal.timeout(8000),
-    // Its previews are signed, and run out (previewGoodFor).
-    next: { revalidate: 300 },
-  });
+  const [albRes, first] = await Promise.all([
+    fetch(`https://api.deezer.com/album/${album.id}`, {
+      signal: AbortSignal.timeout(8000),
+      // Its previews are signed, and run out (previewGoodFor).
+      next: { revalidate: 300 },
+    }),
+    firstOut({ artist, title }),
+  ]);
   const alb = await answerOf<{ release_date?: string; tracks?: { data?: { track_position?: number; title?: string; duration?: number; preview?: string }[] } }>(albRes);
-  const releaseDate: string | null =
-    typeof alb.release_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(alb.release_date)
+  const releaseDate: string | null = first.date
+    ? first.date
+    : !first.sure
+      ? null
+      : typeof alb.release_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(alb.release_date)
       ? alb.release_date
       : null;
   const listed = alb.tracks?.data ?? [];

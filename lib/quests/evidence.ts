@@ -12,7 +12,7 @@
  * model drifts into ("Notorious B.I.G." for "The Notorious B.I.G.").
  */
 
-import { normaliseArtist, normaliseTitle, pickBestMatch } from "../match";
+import { pick, VERSION } from "../identity";
 import type { Release } from "../types";
 import { songKey } from "./match";
 import type { SongRef } from "./types";
@@ -29,16 +29,9 @@ export const NAME_MAX = 500;
 const fits = (artist: string, title: string) =>
   typeof artist === "string" && typeof title === "string" && artist.length <= NAME_MAX && title.length <= NAME_MAX;
 
-/**
- * The loose lookup, with the wanted names normalised once. pickBestMatch
- * normalises `want` again for every candidate, which is most of the cost on a
- * long name; both normalisers are idempotent, so handing it their output
- * changes the cost and nothing else.
- */
+/** The one that is meant, by lib/identity's rules, in whatever version there is. */
 function loose<T extends SongRef>(candidates: T[], artist: string, title: string): T | undefined {
-  const want = { artist: normaliseArtist(artist), title: normaliseTitle(title) };
-  if (!want.artist || !want.title) return undefined; // lib/match never matches an empty name
-  return pickBestMatch(candidates, want, (c) => c) ?? undefined;
+  return pick(candidates, { artist, title }, (c) => c, VERSION) ?? undefined;
 }
 
 export class Evidence {

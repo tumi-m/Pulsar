@@ -4,6 +4,8 @@
  * searches for the player.
  */
 
+import { artistFit, holds } from "./identity";
+
 export const squash = (x: string) =>
   x
     .normalize("NFKD")
@@ -22,12 +24,11 @@ export interface Snippet {
  * be taken whatever it was.
  */
 export function looksLikeSong(artist: string, title: string, snippet: Snippet | undefined): boolean {
-  const t = squash(title);
-  const a = squash(artist);
-  const vt = squash(snippet?.title ?? "");
-  const ch = squash(snippet?.channelTitle ?? "").replace(/(topic|vevo)$/, "");
-  if (!t || !a || !vt.includes(t)) return false;
-  return vt.includes(a) || ch.includes(a) || (ch.length > 2 && a.includes(ch));
+  const video = snippet?.title ?? "";
+  // "Artist - Topic", and "ArtistVEVO", which is run together.
+  const channel = (snippet?.channelTitle ?? "").replace(/\s*(- topic|vevo|official)$/i, "");
+  if (!holds(video, title.replace(/\s*[([](?:feat|ft|with)\b[^)\]]*[)\]]/gi, ""))) return false;
+  return holds(video, artist) || artistFit(artist, channel) > 0 || artistFit(squash(artist), channel) > 0;
 }
 
 /** Other versions of a song, when the version itself wasn't asked for. */

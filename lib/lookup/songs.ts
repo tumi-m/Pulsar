@@ -1,3 +1,4 @@
+import { IMITATION } from "../identity";
 import { nameKey, normaliseTitle } from "../match";
 import { either } from "./either";
 
@@ -11,9 +12,6 @@ export interface FoundSong {
   year?: string;
   artwork?: string;
 }
-
-/** Recordings of the song by nobody who made it. They come up first for anything famous. */
-export const IMITATION = /\b(karaoke|tribute|made famous|in the style of|originally performed|cover version|lullaby|8-?bit|workout mix|backing track|instrumental version)\b/i;
 
 /** "Juicy (2005 Remaster)", "Juicy - Remastered" and "Juicy (Radio Edit)" are Juicy, and are looked up as Juicy. */
 export const songTitle = (title: string): string =>

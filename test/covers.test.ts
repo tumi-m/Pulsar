@@ -1,22 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bestCover, coversFor, titleScore } from "@/lib/covers";
+import { bestCover, coversFor } from "@/lib/covers";
 
 const hit = (artist: string, names: string[], url = names[0]) => ({ artist, names, url });
-
-describe("titleScore", () => {
-  it("knows an edition from another record", () => {
-    expect(titleScore("SOS", "SOS")).toBe(3);
-    expect(titleScore("GNX - Single", "GNX")).toBeGreaterThanOrEqual(2);
-    expect(titleScore("Brat (Deluxe)", "Brat")).toBeGreaterThanOrEqual(2);
-    expect(titleScore("Fight the Power", "Power")).toBe(0);
-    expect(titleScore("Power Trip", "Power")).toBe(0);
-    expect(titleScore("The Miseducation of Lauryn Hill Unplugged", "The Miseducation of Lauryn Hill")).toBe(1);
-  });
-  it("compares titles that aren't in Latin letters", () => {
-    expect(titleScore("深海", "深海")).toBe(3);
-    expect(titleScore("深海", "空洞です")).toBe(0);
-  });
-});
 
 describe("bestCover", () => {
   it("never takes another artist's record of the same name", () => {
@@ -28,6 +13,9 @@ describe("bestCover", () => {
   });
   it("finds a song by its own name", () => {
     expect(bestCover([hit("Bill Withers", ["Still Bill", "Lean on Me"], "still")], "Bill Withers", "Lean on Me")).toBe("still");
+  });
+  it("takes no cover of a remix or a live take: it is another sleeve", () => {
+    expect(bestCover([hit("Adele", ["Hello (Live at the BBC)"]), hit("Adele", ["Hello (Remixes) - EP"])], "Adele", "Hello")).toBeNull();
   });
   it("matches a compilation on its title alone, and exactly", () => {
     expect(bestCover([hit("Nobody", ["Chill Drives, Vol. 2"])], "Various Artists", "Chill Drives")).toBeNull();

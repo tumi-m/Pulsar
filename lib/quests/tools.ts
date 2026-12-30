@@ -29,7 +29,8 @@
 
 import { z } from "zod";
 import type { JSONSchema, ToolParse, ToolSpec } from "../ai/ollama";
-import { fold, normaliseArtist, pickBestMatch } from "../match";
+import { pick } from "../identity";
+import { fold, normaliseArtist } from "../match";
 import { namedOutside, wordsOutside } from "../lookup/records";
 import { mostSampledSources } from "../samples-catalog";
 import { artistProfile, relatedSongs, traceChains } from "../samples-graph";
@@ -231,7 +232,7 @@ function indexCatalog(catalog: readonly Release[]): CatalogIndex {
 
 /**
  * The catalogue record a sample-graph song names, if Pulsar has one. Exact
- * identity first; then lib/match's rules (artist AND title), tried only on
+ * identity first; then lib/identity's rules (artist AND title), tried only on
  * records whose artist could match, which is nearly none.
  */
 function catalogRecordFor(index: CatalogIndex, song: SongRef): Release | undefined {
@@ -241,7 +242,7 @@ function catalogRecordFor(index: CatalogIndex, song: SongRef): Release | undefin
   if (!want) return undefined;
   const near = index.entries.filter((e) => e.artist && (e.artist.includes(want) || want.includes(e.artist)));
   if (!near.length) return undefined;
-  return pickBestMatch(near, song, (e) => e.release)?.release;
+  return pick(near, song, (e) => e.release)?.release;
 }
 
 /** Code-unit order: the same on every server, whatever its locale. */

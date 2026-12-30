@@ -17,6 +17,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { CATALOG } from "../lib/catalog";
+import { albumsWith } from "../lib/lookup/home";
+import { songsQuery } from "../lib/lookup/samples";
 import { creditName, musicbrainz, quoted } from "../lib/musicbrainz";
 import { SAMPLE_CATALOG } from "../lib/samples-catalog";
 import { sameArtist, sameSong } from "../lib/samples-match";
@@ -115,7 +117,7 @@ async function shop() {
 async function samples() {
   const songs = new Map(SAMPLE_CATALOG.map((s) => [`${s.artist} | ${s.title}`, s]));
   for (const [name, s] of songs) {
-    const found = await book(`recording/?query=${encodeURIComponent(`artist:${quoted(s.artist)} AND recording:${quoted(s.title)}`)}&fmt=json&limit=50`);
+    const found = await book(`recording/?query=${encodeURIComponent(songsQuery([s]))}&fmt=json&limit=100`);
     const same = ((found?.recordings ?? []) as Row[]).filter((x) => sameSong(String(x.title ?? ""), s.title) && sameArtist(creditName(x["artist-credit"]) ?? "", s.artist));
     const first = same.map((x) => String(x["first-release-date"] ?? "")).filter(Boolean).sort()[0] ?? null;
     const from: unknown[] = [];
@@ -143,7 +145,7 @@ async function sources() {
 
 async function songs() {
   for (const { artist, title } of SONGS) {
-    const got = await book(`recording/?query=${encodeURIComponent(`artist:${quoted(artist)} AND recording:${quoted(title)}`)}&fmt=json&limit=100`);
+    const got = await book(`recording/?query=${encodeURIComponent(albumsWith(artist, title))}&fmt=json&limit=100`);
     say(
       `mb song ${artist} | ${title}`,
       Array.isArray(got?.recordings)

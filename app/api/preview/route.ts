@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
+import { EDITION } from "@/lib/identity";
 import { listenFor } from "@/lib/liner/book";
 import { answerOf, eitherOf } from "@/lib/lookup/either";
 import { songTitle } from "@/lib/lookup/songs";
@@ -18,6 +19,7 @@ interface Preview {
   /** Seconds the address will still work for. */
   goodFor: number;
 }
+type Found = Preview & { sure: number };
 
 function proxied(src: string): string {
   return `/api/preview/stream?src=${encodeURIComponent(src)}`;
@@ -32,13 +34,14 @@ function proxied(src: string): string {
  * waveform cross-origin-safely. Powers the live visualizer.
  */
 
-async function fromITunes(artist: string, title: string): Promise<Preview | null> {
+async function fromITunes(artist: string, title: string): Promise<Found | null> {
   // Prefer tracks from the matching album, else a plain song search.
   const urls = [
     `https://itunes.apple.com/search?term=${encodeURIComponent(title)}&attribute=albumTerm&entity=song&limit=25`,
-    `https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${title}`)}&entity=song&limit=10`,
+    `https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${title}`)}&entity=song&limit=25`,
   ];
   let refused = 0;
+  let found: Found | null = null;
   for (const url of urls) {
     // One that hangs isn't asked a second time: it throws, and that is the end of it.
     const res = await fetch(url, { signal: AbortSignal.timeout(8000), next: { revalidate: 86400 } });
@@ -53,22 +56,25 @@ async function fromITunes(artist: string, title: string): Promise<Preview | null
       track: r.trackName ?? "",
       url: r.previewUrl,
     }));
-    if (best?.previewUrl) {
-      return {
-        goodFor: previewGoodFor([best.previewUrl]),
-        previewUrl: proxied(best.previewUrl),
-        track: best.trackName ?? title,
-        artist: best.artistName ?? artist,
-        artworkUrl: best.artworkUrl100?.replace("100x100bb", "600x600bb") ?? null,
+    if (best && best.sure > (found?.sure ?? 0)) {
+      const { hit, sure } = best;
+      found = {
+        sure,
+        goodFor: previewGoodFor([hit.previewUrl]),
+        previewUrl: proxied(hit.previewUrl ?? ""),
+        track: hit.trackName ?? title,
+        artist: hit.artistName ?? artist,
+        artworkUrl: hit.artworkUrl100?.replace("100x100bb", "600x600bb") ?? null,
         source: "itunes",
       };
+      if (sure >= EDITION) break;
     }
   }
   if (refused === urls.length) throw new Error("refused");
-  return null;
+  return found;
 }
 
-async function fromDeezer(artist: string, title: string): Promise<Preview | null> {
+async function fromDeezer(artist: string, title: string): Promise<Found | null> {
   const compilation = isCompilation(artist);
   const res = await fetch(
     // "Various Artists <album>" matches nothing on Deezer; search the album
@@ -84,13 +90,15 @@ async function fromDeezer(artist: string, title: string): Promise<Preview | null
     track: r.title ?? "",
     url: r.preview,
   }));
-  if (!best?.preview) return null;
+  if (!best) return null;
+  const { hit, sure } = best;
   return {
-    goodFor: previewGoodFor([best.preview]),
-    previewUrl: proxied(best.preview),
-    track: best.title ?? title,
-    artist: best.artist?.name ?? artist,
-    artworkUrl: best.album?.cover_big ?? null,
+    sure,
+    goodFor: previewGoodFor([hit.preview]),
+    previewUrl: proxied(hit.preview ?? ""),
+    track: hit.title ?? title,
+    artist: hit.artist?.name ?? artist,
+    artworkUrl: hit.album?.cover_big ?? null,
     source: "deezer",
   };
 }
@@ -107,20 +115,29 @@ export async function GET(req: NextRequest) {
   const over = guard(req, "preview", { limit: 400, windowMs: 600_000 });
   if (over) return over;
 
-  let preview: Preview | null;
+  // What one shop has only live or remixed, the other may have as it is.
+  let next: Found | null = null;
+  const surely = (look: typeof fromITunes) => async () => {
+    const got = await look(artist, title);
+    if (!got || got.sure >= EDITION) return got;
+    if (got.sure > (next?.sure ?? 0)) next = got;
+    return null;
+  };
+  let found: Found | null;
   try {
-    preview = await eitherOf(() => fromITunes(artist, title), () => fromDeezer(artist, title));
+    found = (await eitherOf(surely(fromITunes), surely(fromDeezer))) ?? next;
   } catch {
     // "No preview available" is only for a song that has none.
     return NextResponse.json({ error: "nobody answered" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
-  if (!preview) {
+  if (!found) {
     return NextResponse.json(
       { error: "no preview available" },
       { status: 404, headers: { "Cache-Control": "no-store" } }
     );
   }
 
+  const { sure: _, ...preview } = found;
   // Asked for a record, it plays one song of it: say which, unless that is what was asked for.
   const song = songTitle(preview.track);
   const hear = (await listenFor(artist, title))(song);

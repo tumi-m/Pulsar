@@ -6,7 +6,6 @@
 
 import { WAIT, within } from "../net";
 import type { Release } from "../types";
-import { normaliseArtist } from "../match";
 import {
   base64url,
   clearToken,
@@ -21,7 +20,7 @@ import {
   sha256,
   searchTerm,
   plainTitle,
-  sameTitle,
+  pickFor,
   catalogId,
   takeAuthError,
   type BuildResult,
@@ -290,17 +289,7 @@ export async function spotifyApi(
   }
 }
 
-const normalise = (s: string) =>
-  normaliseArtist(s.replace(/\(.*?\)|\[.*?\]/g, ""));
-
-/** Does a Spotify result actually belong to the artist we asked for? */
-export function artistMatches(want: string, credits: { name?: string }[] | undefined): boolean {
-  const w = normalise(want);
-  return (credits ?? []).some((a) => {
-    const got = normalise(a.name ?? "");
-    return got.length > 0 && (got.includes(w) || w.includes(got));
-  });
-}
+const by = (credits: { name?: string }[] | undefined) => (credits ?? []).flatMap((a) => a.name || []).join(", ");
 
 /**
  * Resolve one saved release to Spotify track URIs.
@@ -357,7 +346,7 @@ export async function urisForRelease(
   if (wantAlbum && depth === "songs") {
     try {
       const items = await search<SpotifyTrackItem>(`album:"${title}" artist:"${artist}"`, "track");
-      const lead = items.find((t) => artistMatches(r.artist, t.artists) && sameTitle(r, t.album?.name));
+      const lead = pickFor(r, items, (t) => ({ artist: by(t.artists), title: t.album?.name }));
       if (lead?.uri) return [lead.uri];
     } catch (e) {
       if (e instanceof SpotifyAuthError) throw e;
@@ -366,9 +355,10 @@ export async function urisForRelease(
 
   if (wantAlbum) {
     try {
-      for (const q of queries("album")) {
-        const items = await search<SpotifyAlbumItem>(q, "album");
-        const album = items.find((a) => artistMatches(r.artist, a.artists) && sameTitle(r, a.name));
+      const seen: SpotifyAlbumItem[] = [];
+      for (const [i, q] of queries("album").entries()) {
+        seen.push(...(await search<SpotifyAlbumItem>(q, "album")));
+        const album = pickFor(r, seen, (a) => ({ artist: by(a.artists), title: a.name }), i > 0);
         if (!album?.id) continue;
         // Paged: albums over 50 tracks were cut off at 50.
         const uris: string[] = [];
@@ -389,9 +379,10 @@ export async function urisForRelease(
   }
 
   try {
-    for (const q of queries("track")) {
-      const items = await search<SpotifyTrackItem>(q, "track");
-      const track = items.find((t) => artistMatches(r.artist, t.artists) && sameTitle(r, t.name));
+    const seen: SpotifyTrackItem[] = [];
+    for (const [i, q] of queries("track").entries()) {
+      seen.push(...(await search<SpotifyTrackItem>(q, "track")));
+      const track = pickFor(r, seen, (t) => ({ artist: by(t.artists), title: t.name }), i > 0);
       if (track?.uri) return [track.uri];
     }
     return [];

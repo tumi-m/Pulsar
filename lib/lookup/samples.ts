@@ -1,7 +1,7 @@
 import { creditName, musicbrainz, quoted } from "../musicbrainz";
 import type { RelationRole, SampleRef } from "../sample-ref";
 import { knownSamples } from "../samples-known";
-import { titleMatches } from "../match";
+import { CLOSE, titleFit } from "../identity";
 import { lookupKey, sameArtist, sameSong } from "../samples-match";
 import { lookupTiming } from "../samples-media";
 
@@ -79,6 +79,10 @@ export interface Links {
 
 const RELS = "inc=recording-rels+work-rels+artist-credits&fmt=json";
 
+/** Every recording of these songs on an official record: the bootlegs of a famous one would fill the answer by themselves. */
+export const songsQuery = (songs: readonly { artist: string; title: string }[]): string =>
+  `(${songs.map((s) => `(artist:${quoted(s.artist)} AND recording:${quoted(s.title)})`).join(" OR ")}) AND status:official`;
+
 /**
  * What several songs sample, by `until` (a time), in the order they came.
  *
@@ -98,7 +102,7 @@ export async function sampleLinksOf(songs: readonly { artist: string; title: str
   if (!rest.length) return out;
   let recordings: any[];
   try {
-    const query = encodeURIComponent(rest.map(({ song: s }) => `(artist:${quoted(s.artist)} AND recording:${quoted(s.title)})`).join(" OR "));
+    const query = encodeURIComponent(songsQuery(rest.map((r) => r.song)));
     recordings = (await musicbrainz<any>(`recording/?query=${query}&fmt=json&limit=100`, until)).recordings ?? [];
   } catch {
     for (const { to } of rest) to.whole = false;
@@ -159,7 +163,7 @@ export async function albumLinks(artist: string, album: string): Promise<{ track
   } catch {
     return { tracks: [], whole: false };
   }
-  const own = releases.filter((r) => (r.score ?? 0) >= 70 && titleMatches(album, r.title ?? "") && sameArtist(creditName(r["artist-credit"]) ?? "", artist));
+  const own = releases.filter((r) => (r.score ?? 0) >= 70 && titleFit(album, r.title ?? "") >= CLOSE && sameArtist(creditName(r["artist-credit"]) ?? "", artist));
   if (!own.length) return { tracks: [], whole: true };
 
   const songs = (r: any): number => r["track-count"] ?? 0;

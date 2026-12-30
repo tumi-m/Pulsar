@@ -1,0 +1,127 @@
+# Read, and right: not letter for letter what was asked for, and it is that all the same.
+cover: 2Pac | Changes → 2Pac / Changes (1998 Greatest Hits) [Edit] [feat. Talent] / Greatest Hits
+cover: ABBA | Waterloo → ABBA /  / Waterloo (Deluxe Edition)
+cover: Air | All I Need → Air /  / All I Need - Single
+cover: Aphex Twin | Selected Ambient Works Volume II → Aphex Twin /  / Selected Ambient Works, Vol. II
+cover: Beyoncé | Crazy in Love → Beyoncé /  / Crazy In Love (feat. JAŸ-Z) - Single
+cover: Bob Marley & The Wailers | Legend → Bob Marley & The Wailers /  / Legend – The Best Of Bob Marley & The Wailers
+cover: Can | Tago Mago → Can /  / Tago Mago (2011 Remastered)
+cover: Daddy Yankee | Gasolina → Daddy Yankee /  / Gasolina - Single
+cover: Daft Punk | Harder, Better, Faster, Stronger → Daft Punk /  / Harder Better Faster Stronger - EP
+cover: Daft Punk | One More Time → Daft Punk /  / One More Time - Single
+cover: David Bowie | Space Oddity → David Bowie /  / Space Oddity (2019 Mix)
+cover: Dr. Dre | Still D.R.E. → Dr. Dre / Still D.R.E. (feat. Snoop Dogg) / 2001
+cover: Eve | Let Me Blow Ya Mind → Eve / Let Me Blow Ya Mind (feat. Gwen Stefani & Stevie J.) / Scorpion
+cover: Gotye | Somebody That I Used to Know → Gotye / Somebody That I Used to Know (feat. Kimbra) / Making Mirrors
+cover: Jay-Z | Empire State of Mind → JAŸ-Z / Empire State Of Mind (feat. Alicia Keys) [Radio Edit] / Empire State Of Mind (feat. Alicia Keys) - Single
+cover: Jeff Buckley | Hallelujah → Jeff Buckley /  / Hallelujah - Single
+cover: Jimi Hendrix | Are You Experienced → The Jimi Hendrix Experience /  / Are You Experienced (Deluxe Version)
+cover: Joy Division | Unknown Pleasures → Joy Division /  / Unknown Pleasures (2019 Digital Master)
+cover: Kendrick Lamar | Alright → Kendrick Lamar /  / Alright - Single
+cover: Kendrick Lamar | i → Kendrick Lamar /  / i - Single
+cover: Kirk Franklin | I Smile → Kirk Franklin /  / I Smile - Single
+cover: Led Zeppelin | Led Zeppelin II → Led Zeppelin /  / Led Zeppelin II (Remastered)
+cover: Led Zeppelin | Led Zeppelin → Led Zeppelin /  / Led Zeppelin (Remastered)
+cover: M.I.A. | Paper Planes → M.I.A. /  / Paper Planes - Single
+cover: Metallica | Metallica → Metallica /  / Metallica (Remastered)
+cover: Nirvana | MTV Unplugged in New York → Nirvana /  / MTV Unplugged In New York (Live Acoustic)
+cover: OutKast | Ms. Jackson → Outkast / Ms. Jackson (Radio Mix) / Big Boi & Dre Present... OutKast
+cover: PSY | Gangnam Style → PSY /  / Gangnam Style - Single
+cover: Patsy Cline | Crazy → Patsy Cline / Crazy (feat. The Jordanaires) / Showcase (feat. The Jordanaires)
+cover: Portishead | Glory Box → Portishead /  / Glory Box - EP
+cover: Prince | 1999 → Prince / 1999 (7" Stereo Edit) / 1999 (Super Deluxe Edition) [2019 Remaster]
+cover: Prince | Kiss → Prince & The Revolution /  / Kiss - Single
+cover: Radiohead | Creep → Radiohead / Creep (Acoustic) / Creep - EP
+cover: Rema | Calm Down → Rema /  / Calm Down - Single
+cover: Rosalía | Malamente → ROSALÍA /  / MALAMENTE (Cap.1: Augurio) - Single
+cover: Seal | Seal → Seal /  / Seal [1991]
+cover: The Beatles | Abbey Road → The Beatles /  / Abbey Road (2019 Mix)
+cover: The Beatles | The Beatles → The Beatles /  / The Beatles (Remastered)
+cover: The Chainsmokers | Closer → The Chainsmokers / Closer (feat. Halsey) / Collage - EP
+cover: The Cure | Disintegration → The Cure /  / Disintegration (2010 Remaster)
+cover: The Notorious B.I.G. | Hypnotize → The Notorious B.I.G. / Hypnotize (Radio Mix) / Hypnotize - EP
+cover: The Velvet Underground & Nico | The Velvet Underground & Nico → The Velvet Underground & Nico /  / The Velvet Underground & Nico (45th Anniversary Edition)
+cover: Tori Amos | Smells Like Teen Spirit → Tori Amos / Smells Like Teen Spirit (Remastered) / Little Earthquakes (Deluxe Edition)
+cover: Tyla | Water → Tyla /  / Water - Single
+cover: U2 | One → U2 /  / One - EP
+cover: Utada Hikaru | First Love → Hikaru Utada /  / First Love (Remastered 2014)
+cover: Weezer | Pinkerton → Weezer / I Just Threw out the Love of My Dreams / Pinkerton (Deluxe Edition)
+finds: Beyoncé | Crazy in Love → Beyoncé / Crazy In Love (featuring Jay-Z) / 
+finds: Black Sabbath | Black Sabbath → Black Sabbath / Black Sabbath (2014 Remaster) / 
+finds: Bob Marley & The Wailers | Legend → Bob Marley & The Wailers / Legend (Deluxe Edition) / 
+finds: Can | Tago Mago → Can / Tago Mago (2011 Remastered) / 
+finds: David Bowie | Heroes → David Bowie / "Heroes" (2017 Remaster) / 
+finds: David Bowie | Space Oddity → David Bowie / Space Oddity (2019 Mix) / 
+finds: Ed Sheeran | x → Ed Sheeran / x (Deluxe Edition) / 
+finds: Ed Sheeran | ÷ → Ed Sheeran / ÷ (Deluxe) / 
+finds: Jay-Z | The Blueprint → JAŸ-Z / The Blueprint (Explicit Version) / 
+finds: Joy Division | Unknown Pleasures → Joy Division / Unknown Pleasures (2019 Digital Master) / 
+finds: Led Zeppelin | Led Zeppelin II → Led Zeppelin / Led Zeppelin II (Remaster) / 
+finds: Led Zeppelin | Led Zeppelin → Led Zeppelin / Led Zeppelin (Deluxe Edition) / 
+finds: Michael Jackson | Bad → Michael Jackson / Bad (Remastered) / 
+finds: Nirvana | Nevermind → Nirvana / Nevermind (Deluxe Edition) / 
+finds: Patsy Cline | Crazy → Patsy Cline / Crazy (Remastered) / 
+finds: Prince & The Revolution | Purple Rain → Prince / Purple Rain / 
+finds: The Beatles | Abbey Road → The Beatles / Abbey Road (Remastered 2009) / 
+finds: The Beatles | Revolver → The Beatles / Revolver (Remastered 2009) / 
+finds: The Beatles | The Beatles → The Beatles / The Beatles (Remastered 2009) / 
+finds: The Cure | Disintegration → The Cure / Disintegration (2010 Remaster) / 
+finds: The Velvet Underground & Nico | The Velvet Underground & Nico → The Velvet Underground / The Velvet Underground & Nico (45th Anniversary / Super Deluxe Edition) / 
+finds: Utada Hikaru | First Love → Hikaru Utada / First Love / 
+plays: Aphex Twin | Selected Ambient Works Volume II → Aphex Twin / #3 / Selected Ambient Works, Vol. II
+plays: Beyoncé | BEYONCÉ → Beyoncé / Drunk In Love (feat. JAŸ-Z) / Beyoncé (Deluxe)
+plays: Beyoncé | Crazy in Love → Beyoncé / Crazy In Love (feat. JAŸ-Z) / Crazy In Love (feat. JAŸ-Z) - Single
+plays: Bob Marley & The Wailers | Legend → Bob Marley & The Wailers / Could You Be Loved / Legend – The Best Of Bob Marley & The Wailers
+plays: Can | Tago Mago → Can / Halleluhwah (2011 Remastered) / Tago Mago (2011 Remastered)
+plays: David Bowie | Heroes → David Bowie / "Heroes" (2017 Remaster) / "Heroes" (2017 Remaster)
+plays: David Bowie | Space Oddity → David Bowie / Space Oddity (2019 Mix) / Space Oddity (2019 Mix)
+plays: Dr. Dre | Still D.R.E. → Dr. Dre / Still D.R.E. (feat. Snoop Dogg) / 2001
+plays: Ed Sheeran | x → Ed Sheeran / Sing / x (Wembley Edition)
+plays: Eve | Let Me Blow Ya Mind → Eve / Let Me Blow Ya Mind (feat. Gwen Stefani & Stevie J.) / Scorpion
+plays: Fleetwood Mac | Rumours → Fleetwood Mac / The Chain / Rumours (Super Deluxe Edition)
+plays: Gotye | Somebody That I Used to Know → Gotye / Somebody That I Used to Know (feat. Kimbra) / Making Mirrors
+plays: Jay-Z | Empire State of Mind → JAŸ-Z / Empire State Of Mind (feat. Alicia Keys) / The Blueprint 3
+plays: Joy Division | Unknown Pleasures → Joy Division / Shadowplay (2019 Digital Master) / Unknown Pleasures (2019 Digital Master)
+plays: Led Zeppelin | Led Zeppelin II → Led Zeppelin / What Is and What Should Never Be / Led Zeppelin II (Remastered)
+plays: Led Zeppelin | Led Zeppelin → Led Zeppelin / Dazed and Confused / Led Zeppelin (Remastered)
+plays: Metallica | Metallica → Metallica / Enter Sandman / Metallica (Deluxe Box Set)
+plays: Miriam Makeba | Pata Pata → Miriam Makeba / Pata Pata (Stereo Version) / Pata Pata (Mono & Stereo Versions)
+plays: Nirvana | MTV Unplugged in New York → Nirvana / Where Did You Sleep Last Night (Live Acoustic) / MTV Unplugged In New York (Live Acoustic)
+plays: OutKast | Ms. Jackson → Outkast / Ms. Jackson (Radio Mix) / Stankonia
+plays: Portishead | Glory Box → Portishead / Glory Box (Edit) / Glory Box - EP
+plays: Seal | Seal → Seal / Crazy / Seal [1991]
+plays: The Beatles | Abbey Road → The Beatles / Golden Slumbers / Abbey Road (Remastered)
+plays: The Beatles | The Beatles → The Beatles / Blackbird / The Beatles (The White Album)
+plays: The Chainsmokers | Closer → The Chainsmokers / Closer (feat. Halsey) / Collage - EP
+plays: The Notorious B.I.G. | Hypnotize → The Notorious B.I.G. / Hypnotize (Radio Mix) / Hypnotize - EP
+plays: The Velvet Underground & Nico | The Velvet Underground & Nico → The Velvet Underground & Nico / Sunday Morning / The Velvet Underground & Nico (45th Anniversary Edition)
+plays: Tori Amos | Smells Like Teen Spirit → Tori Amos / Smells Like Teen Spirit (Remastered) / Little Earthquakes (Deluxe Edition)
+plays: Utada Hikaru | First Love → Hikaru Utada / First Love (Remastered 2014) / First Love (Remastered 2014)
+song: Air | All I Need → Air / All I Need (feat. Beth Hirsch) / Moon Safari
+song: Beyoncé | Crazy in Love → Beyoncé / Crazy In Love (feat. JAŸ-Z) / Dangerously In Love
+song: Can | Vitamin C → Can / Vitamin C (2004 Remastered Version) / Ege Bamyasi (Remastered Version)
+song: David Bowie | Heroes → David Bowie / "Heroes" (2017 Remaster) / "Heroes" (2017 Remaster)
+song: David Bowie | Space Oddity → David Bowie / Space Oddity (2015 Remaster) / David Bowie (aka Space Oddity) (2015 Remaster)
+song: Led Zeppelin | Stairway to Heaven → Led Zeppelin / Stairway to Heaven (Remaster) / Led Zeppelin IV (Deluxe Edition)
+song: Metallica | One → Metallica / One (Remastered) / ...And Justice for All (Remastered Deluxe Box Set)
+song: Nas | One Love → Nas / One Love (feat. Q-Tip) / Illmatic
+song: The Notorious B.I.G. | Hypnotize → The Notorious B.I.G. / Hypnotize (2007 Remaster) / Greatest Hits
+song: Tori Amos | Smells Like Teen Spirit → Tori Amos / Smells Like Teen Spirit (2015 Remaster) / Little Earthquakes (Deluxe Edition)
+songs of: Aphex Twin | Selected Ambient Works Volume II → Aphex Twin /  / Selected Ambient Works, Vol. II
+songs of: Blur | Blur → Blur /  / Blur (2012 Remaster)
+songs of: Bob Marley & The Wailers | Legend → Bob Marley & The Wailers /  / Legend – The Best Of Bob Marley & The Wailers
+songs of: Can | Tago Mago → Can /  / Tago Mago (2011 Remastered)
+songs of: Jimi Hendrix | Are You Experienced → The Jimi Hendrix Experience /  / Are You Experienced (Deluxe Version)
+songs of: Joy Division | Unknown Pleasures → Joy Division /  / Unknown Pleasures (2019 Digital Master)
+songs of: Led Zeppelin | Led Zeppelin II → Led Zeppelin /  / Led Zeppelin II (Remastered)
+songs of: Led Zeppelin | Led Zeppelin → Led Zeppelin /  / Led Zeppelin (Remastered)
+songs of: Metallica | Metallica → Metallica /  / Metallica (Remastered)
+songs of: Nirvana | MTV Unplugged in New York → Nirvana /  / MTV Unplugged In New York (Live Acoustic)
+songs of: Nirvana | Nevermind → Nirvana / Nevermind (Deluxe Edition) / 
+songs of: Oasis | Morning Glory → Oasis /  / (What's the Story) Morning Glory?
+songs of: Seal | Seal → Seal /  / Seal [1991]
+songs of: The Beatles | Abbey Road → The Beatles /  / Abbey Road (2019 Mix)
+songs of: The Beatles | The Beatles → The Beatles /  / The Beatles (Remastered)
+songs of: The Cure | Disintegration → The Cure /  / Disintegration (2010 Remaster)
+songs of: The Velvet Underground & Nico | The Velvet Underground & Nico → The Velvet Underground & Nico /  / The Velvet Underground & Nico (45th Anniversary Edition)
+songs of: Utada Hikaru | First Love → Hikaru Utada /  / First Love (Remastered 2014)

@@ -101,7 +101,7 @@ describe("what a catalogue sends back", () => {
 
   it("being nothing at all isn't the same as there being no album", async () => {
     const { GET } = (await import("@/app/api/parent/route")) as { GET: Handler };
-    vi.stubGlobal("fetch", async () => new Response("busy", { status: 503 }));
+    vi.stubGlobal("fetch", async () => new Response("down", { status: 500 }));
     const down = await GET(at("/api/parent?artist=Nas&title=One+Love"));
     expect([down.status, down.headers.get("cache-control")]).toEqual([502, "no-store"]);
     vi.stubGlobal("fetch", async () => Response.json({ results: [] }));

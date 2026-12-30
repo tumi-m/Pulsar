@@ -10,10 +10,9 @@
  *
  * The rule the previews follow holds here too: no cover beats the wrong one.
  */
-import { fold } from "./match";
-import { musicbrainz, quoted } from "./musicbrainz";
+import { artistFit, CLOSE, COMPANY, EDITION, titleFit, titleRank } from "./identity";
+import { creditName, musicbrainz, quoted } from "./musicbrainz";
 import { isCompilation } from "./preview-match";
-import { sameArtist, sameSong } from "./samples-match";
 
 export interface CoverHit {
   artist: string;
@@ -22,43 +21,23 @@ export interface CoverHit {
   url: string;
 }
 
-/** "(Deluxe)", "- EP": what a store adds to a title that the record isn't called. */
-const plainTitle = (s: string) =>
-  fold(s)
-    .replace(/\s*[([][^)\]]*[)\]]/g, " ")
-    .replace(/\s[-–—]\s*(ep|single|album|deluxe|remaster(ed)?|\d{4}).*$/i, " ")
-    .replace(/&/g, " and ")
-    .replace(/['’.]/g, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-
-/** 3 the same title, 2 the same but for an edition, 1 one begins with the other, 0 a different record. */
-export function titleScore(found: string, wanted: string): number {
-  if (sameSong(found, wanted)) return 3;
-  const a = plainTitle(found) || fold(found).trim();
-  const b = plainTitle(wanted) || fold(wanted).trim();
-  if (!a || !b) return 0;
-  if (a === b) return 2;
-  // "Dangerously in Love" for "Dangerously in Love Live"? No: only a long
-  // title may be cut short, never "Power" for "Power Trip".
-  const [short, long] = a.length < b.length ? [a, b] : [b, a];
-  return short.split(" ").length >= 3 && long.startsWith(`${short} `) ? 1 : 0;
-}
+/** Records that are other records' songs. A song's own is preferred to these. */
+export const GATHERED = /\b(greatest|best of|very best|hits|essentials?|collection|anthology|gold|singles|millennium|masters|definitive|ultimate|playlist|box set|soundtrack|motion picture|remixes|live|now that'?s)\b/i;
 
 export function bestCover(hits: readonly CoverHit[], artist: string, title: string): string | null {
   const anyone = isCompilation(artist);
   let best: string | null = null;
   let top = 0;
   for (const h of hits) {
-    if (!h.url) continue;
-    if (!anyone && !sameArtist(h.artist, artist)) continue;
-    const exact = fold(h.artist).trim() === fold(artist).trim() ? 0.5 : 0;
+    const who = anyone ? 3 : artistFit(artist, h.artist);
+    if (!h.url || !who) continue;
     // The album's own name first: a song's hit may be a compilation's cover.
-    const score = Math.max(...h.names.map((n, i) => titleScore(n, title) - i * 0.25));
-    if (score >= (anyone ? 2 : 1) && score + exact > top) {
-      top = score + exact;
-      best = h.url;
-    }
+    const [i, fits] = h.names.map((n) => titleFit(title, n)).reduce<[number, number]>((a, f, j) => (f > a[1] ? [j, f] : a), [0, 0]);
+    // A live album's cover isn't the record's, and neither is a remix's.
+    if (fits < (anyone || who === 1 ? EDITION : CLOSE)) continue;
+    // A record called that, in any edition, and then one with a song called that on it.
+    const score = titleRank(title, h.names[i]) - COMPANY[who] + (!i && fits >= EDITION ? 1 : 0) - (i ? 0.25 : 0) - (i && GATHERED.test(h.names[0]) ? 0.3 : 0);
+    if (score > top) [best, top] = [h.url, score];
   }
   return best;
 }
@@ -78,7 +57,7 @@ const rows = (x: unknown): Row[] => (Array.isArray(x) ? (x as Row[]) : []);
 
 async function itunes(artist: string, title: string, entity: "album" | "song"): Promise<CoverHit[]> {
   const term = encodeURIComponent(isCompilation(artist) ? title : `${artist} ${title}`);
-  const data = await json(`https://itunes.apple.com/search?term=${term}&media=music&entity=${entity}&limit=15`, 6000);
+  const data = await json(`https://itunes.apple.com/search?term=${term}&media=music&entity=${entity}&limit=25`, 6000);
   return rows(data.results).map((r) => ({
     artist: str(r.artistName),
     names: [str(r.collectionName), str(r.trackName)].filter(Boolean),
@@ -87,7 +66,7 @@ async function itunes(artist: string, title: string, entity: "album" | "song"): 
 }
 
 async function deezer(artist: string, title: string, kind: "album" | "track"): Promise<CoverHit[]> {
-  const data = await json(`https://api.deezer.com/search/${kind}?q=${encodeURIComponent(isCompilation(artist) ? title : `${artist} ${title}`)}&limit=15`, 6000);
+  const data = await json(`https://api.deezer.com/search/${kind}?q=${encodeURIComponent(isCompilation(artist) ? title : `${artist} ${title}`)}&limit=25`, 6000);
   // Over its limit, Deezer answers 200 with an error in the body.
   if (data.error) throw new Error("api.deezer.com is over its limit");
   return rows(data.data).map((r) => {
@@ -114,7 +93,7 @@ async function releaseGroups(artist: string, title: string): Promise<CoverHit[]>
   const query = isCompilation(artist) ? `releasegroup:${quoted(title)}` : `releasegroup:${quoted(title)} AND artist:${quoted(artist)}`;
   const data = await musicbrainz<Row>(`release-group?query=${encodeURIComponent(query)}&fmt=json&limit=5`, Date.now() + LAST_RESORT_MS);
   return rows(data["release-groups"]).map((r) => ({
-    artist: rows(r["artist-credit"]).map((c) => str(c.name)).join(" "),
+    artist: creditName(r["artist-credit"]) ?? "",
     names: [str(r.title)],
     url: `https://coverartarchive.org/release-group/${str(r.id)}/front-1200`,
   }));

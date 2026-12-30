@@ -45,7 +45,7 @@ describe("the second place to look", () => {
     });
     const res = await ask(album, "album");
     expect(res.status).toBe(200);
-    // What to listen for comes from the record's sleeve, if it has one.
-    expect(await res.json()).toMatchObject({ releaseDate: "2012-05-15", tracks: [{ number: 1, title: "Myth", durationMs: 258_000, previewUrl: null }] });
+    // Deezer's day is its edition's: with nobody to say when the record came out, there is no saying.
+    expect(await res.json()).toMatchObject({ releaseDate: null, tracks: [{ number: 1, title: "Myth", durationMs: 258_000, previewUrl: null }] });
   });
 });

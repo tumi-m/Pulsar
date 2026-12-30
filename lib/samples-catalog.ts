@@ -89,7 +89,7 @@ const CURATED: CatalogSample[] = [
   { artist: "Dr. Dre", title: "Nuthin' but a 'G' Thang", year: "1992", sourceArtist: "Leon Haywood", sourceTitle: "I Want'a Do Something Freaky to You", sourceYear: "1975", note: "The groove and the guitar" },
   { artist: "Pete Rock & CL Smooth", title: "They Reminisce Over You (T.R.O.Y.)", year: "1992", sourceArtist: "Tom Scott", sourceTitle: "Today", sourceYear: "1967", note: "The saxophone line" },
   { artist: "The Pharcyde", title: "Passin' Me By", year: "1992", sourceArtist: "Quincy Jones", sourceTitle: "Summer in the City", sourceYear: "1973", note: "The organ" },
-  { artist: "Ice Cube", title: "It Was a Good Day", year: "1993", sourceArtist: "The Isley Brothers", sourceTitle: "Footsteps in the Dark", sourceYear: "1977", note: "The guitar and drums" },
+  { artist: "Ice Cube", title: "It Was a Good Day", year: "1992", sourceArtist: "The Isley Brothers", sourceTitle: "Footsteps in the Dark", sourceYear: "1977", note: "The guitar and drums" },
   { artist: "Ice Cube", title: "Check Yo Self (The Message Remix)", year: "1993", sourceArtist: "Grandmaster Flash & the Furious Five", sourceTitle: "The Message", sourceYear: "1982", note: "The synthesiser riff" },
   { artist: "Snoop Dogg", title: "Who Am I (What's My Name)?", year: "1993", sourceArtist: "George Clinton", sourceTitle: "Atomic Dog", sourceYear: "1982", note: "The groove and the barking" },
   { artist: "Snoop Dogg", title: "Gin and Juice", year: "1993", sourceArtist: "George McCrae", sourceTitle: "I Get Lifted", sourceYear: "1974", note: "The bass and drums" },

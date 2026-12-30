@@ -3,6 +3,7 @@ import { sameArtist } from "../samples-match";
 import { stableId, type Found } from "../release-id";
 import type { Release, ReleaseType } from "../types";
 import { boomplaySearchUrl } from "../utils";
+import { daysBy } from "./dates";
 
 /**
  * An artist's records, and who is near them, from Deezer's keyless API.
@@ -110,10 +111,11 @@ export async function discography(name: string, withNear = false): Promise<Disco
   const artist = pickArtist(search.data, name);
   if (!artist) return { artist: null, releases: [] };
   const by = artist.name!;
-  const [albums, related] = (await Promise.all([
+  const [albums, related, first] = (await Promise.all([
     deezer(`https://api.deezer.com/artist/${artist.id}/albums?limit=100`),
     withNear ? deezer(`https://api.deezer.com/artist/${artist.id}/related?limit=12`) : null,
-  ])) as [{ data?: DeezerAlbum[] } | null, { data?: DeezerArtist[] } | null];
+    daysBy(by),
+  ])) as [{ data?: DeezerAlbum[] } | null, { data?: DeezerArtist[] } | null, Awaited<ReturnType<typeof daysBy>>];
   if (!albums?.data) return null;
 
   const seen = new Set<string>();
@@ -127,8 +129,7 @@ export async function discography(name: string, withNear = false): Promise<Disco
     seen.add(key);
     const type: ReleaseType =
       a.record_type === "single" ? "single" : a.record_type === "ep" ? "ep" : "album";
-    const date =
-      a.release_date && /^\d{4}-\d{2}-\d{2}$/.test(a.release_date) ? a.release_date : "";
+    const date = first({ artist: by, title }) ?? (a.release_date && /^\d{4}-\d{2}-\d{2}$/.test(a.release_date) ? a.release_date : "");
     releases.push(asRelease({ artist: by, title, type, cover: art, date, ...(a.id ? { found: `deezer-${a.id}` } : {}) }));
   }
   // newest first

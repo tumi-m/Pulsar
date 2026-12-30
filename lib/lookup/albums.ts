@@ -1,9 +1,10 @@
+import { IMITATION } from "../identity";
 import { recordKey } from "../match";
 import { searchLocal, searchNear } from "../search";
 import type { Release, ReleaseType } from "../types";
 import { asRelease } from "./artist";
+import { firstOut } from "./dates";
 import { answerOf, either } from "./either";
-import { IMITATION } from "./songs";
 
 /**
  * Records by a few words, from the keyless catalogues: what the wall's search
@@ -111,5 +112,8 @@ export async function findAlbums(words: string, most = 24): Promise<Release[] | 
 /** The one that was found there, or null. Throws when it wouldn't answer. */
 export async function albumAt(by: "apple" | "deezer", id: string): Promise<Release | null> {
   if (by === "apple") return (await apple(`lookup?id=${id}&entity=album`))[0] ?? null;
-  return fromDeezer(await ask<DeezerAlbum>(`https://api.deezer.com/album/${id}`));
+  const a = await ask<DeezerAlbum>(`https://api.deezer.com/album/${id}`);
+  const named = { artist: a.artist?.name ?? "", title: a.title ?? "" };
+  const { date, sure } = await firstOut(named);
+  return fromDeezer({ ...a, release_date: date ?? (sure ? a.release_date : undefined) });
 }

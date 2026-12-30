@@ -1,4 +1,5 @@
-import { nameKey } from "./match";
+import { artistFit, CLOSE, COMPANY, EDITION, IMITATION, isOther, titleFit, titleRank, VERSION } from "./identity";
+
 /**
  * Matching rules for resolving a 30-second preview to the right record.
  *
@@ -10,8 +11,6 @@ import { nameKey } from "./match";
  * silent player is a disappointment; playing a different record than the one on
  * screen is a defect the listener can't even diagnose.
  */
-
-export const norm = nameKey;
 
 /**
  * Is this release credited to a compilation rather than a performer?
@@ -27,85 +26,34 @@ export const isCompilation = (artist: string): boolean =>
   /^(various(\s+artists?)?|va|v\.a\.|compilation|assorted)$/i.test(artist.trim());
 
 /**
- * Does a candidate's artist plausibly match the one we asked for?
- * Prefix-based so "Beyoncé" matches "Beyoncé feat. Jay-Z".
- */
-export const artistMatches = (candidate: string, wanted: string): boolean => {
-  const c = norm(candidate);
-  const w = norm(wanted);
-  if (!c || !w) return false;
-  return c.includes(w.slice(0, 12)) || w.includes(c.slice(0, 12));
-};
-
-/** 2 = exact, 1 = one contains the other, 0 = unrelated. */
-export const titleCloseness = (candidate: string, wanted: string): number => {
-  const c = norm(candidate);
-  const w = norm(wanted);
-  if (!c || !w) return 0;
-  if (c === w) return 2;
-  return c.includes(w) || w.includes(c) ? 1 : 0;
-};
-
-/** Another instalment ("2", "Vol. 3", "Part II"), and not a year's remaster ("2011 Remaster"). */
-const INSTALMENT = /^(?!(?:19|20)\d\d(?:re|mix|mono|stereo|version|edition|digital))(?:\d|v\d|vol|part|pt|chapter)/;
-
-/**
- * titleCloseness, minus the overlaps that mean nothing or mean another record:
- * "x" is in half of all titles, and "Donda 2" is not "Donda".
- */
-export const titleNear = (candidate: string, wanted: string): number => {
-  const close = titleCloseness(candidate, wanted);
-  if (close !== 1) return close;
-  const [short, long] = [norm(candidate), norm(wanted)].sort((a, b) => a.length - b.length);
-  const leads = long.startsWith(short);
-  if (short.length < 3 || (short.length < 5 && !leads)) return 0;
-  return leads && INSTALMENT.test(long.slice(short.length)) ? 0 : 1;
-};
-
-/**
- * Should this candidate be considered at all?
- *
- * For a normal release the ARTIST must match, and the album or the song must
- * carry the name we asked for: "some other song by the same artist" is still
- * the wrong song. For a compilation there is no performer to verify against, so
- * the ALBUM must be the one we asked for — which preserves the same guarantee
- * by a different route.
- */
-export function candidateAcceptable(opts: {
-  wantedArtist: string;
-  wantedTitle: string;
-  candidateArtist: string;
-  candidateAlbum: string;
-  candidateTrack?: string;
-}): boolean {
-  if (isCompilation(opts.wantedArtist)) {
-    // Exact (2), not merely overlapping (1): a partial match is exactly how
-    // "Chill Drives, Vol. 2" passed for "Chill Drives" — a different record in
-    // the same series, the one mix-up this album check exists to prevent.
-    return titleCloseness(opts.candidateAlbum, opts.wantedTitle) === 2;
-  }
-  if (!artistMatches(opts.candidateArtist, opts.wantedArtist)) return false;
-  return Math.max(titleNear(opts.candidateAlbum, opts.wantedTitle), titleNear(opts.candidateTrack ?? "", opts.wantedTitle)) > 0;
-}
-
-/**
- * The candidate that is most surely the record: its own album by name first,
- * then the song by name, and the store's own order between equals. Null when
- * none of them is it.
+ * The candidate that is most surely the record, and how sure that is (lib/identity):
+ * its own album by name, with a song that is as it is on the record, then the
+ * song by name wherever it is. With somebody else in the credit it is never quite
+ * sure: "Calm Down" with Selena Gomez is the remix. A live take or a remix is only for when there is
+ * nothing else. Null when none of them is it.
  */
 export function pickPreview<T>(
-  candidates: T[],
+  candidates: readonly T[],
   want: { artist: string; title: string },
   read: (c: T) => { artist: string; album: string; track: string; url: string | undefined }
-): T | null {
-  let best: T | null = null;
-  let score = 0;
+): { hit: T; sure: number } | null {
+  const anyone = isCompilation(want.artist);
+  let best: { hit: T; sure: number } | null = null;
+  let top = -Infinity;
   for (const c of candidates) {
     const got = read(c);
     if (!got.url) continue;
-    if (!candidateAcceptable({ wantedArtist: want.artist, wantedTitle: want.title, candidateArtist: got.artist, candidateAlbum: got.album, candidateTrack: got.track })) continue;
-    const s = titleNear(got.album, want.title) * 2 + titleNear(got.track, want.title);
-    if (s > score) [best, score] = [c, s];
+    const album = titleFit(want.title, got.album);
+    // On a compilation everybody is somebody else, so it has to be that very album.
+    const track = anyone ? 0 : titleFit(want.title, got.track);
+    const who = anyone ? 3 : artistFit(want.artist, got.artist);
+    const fits = Math.max(album, track);
+    if (!who || fits < (anyone || who === 1 ? EDITION : VERSION)) continue;
+    if (!anyone && IMITATION.test(`${got.artist} ${got.track}`) && !IMITATION.test(`${want.artist} ${want.title}`)) continue;
+    // "Creep (Acoustic)" is no more Creep for being on the Creep EP.
+    const other = isOther(got.track) && !isOther(want.title);
+    const score = (other ? VERSION : titleRank(want.title, got.album) * 1.1 + track) - COMPANY[who];
+    if (score > top) [best, top] = [{ hit: c, sure: other ? VERSION : Math.min(fits, who < 3 ? CLOSE : fits) }, score];
   }
   return best;
 }

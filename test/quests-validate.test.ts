@@ -680,29 +680,26 @@ describe("validateQuestDraft — fields a step doesn't use", () => {
   });
 });
 
-describe("validateQuestDraft — records a play can't be recognised as", () => {
-  // Real titles: lib/match normalises each of them to "", and never matches "".
+describe("validateQuestDraft — records named in signs", () => {
   const subtract = rel("Ed Sheeran", "- (Subtract)", { genre: "Pop" });
   const divide = { artist: "Ed Sheeran", title: "÷" };
 
-  it("refuses a record step the reducer could never tick", () => {
+  it("takes a record step, for a play of it is recognised", () => {
     const ev = evidence();
     ev.addRelease(subtract);
-    const errors = errorsFor((d) => {
+    const q = questFor((d) => {
       d.steps[0] = { kind: "listen", label: "Play - (Subtract)", artist: "Ed Sheeran", title: "- (Subtract)" };
     }, ctx({ evidence: ev, catalog: [...catalog, subtract] }));
-    expect(errors).toEqual([
-      'step 1 (listen): "Ed Sheeran — - (Subtract)" can\'t be recognised when it\'s played: its name has no letters or digits to match on; pick another record.',
-    ]);
+    expect(q.steps[0]).toMatchObject({ release: { artist: "Ed Sheeran", title: "- (Subtract)" } });
   });
 
-  it("refuses an open_samples step on such a song", () => {
+  it("and doesn't take another of his for it", () => {
     const ev = evidence();
     ev.addSong(divide);
     const errors = errorsFor((d) => {
-      d.steps[3] = { kind: "open_samples", label: "Open ÷", ...divide };
+      d.steps[3] = { kind: "open_samples", label: "Open +", artist: "Ed Sheeran", title: "+" };
     }, ctx({ evidence: ev }));
-    expect(errors[0]).toMatch(/^step 4 \(open_samples\): "Ed Sheeran — ÷" can't be recognised .*pick another song\.$/);
+    expect(errors[0]).toMatch(/^step 4/);
   });
 });
 

@@ -365,17 +365,14 @@ describe("lane quests", () => {
 });
 
 describe("records a play can't be recognised as", () => {
-  // lib/match normalises these titles to "" and never matches "", so a step
-  // naming one could never tick.
-  const unmatchable = ["- (Subtract)", "÷", "+", "(untitled)", "[ ]"].map((t, i) =>
-    rel(`Artist ${i}`, t, { release_date: `197${i}-01-01`, mood: "raw", label: "Same Label" })
-  );
+  // No name at all: a step naming one could never tick.
+  const nameless = [" ", "\u3000", "\u00a0", "\t", "\n"].map((t, i) => rel(`Artist ${i}`, t, { release_date: `197${i}-01-01`, mood: "raw", label: "Same Label" }));
   const playable = rel("Artist 9", "A Real Title", { release_date: "1979-01-01", mood: "raw", label: "Same Label" });
 
   it("are never picked as a template's record", () => {
     for (let i = 0; i < 20; i++) {
       for (const recipe of ["decade", "mood", "label"] as const) {
-        const built = templateDraft(recipe, input("daily", i, { catalog: [...unmatchable, playable] }))!;
+        const built = templateDraft(recipe, input("daily", i, { catalog: [...nameless, playable] }))!;
         const named = built.draft.steps.filter((s) => s.artist);
         expect(named.length, recipe).toBeGreaterThan(0);
         for (const s of named) expect(s.title, recipe).toBe("A Real Title");
@@ -384,11 +381,17 @@ describe("records a play can't be recognised as", () => {
   });
 
   it("a recipe with nothing playable to name steps aside", () => {
-    const six = [...unmatchable, rel("Artist 5", "(Bonus)", { release_date: "1975-01-01", mood: "raw", label: "Same Label" })];
+    const six = [...nameless, rel("Artist 5", "  ", { release_date: "1975-01-01", mood: "raw", label: "Same Label" })];
     const inp = input("daily", 0, { catalog: six });
     expect(templateDraft("decade", inp)).toBeNull();
     expect(templateDraft("mood", inp)).toBeNull();
     expect(templateDraft("label", inp)).toBeNull();
+  });
+
+  it("are not the ones named in signs", () => {
+    const signs = ["- (Subtract)", "÷", "+", "(untitled)", "[ ]", "★"].map((t, i) => rel(`Artist ${i}`, t, { release_date: `197${i}-01-01`, mood: "raw", label: "Same Label" }));
+    const built = templateDraft("decade", input("daily", 0, { catalog: signs }))!;
+    expect(built.draft.steps.some((s) => signs.some((r) => r.title === s.title))).toBe(true);
   });
 });
 

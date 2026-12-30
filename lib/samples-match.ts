@@ -8,11 +8,10 @@
  * longer one only when what is left over names an edition, never more words of
  * a title.
  *
- * Artists do need some slack ("The Notorious B.I.G." and "Notorious B.I.G.",
- * "Jay-Z" and "Jay-Z & Kanye West"), so one credit may contain the other, but
- * at word boundaries: "Nas" is not in "Dynasty".
+ * Artists are compared as everywhere else (lib/identity).
  */
 
+import { artistFit } from "./identity";
 import { fold, normaliseTitle } from "./match";
 
 /** Words of an artist credit, without "the", joiners or punctuation. */
@@ -25,22 +24,7 @@ function artistWords(s: string): string[] {
     .filter((w) => w && !["the", "and", "feat", "ft", "featuring", "with"].includes(w));
 }
 
-/** Does `inner` appear in `outer` as a run of whole words? */
-function hasRun(outer: string[], inner: string[]): boolean {
-  if (!inner.length || inner.length > outer.length) return false;
-  for (let i = 0; i + inner.length <= outer.length; i++) {
-    if (inner.every((w, j) => outer[i + j] === w)) return true;
-  }
-  return false;
-}
-
-export function sameArtist(a: string, b: string): boolean {
-  const x = artistWords(a);
-  const y = artistWords(b);
-  if (!x.length || !y.length) return false;
-  if (x.join("") === y.join("")) return true;
-  return hasRun(x, y) || hasRun(y, x);
-}
+export const sameArtist = (a: string, b: string): boolean => artistFit(a, b) > 0;
 
 /** A title with its apostrophes closed up and any version name dropped. */
 function plain(s: string): string {

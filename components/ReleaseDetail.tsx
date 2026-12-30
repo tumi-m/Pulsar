@@ -628,7 +628,8 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
       const data = await res.json();
       if (releaseIdRef.current !== forId) return; // stale
       if (!res.ok) throw new Error(String(res.status));
-      if (!data.album?.title) return request("pulsar-toast", `${release.title} doesn’t seem to be on an album.`);
+      if (data.itself) return request("pulsar-toast", `It’s on the album of the same name, and this is its page.`);
+      if (!data.album?.title) return request("pulsar-toast", `Couldn’t find an album with ${release.title} on it.`);
       // Its own links, label and note belong to the single, not to the album.
       onOpen({
         ...namedRecord(release.artist, data.album.title, release.release_date.slice(0, 4)),
@@ -636,7 +637,8 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
         type: "album",
         genre: release.genre,
         mood: release.mood,
-        artwork_url: data.album.artwork ?? release.artwork_url,
+        // Looked up by name without one: the single has a sleeve of its own.
+        artwork_url: data.album.artwork ?? null,
       });
     } catch {
       if (releaseIdRef.current === forId) request("pulsar-toast", "The album couldn’t be looked up just now. Try again in a moment.");

@@ -9,7 +9,7 @@
 
 import { WAIT, within } from "../net";
 import type { Release } from "../types";
-import { titleMatches } from "../match";
+import { CLOSE, pick, VERSION } from "../identity";
 
 export interface BuildResult {
   provider: string; // provider key (matches PlatformDef.key)
@@ -522,9 +522,13 @@ export function searchTerm(r: Release): string {
   return `${clean(r.artist)} ${clean(plainTitle(r))}`;
 }
 
-/** Is `got` the same record as this release? See lib/match.ts titleMatches. */
-export function sameTitle(r: Release, got: string | undefined): boolean {
-  return Boolean(got) && titleMatches(plainTitle(r), got!);
+/**
+ * The one of a service's answers that is this release, or null (lib/identity).
+ * `last`: there is nowhere else to look, so a live take or a remix will do.
+ */
+export function pickFor<T>(r: Release, from: readonly T[], read: (x: T) => { artist?: string; title?: string }, last = false): T | null {
+  const name = (x: T) => ({ artist: read(x).artist ?? "", title: read(x).title ?? "" });
+  return pick(from, { artist: r.artist, title: plainTitle(r) }, name, last ? VERSION : CLOSE);
 }
 
 

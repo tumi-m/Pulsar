@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { artistMatches, urisForRelease } from "@/lib/dsp/spotify";
+import { urisForRelease } from "@/lib/dsp/spotify";
 import type { Release } from "@/lib/types";
 
 const release = (artist: string, title: string, type: Release["type"]): Release =>
@@ -33,30 +33,6 @@ function json(body: unknown, init?: ResponseInit): Response {
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
-
-describe("artistMatches", () => {
-  it("matches an exact artist name", () => {
-    expect(artistMatches("Burna Boy", [{ name: "Burna Boy" }])).toBe(true);
-  });
-  it("returns false for a different artist", () => {
-    expect(artistMatches("Burna Boy", [{ name: "Someone Else" }])).toBe(false);
-  });
-  it("returns false for empty / undefined credits", () => {
-    expect(artistMatches("Burna Boy", [])).toBe(false);
-    expect(artistMatches("Burna Boy", undefined)).toBe(false);
-    expect(artistMatches("Burna Boy", [{ name: "" }])).toBe(false);
-  });
-  it("strips parentheticals and punctuation before comparing", () => {
-    // "Queen (Band)" normalises to "queen"
-    expect(artistMatches("Queen", [{ name: "Queen (Band)" }])).toBe(true);
-  });
-  it("matches when the credit is a substring (featured / '&')", () => {
-    expect(artistMatches("Burna Boy", [{ name: "Burna Boy & Another" }])).toBe(true);
-  });
-  it("matches when the wanted name is a superset of the credit", () => {
-    expect(artistMatches("Burna Boy Official", [{ name: "Burna Boy" }])).toBe(true);
-  });
-});
 
 describe("urisForRelease", () => {
   it("expands an album to its full tracklist when the album matches", async () => {
