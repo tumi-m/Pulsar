@@ -16,6 +16,7 @@ import type { StationAsk } from "../lib/station/types";
  *   npm run tryout -- "book: …"    what MusicBrainz answers to a query (./ask-book.ts)
  *   npm run tryout -- years        what year everything somebody made is given (./years.ts)
  *   npm run tryout -- hostile      facts that tell it what to write (./hostile.ts)
+ *   npm run tryout -- quests       how many quests the model writes itself, and why not the others (./many-quests.ts)
  */
 
 const SLEEVES = ["Miles Davis | Kind of Blue", "Burial | Untrue", "Black Coffee | Pieces of Me"];
@@ -55,6 +56,7 @@ export async function tryOut(wanted = ""): Promise<void> {
   if (wanted.trim() === "years") return (await import("./years")).years();
   if (!aiConfigured()) return console.log("No model here: set OLLAMA_BASE_URL and OLLAMA_API_KEY.");
   if (wanted.trim() === "crates") return (await import("./crates")).crates();
+  if (wanted.trim() === "quests") return (await import("./many-quests")).quests();
   if (wanted.trim() === "hostile") return (await import("./hostile")).hostile();
   const pairs = (wanted.trim() ? wanted.split(";") : SLEEVES).map((s) => s.split("|").map((x) => x.trim())).filter((p) => p[0] && p[1]);
   await station(pairs[0][0], pairs[0][1]);
