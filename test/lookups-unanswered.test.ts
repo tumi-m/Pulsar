@@ -45,6 +45,7 @@ describe("the second place to look", () => {
     });
     const res = await ask(album, "album");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ releaseDate: "2012-05-15", tracks: [{ number: 1, title: "Myth", durationMs: 258_000, previewUrl: null }] });
+    // What to listen for comes from the record's sleeve, if it has one.
+    expect(await res.json()).toMatchObject({ releaseDate: "2012-05-15", tracks: [{ number: 1, title: "Myth", durationMs: 258_000, previewUrl: null }] });
   });
 });
