@@ -45,6 +45,43 @@ describe("so many a second", () => {
     expect(went.filter((x) => x === "busy")).toHaveLength(20);
   });
 
+  // An album is three questions. When each went to the back of the line, on a busy day nobody ever got to the third.
+  it("finishes the few questions of one thing before it begins the next, and not the many of a long one", async () => {
+    const line = new Line(1, 100);
+    const by = Date.now() + 60_000;
+    const done: string[] = [];
+    const thing = (who: string, questions: number) =>
+      as(who, async () => {
+        for (let i = 0; i < questions; i++) await line.turn(by);
+        done.push(`${who} at ${Date.now() - from}`);
+      });
+    const from = Date.now();
+    const all = [thing("tree", 40), ...Array.from({ length: 5 }, (_, i) => thing(`album ${i}`, 3))];
+    await vi.advanceTimersByTimeAsync(2_000);
+    // Three each, one after the other: eighteen turns for the five and the tree's first three.
+    expect(done).toHaveLength(5);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await Promise.all(all);
+    expect(done.at(-1)).toMatch(/^tree/);
+  });
+
+  it("lets nobody go by more than three times, for all they have begun", async () => {
+    const line = new Line(1, 100);
+    const by = Date.now() + 60_000;
+    for (let i = 0; i < 30; i++)
+      void as("busy", async () => {
+        for (let k = 0; k < 3; k++) await line.turn(by);
+      });
+    // By now they have begun ten things or so, each with two turns to come.
+    await vi.advanceTimersByTimeAsync(1_000);
+    const from = Date.now();
+    let waited = 0;
+    void as("one", () => line.turn(by)).then(() => (waited = Date.now() - from));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(waited).toBeGreaterThan(0);
+    expect(waited).toBeLessThanOrEqual(400);
+  });
+
   it("nobody who comes later goes in front, however many of them come", async () => {
     const line = new Line(1, 1000);
     const from = Date.now();

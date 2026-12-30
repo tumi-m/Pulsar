@@ -36,10 +36,22 @@ const book = shared("musicbrainz", () => ({
  * everybody away for a while: then it is left alone, and whoever asks next goes
  * straight on to the next catalogue.
  */
-const shops = shared("shops", () => new Map([["api.deezer.com", { line: new Line(15, 150), closed: 0 }], ["itunes.apple.com", { line: new Line(20, 250), closed: 0 }]]));
+const DEEZER = "api.deezer.com";
+const shops = shared("shops", () => new Map([[DEEZER, { line: new Line(15, 150), closed: 0, rest: 5_000 }], ["itunes.apple.com", { line: new Line(20, 250), closed: 0, rest: 20_000 }]]));
 const SHOP_WAIT = 2_500;
-const CLOSED_MS = 20_000;
 const CLOSED = () => new Response(null, { status: 503 });
+
+/**
+ * Deezer says no with a 200, and a note in it. Next keeps any 200, so one busy
+ * second used to be the answer about that artist until the next day. Here it is
+ * made what it is, before anybody keeps it. That there is no such thing (800)
+ * is an answer.
+ */
+async function saidNo(res: Response): Promise<Response> {
+  const text = await res.text();
+  const no = /^\s*\{\s*"error"/.test(text) && !/"code"\s*:\s*800\b/.test(text);
+  return new Response(text, { status: no ? 429 : res.status, headers: { "Content-Type": res.headers.get("content-type") ?? "application/json" } });
+}
 
 /**
  * Turns are taken here, where a question really leaves, and not where it is
@@ -61,8 +73,9 @@ export function paced(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
       if (why instanceof Crowded) return CLOSED();
       throw why;
     }
-    const res = await fetch(input, init);
-    if (res.status === 403 || res.status === 429) shop.closed = Date.now() + CLOSED_MS;
+    let res = await fetch(input, init);
+    if (res.ok && url.includes(DEEZER)) res = await saidNo(res);
+    if (res.status === 403 || res.status === 429) shop.closed = Date.now() + shop.rest;
     return res;
   };
 }

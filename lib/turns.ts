@@ -33,13 +33,15 @@ interface Asker {
   who: string;
   /** It has had a turn at the model already: what is half done is finished first. */
   begun: boolean;
+  /** Turns it has had in each line. */
+  had: Map<object, number>;
 }
 const asking = shared("asking", () => new AsyncLocalStorage<Asker>());
 
 /** Said once in each request, by whatever counts them (lib/rate-limit). It holds for everything the request goes on to do. */
-export const nowServing = (who: string): void => asking.enterWith({ who, begun: false });
+export const nowServing = (who: string): void => asking.enterWith({ who, begun: false, had: new Map() });
 /** A page being made in the background is nobody's, and all of those are one visitor. */
-const asker = (): Asker => asking.getStore() ?? { who: "", begun: false };
+const asker = (): Asker => asking.getStore() ?? { who: "", begun: false, had: new Map() };
 
 /** For telling one visitor's trouble from everybody's. */
 export const visitor = (): string => asker().who;
@@ -63,8 +65,20 @@ const least = <T>(list: readonly T[], of: (x: T) => number): T => list.reduce((a
 
 /* ---- so many a second ---------------------------------------------------- */
 
+/**
+ * An album is two or three questions, one after the other. Sent to the back after
+ * the first, on a busy day none of them was ever finished. So these few come
+ * before what hasn't begun, and no more than these: a family tree is forty. Nor
+ * does anybody see one visitor go by more often than that, for all they have begun.
+ */
+const FINISH = 3;
+
 interface Waiting {
   who: string;
+  /** One of the few that finish what was begun. */
+  on: boolean;
+  /** Who has gone while it waited, and how often. */
+  gone: Map<string, number>;
   came: number;
   by: number;
   go: () => void;
@@ -89,29 +103,36 @@ export class Line {
   /** Settles when it is their turn. Throws Crowded, at once if it can tell, when that isn't before `until` (a time of day). */
   async turn(until: number, signal?: AbortSignal | null): Promise<void> {
     signal?.throwIfAborted();
-    const { who } = asker();
+    const me = asker();
+    const { who } = me;
+    const had = me.had.get(this) ?? 0;
+    const on = had > 0 && had < FINISH;
     const now = clock();
     const by = now + (until - Date.now());
     const at = this.at(now);
     if (at <= now && !this.waiting.length) {
       this.next = at + this.each;
       this.turns.had(who);
+      me.had.set(this, had + 1);
       return;
     }
     const theirs = new Map<string, number>();
-    for (const w of this.waiting) theirs.set(w.who, (theirs.get(w.who) ?? 0) + 1);
+    const first = new Map<string, number>();
+    for (const w of this.waiting)
+      if (w.on === on) theirs.set(w.who, (theirs.get(w.who) ?? 0) + 1);
+      else if (w.on) first.set(w.who, Math.min(FINISH, (first.get(w.who) ?? 0) + 1));
     const mine = theirs.get(who) ?? 0;
-    let ahead = mine;
+    let ahead = [...first.values()].reduce((a, b) => a + b, mine);
     for (const [other, n] of theirs) if (other !== who) ahead += Math.min(n, mine + 1);
     if (Math.max(at, now) + ahead * this.each >= by) throw new Crowded();
     await new Promise<void>((go, no) => {
-      const w: Waiting = { who, came: this.turns.n, by, go, no };
+      const w: Waiting = { who, on, gone: new Map(), came: this.turns.n, by, go, no };
       const left = () => {
         this.waiting = this.waiting.filter((x) => x !== w);
         no(signal!.reason);
       };
       signal?.addEventListener("abort", left, { once: true });
-      w.go = () => (signal?.removeEventListener("abort", left), go());
+      w.go = () => (signal?.removeEventListener("abort", left), me.had.set(this, had + 1), go());
       this.waiting.push(w);
       this.pump();
     });
@@ -124,6 +145,15 @@ export class Line {
 
   private at = (now: number) => Math.max(this.next, now - (this.burst - 1) * this.each);
 
+  private first(): Waiting {
+    const longest = (list: Waiting[]) => least(list, (x) => this.turns.since(x.who, x.came));
+    const begin = this.waiting.filter((x) => !x.on);
+    if (!begin.length) return longest(this.waiting);
+    const next = longest(begin);
+    const finish = this.waiting.filter((x) => x.on && (next.gone.get(x.who) ?? 0) < FINISH);
+    return finish.length ? longest(finish) : next;
+  }
+
   private pump = (): void => {
     clearTimeout(this.timer);
     for (;;) {
@@ -135,8 +165,9 @@ export class Line {
       const at = this.at(now);
       if (at > now) return void (this.timer = setTimeout(this.pump, at - now));
       this.next = at + this.each;
-      const w = least(this.waiting, (x) => this.turns.since(x.who, x.came));
+      const w = this.first();
       this.waiting.splice(this.waiting.indexOf(w), 1);
+      for (const x of this.waiting) x.gone.set(w.who, (x.gone.get(w.who) ?? 0) + 1);
       this.turns.had(w.who);
       w.go();
     }

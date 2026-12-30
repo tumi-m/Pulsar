@@ -63,10 +63,12 @@ export async function crowd(people: number, seconds: number): Promise<Seen[]> {
   const end = Date.now() + seconds * 1000;
   await Promise.all(
     Array.from({ length: people }, async () => {
+      // Somebody is who they are for as long as they stay: what is counted by visitor is counted.
+      const who = household();
       while (Date.now() < end) {
         const [name, make] = any(bag);
         const path = make();
-        all.push({ name, path, ...(await ask(path, household())) });
+        all.push({ name, path, ...(await ask(path, who)) });
         await new Promise((ok) => setTimeout(ok, 20 + Math.random() * 60));
       }
     })

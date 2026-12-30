@@ -1,7 +1,6 @@
-import { artistFit, CLOSE, titleFit } from "../identity";
+import { artistFit, CLOSE, songTitle, titleFit } from "../identity";
 import { fold } from "../match";
 import { Unanswered } from "../musicbrainz";
-import { songTitle } from "./songs";
 
 /**
  * What the encyclopedia has on a record: its Wikipedia article, as plain text.

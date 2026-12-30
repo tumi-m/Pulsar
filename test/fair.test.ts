@@ -136,6 +136,24 @@ describe("the catalogues", () => {
     expect(await ask()).toBe(200);
   });
 
+  // Next keeps any 200, and Deezer says no with one.
+  it("a refusal of Deezer's is never what is kept about an artist", async () => {
+    vi.useFakeTimers();
+    let says: unknown = { error: { type: "Exception", message: "Quota limit exceeded", code: 4 } };
+    const asked = await under(() => json(says));
+    const ask = async () => (await fetch("https://api.deezer.com/search/artist?q=x")).status;
+    expect(await ask()).toBe(429);
+    expect(await ask()).toBe(503);
+    expect(asked).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    says = { error: { type: "DataException", message: "no data", code: 800 } };
+    expect(await ask()).toBe(200);
+    says = { data: [{ title: "Error", error: "not one of these" }] };
+    const res = await fetch("https://api.deezer.com/search/artist?q=y");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(says);
+  });
+
   it("a wall of covers doesn't keep its own visitor from hearing a song", async () => {
     await under(() => json({ results: [], data: [], "release-groups": [] }));
     const artwork = (await import("@/app/api/artwork/route")).GET;

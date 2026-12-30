@@ -15,9 +15,10 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { calm, down, fault, key, sql, up, URL_ } from "../db/stand";
 import { SAMPLE_CATALOG } from "../../lib/samples-catalog";
+import { KNOWN } from "../known/list";
 import { ask, at, crowd, household, PORT, table, type Seen } from "./crowd";
 import { fill, plans } from "./fill";
-import { asked, outside, say } from "./outside";
+import { asked, forget, outside, refused, say } from "./outside";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const NEXT = path.join(ROOT, "node_modules/next/dist/bin/next");
@@ -59,6 +60,7 @@ const memory = () => Math.round(Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc
 
 const well = async () => {
   say({});
+  forget();
   await calm();
   asked();
 };
@@ -103,6 +105,18 @@ async function rehearse(): Promise<void> {
   must("the first answer", cold < 10_000, `after ${cold} ms`);
 
   await well();
+  console.log("\nOne person, opening ten records nobody has opened before, with Apple saying no after its twenty");
+  const visit: { what: string; status: number; ms: number }[] = [];
+  for (const r of KNOWN.filter((_, i) => i % 20 === 3).slice(0, 10)) {
+    const name = `artist=${encodeURIComponent(r.artist)}&title=${encodeURIComponent(r.title)}`;
+    // What a record's page asks, all at once, and then a few seconds of looking at it.
+    visit.push(...(await Promise.all(["album", "preview", "samples", "parent"].map(async (what) => { const { status, ms } = await ask(`/api/${what}?${name}`, "10.5.5.5"); return { what, status, ms }; }))));
+    await rest(1_500);
+  }
+  must("nothing on any of them couldn't be looked up", visit.every((x) => x.status === 200 || x.status === 404), `${visit.filter((x) => x.status === 200).length} answers of ${visit.length}, ${visit.filter((x) => x.status === 502).map((x) => x.what).join(", ") || "none refused"}`);
+  must("nor slowly", Math.max(...visit.map((x) => x.ms)) < 6_000, `worst ${Math.max(...visit.map((x) => x.ms))} ms`);
+
+  await well();
   const good = await act("All is well", 8, 9_000);
   must("search and the wall are quick", late(of(good, "search", "releases"), 0.95) < 300, `p95 ${late(of(good, "search", "releases"), 0.95)} ms`);
 
@@ -116,6 +130,24 @@ async function rehearse(): Promise<void> {
   await Promise.all(others);
   must("and MusicBrainz isn't asked more than it allows", asked().mbInTenSeconds <= 14, "14 in ten seconds at most");
 
+  console.log("\nOne visitor wants everything, and four others one thing each");
+  await well();
+  const greedy = "10.66.6.6";
+  const dig = (who: string) => ask("/api/dig", who, { post: { messages: [{ role: "user", content: "something for the bus home" }] } });
+  const hog = [
+    ...Array.from({ length: 20 }, () => dig(greedy)),
+    ...Array.from({ length: 60 }, (_, i) => ask(`/api/samples?artist=Greedy${i}&title=Song${i}`, greedy)),
+    ...Array.from({ length: 80 }, (_, i) => ask(`/api/artwork?artist=Greedy${i}&title=Record${i}`, greedy)),
+  ];
+  await rest(700);
+  const [answers, samples] = await Promise.all([Promise.all([1, 2, 3, 4].map((i) => dig(`10.66.7.${i}`))), ask("/api/samples?artist=Modest&title=Question", "10.66.7.5")]);
+  must("the model answers all four", answers.every((x) => /"how":"answered"/.test(x.body)), `${answers.map((x) => x.ms).join(", ")} ms`);
+  must("and MusicBrainz a fifth", /"whole":true/.test(samples.body), `${samples.ms} ms`);
+  const theirs = await Promise.all(hog);
+  must("the one who wants everything gets six questions answered, and is told about the rest", theirs.slice(0, 20).filter((x) => /"how":"answered"/.test(x.body)).length === 6, `the last word after ${Math.max(...theirs.slice(0, 20).map((x) => x.ms))} ms`);
+  must("the model never had to refuse", !refused.model, refused.model ?? 0);
+
+  await well();
   say({ "itunes.apple.com": { hang: true } });
   const apple = await act("Apple takes questions and says nothing", 8, 11_000);
   must("the archive doesn't notice", of(apple, "search", "releases").every((x) => x.status === 200), "yes");
@@ -189,6 +221,8 @@ async function rehearse(): Promise<void> {
   must("are given all the same", old.every((x) => x.status === 200 && x.ms < 5_000), old.map((x) => `${x.status} in ${x.ms} ms`).join(", "));
   const next4 = await Promise.all(paths.map((p) => ask(p, household(), { ms: 20_000 })));
   must("and whoever comes next isn't held at all", next4.every((x) => x.status === 200 && x.ms < 500), next4.map((x) => `${x.status} in ${x.ms} ms`).join(", "));
+
+  must("\nMusicBrainz and Deezer were never asked too much", !refused["musicbrainz.org"] && !refused["api.deezer.com"], `they refused ${refused["musicbrainz.org"] ?? 0} and ${refused["api.deezer.com"] ?? 0} times, Apple ${refused["itunes.apple.com"] ?? 0}`);
 
   const lines = log.split("\n").filter((l) => l.trim());
   const kinds = new Map<string, number>();

@@ -223,6 +223,14 @@ export function titleKey(title: string): string {
   return w.said ? `${w.full}~${w.said.replace(/ /g, "")}` : w.full;
 }
 
+/** "Juicy (2005 Remaster)", "Juicy - Remastered" and "Juicy (Radio Edit)" are Juicy, and are looked up as Juicy. */
+export const songTitle = (title: string): string =>
+  title
+    .replace(/\s*[([][^)\]]*\b(remaster(ed)?|deluxe|explicit|clean|album version|single version|feat\.?|ft\.?|featuring|with)\b[^)\]]*[)\]]/gi, "")
+    .replace(/\s*[([](\d{4} (digital )?(re)?(mix|master)(\/(mix|master))?|radio (edit|mix|version)|lp (mix|version)|edited)[)\]]/gi, "")
+    .replace(/\s+[-–—]\s+([\d]{4}\s+)?(remaster(ed)?|single version|album version|mono|stereo)\b.*$/i, "")
+    .trim() || title.trim();
+
 /** One record, however its artist and edition are written. */
 export const recordKey = (artist: string, title: string): string => `${nameKey(artist.trim().replace(/^the\s+/i, ""))}::${titleKey(title)}`;
 

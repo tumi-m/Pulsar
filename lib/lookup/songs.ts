@@ -1,4 +1,4 @@
-import { IMITATION, titleKey } from "../identity";
+import { IMITATION, songTitle, titleKey } from "../identity";
 import { nameKey } from "../match";
 import { answerOf, eitherOf } from "./either";
 
@@ -12,14 +12,6 @@ export interface FoundSong {
   year?: string;
   artwork?: string;
 }
-
-/** "Juicy (2005 Remaster)", "Juicy - Remastered" and "Juicy (Radio Edit)" are Juicy, and are looked up as Juicy. */
-export const songTitle = (title: string): string =>
-  title
-    .replace(/\s*[([][^)\]]*\b(remaster(ed)?|deluxe|explicit|clean|album version|single version|feat\.?|ft\.?|featuring|with)\b[^)\]]*[)\]]/gi, "")
-    .replace(/\s*[([](\d{4} (digital )?(re)?(mix|master)(\/(mix|master))?|radio (edit|mix|version)|lp (mix|version)|edited)[)\]]/gi, "")
-    .replace(/\s+[-–—]\s+([\d]{4}\s+)?(remaster(ed)?|single version|album version|mono|stereo)\b.*$/i, "")
-    .trim() || title.trim();
 
 /** One line a song, imitations and repeats left out, in the order they came. */
 export function tidy(found: readonly (FoundSong & { album?: string })[], limit = 12): FoundSong[] {

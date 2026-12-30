@@ -1,7 +1,6 @@
-import { EDITION, fit, titleFit, type Named } from "../identity";
+import { EDITION, fit, type Named, songTitle, titleFit } from "../identity";
 import { creditName, musicbrainz, quoted } from "../musicbrainz";
 import { answerOf } from "./either";
-import { songTitle } from "./songs";
 
 /**
  * When a record first came out.

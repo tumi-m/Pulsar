@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-import { EDITION, titleKey } from "@/lib/identity";
+import { EDITION, songTitle, titleKey } from "@/lib/identity";
 import { listenFor } from "@/lib/liner/book";
 import { answerOf, eitherOf } from "@/lib/lookup/either";
-import { songTitle } from "@/lib/lookup/songs";
 import { guard } from "@/lib/rate-limit";
 import { isCompilation, pickPreview, previewCaching, previewGoodFor } from "@/lib/preview-match";
 

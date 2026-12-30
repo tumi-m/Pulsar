@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/songs/route";
 import { SongResults } from "@/components/SongResults";
-import { findSongs, songTitle, tidy } from "@/lib/lookup/songs";
+import { songTitle } from "@/lib/identity";
+import { findSongs, tidy } from "@/lib/lookup/songs";
 import { useSongSearch, type SongSearch } from "@/lib/useSongSearch";
 
 /** The sample search beyond Pulsar's own records: any song, by a few words. */

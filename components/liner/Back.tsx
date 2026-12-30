@@ -4,7 +4,7 @@ import { Play } from "lucide-react";
 import Link from "next/link";
 import { namedRecord } from "@/lib/clips/feed";
 import type { LinerEvent, LinerNotes as Notes } from "@/lib/liner/types";
-import { songTitle } from "@/lib/lookup/songs";
+import { songTitle } from "@/lib/identity";
 import { releaseHref } from "@/lib/release-id";
 import type { Release } from "@/lib/types";
 import { Artwork } from "../Artwork";

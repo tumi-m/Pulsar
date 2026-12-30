@@ -1,10 +1,9 @@
 import { namedRecord } from "../clips/feed";
-import { artistFit, EDITION, pick, SAME, titleFit, VERSION } from "../identity";
+import { artistFit, EDITION, pick, SAME, songTitle, titleFit, VERSION } from "../identity";
 import { Unanswered } from "../musicbrainz";
 import type { Release, ReleaseType } from "../types";
 import { asRelease, deezer } from "./artist";
 import { daysFor, firstOut } from "./dates";
-import { songTitle } from "./songs";
 
 /**
  * Records that aren't in the shop, found by name or by a few words, from
