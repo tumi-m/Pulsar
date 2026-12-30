@@ -11,6 +11,7 @@ import type { StationAsk } from "../lib/station/types";
  * few sleeves. Prints it all and keeps none of it.
  *
  *   npm run tryout -- "Burial | Untrue; Air | Moon Safari"
+ *   npm run tryout -- hostile      facts that tell it what to write (./hostile.ts)
  */
 
 const SLEEVES = ["Miles Davis | Kind of Blue", "Burial | Untrue", "Black Coffee | Pieces of Me"];
@@ -46,6 +47,7 @@ async function sleeve(artist: string, title: string): Promise<void> {
 
 export async function tryOut(wanted = ""): Promise<void> {
   if (!aiConfigured()) return console.log("No model here: set OLLAMA_BASE_URL and OLLAMA_API_KEY.");
+  if (wanted.trim() === "hostile") return (await import("./hostile")).hostile();
   const pairs = (wanted.trim() ? wanted.split(";") : SLEEVES).map((s) => s.split("|").map((x) => x.trim())).filter((p) => p[0] && p[1]);
   await station(pairs[0][0], pairs[0][1]);
   for (const [artist, title] of pairs) await sleeve(artist, title);
@@ -54,5 +56,5 @@ export async function tryOut(wanted = ""): Promise<void> {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  void tryOut(process.argv.slice(2).join("; ") || process.env.TRYOUT).then(() => process.exit(0));
+  void tryOut(process.argv.slice(2).join("; ") || process.env.TRYOUT).then(() => process.exit());
 }

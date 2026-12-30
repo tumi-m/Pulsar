@@ -1,3 +1,4 @@
+import { unprintable } from "../ai/printable";
 import { tracklist } from "../lookup/album";
 import { articleOn, yearOf } from "../lookup/article";
 import { shelfFor } from "../shelf-near";
@@ -24,7 +25,9 @@ export async function plainBack(record: Release): Promise<LinerNotes | null> {
     articleOn({ artist: record.artist, title: record.title, song, year: yearOf(record) }).catch(() => null),
   ]);
   const songs = album?.tracks.slice(0, 40).map((t) => ({ title: t.title, ms: t.durationMs })) ?? [];
-  const quote = article ? introduction(article.text) : "";
+  const opening = article ? introduction(article.text) : "";
+  // Quoted as it stands, and anybody can have edited it this morning.
+  const quote = unprintable(opening) ? "" : opening;
   const next = shelfFor(record, 3).map((release) => ({ release, why: [release.genre?.split("/")[0].trim(), release.release_date.startsWith("1900") ? "" : release.release_date.slice(0, 4)].filter(Boolean).join(", ") }));
   if (!songs.length && !quote && !next.length) return null;
   return {

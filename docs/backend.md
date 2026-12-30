@@ -161,6 +161,9 @@ only turn it off for them.
 | An answer that was kept has gone old | It is given as it is, and asked for again behind it. Next takes the time limit off that second question and, in 15.5, makes the visitor wait for it: `lib/bounded.ts` ends it after four seconds, and then leaves that catalogue alone for a minute. |
 | The same thing is written twice | The constraint makes it one. A crate's id is made in the browser, so a lost answer doesn't make a second crate. |
 | Two devices change the same thing | Three-way merge: what the server held when this device last looked is what tells "added there" from "taken out here". With nothing to go by, both copies are kept. |
+| A streaming service is slow, busy or gone in the middle of an export | A song that wasn't answered for is asked for once more, and is then listed as unsure and not as missing. Told to wait up to thirty seconds, it waits; longer, and it says how long. Four in a row with no answer end it. A playlist is never replaced by a shorter one because the service was down (`lib/dsp/asking.ts`). |
+| Somebody hides an order to the model in a title, an article, a cover or a shared crate | The model is told that all of it is information. Then the code reads what it wrote, whatever the reason for it: an address, a handle, a number to call or a sales pitch goes back, and never on to a sleeve, a quest or a station (`lib/ai/printable.ts`). At the counter, where words go out as they are written, addresses are taken out on the way. |
+| Two people use one browser | Signing out takes the collection and every streaming account with it. What wasn't sent yet is kept for whoever it belongs to. |
 | Somebody floods it | A limit for each route and household (IPv6 by /64), bodies cut off as they are read, and 429 with `Retry-After`. What they are let have, they have in turn with everybody else. |
 | Somebody who should have been asked wasn't answering while a sleeve was being written | The notes say so (`partial`), are handed out for twenty minutes and are written again. At night such a record waits for another one. |
 | The archive can't be read when the home page is made again | The page there is stays up. One without the archive used to take its place. |
@@ -199,6 +202,8 @@ only turn it off for them.
   another time, which did a quarter of it and told nobody how it went.
 - **Keys to the steps that use them.** `npm ci` runs other people's scripts, and
   had every key there is in its environment.
+- **What the model writes is judged by code, and not only by the model.** A second
+  model reading the first can be talked round by the same sentence.
 - **Kept out:** guessing a YouTube id, a date from the edition on sale, and a
   model's word for anything that can be looked up.
 
@@ -220,6 +225,10 @@ only turn it off for them.
   person may make is Supabase's to say, under Authentication, Rate Limits.
 - **An address is all it knows of a visitor who isn't signed in.** An office
   behind one address shares one allowance.
+- **It can't tell a well-put lie in an encyclopedia article from the truth.** It
+  can only see to it that nobody is sent anywhere by one.
+- **The streaming services were tested against stand-ins** that refuse, stall and
+  forget as the real ones say they do, and not with a paid account on each.
 - **Records with the very same name by the same people** (four called Peter
   Gabriel) can't be told apart by it.
 - **GitHub turns off the schedule of a public repository after sixty days with no

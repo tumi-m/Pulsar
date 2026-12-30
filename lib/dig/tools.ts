@@ -1,5 +1,6 @@
 import type { TalkTool } from "../ai/converse";
 import type { ToolParse } from "../ai/ollama";
+import { unprintable } from "../ai/printable";
 import { namedRecord } from "../clips/feed";
 import { printed } from "../liner/book";
 import { EDITION, pick } from "../identity";
@@ -12,7 +13,7 @@ import { ROLE_SAID } from "../sample-ref";
 import { searchReleases } from "../supabase";
 import type { Release } from "../types";
 import { isPlace, line } from "./ask";
-import type { Numbers } from "./shop";
+import { flat, type Numbers } from "./shop";
 import { DIG_PLACES, type DigEvent, type DigPlace, type DigRecord } from "./types";
 
 /**
@@ -41,8 +42,13 @@ function numbersIn(v: unknown): number[] {
   return [...new Set(all.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, MOST);
 }
 
+/** Words of the model's that are kept on the page beside a record. */
+const printable = (v: unknown, max: number) => {
+  const said = line(v, max);
+  return unprintable(said) ? "" : said;
+};
 const yearOf = (r: Release) => (r.release_date.startsWith("1900") ? "" : r.release_date.slice(0, 4));
-const row = (n: number, r: Release) => [n, line(r.artist, 120), line(r.title, 160), yearOf(r), line(r.genre, 40)].join("|").replace(/\|+$/, "");
+const row = (n: number, r: Release) => [n, flat(line(r.artist, 120)), flat(line(r.title, 160)), yearOf(r), flat(line(r.genre, 40))].join("|").replace(/\|+$/, "");
 
 /** Waiting on MusicBrainz, which takes one question a second: for one turn, and for the whole answer. */
 const TRACE_MS = 7_000;
@@ -106,10 +112,10 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void, deep = f
       found: given,
       parse: (v: unknown) => {
         const list = Array.isArray(obj(v).records) ? (obj(v).records as unknown[]) : [obj(v).records];
-        const picks = numbersIn(list).map((number) => ({ number, why: line(obj(list.find((x) => Number(obj(x).number ?? obj(x).n) === number)).why, 120) }));
+        const picks = numbersIn(list).map((number) => ({ number, why: printable(obj(list.find((x) => Number(obj(x).number ?? obj(x).n) === number)).why, 120) }));
         if (!picks.length) return no("records needs at least one record number.");
-        const next = (Array.isArray(obj(v).next) ? (obj(v).next as unknown[]) : []).map((x) => line(x, 60)).filter(Boolean).slice(0, 3);
-        return ok({ title: line(obj(v).title, 60), picks, next });
+        const next = (Array.isArray(obj(v).next) ? (obj(v).next as unknown[]) : []).map((x) => printable(x, 60)).filter(Boolean).slice(0, 3);
+        return ok({ title: printable(obj(v).title, 60), picks, next });
       },
       run: ({ title, picks, next }) => {
         const { missing } = take(picks.map((p) => p.number));

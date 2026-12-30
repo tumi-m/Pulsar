@@ -1,5 +1,6 @@
 import { answerWith, type Read } from "../ai/answer";
 import { isRecord, type JSONSchema } from "../ai/ollama";
+import { unprintable } from "../ai/printable";
 import { CATALOG } from "../catalog";
 import { line } from "../dig/ask";
 import { theShop } from "../dig/shop";
@@ -110,7 +111,8 @@ export function readPicks(args: unknown, not: ReadonlySet<string>, strict = fals
     if (artists.has(artist.toLowerCase())) continue;
     seen.add(key);
     artists.add(artist.toLowerCase());
-    picks.push({ artist, title, why: line(x.why, 90).replace(/[.\s]+$/, ""), ...(record ? { record } : {}) });
+    const why = line(x.why, 90).replace(/[.\s]+$/, "");
+    picks.push({ artist, title, why: unprintable(why) ? "" : why, ...(record ? { record } : {}) });
   }
   // One may well be the title track.
   const whole = picks.filter((p) => p.record && p.record.type !== "single" && recordKey(p.artist, p.title) === recordKey(p.record.artist, p.record.title));

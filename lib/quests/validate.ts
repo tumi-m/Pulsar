@@ -22,6 +22,7 @@
 
 import { z } from "zod";
 import { holds } from "../identity";
+import { sendBack, unprintable } from "../ai/printable";
 import { fold, normaliseArtist, normaliseTitle } from "../match";
 import type { MoodTag, Release } from "../types";
 import { NAME_MAX, type Evidence } from "./evidence";
@@ -495,6 +496,8 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
     else if (clean.length > max) {
       errors.push(`${where}: ${clean.length} characters, the limit is ${max}. Shorten it.`);
     }
+    const selling = unprintable(clean);
+    if (selling) errors.push(`${where}: ${sendBack(selling)}`);
     return clean;
   };
 
@@ -527,7 +530,7 @@ export function validateQuestDraft(draft: unknown, ctx: ValidateContext): Valida
     const id = `s${n}`;
     const label = text(`${where} label`, s.label, TEXT_LIMITS.stepLabel);
     const hintText = cleanQuestText(s.hint);
-    const hint = hintText ? clipQuestText(hintText, TEXT_LIMITS.stepHint) : undefined;
+    const hint = hintText && !unprintable(hintText) ? clipQuestText(hintText, TEXT_LIMITS.stepHint) : undefined;
     const base = { id, label, ...(hint ? { hint } : {}) };
 
     /** Second step asking for the same thing → error; returns whether it is new. */

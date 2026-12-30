@@ -37,9 +37,13 @@ describe("/api/dig", () => {
     const { res, events } = await post(q("one record"));
     expect(res.headers.get("content-type")).toContain("x-ndjson");
     expect(res.headers.get("cache-control")).toContain("no-store");
-    expect(events.map((e) => e.t)).toEqual(["text", "records", "end"]);
-    expect(events[1]).toMatchObject({ records: [{ release: { id: CATALOG[1].id }, why: "It hums" }] });
-    expect(events[2]).toMatchObject({ how: "answered", model: expect.stringContaining("deepseek-v4.1-flash"), lookups: 0 });
+    // The last word of an answer waits until it can't become an address, so the words come in more than one piece.
+    const [records, end] = events.slice(-2);
+    const words = events.slice(0, -2);
+    expect(words.every((e) => e.t === "text")).toBe(true);
+    expect(words.map((e) => (e.t === "text" ? e.d : "")).join("")).toBe("Start here.");
+    expect(records).toMatchObject({ t: "records", records: [{ release: { id: CATALOG[1].id }, why: "It hums" }] });
+    expect(end).toMatchObject({ t: "end", how: "answered", model: expect.stringContaining("deepseek-v4.1-flash"), lookups: 0 });
   });
   it("sends the model the whole shop first and the question last", async () => {
     const spy = model(turn("Hello."));

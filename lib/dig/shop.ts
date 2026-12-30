@@ -25,7 +25,8 @@ import type { DigRecord, Slim } from "./types";
 
 const year = (r: Release) => (r.release_date.startsWith("1900") ? "" : r.release_date.slice(0, 4));
 /** One line, and none of the marks that divide it. */
-const flat = (s: string | null | undefined) => (s ?? "").replace(/[\s|]+/g, " ").trim();
+/** A name with nothing in it that could pass for the end of its field, or of its line. */
+export const flat = (s: string | null | undefined) => (s ?? "").replace(/[\s|]+/g, " ").trim();
 
 const TAPES_FROM = 1001;
 const BOOK_FROM = 2001;
