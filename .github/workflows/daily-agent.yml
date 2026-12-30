@@ -153,7 +153,7 @@ jobs:
           # The notes have a step of their own.
           ENRICH_LIMIT: '0'
 
-      # Today's and tomorrow's daily quest (supabase/migrations/0005). Before the
+      # Today's and tomorrow's daily quest (supabase/schema.sql). Before the
       # notes: there are two of them, and somebody plays each. Runs even if the
       # ingest failed, and skips itself when there is no model.
       - name: Write daily quests
