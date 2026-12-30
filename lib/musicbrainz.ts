@@ -8,7 +8,7 @@
  * has and not keep it for long.
  */
 
-import { CROWDED, Crowded, Line, shared } from "./turns";
+import { CROWDED, Crowded, Line, shared, visitor } from "./turns";
 
 const BASE = "https://musicbrainz.org/ws/2/";
 /** Who is asking, as MusicBrainz requires. */
@@ -39,6 +39,8 @@ const book = shared("musicbrainz", () => ({
 const DEEZER = "api.deezer.com";
 const shops = shared("shops", () => new Map([[DEEZER, { line: new Line(15, 150), closed: 0, rest: 5_000 }], ["itunes.apple.com", { line: new Line(20, 250), closed: 0, rest: 20_000 }]]));
 const SHOP_WAIT = 2_500;
+/** What nobody asked for by hand can wait longer: the feed is sixty questions, once in five minutes, and is kept as it comes out. */
+const NOBODY_WAIT = 8_000;
 const CLOSED = () => new Response(null, { status: 503 });
 
 /**
@@ -68,7 +70,7 @@ export function paced(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
     if (!shop) return fetch(input, init);
     if (Date.now() < shop.closed) return CLOSED();
     try {
-      await shop.line.turn(Date.now() + SHOP_WAIT, init?.signal);
+      await shop.line.turn(Date.now() + (visitor() ? SHOP_WAIT : NOBODY_WAIT), init?.signal);
     } catch (why) {
       if (why instanceof Crowded) return CLOSED();
       throw why;

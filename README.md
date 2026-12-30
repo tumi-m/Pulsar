@@ -269,50 +269,19 @@ Without the two `NEXT_PUBLIC_SUPABASE_` ones the site works and shows the live
 feed, and nothing of what the nightly job saves. They are read when the site is
 built, so redeploy after adding them. `/api/health` says whether it is connected.
 
-### Triggering the agent daily on Vercel
+### The nightly job
 
-Vercel doesn't run persistent background processes. Options:
+`.github/workflows/daily-agent.yml` is the one schedule there is: every night it
+saves new releases, writes the daily quests and then notes for the sleeves. It
+needs `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`SUPABASE_SERVICE_ROLE_KEY`, `OLLAMA_BASE_URL` and `OLLAMA_API_KEY` as repository
+secrets, and with none of them does nothing. A night on which nothing could be
+found, saved or written ends red (`agent/verdict.ts`), and GitHub writes to you.
 
-**Option A — Vercel Cron (Pro)**
-```json
-// vercel.json
-{
-  "crons": [{
-    "path": "/api/agent",
-    "schedule": "0 8 * * *"
-  }]
-}
-```
-Note: Add your `AGENT_TRIGGER_SECRET` as an `Authorization` header via a Vercel Cron secret.
-
-**Option B — GitHub Actions**
-```yaml
-# .github/workflows/daily-agent.yml
-name: Daily Music Discovery
-on:
-  schedule:
-    - cron: '0 8 * * *'
-jobs:
-  run:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '20' }
-      - run: npm ci
-      - run: npm run agent
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
-```
-
-**Option C — Self-hosted VPS**
-```bash
-# On a cheap VPS (e.g. Railway, Fly.io, DigitalOcean):
-npm run agent:schedule
-```
+By hand: `npm run ingest`, `npm run quests:daily`, `npm run notes`. From
+somewhere else: `POST /api/agent` with `AGENT_TRIGGER_SECRET` as a bearer token,
+which saves new releases and answers 502 when that went wrong. `railway.json` is
+for running the job on Railway *instead*.
 
 ---
 
@@ -462,7 +431,7 @@ User message → Claude (claude-sonnet-4-6) → [tool_use]
 | Database | Supabase (PostgreSQL) |
 | Search | Brave Search API / SerpAPI |
 | Deployment | Vercel (frontend) + Supabase (DB) |
-| Scheduler | node-cron / GitHub Actions / Vercel Cron |
+| Scheduler | GitHub Actions |
 
 ---
 

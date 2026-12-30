@@ -528,7 +528,7 @@ const releaseDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "release_date must be YYYY-MM-DD");
 
-const agentReleaseSchema = z.object({
+export const agentReleaseSchema = z.object({
   artist: z.string().trim().min(1).max(200),
   title: z.string().trim().min(1).max(300),
   type: z.enum(["single", "album", "ep"]),

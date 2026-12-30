@@ -24,6 +24,7 @@ import { aiConfig, aiConfigured } from "../lib/ai/config";
 import { generateQuest } from "../lib/quests/agent";
 import { dailyStoreWritable, lookupDailyQuest, readDailyQuest, writeDailyQuest } from "../lib/quests/daily-store";
 import { config } from "./env";
+import { finish, questsVerdict } from "./verdict";
 
 config();
 
@@ -133,27 +134,9 @@ export async function runDailyQuests(now: Date = new Date()): Promise<DailyQuest
   return { skipped: false, days };
 }
 
-// CLI entry — only when run directly. A skip (a missing table included), or
-// a day left alone, is a success. A quest the model wrote that could not be
-// stored though the table is there is a misconfiguration — almost always the
-// wrong key — and fails loudly rather than hiding behind a green tick.
-if (process.argv[1] && /quests\.ts$/.test(process.argv[1])) {
-  runDailyQuests()
-    .then((r) => {
-      if (r.days.some((d) => d.outcome === "write-failed")) {
-        console.error(
-          `\n✗ A daily quest was written but could not be stored.\n` +
-            `  Check that:\n` +
-            `   • SUPABASE_SERVICE_ROLE_KEY is the service-role (secret) key —\n` +
-            `     only the service role may write daily_quests\n` +
-            `   • NEXT_PUBLIC_SUPABASE_URL is the bare project origin\n`
-        );
-        process.exit(1);
-      }
-      process.exit(0);
-    })
-    .catch((err) => {
-      console.error("Daily quests fatal error:", err);
-      process.exit(1);
-    });
-}
+// Only when run directly. What makes a night a bad one is in verdict.ts.
+if (process.argv[1] && /quests\.ts$/.test(process.argv[1]))
+  runDailyQuests().then(
+    (r) => finish("Daily quests", questsVerdict(r, process.env)),
+    (err) => (console.error("Daily quests fatal error:", err), process.exit(1))
+  );

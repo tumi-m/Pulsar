@@ -24,7 +24,8 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 700 
 
     await page.getByRole("button", { name: "Play Roller rink" }).click();
     const bar = page.getByRole("region", { name: "Player" });
-    await expect(bar).toContainText("Got to Be Real");
+    // A press before the page is live is kept for six seconds (lib/early.ts), and on a busy machine it needs five.
+    await expect(bar).toContainText("Got to Be Real", { timeout: 9000 });
     await bar.getByRole("button", { name: "Next track" }).click();
     await expect(bar).toContainText("A Night to Remember");
     await expect(page.locator(".song[data-on]")).toContainText("A Night to Remember");

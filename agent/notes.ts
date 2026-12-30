@@ -26,6 +26,7 @@ import { isWorn, writeNote } from "../lib/notes/note";
 import { supabaseAdmin } from "../lib/supabase";
 import type { Release } from "../lib/types";
 import { config } from "./env";
+import { finish, notesVerdict } from "./verdict";
 
 config();
 
@@ -153,10 +154,10 @@ if (process.argv[1] && /notes\.ts$/.test(process.argv[1])) {
   console.log("\n✍️  PULSAR — the notes desk");
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
     console.log("ℹ️  Supabase isn't configured, so there is no archive to write about.");
-    process.exit(0);
+    finish("Sleeve notes", notesVerdict(null, process.env));
   }
   writeNotes({ limit: number("NOTES_LIMIT", 300), minutes: number("NOTES_MINUTES", 45), concurrency: number("NOTES_CONCURRENCY", 2) })
-    .then(() => process.exit(0))
+    .then((r) => finish("Sleeve notes", notesVerdict(r, process.env)))
     .catch((err) => {
       console.error("The notes desk failed:", err instanceof Error ? err.message : err);
       process.exit(1);

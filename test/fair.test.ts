@@ -115,7 +115,8 @@ describe("the catalogues", () => {
   it("Deezer isn't sent more than its fifty in five seconds, whatever is asked", async () => {
     vi.useFakeTimers();
     const asked = await under(() => json({ data: [] }));
-    const all = Array.from({ length: 200 }, (_, i) => fetch(`https://api.deezer.com/search?q=${i}`).then((r) => r.status));
+    const { nowServing } = await import("@/lib/turns");
+    const all = Array.from({ length: 200 }, (_, i) => Promise.resolve().then(() => (nowServing(`v${i % 7}`), fetch(`https://api.deezer.com/search?q=${i}`))).then((r) => r.status));
     await vi.advanceTimersByTimeAsync(10_000);
     const said = await Promise.all(all);
     expect(asked.length).toBeLessThanOrEqual(50);
@@ -134,6 +135,22 @@ describe("the catalogues", () => {
     status = 200;
     await vi.advanceTimersByTimeAsync(20_000);
     expect(await ask()).toBe(200);
+  });
+
+  it("the feed, which is nobody's, waits for its sixty and doesn't come out thin", async () => {
+    vi.useFakeTimers();
+    await under(() => json({ data: [] }));
+    const { nowServing } = await import("@/lib/turns");
+    const all = Promise.all(Array.from({ length: 60 }, (_, i) => fetch(`https://api.deezer.com/chart/${i}`).then((r) => r.status)));
+    await vi.advanceTimersByTimeAsync(500);
+    // And whoever presses play in the middle of it isn't behind it.
+    const from = Date.now();
+    const song = Promise.resolve().then(() => (nowServing("somebody"), fetch("https://api.deezer.com/search?q=x"))).then((r) => [r.status, Date.now() - from]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await all).toEqual(Array(60).fill(200));
+    const [status, waited] = await song;
+    expect(status).toBe(200);
+    expect(waited).toBeLessThan(500);
   });
 
   // Next keeps any 200, and Deezer says no with one.

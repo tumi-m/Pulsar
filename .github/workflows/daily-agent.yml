@@ -6,8 +6,9 @@ name: Pulsar — Daily Ingest
 # file on both branches. Make `main` the default and neither is needed.
 
 on:
-  # Daily at 08:23 UTC: after Vercel's own small ingest at 08:00 (vercel.json),
-  # which asks the same model.
+  # Daily at 08:23 UTC. This is the one schedule there is: railway.json is for
+  # somebody who runs the job there instead, and not as well. In a public
+  # repository GitHub turns a schedule off after sixty days with no commits.
   schedule:
     - cron: '23 8 * * *'
   # Allow manual trigger from the GitHub Actions tab
@@ -45,16 +46,13 @@ concurrency:
 permissions:
   contents: read
 
+# The keys are given to the steps that use them, and to no other: `npm ci` runs
+# what several hundred strangers wrote.
+#
+# The model is the code's own default, DeepSeek-V4.1-Flash-1214
+# (lib/ai/config.ts). It is not read from the OLLAMA_MODEL secret: that still
+# named an older one, and had it writing every night after the site moved on.
 env:
-  NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-  # Ollama Cloud. A local Ollama can't be reached from here; unset, the notes
-  # and the quests are skipped and the releases are saved all the same.
-  # The model is the code's own default, DeepSeek-V4.1-Flash-1214
-  # (lib/ai/config.ts). It is not read from the OLLAMA_MODEL secret: that still
-  # named an older one, and had it writing every night after the site moved on.
-  OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
-  OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
   TRYOUT: ${{ inputs.tryout }}
   SLEEVES: ${{ inputs.sleeves }}
   LOOK: ${{ inputs.look }}
@@ -111,38 +109,50 @@ jobs:
       - name: Try the model
         if: env.TRYOUT != ''
         run: npm run tryout
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
       - name: Write the backs of sleeves
         if: env.SLEEVES != ''
         run: npm run sleeves
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
       - name: See what doesn't belong in the archive
         if: env.STRAYS != ''
         run: npm run strays
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
 
       - name: Find the day records really came out
         if: env.DATES != ''
         run: npm run dates -- "--$DATES"
         env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
 
       - name: See what the feed finds
         if: env.LOOK != ''
         run: npm run ingest -- --look "$LOOK"
 
-      # Only run the ingest when Supabase is configured. If the secret is
-      # missing the step is skipped and the job still succeeds — so GitHub
-      # never emails a failure for an unconfigured repo.
+      # With no archive set up there is nothing to do, and nobody is written to
+      # about it. With half of one set up there is, and the ingest says so.
       - name: Check configuration
         id: cfg
         if: env.TRYOUT == '' && env.SLEEVES == '' && env.LOOK == '' && env.STRAYS == '' && env.DATES == ''
         env:
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SET: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY != '' || secrets.NEXT_PUBLIC_SUPABASE_URL != '' }}
         run: |
-          if [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
+          echo "configured=$SET" >> "$GITHUB_OUTPUT"
+          if [ "$SET" != true ]; then
             echo "Supabase secrets not set — skipping ingest. The live site still shows fresh music from the Apple feed."
           fi
 
@@ -150,6 +160,8 @@ jobs:
         if: steps.cfg.outputs.configured == 'true'
         run: npm run ingest
         env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           # The notes have a step of their own.
           ENRICH_LIMIT: '0'
@@ -161,7 +173,11 @@ jobs:
         if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' }}
         run: npm run quests:daily
         env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
 
       # No hurry about notes nobody can read: the site shows none of the archive
       # until it has the Supabase settings in Vercel too.
@@ -182,6 +198,10 @@ jobs:
         if: ${{ !cancelled() && steps.cfg.outputs.configured == 'true' }}
         run: npm run notes
         env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
           NOTES_LIMIT: ${{ inputs.notes || steps.seen.outputs.notes || '300' }}
           NOTES_MINUTES: '60'

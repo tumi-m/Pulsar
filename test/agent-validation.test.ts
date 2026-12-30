@@ -1,34 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
+import { agentReleaseSchema } from "@/agent/tools";
 
-// Mirror of the schema in agent/tools.ts (kept local so the test doesn't pull
-// the Anthropic SDK + Supabase graph). If the agent schema changes, update
-// both — the contract is what matters: https-or-null on every URL.
-const httpsUrl = z
-  .string()
-  .max(2048)
-  .refine((s) => {
-    try {
-      return new URL(s).protocol === "https:";
-    } catch {
-      return false;
-    }
-  });
-
-const agentReleaseSchema = z.object({
-  artist: z.string().trim().min(1).max(200),
-  title: z.string().trim().min(1).max(300),
-  type: z.enum(["single", "album", "ep"]),
-  artwork_url: httpsUrl,
-  release_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  spotify: httpsUrl.nullable().optional(),
-  apple_music: httpsUrl.nullable().optional(),
-  tidal: httpsUrl.nullable().optional(),
-  soundcloud: httpsUrl.nullable().optional(),
-  youtube_music: httpsUrl.nullable().optional(),
-  boomplay: httpsUrl.nullable().optional(),
-  curator_note: z.string().trim().max(600).optional(),
-});
+// The one the agent uses. A copy was tested here for months, and had grown a field the real one hasn't.
 
 const base = {
   artist: "James Blake",

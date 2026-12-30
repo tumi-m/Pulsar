@@ -27,16 +27,17 @@ has an end.
 
 | # | Invariant | Kept by |
 |---|---|---|
-| 1 | "There is none" and "nobody answered" are different answers. Only the first may be kept, or shown as a fact. | `lib/lookup/either.ts`, `Unanswered` in `lib/musicbrainz.ts`; 404 and 502 `no-store` |
+| 1 | "There is none" and "nobody answered" are different answers. Only the first may be kept, or shown as a fact. A refusal that comes as a 200 is made a refusal before anything keeps it. | `lib/lookup/either.ts`, `Unanswered` and `paced` in `lib/musicbrainz.ts`; 404 and 502 `no-store` |
 | 2 | A song, sleeve or date is only used if it is the one asked for. No match beats a wrong one. | `lib/identity.ts`, and nowhere else |
 | 3 | A year is when the record first came out, by the earliest source that has it, or it isn't given. | `lib/lookup/dates.ts` |
 | 4 | The model can only name a record it was shown, by its number. What it writes about one is checked against what it read. | `Numbers` in `lib/dig/shop.ts`, `Evidence` in `lib/quests/evidence.ts`, `lib/liner/plain.ts` |
 | 5 | A record is in the archive once; a heart, a record in a crate and a quest once a person. | unique constraints in `supabase/schema.sql` |
 | 6 | A person reads and writes their own rows and nobody else's. Only the nightly job writes to the archive. | grants and row level security, both |
-| 7 | Nothing a listener did is lost: not by a second device, a lost answer, or a day offline. | `lib/sync.ts` (three-way merge), `lib/quests/sync.ts` (facts only add up) |
-| 8 | Everything has an end: every request a deadline, every body a size, every map a limit, every account a number of rows. | `AbortSignal.timeout`, `lib/bounded.ts` under whatever comes without one, `lib/body.ts`, `lib/rate-limit.ts`, `pulsar_has_room()` |
+| 7 | Nothing a listener did is lost or undone: not by a second device, a lost answer, or a day offline. What is on a browser belongs to one account, and never goes to another. | `lib/shelf.ts` (whose it is), `lib/sync.ts` (three-way merge), `lib/quests/sync.ts` (facts only add up) |
+| 8 | Everything has an end: every request a deadline, every body a size, every map a limit, every account a number of rows and of bytes. | `AbortSignal.timeout`, `lib/bounded.ts` under whatever comes without one, `lib/body.ts`, `lib/rate-limit.ts`, `pulsar_has_room()` |
 | 9 | The model's plan is never overspent, and visitors always have one of its three places free. | `lib/ai/allowance.ts`, `lib/ai/meter.ts`; background jobs run two at a time |
-| 10 | No key, balance or address of a visitor is printed. The repository's logs are public. | `redact()` in `lib/ai/ollama.ts`, and care |
+| 10 | Nobody takes everybody else's turn: at the model, at a catalogue, or in the day's YouTube searches. | `lib/turns.ts`, `lib/rate-limit.ts` |
+| 11 | No key, balance or address of a visitor is printed. The repository's logs are public. | `redact()` in `lib/ai/ollama.ts`, and care |
 
 ## Where things live
 
@@ -54,7 +55,17 @@ has an end.
 
 A person's collection belongs to their browser. Signing in copies it and never
 takes it over, so nothing waits on the network and nothing breaks without an
-account. The cost is a merge, which is where the bugs were.
+account. The cost is a merge, which is where the bugs were:
+
+- **Whose it is.** A shelf is claimed by the first account that signs in on it.
+  Signing out puts it away under that account's name and leaves an empty one, so
+  the next person on the same browser neither sees it nor sends it up as theirs.
+- **What was meant.** Before something is sent it is noted that it is being
+  sent. If the answer is lost, the next look tells "it got there" from "it was
+  taken out since", and a record that was taken out stays out.
+- **A row the database won't have** is found by halving the batch, put aside and
+  said on the page. The rest goes up. One bad row used to hold up everything
+  behind it, for good.
 
 ## The data
 
@@ -100,10 +111,38 @@ the code asks for what may be missing and does without.
 5. The answer says whether it is **sure**. Sure answers are kept by the CDN for
    a day or longer, unsure ones for minutes, and silence not at all.
 
-MusicBrainz has a single queue in each server (`lib/musicbrainz.ts`): a burst of
-four, then one a second. The place in it is taken underneath Next's cache, where
-a question really leaves: an answer that was kept waits for nobody. A question that can't have its turn before its deadline
-is told so at once and doesn't wait to find out.
+"The same record" is one rule, `recordKey` in `lib/identity.ts`, for the wall, the
+archive, stations, the book of sleeves and the cache. Brackets that name an
+edition are dropped and brackets that name another record are not, so Weezer's
+Blue and Green are two, and Taylor Swift's 1989 isn't her other one.
+
+A preview is that recording or none. A live take, a remix or somebody's cover is
+never played as the song, though it has the name.
+
+## Whose turn it is
+
+What a visitor asks for goes out in one of these lines, one of each in every
+server (`lib/turns.ts`), and is paced underneath Next's cache, where a question
+really leaves: an answer that was kept waits for nobody.
+
+| | At once | Then |
+|---|---|---|
+| MusicBrainz | 4 | one a second, which is what it says |
+| Deezer | 15 | one in 150 ms; it says fifty in five seconds |
+| Apple | 20 | one in 250 ms; it says about twenty a minute, and is stricter some days than others. When it refuses it is left alone for twenty seconds |
+| The model | 3, and 2 of any one visitor's | when one is done |
+
+The next turn goes to whoever has gone longest without one, counted from when
+they came. So one question waits for one turn of each of the others at most, and
+nobody who comes later goes in front. An album is two or three questions: the
+first three of anything come before what hasn't begun, or on a busy day nothing
+is ever finished, and nobody sees one visitor go by more often than three times.
+A question that can't have its turn before its deadline is told so at once and
+doesn't wait to find out. A wall of covers counts as somebody else, behind the
+song its own visitor presses play on.
+
+Waiting for the model isn't its silence, and three silences of one visitor's
+only turn it off for them.
 
 ## When things go wrong
 
@@ -113,14 +152,18 @@ is told so at once and doesn't wait to find out.
 | MusicBrainz is busy | It is asked again, more slowly, until the deadline; then the answer goes out as incomplete and is kept for minutes. |
 | The model is slow, down or used up | Quests fall back to templates, stations to the sample book and the shelf, the Selector to the shelf. The host is asked what is left of the plan, and at 3 % nothing more is sent. |
 | The model takes a question and never answers | Three wait it out (25 seconds at most, with something on the page). After that nobody does: it is left alone, and one question a minute goes to see. |
+| Everybody asks the model at once | They wait here, up to fifteen seconds, and are then told there is a queue and answered from the shelf. One visitor may have two going and four waiting. |
 | Supabase is down or slow | The wall shows the shop. Changes stay in the browser and go up later. |
 | Supabase takes a question and never answers | Whoever is there in the first five seconds waits them out. After that everybody is told at once, one request in ten seconds goes to see whether it is back, and the log says so once. |
 | A catalogue takes a question and never answers | The next one is asked after 2.5 seconds without waiting for the first to give up. |
 | An answer that was kept has gone old | It is given as it is, and asked for again behind it. Next takes the time limit off that second question and, in 15.5, makes the visitor wait for it: `lib/bounded.ts` ends it after four seconds, and then leaves that catalogue alone for a minute. |
 | The same thing is written twice | The constraint makes it one. A crate's id is made in the browser, so a lost answer doesn't make a second crate. |
 | Two devices change the same thing | Three-way merge: what the server held when this device last looked is what tells "added there" from "taken out here". With nothing to go by, both copies are kept. |
-| Somebody floods it | A limit for each route and household (IPv6 by /64), bodies cut off as they are read, and 429 with `Retry-After`. |
+| Somebody floods it | A limit for each route and household (IPv6 by /64), bodies cut off as they are read, and 429 with `Retry-After`. What they are let have, they have in turn with everybody else. |
+| Somebody who should have been asked wasn't answering while a sleeve was being written | The notes say so (`partial`), are handed out for twenty minutes and are written again. At night such a record waits for another one. |
+| The archive can't be read when the home page is made again | The page there is stays up. One without the archive used to take its place. |
 | A nightly job dies half way | Every step can be run again: writes are upserts, and work already done is skipped. |
+| A nightly job does nothing | It ends red, and GitHub writes to the owner: nothing found, nothing saved, a quarter lost, no model, no answers, half the settings (`agent/verdict.ts`). Not being set up at all is no failure. |
 | Garbage comes in | 400 with a reason, before anything is spent on it. |
 
 ## Decisions, and what was turned down
@@ -128,8 +171,12 @@ is told so at once and doesn't wait to find out.
 - **Postgres rules over checks in the code.** The browser writes to Supabase
   directly, so a check in our code is only a suggestion.
 - **No job queue, no Redis.** One nightly job and a CDN do what those would.
-  The price is that a limit counts for each server: a brake, not an exact bill.
-  The exact number is the model host's, and it is asked.
+  The price is that a limit, a line and a breaker count for each server: a brake,
+  not an exact bill. Vercel keeps few servers for a site this size and sends many
+  visitors to each, but ten servers would let through ten times as much. The
+  exact number is the model host's, and it is asked; the catalogues say no for
+  themselves, and are then left alone. If the site grows, this is the first thing
+  to change: `lib/turns.ts` and `lib/rate-limit.ts` are the two places.
 - **Look-ups live, not copied into a table.** Catalogues change and their terms
   don't like copies. The CDN is the cache; when it is cold, somebody waits a
   second or two.
@@ -139,9 +186,17 @@ is told so at once and doesn't wait to find out.
 - **A real Postgres in the tests** (`npm run test:db`), with PostgREST in front
   and something between that can be told to stall, fail or lose an answer. It
   found that hearts had never once been saved. Every mocked test had passed.
-- **The model's three places are the host's to share out.** Past three it keeps
-  a queue of its own, and refuses when that is full; a refusal is tried once
-  more and then done without. A second queue here would only see one server's.
+- **A queue for the model in each server, and not only the host's.** This says the
+  opposite of what it said. Leaving it to the host was simpler, and let one person
+  with twenty questions have all of its places: of the four others who asked, none
+  was answered. Ours only sees one server's visitors, and that is where they meet.
+- **Fair by visitor, not first come first served**, and the first few questions of
+  one thing before the next thing. Tried without that second half: with the
+  catalogues refusing as they really do, 2 of 202 albums were finished.
+- **One schedule.** The nightly job is GitHub's. Vercel had one of its own at
+  another time, which did a quarter of it and told nobody how it went.
+- **Keys to the steps that use them.** `npm ci` runs other people's scripts, and
+  had every key there is in its environment.
 - **Kept out:** guessing a YouTube id, a date from the edition on sale, and a
   model's word for anything that can be looked up.
 
@@ -153,5 +208,17 @@ is told so at once and doesn't wait to find out.
 | Known answers, scored | `npx vitest run test/known.test.ts`; new ones to read: `READ=1` |
 | Ask the catalogues again | the daily workflow, input `known` (`1`, `shop`, `samples`, `sources`, `songs`) |
 | The database, for real | `npm run test:db` (needs Postgres 16) |
-| At full size, with everything around it going wrong | `npm run rehearse` (Postgres 16, four minutes): what must hold is checked, and the figures printed |
+| At full size, with everything around it going wrong | `npm run rehearse` (Postgres 16, five minutes): what must hold is checked, and the figures printed. The catalogues in it refuse as the real ones do |
 | Everything on the live site | the live-site workflow, input `all` |
+
+## What it doesn't do
+
+- **Two servers don't know of each other** (above).
+- **Making accounts isn't limited here.** One account has an end; how many a
+  person may make is Supabase's to say, under Authentication, Rate Limits.
+- **An address is all it knows of a visitor who isn't signed in.** An office
+  behind one address shares one allowance.
+- **Records with the very same name by the same people** (four called Peter
+  Gabriel) can't be told apart by it.
+- **GitHub turns off the schedule of a public repository after sixty days with no
+  commits.** `/api/health` says how many days ago the last record was added.

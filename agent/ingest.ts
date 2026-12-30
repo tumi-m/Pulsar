@@ -10,15 +10,15 @@
  * Run:        npm run ingest
  * Scheduled:  GitHub Actions / cron (see .github/workflows/daily-agent.yml)
  *
- * This needs ONLY the Supabase env vars. The Claude-powered discovery
- * agent (agent/index.ts) remains available as an optional richer path
- * when ANTHROPIC_API_KEY + a search API are configured.
+ * This needs only the Supabase env vars. The older discovery agent
+ * (agent/index.ts) is a separate thing, and nothing runs it.
  */
 
 import { getLiveFeed } from "../lib/feed";
 import { saveRelease, supabaseAdmin } from "../lib/supabase";
 import { writeNotes } from "./notes";
 import { config } from "./env";
+import { finish, ingestVerdict } from "./verdict";
 
 config();
 
@@ -120,7 +120,7 @@ export async function runIngest({ minutes = 0 }: { minutes?: number } = {}): Pro
 
   const durationMs = Date.now() - start;
   console.log(`\n${"─".repeat(56)}`);
-  console.log(`✅ Ingest complete`);
+  console.log(`Ingest over`);
   console.log(`   Saved:    ${saved}`);
   console.log(`   Enriched: ${enriched}`);
   console.log(`   Failed:   ${failed}`);
@@ -135,7 +135,7 @@ export async function runIngest({ minutes = 0 }: { minutes?: number } = {}): Pro
       releases_saved: saved,
       errors,
       duration_ms: durationMs,
-      success: saved > 0,
+      success: !ingestVerdict({ found: releases.length, saved, failed, enriched, skipped: false }, process.env),
     });
   } catch {
     /* non-fatal */
@@ -144,40 +144,15 @@ export async function runIngest({ minutes = 0 }: { minutes?: number } = {}): Pro
   return { found: releases.length, saved, failed, enriched, skipped: false };
 }
 
-// CLI entry — only when run directly (not when imported by the API route).
-// A quiet run (nothing new, or Supabase deliberately unconfigured) is a SUCCESS
-// so the schedule never emails a failure for a normal day. But a run where we
-// FOUND releases and every single write failed is a misconfiguration — almost
-// always a bad SUPABASE URL/key or a missing schema — so surface it loudly
-// instead of reporting a green tick that hides a broken pipeline.
+// Only when run directly, and not when the API route brings it in. What makes a
+// night a bad one is in verdict.ts.
 //
 //   npm run ingest               everything, and saves it
 //   npm run ingest -- --look 3   three minutes of looking, and nothing saved
 const MINUTES = 9;
 const look = process.argv.indexOf("--look");
-if (process.argv[1] && /ingest\.ts$/.test(process.argv[1]) && look > 0) {
-  lookOnly(Number(process.argv[look + 1]) || MINUTES).then(
-    () => process.exit(0),
-    (err) => (console.error(err), process.exit(1))
-  );
-} else if (process.argv[1] && /ingest\.ts$/.test(process.argv[1])) {
-  runIngest({ minutes: MINUTES })
-    .then((r) => {
-      if (!r.skipped && r.found > 0 && r.saved === 0) {
-        console.error(
-          `\n✗ Found ${r.found} releases but saved NONE (${r.failed} failed).\n` +
-            `  Check that:\n` +
-            `   • NEXT_PUBLIC_SUPABASE_URL is the bare project origin —\n` +
-            `     https://<project>.supabase.co  (NOT .../rest/v1/)\n` +
-            `   • SUPABASE_SERVICE_ROLE_KEY is the service-role (secret) key\n` +
-            `   • supabase/schema.sql has been run, all of it\n`
-        );
-        process.exit(1);
-      }
-      process.exit(0);
-    })
-    .catch((err) => {
-      console.error("Ingest fatal error:", err);
-      process.exit(1);
-    });
+if (process.argv[1] && /ingest\.ts$/.test(process.argv[1])) {
+  const fatal = (err: unknown) => (console.error("Ingest fatal error:", err), process.exit(1));
+  if (look > 0) lookOnly(Number(process.argv[look + 1]) || MINUTES).then(() => process.exit(0), fatal);
+  else runIngest({ minutes: MINUTES }).then((r) => finish("Ingest", ingestVerdict(r, process.env)), fatal);
 }

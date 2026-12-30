@@ -44,8 +44,10 @@ async function runIngestResponse() {
   try {
     // Reliable path: ingest fresh releases from the free Apple RSS feeds
     // into Supabase. Needs only the Supabase service key.
-    const { runIngest } = await import("@/agent/ingest");
+    const [{ runIngest }, { ingestVerdict }] = await Promise.all([import("@/agent/ingest"), import("@/agent/verdict")]);
     const result = await runIngest();
+    const wrong = ingestVerdict(result, process.env);
+    if (wrong) console.error(`[agent] ${wrong}`);
 
     return NextResponse.json(
       {
@@ -57,9 +59,8 @@ async function runIngestResponse() {
         ...(result.skipped ? { skipped: result.reason } : {}),
         run_at: new Date().toISOString(),
       },
-      // The scheduler's log shows a status and nothing else: a night that found
-      // records and could save none of them isn't a good one.
-      { status: result.found > 0 && result.saved === 0 ? 502 : 200, headers: { "Cache-Control": "no-store" } }
+      // Whoever set it off sees a status and nothing else.
+      { status: wrong ? 502 : 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
     console.error("Ingest trigger error:", err);
@@ -69,8 +70,8 @@ async function runIngestResponse() {
   }
 }
 
-// Health check — doubles as the Vercel Cron entrypoint (crons issue GET with
-// `Authorization: Bearer $CRON_SECRET`).
+// Health check, and the way in for a cron that can only GET (Vercel's sends
+// `Authorization: Bearer $CRON_SECRET`). None is set up: the nightly job is GitHub's.
 export async function GET(req: NextRequest) {
   if (isAuthorized(req)) {
     return runIngestResponse();
