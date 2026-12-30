@@ -61,7 +61,7 @@ export const properTitle = ({ artist, title }: Named): string => {
   return m?.index && artistFit(artist, m[1]) >= 2 ? title.slice(0, m.index) : title;
 };
 
-function dayOf(asked: Named, among: readonly Dated[]): string | null {
+export function dayOf(asked: Named, among: readonly Dated[]): string | null {
   const r = { artist: asked.artist, title: properTitle(asked) };
   let best: Dated | null = null;
   let top = 0;
@@ -94,9 +94,12 @@ export interface Days {
   sure: boolean;
 }
 
+/** What Apple and MusicBrainz each have by somebody; null from whoever didn't answer. */
+export const bothBy = (artist: string) => Promise.all([apple(artist, "&attribute=artistTerm&limit=200").catch(() => null), groups(`artist:${quoted(artist)}`, 100).catch(() => null)]);
+
 /** The same for everything an artist has made, in two questions. */
 export async function daysBy(artist: string): Promise<Days> {
-  const [shop, book] = await Promise.all([apple(artist, "&attribute=artistTerm&limit=200").catch(() => null), groups(`artist:${quoted(artist)}`, 100).catch(() => null)]);
+  const [shop, book] = await bothBy(artist);
   return { day: (r) => dayOf(r, shop ?? []) ?? dayOf(r, book ?? []), sure: Boolean(shop && book) };
 }
 

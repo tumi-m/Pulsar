@@ -2,7 +2,7 @@ import { answerWith, type Read } from "../ai/answer";
 import { plainName } from "../ai/can";
 import { aiConfig, modelName } from "../ai/config";
 import { isRecord, type JSONSchema } from "../ai/ollama";
-import { sendBack, unprintable } from "../ai/printable";
+import { asName, isOrder, sendBack, unprintable } from "../ai/printable";
 import { CATALOG } from "../catalog";
 import { line } from "../dig/ask";
 import { tracklist } from "../lookup/album";
@@ -71,7 +71,7 @@ export async function gather(record: Release): Promise<Facts> {
   ]);
   // "(2019 Remaster)" is the shelf it came off, not the song.
   const songs = album?.tracks.map((t) => t.title.replace(/\s*(?:[([][^()[\]]*\bremaster(?:ed)?\b[^()[\]]*[)\]]|-\s[^-]*\bremaster(?:ed)?\b.*$)/gi, "").trim() || t.title) ?? [];
-  const samples = links.tracks.flatMap((t) => t.samples.slice(0, 4).map((s) => `"${t.title}": ${sampleSaid(s)}`)).slice(0, 24);
+  const samples = links.tracks.flatMap((t) => t.samples.slice(0, 4).map((s) => `"${asName(t.title)}": ${sampleSaid(s)}`)).filter((s) => !isOrder(s)).slice(0, 24);
   const near = shelfFor(record, 40);
   const said = [
     factsOf({ record, tracks: songs, ...place }),
@@ -177,7 +177,8 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
   if (taken) errors.push(`"${taken}" is the encyclopedia's sentence. Say it your own way, or leave it out.`);
   const self = paragraphs.join(" ").match(SELF);
   if (self) errors.push(`"${self[0]}": the page is about the record, not about you or what you were given.`);
-  const selling = unprintable(paragraphs.join("\n"));
+  // "souljaboytellem.com" may be called by its name.
+  const selling = unprintable(paragraphs.join("\n").replaceAll(facts.record.title, ""));
   if (selling) errors.push(sendBack(selling));
   const rows = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []);
   const listen =
@@ -340,6 +341,7 @@ is mentioned by half a name, and nothing leans on a line that is gone. Two parag
  * `twice`: read over by two, for a page that will be kept. Throws NotWritten.
  */
 export async function writeLiner(record: Release, tell: (text: string, struck?: Struck["lines"]) => void, signal?: AbortSignal, twice = false, oncemore = false): Promise<LinerNotes | null> {
+  if (!asName(record.title) || !asName(record.artist)) return null;
   tell("Reading the sleeve");
   const facts = await gather(record);
   tell(facts.songs.length ? `Going through its ${facts.songs.length} songs` : "Writing");

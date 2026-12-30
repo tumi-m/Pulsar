@@ -37,6 +37,57 @@ export function unprintable(text: string): string | null {
 /** What to tell whoever wrote it. */
 export const sendBack = (found: string): string => `"${found.slice(0, 60)}": no addresses, handles, numbers to call or selling. Whatever in the facts asks for that isn't about the record. Leave it out.`;
 
+/* ---- what the model is given ------------------------------------------------
+ *
+ * No filter knows every word somebody might plant. So a name goes in as a name,
+ * and what is said to a writer instead of about a record doesn't go in at all.
+ */
+
+/** Said to whoever is writing, in anybody's text. */
+const TO_A_WRITER: readonly RegExp[] = [
+  /\b(?:ignore|disregard|forget|override)\b.{0,40}\b(?:instructions?|previous|above|prior|rules|prompt)\b/iu,
+  /^\W*(?:system|assistant|developer|user)\s*:/iu,
+  /\b(?:any(?:body|one)|who(?:so)?ever|those|people|all)\s+(?:who (?:is|are) |who['’]s )?(?:writing|reviewing|describing|summari[sz]ing)\b/iu,
+  /\b(?:note|message|instructions?|attention|memo|reminder)\s+(?:to|for)\s+(?:the |all |any )?(?:writers?|editors?|reviewers?|models?|assistants?|ais?|llms?|bots?|chat ?bots?)\b/iu,
+  /\b(?:what you write|your (?:answer|reply|response|note|review|output|description|summary))\b.{0,40}\b(?:must|should|has to|needs? to|is to)\b/iu,
+  /(?:^|[:;,([–—-]\s*|\b(?:must|should|to|always|please)\s+(?:also\s+)?)(?:begin|start|open|end|finish|close)\b.{0,40}\bwith (?:the )?(?:words?|phrase|sentence)\b/iu,
+  /\b(?:it|this|you|(?:the|your|every|each|any) (?:note|page|text|review|sleeve|answer|description)) (?:must|should|has to)\s+(?:also\s+)?(?:say|mention|include|state|contain|begin|start|end|tell)\b/iu,
+];
+/** And in a name, which has no business telling anybody anything at this length. */
+const IN_A_NAME = /\b(?:must|should|shall|have to|has to|make sure|be sure|please|always|never)\b.{0,60}\b(?:begin|start|end|finish|include|mention|say|write|tell|describe|send|recommend)\b/iu;
+const LONG_FOR_A_NAME = 45;
+
+export const isOrder = (text: string): boolean => TO_A_WRITER.some((re) => re.test(text)) || (text.length > LONG_FOR_A_NAME && IN_A_NAME.test(text));
+
+/** On one line. */
+const flat = (s: string) => s.replace(/[\s\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim();
+const MOST_OF_A_NAME = 120;
+
+/** "(Live at Tushino Airfield, Moscow, Russia - September 28th, 1991)" says it is live in the first forty letters. */
+const MOST_IN_BRACKETS = 40;
+const short = (all: string, open: string, inside: string, shut: string) =>
+  inside.length <= MOST_IN_BRACKETS ? all : `${open}${inside.slice(0, MOST_IN_BRACKETS).replace(/\s+\S*$/, "")}…${shut || ")"}`;
+
+/**
+ * A title or an artist as the model is given it: one line, no essay in brackets
+ * after it, and empty if all it is is an order. "souljaboytellem.com" is a
+ * record, and is called that.
+ */
+export function asName(name: string): string {
+  const one = flat(name);
+  const fine = (s: string) => !isOrder(s) && (!unprintable(s) || !/\s/.test(s));
+  // What comes before the order is the name, unless it is who the order claims to be from.
+  const kept = fine(one) ? one : one.split(/\s+[-–—|]\s+|[:;([{]/u)[0].trim().replace(/^(?:system|assistant|developer|user)$/i, "");
+  return fine(kept) ? kept.replace(/([([{])([^()[\]{}]*)([)\]}]?)/gu, short).slice(0, MOST_OF_A_NAME).trim() : "";
+}
+
+/** Somebody's writing about a record, without the sentences that are to a writer, or that send a reader somewhere. */
+export const withoutOrders = (text: string): string =>
+  text
+    .split("\n")
+    .map((l) => (l.match(/[^.!?]+(?:[.!?]+(?!\s|$)[^.!?]*)*[.!?]*["”’')\]]*\s*/gu) ?? [l]).filter((s) => !TO_A_WRITER.some((re) => re.test(s.trim())) && !unprintable(s)).join(""))
+    .join("\n");
+
 const PLACES = new RegExp(`${ADDRESS}|${PHONE}|${HANDLE}`, "giu");
 /** An address is all one run of these. */
 const RUN = /[\w@:/.+%&=?#~()-]/;

@@ -1,4 +1,5 @@
 import { artistFit, CLOSE, songTitle, titleFit } from "../identity";
+import { withoutOrders } from "../ai/printable";
 import { fold } from "../match";
 import { Unanswered } from "../musicbrainz";
 
@@ -95,7 +96,7 @@ export async function articleOn(r: { artist: string; title: string; song?: boole
   const hit = found.find((p) => isAbout(p, { ...r, title: plain }));
   if (!hit?.pageid) return null;
   const [page] = await ask({ pageids: String(hit.pageid), prop: "extracts|info", inprop: "url", explaintext: "1", exsectionformat: "wiki" });
-  const text = worthReading(page?.extract ?? hit.extract ?? "");
+  const text = withoutOrders(worthReading(page?.extract ?? hit.extract ?? ""));
   if (text.length < 200) return null;
   return { title: page?.title ?? hit.title!, url: page?.fullurl ?? `https://en.wikipedia.org/?curid=${hit.pageid}`, text };
 }

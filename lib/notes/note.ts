@@ -2,7 +2,7 @@ import type { AiConfig } from "../ai/config";
 import { plainDates } from "../utils";
 import { answerWith, type Answered, type Read } from "../ai/answer";
 import { isRecord } from "../ai/ollama";
-import { sendBack, unprintable } from "../ai/printable";
+import { asName, sendBack, unprintable, withoutOrders } from "../ai/printable";
 import type { MoodTag, Release } from "../types";
 
 /**
@@ -102,17 +102,16 @@ export function readNote(args: unknown): Read<Note> {
   return { ok: true, value: { knows: knows!, note: plainDates(note), mood: knows === "neither" ? null : (MOODS.find((m) => m === args.mood) ?? null), sonics } };
 }
 
-/** A name is one line, and no essay: what it says can't pass for another of the facts. */
-const name = (s: string) => s.replace(/[\s\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim().slice(0, 200);
+const names = (all: readonly string[]) => all.map(asName).filter(Boolean);
 
 export function factsOf({ record, tracks, near, before, about }: NoteFacts): string {
-  const r = { ...record, artist: name(record.artist), title: name(record.title), genre: record.genre && name(record.genre), label: record.label && name(record.label) };
+  const r = { ...record, artist: asName(record.artist), title: asName(record.title), genre: record.genre && asName(record.genre), label: record.label && asName(record.label) };
   const kind = { album: "an album", ep: "an EP", single: "a single" }[r.type] ?? "a record";
   const out = [`${r.artist}, "${r.title}": ${kind}${r.genre ? `, ${r.genre}` : ""}${r.release_date && !r.release_date.startsWith("1900") ? `, out ${plainDates(r.release_date)}` : ""}${r.label ? `, on ${r.label}` : ""}.`];
-  if (tracks.length) out.push(`Its songs: ${tracks.slice(0, 40).map(name).join("; ")}.`);
-  if (near?.length) out.push(`People who play ${r.artist} also play: ${near.slice(0, 10).map(name).join(", ")}.`);
-  if (before?.length) out.push(`${r.artist} made before it: ${before.slice(0, 8).map((b) => `${name(b.title)} (${b.year})`).join(", ")}.`);
-  if (about) out.push(`The encyclopedia on it: ${about}`);
+  if (tracks.length) out.push(`Its songs: ${names(tracks.slice(0, 40)).join("; ")}.`);
+  if (near?.length) out.push(`People who play ${r.artist} also play: ${names(near.slice(0, 10)).join(", ")}.`);
+  if (before?.length) out.push(`${r.artist} made before it: ${before.slice(0, 8).map((b) => `${asName(b.title)} (${b.year})`).join(", ")}.`);
+  if (about) out.push(`The encyclopedia on it: ${withoutOrders(about)}`);
   return out.join("\n");
 }
 
@@ -167,6 +166,8 @@ export async function writeNote(facts: NoteFacts, o: AskOptions = {}): Promise<A
       requestTimeoutMs: 75_000,
       deadlineMs: 180_000,
     });
+  // Its name is an order, and nothing else: there is no record here to write about.
+  if (!asName(facts.record.title) || !asName(facts.record.artist)) return { ok: true, value: { knows: "neither", note: "", mood: null, sonics: [] } };
   let got = await ask(facts.cover ? [facts.cover] : []);
   // A model that can't see says so, and can still write.
   if (!got.ok && facts.cover && /HTTP 400/.test(got.why)) got = await ask([]);

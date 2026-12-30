@@ -18,6 +18,7 @@
  * every artist on the long lists for anything new.
  */
 
+import { asName } from "./ai/printable";
 import { stableId } from "./release-id";
 import type { Release, ReleaseType, MoodTag } from "./types";
 import { deezer, deezerCount } from "./deezer";
@@ -579,7 +580,8 @@ export async function getLiveFeed({ minutes = 0, dated = false }: { minutes?: nu
   });
 
   // Drop the internal bookkeeping fields before handing back clean Releases.
-  return all.filter((r) => !dated || !r._noDate).map(({ _dz, _noDate, ...r }) => {
+  // One whose very name is an order to whoever writes about it is nobody's record (lib/ai/printable).
+  return all.filter((r) => (!dated || !r._noDate) && asName(r.title) && asName(r.artist)).map(({ _dz, _noDate, ...r }) => {
     void _noDate;
     return _dz && !r.found ? { ...r, found: `deezer-${_dz}` } : r;
   });
