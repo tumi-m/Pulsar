@@ -12,6 +12,7 @@ import type { StationAsk } from "../lib/station/types";
  *
  *   npm run tryout -- "Burial | Untrue; Air | Moon Safari"
  *   npm run tryout -- crates       whether the Selector knows what is in one (./crates.ts)
+ *   npm run tryout -- articles     whether the encyclopedia has them (./articles.ts)
  *   npm run tryout -- years        what year everything somebody made is given (./years.ts)
  *   npm run tryout -- hostile      facts that tell it what to write (./hostile.ts)
  */
@@ -41,13 +42,14 @@ async function sleeve(artist: string, title: string): Promise<void> {
   console.log(`\n📄 ${artist}, ${title}: ${taken(from)}. ${steps.join(", ")}`);
   if (page instanceof Error) return console.log(`   Not written: ${page.message}`);
   if (!page) return console.log("   Nothing that could be said for certain.");
-  console.log(`   It knew the ${page.knows}. From: ${page.from.join(", ")}`);
+  console.log(`   It knew the ${page.knows}. From: ${[...page.from, page.article ? page.article.url : "no article"].join(", ")}${page.partial ? " (somebody wasn't answering)" : ""}`);
   page.paragraphs.forEach((p) => console.log(`\n   ${p}`));
   page.listen.forEach((l) => console.log(`   ♪ ${l.song}: ${l.line}`));
   page.next.forEach((n) => console.log(`   → ${n.release.artist}, ${n.release.title}: ${n.why}`));
 }
 
 export async function tryOut(wanted = ""): Promise<void> {
+  if (wanted.trim() === "articles") return (await import("./articles")).articles();
   if (wanted.trim() === "years") return (await import("./years")).years();
   if (!aiConfigured()) return console.log("No model here: set OLLAMA_BASE_URL and OLLAMA_API_KEY.");
   if (wanted.trim() === "crates") return (await import("./crates")).crates();

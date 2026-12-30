@@ -151,6 +151,18 @@ const wordsOf = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Nine words together are somebody's sentence. */
 const BORROWED = 9;
 
+const UNITS = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const TENS = "twenty thirty forty fifty sixty".split(" ");
+const SPAN = new RegExp(`\\b(?:(\\d{1,2})|(?:(${TENS.join("|")})[- ]?)?(${UNITS.join("|")})?)[- ]years?[- ](?:on|later|earlier|before|after|apart|older|younger)\\b`, "i");
+/** "Eleven years later", of two records that are fourteen apart. True when it says nothing of the kind, or nobody knows. */
+export function spanHolds(said: string, a: Pick<Release, "release_date">, b: Pick<Release, "release_date">): boolean {
+  const m = SPAN.exec(said);
+  const years = m ? (m[1] ? Number(m[1]) : (m[2] ? (TENS.indexOf(m[2].toLowerCase()) + 2) * 10 : 0) + (m[3] ? UNITS.indexOf(m[3].toLowerCase()) + 1 : 0)) : 0;
+  const [from, to] = [a, b].map((r) => (r.release_date.startsWith("1900") ? NaN : Number(r.release_date.slice(0, 4))));
+  // December to January is a year, and hardly one.
+  return !years || !Number.isFinite(to - from) || Math.abs(Math.abs(to - from) - years) <= 1;
+}
+
 /** The first run of words that are the article's own, or null. */
 export function borrowed(page: string, article: string): string | null {
   const theirs = ` ${wordsOf(article)} `;
@@ -194,7 +206,7 @@ export function readLiner(args: unknown, facts: Pick<Facts, "songs" | "near" | "
   const next = rows(args.next).flatMap((n) => {
     const release = facts.near[Number(n.number) - 1];
     const why = line(n.why, 110);
-    return release ? [{ release, why: unprintable(why) ? "" : why }] : [];
+    return release ? [{ release, why: unprintable(why) || !spanHolds(why, facts.record, release) ? "" : why }] : [];
   });
   if (errors.length) return { ok: false, errors };
   const once = <T>(list: T[], key: (x: T) => string) => list.filter((x, i) => list.findIndex((y) => key(y) === key(x)) === i);

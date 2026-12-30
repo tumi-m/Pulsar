@@ -47,6 +47,21 @@ describe("what a talked-round model hands over", () => {
     expect(page("It was made on a borrowed computer in the small hours.", PITCH, PITCH)).toMatchObject({ ok: true, value: { listen: [], next: [{ why: "" }] } });
   });
 
+  it("doesn't say two records are eleven years apart when they are fourteen", async () => {
+    const { spanHolds } = await import("@/lib/liner/write");
+    const [dummy, third] = [rec({ release_date: "1994-08-22" }), rec({ release_date: "2008-04-28" })];
+    expect(["Eleven years later, stranger still.", "Made 20 years before.", "Two years on."].map((s) => spanHolds(s, dummy, third))).toEqual([false, false, false]);
+    expect(["Fourteen years later.", "14 years on", "Thirteen years later, near enough.", "Ten years of silence in it.", "The same band."].map((s) => spanHolds(s, dummy, third))).toEqual([true, true, true, true, true]);
+    expect(spanHolds("Twenty-five years later", rec({ release_date: "1970-01-01" }), rec({ release_date: "1995-01-01" }))).toBe(true);
+    expect(spanHolds("Nine years later", dummy, rec({ release_date: "1900-01-01" }))).toBe(true);
+    // And nowhere in the book.
+    const book = (await import("@/lib/liner/book.json")).default as unknown as Record<string, { next: { id: string; why: string }[] }>;
+    const { CATALOG } = await import("@/lib/catalog");
+    const { recordKey } = await import("@/lib/identity");
+    const by = new Map(CATALOG.flatMap((r) => [[r.id, r], [recordKey(r.artist, r.title), r]] as const));
+    expect(Object.entries(book).flatMap(([k, p]) => p.next.filter((n) => !spanHolds(n.why, by.get(k)!, by.get(n.id)!)).map((n) => n.why))).toEqual([]);
+  });
+
   it("isn't said of a song on a station", async () => {
     const { readPicks } = await import("@/lib/station/pick");
     const got = readPicks({ songs: ["A", "B", "C", "D"].map((x, i) => ({ artist: `Artist ${x}`, song: `Song ${x}`, why: i ? "the same rain" : PITCH })) }, new Set());
