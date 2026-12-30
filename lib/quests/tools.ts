@@ -748,17 +748,20 @@ export function makeQuestTools(input: QuestToolsInput): QuestTool[] {
     parse: parseFind,
     run: async ({ records, search }) => {
       const [byName, byWords] = await Promise.all([
-        Promise.all((records ?? []).map((r) => namedOutside(r.artist, r.title, true).catch(() => null))),
+        Promise.all((records ?? []).map((r) => namedOutside(r.artist, r.title, true).catch(() => undefined))),
         search ? wordsOutside(search, 8).catch(() => null) : [],
       ]);
       const found = [...byName, ...(byWords ?? [])].filter((r): r is Release => Boolean(r?.artwork_url));
-      const missing = (records ?? []).filter((_, i) => !byName[i]).map((r) => `${r.artist} — ${r.title}`);
+      const named = (which: null | undefined) => (records ?? []).filter((_, i) => byName[i] === which).map((r) => `${r.artist} — ${r.title}`);
+      const missing = named(null);
+      const unasked = named(undefined);
       return {
         records: found.slice(0, LIST_CAP).map((r) => {
           evidence.addOutside(r);
           return compact(r);
         }),
         ...(missing.length ? { notFound: missing } : {}),
+        ...(unasked.length ? { couldNotLookUp: unasked } : {}),
         ...(byWords === null ? { note: "The search didn't answer; use records from the catalogue." } : {}),
       };
     },

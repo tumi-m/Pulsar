@@ -22,7 +22,7 @@
  */
 
 import { aiConfig, aiConfigured, insteadOf, modelName, retire, type AiConfig } from "./config";
-import { refusal, refusedBy, spent } from "./meter";
+import { answered, refusal, refusedBy, spent, unanswered } from "./meter";
 
 /** A JSON Schema object, passed to the model untouched. */
 export type JSONSchema = Record<string, unknown>;
@@ -164,6 +164,7 @@ async function postChat(
   if (no) return { ok: false, kind: "http", status: 402, detail: no };
   const ctl = new AbortController();
   let timedOut = false;
+  let silent = true;
   const timer = setTimeout(() => {
     timedOut = true;
     ctl.abort(new Error("request timeout"));
@@ -176,6 +177,8 @@ async function postChat(
       post(cfg, "/api/chat", payload, ctl.signal),
       ctl.signal
     );
+    silent = false;
+    answered();
     const text = await abortable(res.text(), ctl.signal);
     if (!res.ok) {
       // Ollama explains itself as {"error": "..."}; keep it short for logs.
@@ -203,7 +206,10 @@ async function postChat(
       return { ok: false, kind: "parse", detail: "response body was not JSON" };
     }
   } catch (err) {
-    if (timedOut) return { ok: false, kind: "timeout", detail: `timed out after ${timeoutMs}ms` };
+    if (timedOut) {
+      if (silent) unanswered();
+      return { ok: false, kind: "timeout", detail: `timed out after ${timeoutMs}ms` };
+    }
     if (signal?.aborted) return { ok: false, kind: "aborted", detail: "aborted" };
     // Node's fetch says only "fetch failed"; the reason (ECONNREFUSED,
     // ENOTFOUND, a TLS error) is on its cause, and is what a person needs.

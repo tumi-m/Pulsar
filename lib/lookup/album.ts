@@ -101,5 +101,5 @@ async function fromDeezer(artist: string, title: string): Promise<AlbumResult | 
   return tracks.length ? { tracks, releaseDate, goodFor: previewGoodFor(listed.map((t) => t.preview)) } : null;
 }
 
-/** Null when neither has the album. Throws Unanswered when neither would say. */
+/** Null when neither has the album. Throws Unanswered when that isn't certain. */
 export const tracklist = (artist: string, title: string): Promise<AlbumResult | null> => eitherOf(() => fromITunes(artist, title), () => fromDeezer(artist, title));

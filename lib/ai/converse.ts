@@ -16,7 +16,7 @@
  */
 
 import { aiConfig, aiConfigured, modelName, type AiConfig } from "./config";
-import { refusal, refusedBy, spent } from "./meter";
+import { answered, refusal, refusedBy, spent, unanswered } from "./meter";
 import {
   RETRYABLE,
   RETRY_DELAY_CAP_MS,
@@ -135,17 +135,27 @@ async function listen(cfg: AiConfig, payload: Naming, silenceMs: number, signal:
   if (signal.aborted) stop();
   else signal.addEventListener("abort", stop, { once: true });
   let quiet: ReturnType<typeof setTimeout> | undefined;
-  const heard = () => {
+  let silent = true;
+  const wait = () => {
     clearTimeout(quiet);
-    quiet = setTimeout(() => ctl.abort(new Error(`nothing for ${silenceMs}ms`)), silenceMs);
+    quiet = setTimeout(() => {
+      if (silent) unanswered();
+      ctl.abort(new Error(`nothing for ${silenceMs}ms`));
+    }, silenceMs);
   };
-  heard();
+  const heard = () => {
+    if (silent) answered();
+    silent = false;
+    wait();
+  };
+  wait();
   try {
     const res = await abortable(
       post(cfg, "/api/chat", payload, ctl.signal),
       ctl.signal
     );
     if (!res.ok || !res.body) {
+      heard();
       const detail = await abortable(res.text(), ctl.signal).catch(() => "");
       refusedBy(res.status, detail);
       return { ok: false, status: res.status, retryMs: retryAfterMs(res.headers.get("retry-after")), error: `HTTP ${res.status}: ${redact(detail, cfg).replace(/\s+/g, " ").slice(0, 200)}`, turn };

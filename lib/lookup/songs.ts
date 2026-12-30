@@ -1,6 +1,6 @@
 import { IMITATION } from "../identity";
 import { nameKey, normaliseTitle } from "../match";
-import { either } from "./either";
+import { answerOf, eitherOf } from "./either";
 
 /**
  * Songs by a few words, from the keyless catalogues: what the sample search
@@ -38,22 +38,16 @@ export function tidy(found: readonly (FoundSong & { album?: string })[], limit =
   return out;
 }
 
-async function json(url: string): Promise<Record<string, unknown>> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(6000), next: { revalidate: 86_400 } });
-  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
-  return res.json();
-}
+const json = async (url: string) => answerOf<Record<string, unknown>>(await fetch(url, { signal: AbortSignal.timeout(6000), next: { revalidate: 86_400 } }));
 
-/** Null when neither catalogue would answer, which is not the same as there being nothing. */
+/** Null when nothing was found and one of the catalogues wouldn't answer, which is not the same as there being nothing. */
 export async function findSongs(words: string): Promise<FoundSong[] | null> {
-  let answered = false;
   const ask = (url: string, read: (d: Record<string, unknown>) => (FoundSong & { album?: string })[]) => async () => {
     const songs = tidy(read(await json(url)));
-    answered = true;
     return songs.length ? songs : null;
   };
   const q = encodeURIComponent(words);
-  const found = await either(
+  return eitherOf(
     ask(`https://itunes.apple.com/search?term=${q}&entity=song&limit=40`, (d) =>
       ((d.results ?? []) as { artistName?: string; trackName?: string; collectionName?: string; releaseDate?: string; artworkUrl100?: string }[]).map((r) => ({
         artist: r.artistName ?? "",
@@ -71,6 +65,5 @@ export async function findSongs(words: string): Promise<FoundSong[] | null> {
         ...(r.album?.cover_medium ? { artwork: r.album.cover_medium } : {}),
       }))
     )
-  );
-  return found ?? (answered ? [] : null);
+  ).then((found) => found ?? [], () => null);
 }

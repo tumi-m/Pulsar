@@ -2,7 +2,7 @@ import { creditName, musicbrainz, quoted } from "../musicbrainz";
 import type { RelationRole, SampleRef } from "../sample-ref";
 import { knownSamples } from "../samples-known";
 import { CLOSE, titleFit } from "../identity";
-import { lookupKey, sameArtist, sameSong } from "../samples-match";
+import { lookupKey, sameArtist, sameRecord, sameSong, sameTaker } from "../samples-match";
 import { lookupTiming } from "../samples-media";
 
 /**
@@ -52,6 +52,9 @@ function addLinks(relations: readonly any[], song: { artist: string; title: stri
     const key = keyOf(role, artist, target.title);
     if (seen.has(key)) continue;
     seen.add(key);
+    const named = { artist: artist ?? "", title: target.title as string };
+    const same = role === "samples" || role === "covers" ? sameRecord : role === "sampledBy" ? sameTaker : null;
+    if (same && samples.some((s) => s.role === role && same({ artist: s.artist ?? "", title: s.title }, named))) continue;
     samples.push({
       role,
       title: target.title,

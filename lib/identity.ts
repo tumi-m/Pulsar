@@ -49,7 +49,7 @@ function words(s: string): string[] {
     .replace(/&|(?<=\s)\+(?=\s)/g, " and ")
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
-    .map((w) => (w === "part" || w === "parts" ? "pt" : w === "volume" ? "vol" : w));
+    .map((w) => (w === "part" || w === "parts" ? "pt" : w === "volume" ? "vol" : w === "jr" ? "junior" : w));
   return all.map((w, i) => (i && (all[i - 1] === "pt" || all[i - 1] === "vol") ? (AFTER_PART[w] ?? w) : i && i === all.length - 1 ? (ROMAN[w] ?? w) : w));
 }
 

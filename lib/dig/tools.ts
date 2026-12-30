@@ -206,13 +206,16 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void, deep = f
       },
       run: async ({ names, search }) => {
         const lost: string[] = [];
+        /** Nobody would say. Told apart, or it tells them there is no such record. */
+        const unasked: string[] = [];
         const found: string[] = [];
         await Promise.all(
           names.map(async ({ artist, title }) => {
             const has = numbers.of(artist, title);
             if (has !== undefined) return void found.push(`${has}|${artist}|${title}`);
-            const r = (await searchReleases(`${artist} ${title}`, 3).catch(() => []))[0] ?? (await namedOutside(artist, title, names.length <= 6));
-            if (r) found.push(row(numbers.add(r), r));
+            const r = (await searchReleases(`${artist} ${title}`, 3).catch(() => []))[0] ?? (await namedOutside(artist, title, names.length <= 6).catch(() => undefined));
+            if (r === undefined) unasked.push(`${title} by ${artist}`);
+            else if (r) found.push(row(numbers.add(r), r));
             else lost.push(`${title} by ${artist}`);
           })
         );
@@ -222,7 +225,7 @@ export function digTools(numbers: Numbers, tell: (e: DigEvent) => void, deep = f
           silent = others === null;
           for (const r of [...ours, ...(others ?? [])].slice(0, 20)) found.push(row(numbers.add(r), r));
         }
-        return { found: found.length, records: [...new Set(found)], ...(lost.length ? { not_found: lost } : {}), ...(silent ? { note: "The search outside the shop didn't answer, so this is only Pulsar's own archive." } : {}) };
+        return { found: found.length, records: [...new Set(found)], ...(lost.length ? { not_found: lost } : {}), ...(unasked.length ? { could_not_look_up: unasked } : {}), ...(silent ? { note: "The search outside the shop didn't answer, so this is only Pulsar's own archive." } : {}) };
       },
     }),
     tool({

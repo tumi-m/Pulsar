@@ -1,6 +1,7 @@
 import { namedRecord } from "../clips/feed";
 import { artistFit, EDITION, pick, SAME, titleFit, VERSION } from "../identity";
 import { nameKey } from "../match";
+import { Unanswered } from "../musicbrainz";
 import type { Release, ReleaseType } from "../types";
 import { asRelease, deezer } from "./artist";
 import { daysFor, firstOut } from "./dates";
@@ -51,19 +52,24 @@ const sureDay = async (r: { artist: string; title: string }) => {
   return date ?? (sure ? undefined : null);
 };
 
-/** One record or song by its name, or null when Deezer hasn't got it. */
+/** One record or song by its name, or null when Deezer hasn't got it. Throws when it wouldn't say. */
 export async function namedOutside(artist: string, title: string, detail: boolean): Promise<Release | null> {
   const q = encodeURIComponent(`${artist} ${title}`);
-  const albums = ((await deezer(`https://api.deezer.com/search/album?q=${q}&limit=25`)) as { data?: Album[] } | null)?.data ?? [];
+  const byAlbum = (await deezer(`https://api.deezer.com/search/album?q=${q}&limit=25`)) as { data?: Album[] } | null;
+  const albums = byAlbum?.data ?? [];
   const album = pick(albums, { artist, title }, albumName);
   // The day is looked for by the names it was asked for by.
   const asked = () => sureDay({ artist, title });
   // "Bohemian Rhapsody" is a song, and only somewhat the name of a soundtrack.
   const surely = album && titleFit(title, album.title!) >= EDITION ? await whole(album, detail, asked) : null;
   if (surely) return surely;
-  const tracks = ((await deezer(`https://api.deezer.com/search/track?q=${q}&limit=25`)) as { data?: Track[] } | null)?.data ?? [];
+  const bySong = (await deezer(`https://api.deezer.com/search/track?q=${q}&limit=25`)) as { data?: Track[] } | null;
+  const tracks = bySong?.data ?? [];
   const song = pick(tracks, { artist, title }, trackName);
-  if (!song?.title || !song.artist?.name) return album && whole(album, detail, asked);
+  if (!song?.title || !song.artist?.name) {
+    if (!album && (!byAlbum || !bySong)) throw new Unanswered("Deezer didn't answer");
+    return album && whole(album, detail, asked);
+  }
   const cover = song.album?.cover_xl ?? song.album?.cover_big;
   const named = namedRecord(song.artist.name, songTitle(song.title));
   return cover ? { ...named, artwork_url: cover } : named;

@@ -1,3 +1,5 @@
+import { Unanswered } from "../musicbrainz";
+
 /**
  * Two places to ask, the better one first.
  *
@@ -23,26 +25,20 @@ export async function either<T>(first: () => Promise<T | null>, second: () => Pr
   });
 }
 
-/** Nobody could be asked: not the same as there being nothing. */
-export class Unanswered extends Error {
-  constructor() {
-    super("nobody answered");
-  }
-}
-
 /**
  * `either`, for places that throw when they fail and give null when they looked
- * and have nothing. Null if one of them did look. Throws Unanswered if neither.
+ * and have nothing. Null when both of them looked. Throws Unanswered when one of
+ * them wouldn't say: it may be the one that has it, and "there is none" is kept.
  */
 export async function eitherOf<T>(first: () => Promise<T | null>, second: () => Promise<T | null>, patience?: number): Promise<T | null> {
-  let answered = false;
-  const heard = (ask: () => Promise<T | null>) => async () => {
-    const got = await ask();
-    answered = true;
-    return got;
-  };
+  let silent = false;
+  const heard = (ask: () => Promise<T | null>) => () =>
+    ask().catch(() => {
+      silent = true;
+      return null;
+    });
   const found = await either(heard(first), heard(second), patience);
-  if (!found && !answered) throw new Unanswered();
+  if (!found && silent) throw new Unanswered("nobody answered");
   return found;
 }
 

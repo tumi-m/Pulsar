@@ -65,9 +65,9 @@ export const shape = (db: string): string =>
 
 const b64 = (x: string | Buffer) => Buffer.from(x).toString("base64url");
 /** A key as Supabase signs them: anon, service_role, or somebody signed in. */
-export function key(role: "anon" | "service_role" | "authenticated", sub?: string): string {
+export function key(role: "anon" | "service_role" | "authenticated", sub?: string, hours = 1): string {
   const head = b64(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const body = b64(JSON.stringify({ role, ...(sub ? { sub } : {}), exp: Math.floor(Date.now() / 1000) + 3600 }));
+  const body = b64(JSON.stringify({ role, ...(sub ? { sub } : {}), exp: Math.floor(Date.now() / 1000) + 3600 * hours }));
   return `${head}.${body}.${createHmac("sha256", SECRET).update(`${head}.${body}`).digest("base64url")}`;
 }
 

@@ -34,6 +34,9 @@ export interface Meter {
 const today = (now: number) => new Date(now).toISOString().slice(0, 10);
 let meter: Meter = { day: "", requests: 0, read: 0, written: 0 };
 let restUntil = 0;
+let quietUntil = 0;
+/** Requests in a row that nothing at all came back from. */
+let unheard = 0;
 
 const roll = (now: number) => {
   const day = today(now);
@@ -59,9 +62,31 @@ export function refusal(now = Date.now()): string | null {
   // Alongside, so nobody waits for it: the few requests sent meanwhile are what the reserve is for.
   void planLeft(ASK_EVERY_MS).then((left) => planSays(left));
   if (now < restUntil) return "the model's allowance has run out for now";
+  if (now < quietUntil) return "the model isn't answering";
+  if (unheard >= GONE_AFTER) quietUntil = now + GONE_MS;
   if (meter.requests >= daily()) return "today's allowance of model requests is used up";
   meter.requests++;
   return null;
+}
+
+/** So many in a row, and it is taken to have gone, for so long. */
+const GONE_AFTER = 3;
+const GONE_MS = 60_000;
+
+/**
+ * It took a question and never said a word. One is bad luck. After three in a
+ * row the next visitor isn't made to wait as long to find out the same: they get
+ * what there is without a model at once, and one request a minute goes to see.
+ * A nightly job has nobody waiting, and would rather try.
+ */
+export function unanswered(now = Date.now()): void {
+  if (!process.env.NEXT_RUNTIME || ++unheard < GONE_AFTER) return;
+  if (unheard === GONE_AFTER) console.error("[model] three questions in a row, and not a word: it is left alone for a minute at a time");
+  quietUntil = now + GONE_MS;
+}
+/** Anything at all came back, a refusal included. */
+export function answered(): void {
+  unheard = quietUntil = 0;
 }
 
 /** An answer's own count of what it cost: the last line of a stream, or the whole body. */
@@ -82,5 +107,5 @@ export const soFar = (): Readonly<Meter> => ({ ...meter });
 /** Tests only. */
 export function _resetMeter(): void {
   meter = { day: "", requests: 0, read: 0, written: 0 };
-  restUntil = 0;
+  restUntil = quietUntil = unheard = 0;
 }

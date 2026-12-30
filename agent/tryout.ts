@@ -17,7 +17,7 @@ const SLEEVES = ["Miles Davis | Kind of Blue", "Burial | Untrue", "Black Coffee 
 const taken = (from: number) => `${((Date.now() - from) / 1000).toFixed(1)} s`;
 
 async function station(artist: string, title: string): Promise<void> {
-  const record = await theRecord(artist, title);
+  const record = await theRecord(artist, title).catch(() => null);
   const ask: StationAsk = { seed: { artist, title, year: record?.release_date.slice(0, 4), genre: record?.genre ?? undefined }, played: [], coming: [], now: "Tuesday, 11:40 pm" };
   for (const round of [1, 2]) {
     const from = Date.now();

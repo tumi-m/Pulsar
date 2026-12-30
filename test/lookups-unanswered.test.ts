@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as album } from "@/app/api/album/route";
+import { GET as albums } from "@/app/api/albums/route";
 import { GET as preview } from "@/app/api/preview/route";
 import { GET as sampleCover } from "@/app/api/sample-cover/route";
+import { GET as songs } from "@/app/api/songs/route";
 
 /** "Nobody has it" and "nobody answered" are different sentences on the page, so they are different answers here. */
 const ask = (get: (r: NextRequest) => Promise<Response>, path: string) => get(new NextRequest(`https://pulsar.example/api/${path}?artist=Beach%20House&title=Bloom`));
@@ -20,15 +22,14 @@ describe.each([
   ["a track list", album, "album"],
   ["a song to play", preview, "preview"],
 ] as const)("%s", (_, get, path) => {
-  it("isn't there when somebody looked and found none", async () => {
-    for (const [a, b] of [[nothing, nothing], [down, nothing], [nothing, gone]] as const) {
-      world(a, b);
-      expect((await ask(get, path)).status).toBe(404);
-    }
+  it("isn't there when everybody looked and found none", async () => {
+    world(nothing, nothing);
+    expect((await ask(get, path)).status).toBe(404);
   });
 
-  it("couldn't be looked up when neither would say, and that isn't kept", async () => {
-    for (const [a, b] of [[down, down], [gone, gone], [down, busy], [gone, busy]] as const) {
+  it("couldn't be looked up when one of them wouldn't say, and that isn't kept", async () => {
+    // The one that is down may be the one that has it.
+    for (const [a, b] of [[down, down], [gone, gone], [down, busy], [gone, busy], [down, nothing], [nothing, gone], [nothing, busy]] as const) {
       world(a, b);
       const res = await ask(get, path);
       expect(res.status).toBe(502);
@@ -76,5 +77,40 @@ describe("a sampled song's sleeve", () => {
       expect(res.status).toBe(status);
       if (status === 502) expect(res.headers.get("cache-control")).toBe("no-store");
     }
+  });
+});
+
+describe.each([
+  ["records", albums, "albums", "releases"],
+  ["songs", songs, "songs", "songs"],
+] as const)("a search for %s", (_, get, path, list) => {
+  const look = async () => {
+    const res = await get(new NextRequest(`https://pulsar.example/api/${path}?q=bloom`));
+    return { status: res.status, kept: /max-age=\d/.test(res.headers.get("cache-control") ?? ""), found: ((await res.json()) as Record<string, unknown[]>)[list].length };
+  };
+
+  it("finds nothing, and that is kept, only when everybody has looked", async () => {
+    world(nothing, nothing);
+    expect(await look()).toEqual({ status: 200, kept: true, found: 0 });
+    // Deezer says it is over its limit with a 200: that was an empty list, kept for a day.
+    for (const [a, b] of [[down, nothing], [nothing, busy], [gone, busy], [nothing, down]] as const) {
+      world(a, b);
+      expect(await look()).toEqual({ status: 502, kept: false, found: 0 });
+    }
+  });
+
+  it("doesn't ask one that hung a second time", async () => {
+    vi.useFakeTimers();
+    let apple = 0;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!String(url).includes("itunes")) return Promise.resolve(nothing());
+      apple++;
+      return new Promise((_ok, no) => setTimeout(() => no(init?.signal?.reason ?? new Error("late")), 6_000));
+    });
+    const going = look();
+    await vi.advanceTimersByTimeAsync(6_100);
+    expect((await going).status).toBe(502);
+    expect(apple).toBe(1);
+    vi.useRealTimers();
   });
 });

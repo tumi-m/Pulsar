@@ -34,7 +34,7 @@ export async function theRecord(artist: string, title: string): Promise<Release 
   const shop = CATALOG.find(is);
   if (shop) return shop;
   const archive = (await searchReleases(`${artist} ${title}`, 20).catch(() => [])).find(is);
-  return archive ?? (await namedOutside(artist, title, true).catch(() => null));
+  return archive ?? namedOutside(artist, title, true);
 }
 
 interface Facts {
