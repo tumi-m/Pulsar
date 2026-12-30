@@ -50,7 +50,8 @@ async function ask(content = "Songs built on old gospel records", more = {}) {
   const res = await post("/api/dig", { messages: [{ role: "user", content }], ...more }, 118_000);
   const events = await lines(res);
   const end = events.findLast((e) => e.t === "end") ?? { how: `HTTP ${res.status}, and no end to it` };
-  const text = events.filter((e) => e.t === "text").map((e) => e.d).join("");
+  // What was said on the way to a look-up is taken off the screen again (lib/dig/talk.ts).
+  const text = events.slice(events.findLastIndex((e) => e.t === "aside") + 1).filter((e) => e.t === "text").map((e) => e.d).join("");
   const records = events.filter((e) => e.t === "records").flatMap((e) => e.records ?? []);
   console.log(`${can.name ?? can.on}: ${end.how}, by ${end.model ?? "nobody"}, ${end.lookups ?? 0} look-ups, ${end.ms ?? "?"} ms, ${records.length} records`);
   console.log(`  ${events.filter((e) => e.t === "step" && e.state === "on").map((e) => `${e.text} (${(e.at / 1000).toFixed(1)} s)`).join(", ") || "looked nothing up"}; first word at ${((events.find((e) => e.t === "text")?.at ?? NaN) / 1000).toFixed(1)} s`);

@@ -147,6 +147,21 @@ describe("somebody credited by another name", () => {
     expect((await daysBy("Fela Kuti")).day({ artist: "Fela Kuti", title: "Expensive Shit" })).toBe("1975-01-01");
     expect(asked.filter((q) => q.includes("artistname:"))).toHaveLength(2);
   });
+  it.each([
+    ["At Town Hall", "Nina Simone at Town Hall", "1959"],
+    ["Nina at the Village Gate", "Nina Simone at The Village Gate", "1962"],
+    ["Nina with Strings", "Nina Simone With Strings", "1966"],
+    ["Nina Simone at Newport", "At Newport", "1960"],
+  ])("and %s is %s", async (title, written, year) => {
+    catalogues("Nina Simone", [], [["At Newport, at The Village Gate, and Elsewhere…", "1998", "Album"], [written, year, "Album"]]);
+    expect((await firstOut({ artist: "Nina Simone", title })).date).toBe(`${year}-01-01`);
+    expect((await daysBy("Nina Simone")).day({ artist: "Nina Simone", title })).toBe(`${year}-01-01`);
+  });
+  it("but a record named after them is that record", async () => {
+    catalogues("Led Zeppelin", [], [["Led Zeppelin II", "1969-10-22", "Album"], ["Led Zeppelin", "1969-01-12", "Album"]]);
+    const by = await daysBy("Led Zeppelin");
+    expect(["Led Zeppelin", "Led Zeppelin II", "Led Zeppelin III"].map((title) => by.day({ artist: "Led Zeppelin", title }))).toEqual(["1969-01-12", "1969-10-22", null]);
+  });
   it("and somebody else isn't", async () => {
     catalogues("Fela Kuti", [], [["Expensive Shit", "1975", "Album", "Seun Kuti", "Seun Kuti"]]);
     expect((await firstOut({ artist: "Fela Kuti", title: "Expensive Shit" })).date).toBeNull();
@@ -188,6 +203,29 @@ describe("a question that takes longer than anybody waits", () => {
     expect((await bothBy("Fela Kuti", Date.now() + 40))[1]).toBeNull();
     await new Promise((r) => setTimeout(r, 200));
     expect(asked).toBe(1);
+  });
+});
+
+describe("the day of the edition on sale", () => {
+  it("is nobody's word for a record that says it is an edition", async () => {
+    catalogues("Nina Simone", [], []);
+    for (const title of ["Emergency Ward (Expanded Edition)", "African Mailman (Remastered 2021)", "Baltimore - Deluxe"]) expect(await firstOut({ artist: "Nina Simone", title }), title).toEqual({ date: null, sure: false });
+    for (const title of ["Little Girl Blue Remixed", "The Expanding Universe"]) expect(await firstOut({ artist: "Nina Simone", title }), title).toEqual({ date: null, sure: true });
+  });
+  it("nor on the page of whoever made it", async () => {
+    const deezer = [["Emergency Ward (Expanded Edition)", "2012-04-24"], ["Little Girl Blue Remixed", "2016-05-13"]].map(([title, release_date], id) => ({ id, title, release_date, record_type: "album", cover_xl: cover("a") }));
+    _resetMusicbrainz();
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = String(input);
+      if (url.includes("/search/artist")) return Response.json({ data: [{ id: 1, name: "Nina Simone", nb_fan: 9 }] });
+      if (url.includes("/albums")) return Response.json({ data: deezer });
+      return Response.json({ results: [], count: 0, "release-groups": [] });
+    });
+    const { discography } = await import("@/lib/lookup/artist");
+    const made = await discography("Nina Simone");
+    expect(made!.releases.map((r) => r.release_date)).toEqual(["2016-05-13", "1900-01-01"]);
+    // Nobody who could be asked knows: that is as good an answer as there will be today.
+    expect(made!.sure).toBe(true);
   });
 });
 

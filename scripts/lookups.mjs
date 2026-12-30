@@ -73,10 +73,10 @@ const YEARS = {
   Burial: { "Kindred EP": 2012, Truant: 2012, "Rival Dealer": 2013, Untrue: 2007 },
   "Fela Kuti": { "Expensive Shit": 1975, Gentleman: 1973, "Yellow Fever": 1976, Zombie: 1977 },
   Radiohead: { "Pablo Honey": 1993, "Hail To the Thief": 2003, "Kid A": 2000 },
-  "Nina Simone": { "Little Girl Blue": 1959, "Pastel Blues": 1965 },
+  "Nina Simone": { "Little Girl Blue": 1959, "At Town Hall": 1959, "Nina at the Village Gate": 1962, "Nina with Strings": 1966 },
   "Black Coffee": { "Pieces Of Me": 2015 },
 };
-const letters = (s) => s.toLowerCase().replace(/\([^)]*\)|[^a-z0-9]/g, "");
+const letters = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 let wrong = 0;
 await Promise.all(
   Object.entries(YEARS).map(async ([name, known], i) => {
@@ -90,6 +90,7 @@ await Promise.all(
       // It says how long to keep it: a day when everybody was heard.
       whole = /max-age=86400/.test(res.headers.get("cache-control") ?? "");
     }
+    // By its very name: "Hail to the Thief (Live Recordings 2003-2009)" is another record, and from 2025.
     const year = (title) => releases.find((r) => letters(r.title) === letters(title))?.release_date?.slice(0, 4);
     const said = Object.entries(known).map(([title, is]) => {
       const y = year(title);

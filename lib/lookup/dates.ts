@@ -93,6 +93,20 @@ export function withoutEp(title: string): string | null {
   return bare === title.trim() || /^(?:the|an?|my|our|your|this|first|debut|live|demo|remix(?:es)?)$/i.test(bare) ? null : bare;
 }
 
+/**
+ * "Nina Simone at Town Hall" and "Nina at the Village Gate", without her: there
+ * is no other town hall she made a record at. All of a title that is only a name.
+ */
+function withoutThem({ artist, title }: Named): string {
+  const rest = (name: string) => (name && title.toLowerCase().startsWith(`${name.toLowerCase()} `) ? title.slice(name.length).trim() : null);
+  const first = /^(\S{3,})\s/.exec(artist)?.[1] ?? "";
+  const after = rest(first);
+  return rest(artist) ?? (after && /^(?:at|with|in|sings|plays|live)\b/i.test(after) ? after : title);
+}
+
+/** It says itself that it is an edition, so the day it was put on sale is not the record's. */
+export const isEdition = (title: string): boolean => /[([\-–—][^([\-–—]*\b(?:edition|expanded|deluxe|re-?master(?:ed)?|reissued?|anniversary)\b/i.test(title);
+
 function find(asked: Named, among: readonly Dated[]): Dated | null {
   const whole = properTitle(asked);
   const bare = withoutEp(whole);
@@ -106,14 +120,18 @@ function find(asked: Named, among: readonly Dated[]): Dated | null {
     if (bare && !its && d.kind !== "EP" && d.kind !== "Single") continue;
     // Either side of a single is known by itself: "Truant / Rough Sleeper". Two albums on one CD aren't.
     const side = d.exact && (d.kind === "Single" || d.kind === "EP") ? proper.split(/\s+\/\s+/).find((s, _, all) => all.length > 1 && titleFit(r.title, s) >= EDITION) : undefined;
-    const title = side ?? (its || proper);
+    let title = side ?? (its || proper);
+    let want = r;
     // A live album has a day of its own.
-    if (titleFit(r.title, title) < EDITION) continue;
-    const theirs = Math.max(fit(r, { artist: d.artist, title }), d.by ? fit(r, { artist: d.by, title }) : 0);
+    if (titleFit(want.title, title) < EDITION) {
+      [want, title] = [{ artist: r.artist, title: withoutThem(r) }, withoutThem({ artist: r.artist, title })];
+      if (titleFit(want.title, title) < EDITION) continue;
+    }
+    const theirs = Math.max(fit(want, { artist: d.artist, title }), d.by ? fit(want, { artist: d.by, title }) : 0);
     // However big an album it is, it isn't theirs.
     if (!theirs) continue;
     // One that is called just that comes first, and one with more to it after.
-    const f = theirs - (proper === d.title && !side ? 0 : 0.02) + d.weight / 1e6;
+    const f = theirs - (proper === d.title && !side && want === r ? 0 : 0.02) + d.weight / 1e6;
     if (f > top) [best, top] = [d, f];
   }
   return best;
@@ -130,7 +148,7 @@ function settle(shop: Dated | null, book: Dated | null): string | null {
 }
 export const dayOf = (asked: Named, shop: readonly Dated[], book: readonly Dated[]): string | null => settle(find(asked, shop), find(asked, book));
 
-/** The day `r` first came out, or null. `sure` when everybody who might know was heard. */
+/** The day `r` first came out, or null. `sure` when everybody who might know was heard, and the edition's own day may do instead. */
 export async function firstOut(r: Named): Promise<{ date: string | null; sure: boolean }> {
   const until = Date.now() + PATIENCE_MS;
   // Looked for without "(2012 Remaster)", which the first one didn't have.
@@ -139,7 +157,7 @@ export async function firstOut(r: Named): Promise<{ date: string | null; sure: b
   const shop = sold && find(r, sold);
   if (shop && shop.date < OPENED) return { date: shop.date, sure: true };
   const written = await groups(`releasegroup:${quoted(withoutEp(title) ?? title)} AND ${madeBy(r.artist)}`, 15, shop ? Math.min(until, Date.now() + SECOND_MS) : until).catch(() => null);
-  return { date: settle(shop, written && find(r, written.list)), sure: Boolean(shop || (sold && written)) };
+  return { date: settle(shop, written && find(r, written.list)), sure: Boolean(shop || (sold && written && !isEdition(r.title))) };
 }
 
 export interface Days {

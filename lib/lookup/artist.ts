@@ -4,7 +4,7 @@ import { sameArtist } from "../samples-match";
 import { stableId, type Found } from "../release-id";
 import type { Release, ReleaseType } from "../types";
 import { boomplaySearchUrl } from "../utils";
-import { daysBy } from "./dates";
+import { daysBy, isEdition } from "./dates";
 
 /**
  * An artist's records, and who is near them, from Deezer's keyless API.
@@ -136,7 +136,7 @@ export async function discography(name: string, withNear = false): Promise<Disco
     const first = days.day({ artist: by, title });
     if (!first && !days.sure) sure = false;
     // Deezer has the day of its edition: a single's is as good as any, and an album's only when nobody else has the album.
-    const date = first ?? (days.sure && (days.whole || type === "single") ? a.release_date : null);
+    const date = first ?? (days.sure && !isEdition(title) && (days.whole || type === "single") ? a.release_date : null);
     named.set(key, asRelease({ artist: by, title, type, cover: art, date, ...(a.id ? { found: `deezer-${a.id}` } : {}) }));
   }
   // newest first

@@ -220,6 +220,11 @@ only turn it off for them.
 - **People are looked for by their own name as well as the sleeve's.** *Expensive
   Shit* is by Fela Ransome Kuti there, and wasn't found, so it got the day of the
   edition on sale: 2013, for a record from 1975.
+- **Their name at the front of a title says nothing.** *At Town Hall* on sale is
+  *Nina Simone at Town Hall* in the book, and was from 2005 for want of it. It is
+  left out only when dates are looked up: a page and a printed sleeve still go by
+  the whole title. And a record that calls itself an expanded edition or a
+  remaster never takes its own day on sale for the record's.
 - **Kept out:** guessing a YouTube id, a date from the edition on sale, and a
   model's word for anything that can be looked up.
 
