@@ -7,7 +7,7 @@ import { toggleFavorite } from "@/lib/collection";
 import { useTrackState } from "@/lib/playerStore";
 import { useCollectionState } from "@/lib/useCollectionState";
 import { usePlate } from "@/lib/usePlate";
-import { formatDate } from "@/lib/utils";
+import { releaseDate } from "@/lib/utils";
 import type { Release } from "@/lib/types";
 import { Artwork } from "./Artwork";
 import { CrateIcon } from "./CrateIcon";
@@ -84,7 +84,7 @@ export function ReleasePlate({ release }: { release: Release }) {
         <div className="min-w-0 flex-1 text-center md:text-left">
           <p className="text-[14px] text-cream/80 md:text-[15px]">
             {kind}
-            {!release.release_date.startsWith("1900") && `, ${formatDate(release.release_date.slice(0, 10))}`}
+            {releaseDate(release.release_date) && `, ${releaseDate(release.release_date)}`}
           </p>
           <h1 className="hero-title mt-3" data-long={release.title.length > 14 || undefined}>
             {release.title}

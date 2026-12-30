@@ -43,6 +43,26 @@ for (const { name, viewport } of SIZES) {
       await expect(plate.getByRole("button", { name: "Remove from favorites" })).toBeVisible();
     });
 
+    test("years that were slow to come turn up by themselves", async ({ page }) => {
+      let asked = 0;
+      const rec = (id: string, title: string, release_date: string) => ({ id, artist: "Phoebe Bridgers", title, type: "album", artwork_url: null, release_date, genre: null, tags: [], mood: null });
+      await page.route("**/api/artist?*", (r) => {
+        const known = asked++ > 0;
+        return r.fulfill({ json: { releases: [rec("s1", "Stranger in the Alps", known ? "2017-09-22" : "1900-01-01")], ...(known ? {} : { more: true }) } });
+      });
+      await page.clock.install();
+      await page.goto("/");
+      await page.waitForLoadState("networkidle");
+      await page.locator(".release-grid [data-release-id] button, .release-grid [data-release-id] a").first().click();
+      await page.getByTitle(/^See .+ discography$/).click();
+      const records = page.getByRole("region", { name: /^Discography/ });
+      await expect(records).toContainText("Stranger in the Alps");
+      await expect(records).not.toContainText("1900");
+      await page.clock.runFor(9_000);
+      await expect(records).toContainText("2017");
+      expect(asked).toBe(2);
+    });
+
     for (const [row, inSheet] of [
       ["Full album", /add to a crate/i],
       [/discography$/, /discography|back/i],

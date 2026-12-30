@@ -10,7 +10,8 @@ import type { Clip } from "@/lib/clips/feed";
 import { useSong, type Heard } from "@/lib/heard";
 import { lower } from "@/lib/lower";
 import { lineAt, linesOf, openingOf } from "@/lib/clips/lines";
-import { toggleFavorite, togglePlaylist } from "@/lib/collection";
+import { cratesWith, getCrates, removeFromPlaylist, toggleFavorite, togglePlaylist } from "@/lib/collection";
+import { request } from "@/lib/events";
 import { formatTimecode } from "@/lib/samples-media";
 import { playSfx } from "@/lib/sfx";
 import { releaseHref } from "@/lib/release-id";
@@ -41,6 +42,14 @@ interface Props {
   onShare(): void;
   onTell(): void;
   onScrub(dx: number): void;
+}
+
+/** In the crate they are filling, or out of whichever it is in: with a way back, since that may be one they made long ago. */
+function keep(r: Release) {
+  const from = cratesWith(r.id);
+  if (!from.length) return void togglePlaylist(r);
+  const name = from.length > 1 ? `${from.length} crates` : getCrates().find((c) => c.id === from[0])?.name;
+  request("pulsar-toast", { text: `${r.title} is out of ${name}.`, undo: removeFromPlaylist(r.id) });
 }
 
 const yearOf = (r: Release) => (r.release_date.startsWith("1900") ? null : r.release_date.slice(0, 4));
@@ -145,7 +154,7 @@ export function ClipView(props: Props) {
             aria-pressed={inList}
             aria-label="In my crate"
             onClick={() => {
-              togglePlaylist(clip.release);
+              keep(clip.release);
               playSfx("drop");
             }}
           >
@@ -281,14 +290,16 @@ function Captions({
   onReading,
 }: Props & { lines: string[]; full?: string | null; reading: boolean; onReading(on: boolean): void }) {
   const { progress, elapsed } = useTransport();
-  const { hasAudio, loading } = usePlayerState();
+  const { hasAudio, loading, service } = usePlayerState();
+  // A service plays it from the moment that was taken, minutes in; a preview starts at nought.
+  const turn = elapsed - (service && clip.kind === "flip" ? clip.at?.[1] ?? 0 : 0);
   const silent = useSilence(active && mine && !hasAudio && !loading);
   const flip = clip.kind === "flip";
-  const at = !mine ? 0 : silent !== null ? silent : flip && half === 0 ? Math.min(1, elapsed / FLIP_AFTER_S) : progress;
+  const at = !mine ? 0 : silent !== null ? silent : flip && half === 0 ? Math.max(0, Math.min(1, turn / FLIP_AFTER_S)) : progress;
   const { index } = lineAt(lines, at);
 
   // The record has had its turn: bring the song in.
-  const over = flip && half === 0 && mine && active && (silent !== null ? silent > 0.5 : elapsed >= FLIP_AFTER_S);
+  const over = flip && half === 0 && mine && active && (silent !== null ? silent > 0.5 : turn >= FLIP_AFTER_S);
   const start = useRef(onStart);
   useEffect(() => {
     start.current = onStart;

@@ -6,11 +6,12 @@ import type { Release } from "@/lib/types";
 import {
   createCrate,
   deleteCrate,
+  openCrate,
   removeFavorite,
   removeFromCrate,
   renameCrate,
   toggleFavorite,
-  togglePlaylist,
+  toggleInCrate,
   type Crate,
 } from "@/lib/collection";
 import { request } from "@/lib/events";
@@ -126,7 +127,7 @@ function CrateRow({
 }
 
 /** Nothing here yet: say how it fills, and offer a few records to start with. */
-function EmptyCrate({ tab, suggestions }: { tab: CrateTab; suggestions: readonly Release[] }) {
+function EmptyCrate({ tab, crateId, suggestions }: { tab: CrateTab; crateId?: string; suggestions: readonly Release[] }) {
   const favorites = tab === "favorites";
   return (
     <div className="px-5 pb-8 pt-6">
@@ -153,7 +154,7 @@ function EmptyCrate({ tab, suggestions }: { tab: CrateTab; suggestions: readonly
                 </span>
                 <button
                   type="button"
-                  onClick={() => (favorites ? toggleFavorite(r) : togglePlaylist(r))}
+                  onClick={() => (favorites ? toggleFavorite(r) : toggleInCrate(crateId ?? openCrate().id, r))}
                   aria-label={favorites ? `Favorite ${r.title}` : `Add ${r.title} to the crate`}
                   className="deck-key press-key flex h-10 flex-shrink-0 items-center gap-1.5 px-3.5 text-[13px] font-medium"
                 >
@@ -310,7 +311,7 @@ export function CratePanel(props: CratePanelProps) {
                       </p>
                     </div>
                     {!arrange && (n > 0 || shown === "playlist") && (
-                      <CrateMenu label={`More for ${here}`} BackStep={sheet.BackStep} focus={arranged}>
+                      <CrateMenu label={`More for ${here}`} BackStep={sheet.BackStep} focus={arranged} onShut={() => setConfirming(false)}>
                         {(close) => (
                           <>
                             {shown === "playlist" && crate && n > 1 && (
@@ -489,7 +490,7 @@ export function CratePanel(props: CratePanelProps) {
               {arrange ? (
                 <Arrange key={crate.id} crateId={crate.id} items={items} queue={queue} />
               ) : n === 0 ? (
-                <EmptyCrate tab={shown} suggestions={suggestions} />
+                <EmptyCrate tab={shown} crateId={crate?.id} suggestions={suggestions} />
               ) : (
                 <ul className="space-y-0.5 px-3.5 pb-6">
                   {items.map((r, i) => (

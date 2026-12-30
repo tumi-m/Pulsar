@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { shareRecord } from "@/lib/share";
 import type { Release } from "@/lib/types";
-import { formatDate } from "@/lib/utils";
+import { releaseDate } from "@/lib/utils";
 import { swap, useReducedMotion, type SwapDir } from "@/lib/motion";
 import { useSong } from "@/lib/heard";
 import { useTrackState } from "@/lib/playerStore";
@@ -42,6 +42,9 @@ import { StationKey } from "./player/StationKey";
 import { VisualCanvas, VISUAL_MODES, type VisualMode } from "./VisualCanvas";
 import type { SampleRef, SampleSubject } from "./SamplePage";
 import type { LyricsSubject } from "./LyricsPanel";
+
+/** When to look again for years that weren't known in time. */
+const YEARS_AFTER_MS = [8_000, 15_000];
 
 /** Shown in the lyrics view for the moment its chunk is still on the way. */
 function ViewPending({ label }: { label: string }) {
@@ -470,6 +473,8 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   // Artist discography (crate-style grid), fetched on demand.
   const [discog, setDiscog] = useState<Release[] | null>(null);
   const [discogLoading, setDiscogLoading] = useState(false);
+  /** Some came without a year, because whoever knows it was slow. It is still being asked, so look again for a bit. */
+  const [yearsDue, setYearsDue] = useState<{ forId: string; tries: number } | null>(null);
   // WhoSampled-style sample breakdown overlay.
   const [sampleSubject, setSampleSubject] = useState<SampleSubject | null>(null);
   const [sampleList, setSampleList] = useState<SampleRef[]>([]);
@@ -486,6 +491,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
     setSeen(release);
     setShowVisual(false);
     setDiscog(null);
+    setYearsDue(null);
     setSampleSubject(null);
     setTracks(null);
     setTracksLost(false);
@@ -580,6 +586,22 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
   const openLyrics = useCallback((subject: LyricsSubject) => navPush({ kind: "lyrics", subject }), [navPush]);
 
   const [discogLost, setDiscogLost] = useState(false);
+  useEffect(() => {
+    if (!yearsDue || yearsDue.forId !== release.id || yearsDue.tries >= YEARS_AFTER_MS.length) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const data = await fetch(`/api/artist?name=${encodeURIComponent(release.artist)}`, { signal: within(WAIT.lookup), cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (!live) return;
+      if (data && !data.more && data.releases?.length) return setDiscog(data.releases);
+      setYearsDue({ ...yearsDue, tries: yearsDue.tries + 1 });
+    }, YEARS_AFTER_MS[yearsDue.tries]);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [yearsDue, release.id, release.artist]);
   const lookUpDiscography = useCallback(async () => {
     // Remember which release this request belongs to: if the user switches
     // releases while it's in flight, a late response must not repopulate the
@@ -594,6 +616,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
       if (releaseIdRef.current !== forId) return; // stale — a different release is open
       if (!res.ok) throw new Error(String(res.status));
       setDiscog(Array.isArray(data.releases) ? data.releases : []);
+      setYearsDue(data.more ? { forId, tries: 0 } : null);
     } catch {
       if (releaseIdRef.current === forId) setDiscogLost(true);
     } finally {
@@ -674,7 +697,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
 
   const kindLabel = release.type === "single" ? "Single" : release.type === "ep" ? "EP" : "Album";
   const view = nav.view;
-  const facts = [kindLabel, formatDate(origDate ?? release.release_date), release.genre, release.label].filter(Boolean);
+  const facts = [kindLabel, releaseDate(origDate ?? release.release_date), release.genre, release.label].filter(Boolean);
 
   /* ── the album view ── */
   const albumView = (

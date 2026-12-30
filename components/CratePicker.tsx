@@ -43,7 +43,7 @@ export function CratePicker() {
         const crate = openCrate();
         // The key that was pressed, for a record with no cover in sight to throw.
         const pressed = document.activeElement;
-        toggleInCrate(crate.id, r);
+        if (!toggleInCrate(crate.id, r)) return;
         flyToCrate(coverOf(r.id) ?? (pressed === document.body ? null : pressed), r.artwork_url);
         request("pulsar-toast", { text: `Added to ${crate.name}`, back: "Change", undo: () => request("pulsar-crate-picker", { which: r }) });
         return;

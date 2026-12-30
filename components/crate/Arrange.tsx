@@ -4,13 +4,13 @@ import { ArrowDownAZ, CalendarArrowUp, GripVertical, Shuffle } from "lucide-reac
 import { Reorder, useDragControls } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { arranged, moved, type Order } from "@/lib/arrange";
-import { arrangeCrate } from "@/lib/collection";
+import { arrangeCrate, getCrates } from "@/lib/collection";
 import { request } from "@/lib/events";
 import { SPRING, useReducedMotion } from "@/lib/motion";
 import type { QueueInit } from "@/lib/queue";
 import type { Release } from "@/lib/types";
 import { Artwork } from "../Artwork";
-import { usePlayerActions, usePlayerState } from "../player/PlayerProvider";
+import { usePlayerActions } from "../player/PlayerProvider";
 import "./arrange.css";
 
 const ids = (list: readonly Release[]) => list.map((r) => r.id).join();
@@ -28,7 +28,6 @@ const ORDERS: { id: Order; text: string; said: string; icon: typeof Shuffle }[] 
  */
 export function Arrange({ crateId, items, queue }: { crateId: string; items: readonly Release[]; queue: QueueInit }) {
   const { keepOn } = usePlayerActions();
-  const { queue: on } = usePlayerState();
   const reduced = useReducedMotion();
   const [order, setOrder] = useState<Release[]>([...items]);
   const [said, setSaid] = useState("");
@@ -45,9 +44,13 @@ export function Arrange({ crateId, items, queue }: { crateId: string; items: rea
 
   const keep = (next: Release[]) => {
     const undo = arrangeCrate(crateId, next.map((r) => r.id));
-    // It is playing: what comes next is what is next in it now.
-    if (on?.source === "crate" && on.label === queue.label) keepOn({ ...queue, items: next }, "crate");
-    return undo;
+    // If it is playing, what comes next is what is next in it now.
+    keepOn({ ...queue, items: next }, "crate");
+    return () => {
+      undo();
+      const back = getCrates().find((c) => c.id === crateId)?.releases;
+      if (back) keepOn({ ...queue, items: back }, "crate");
+    };
   };
 
   // Moving a row takes the focus off its grip, in every browser.

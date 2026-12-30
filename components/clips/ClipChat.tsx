@@ -9,8 +9,9 @@ import { useCan, useHearing, useTalk } from "@/components/selector/useTalk";
 import { usePlayerActions } from "@/components/player/PlayerProvider";
 import { answer, sampleFacts, topicOf, topicsFor } from "@/lib/clips/answers";
 import type { Clip, FlipSeed } from "@/lib/clips/feed";
-import { deleteCrate, newCrate } from "@/lib/collection";
+import { newCrate } from "@/lib/collection";
 import { finder, whoIsAsking } from "@/lib/dig/context";
+import { takeBack } from "@/lib/dig/take-back";
 import { slim, type ShelfAnswer, type Talk } from "@/lib/dig/talk";
 import { request } from "@/lib/events";
 import type { Release } from "@/lib/types";
@@ -79,9 +80,9 @@ export function ClipChat({ open, onClose, clip, pool, flips }: { open: boolean; 
       onAsk: (q) => void talk.ask(q),
       onAgain: () => void talk.again(),
       onOpen: (x) => atHome(() => request("pulsar-open-release", x)),
-      onOpenCrates: () => atHome(() => request("pulsar-open-crate", "playlist")),
+      onOpenCrate: (crate) => atHome(() => request("pulsar-open-crate", crate ? { crate } : "playlist")),
       onUndo: (id, deed) => {
-        if (deed.act.kind === "crate" && deed.act.crateId) deleteCrate(deed.act.crateId);
+        takeBack(deed);
         talk.undo(id, deed);
       },
     }),

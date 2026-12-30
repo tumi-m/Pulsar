@@ -110,7 +110,7 @@ describe("what it is told about them", () => {
     expect(out[4].content).toMatch(/their own crate "Late" open.*In it: these 2 records in this order, and nothing else\.\n\d+\|Artist 1\|Title 1.*\n\d+\|Artist 2/);
     // Said once, not twice; and the others say how much of them this is.
     expect(out[1].content).not.toContain("Late");
-    expect(out[1].content).toContain(`THEIR CRATE "Big": 90 records, and these are the first 1; you can't see the rest\n`);
+    expect(out[1].content).toContain(`THEIR CRATE "Big": 90 records, and these are the first 1; you can't see the rest, and can't look it up: never offer to\n`);
     expect(out[1].content).toContain('THEIR CRATE "One": this one record, and nothing else\n');
   });
   it("says that an empty one is empty, and nothing when none is open", () => {

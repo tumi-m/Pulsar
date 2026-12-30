@@ -23,6 +23,56 @@ for (const { name, viewport } of SIZES) {
       await expect(panel.getByRole("button", { name: "Export 1 to a playlist" })).toBeVisible();
     });
 
+    test("Back shuts a record opened from the crate, and leaves you where you were", async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("pulsar_quiz_skipped", "1");
+        localStorage.setItem("pulsar_crates_v2", JSON.stringify([{ id: "default", name: "Sunday", releases: [{ id: "a", artist: "Portishead", title: "Dummy", type: "album", release_date: "1994-08-22", tags: [] }] }]));
+      });
+      await page.goto("/mixtapes");
+      await page.goto("/");
+      await page.getByRole("button", { name: crateKey }).filter({ visible: true }).first().click();
+      const panel = page.getByRole("dialog", { name: "Your crate" });
+      await panel.getByRole("button", { name: "Dummy Portishead" }).click();
+      const record = page.getByRole("dialog", { name: "Dummy by Portishead" });
+      await expect(record).toBeVisible();
+      await expect(panel).toBeHidden();
+      await page.goBack();
+      await expect(record).toBeHidden();
+      expect(new URL(page.url()).pathname).toBe("/");
+      // And no step is left over: the next one is the page before.
+      await page.goBack();
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/mixtapes");
+    });
+
+    test("what is added goes in the crate on show, and a question about deleting one isn't left standing", async ({ page }) => {
+      await page.addInitScript(() => {
+        if (localStorage.getItem("pulsar_crates_v2")) return;
+        localStorage.setItem("pulsar_quiz_skipped", "1");
+        localStorage.setItem("pulsar_last_crate", "one");
+        localStorage.setItem("pulsar_crates_v2", JSON.stringify([
+          { id: "one", name: "Sunday", releases: [{ id: "a", artist: "Portishead", title: "Dummy", type: "album", release_date: "1994-08-22", tags: [] }] },
+          { id: "two", name: "Monday", releases: [] },
+        ]));
+      });
+      await page.goto("/");
+      await page.getByRole("button", { name: crateKey }).filter({ visible: true }).first().click();
+      const panel = page.getByRole("dialog", { name: "Your crate" });
+      await panel.getByRole("button", { name: "Monday", exact: true }).or(panel.getByRole("tab", { name: /^Monday/ })).or(panel.getByRole("button", { name: /^Monday/ })).first().click();
+      await panel.getByRole("button", { name: /^Add .+ to the crate$/ }).first().click();
+      const counts = () => page.evaluate(() => (JSON.parse(localStorage.getItem("pulsar_crates_v2")!) as { name: string; releases: unknown[] }[]).map((c) => `${c.name} ${c.releases.length}`));
+      await expect.poll(counts).toEqual(["Sunday 1", "Monday 1"]);
+
+      const more = panel.getByRole("button", { name: "More for Monday" });
+      await more.click();
+      await panel.getByRole("button", { name: /^Delete/ }).click();
+      const sure = panel.getByRole("button", { name: /^Delete .*(record|it)|^Yes/ });
+      await expect(sure.first()).toBeVisible();
+      await page.keyboard.press("Escape");
+      await more.click();
+      await panel.getByRole("button", { name: /^Delete/ }).first().click();
+      expect(await counts()).toHaveLength(2); // asked again, not done
+    });
+
     test("a record saved without artwork is listed, not a crash", async ({ page }) => {
       await page.addInitScript(() => {
         localStorage.setItem("pulsar_quiz_skipped", "1");

@@ -42,8 +42,8 @@ export interface PulsarEventMap {
   "pulsar-crate-picker": Release | { which: Release };
   /** Open the crate panel (boolean payload; legacy string accepted). */
   "pulsar-crate-open": boolean | string;
-  /** Open the dock's panel on a specific crate ("favorites" | "playlist"). */
-  "pulsar-open-crate": "favorites" | "playlist";
+  /** Open the crates' panel: on the favorites, on the crate they had open last, or on this one, by id. */
+  "pulsar-open-crate": "favorites" | "playlist" | { crate: string };
   /** Navbar hidden/shown by scroll. boolean = hidden. */
   "pulsar-nav-hidden": boolean;
   /** Activate the AI selector. */

@@ -29,7 +29,8 @@ export interface AnswerActions {
   /** Ask the last one over. */
   onAgain: () => void;
   onOpen: (r: Release) => void;
-  onOpenCrates: () => void;
+  /** The crates' panel, on this one when it is about one. */
+  onOpenCrate: (crate?: string) => void;
   onUndo: (id: number, deed: Deed) => void;
 }
 
@@ -62,7 +63,7 @@ export const Answer = memo(function Answer({ x, last, on }: { x: Exchange; last:
         </button>
       )}
       {x.deeds.map((d, i) => (
-        <Done key={i} deed={d} onUndo={() => on.onUndo(x.id, d)} onOpenCrates={on.onOpenCrates} />
+        <Done key={i} deed={d} onUndo={() => on.onUndo(x.id, d)} onOpenCrate={() => on.onOpenCrate(d.act.kind === "crate" ? d.act.crateId : undefined)} />
       ))}
       {x.sets.map((s, i) => (
         <Counter key={i} set={s} taped={x.deeds.some((d) => d.act.kind === "crate")} on={on} />
@@ -146,7 +147,7 @@ function Lookups({ x }: { x: Exchange }) {
   );
 }
 
-function Done({ deed, onUndo, onOpenCrates }: { deed: Deed; onUndo: () => void; onOpenCrates: () => void }) {
+function Done({ deed, onUndo, onOpenCrate }: { deed: Deed; onUndo: () => void; onOpenCrate: () => void }) {
   const { act } = deed;
   if (act.kind === "open") return <p className="dig-done">Opened {PLACE[act.place]}</p>;
   const n = act.records.length;
@@ -164,11 +165,11 @@ function Done({ deed, onUndo, onOpenCrates }: { deed: Deed; onUndo: () => void; 
         On now: a station from {act.records[0].title}
       </p>
     );
-  return <Tape name={act.name} records={act.records} onUndo={onUndo} onOpenCrates={onOpenCrates} />;
+  return <Tape name={act.name} records={act.records} onUndo={onUndo} onOpenCrate={onOpenCrate} />;
 }
 
 /** A crate it made, as what it is: a tape with a name on it. */
-function Tape({ name, records, onUndo, onOpenCrates }: { name: string; records: Release[]; onUndo: () => void; onOpenCrates: () => void }) {
+function Tape({ name, records, onUndo, onOpenCrate }: { name: string; records: Release[]; onUndo: () => void; onOpenCrate: () => void }) {
   const { playFrom } = usePlayerActions();
   return (
     <section className="dig-tape" aria-label={name}>
@@ -183,7 +184,7 @@ function Tape({ name, records, onUndo, onOpenCrates }: { name: string; records: 
             <Play size={14} fill="currentColor" strokeWidth={0} aria-hidden />
             Play it
           </button>
-          <button type="button" className="deck-key press-key" onClick={onOpenCrates}>
+          <button type="button" className="deck-key press-key" onClick={onOpenCrate}>
             Open crate
           </button>
           <button type="button" className="deck-key press-key" onClick={onUndo}>
@@ -215,7 +216,7 @@ function Counter({ set, taped, on }: { set: PickSet; taped: boolean; on: AnswerA
                 Play all
               </button>
               {crate ? (
-                <button type="button" className="deck-key press-key" onClick={on.onOpenCrates}>
+                <button type="button" className="deck-key press-key" onClick={() => on.onOpenCrate(crate)}>
                   <CrateIcon size={16} filled className="text-peach" />
                   Open crate
                 </button>

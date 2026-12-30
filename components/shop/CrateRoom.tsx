@@ -31,7 +31,7 @@ const MOST_PHONE = 16;
 const HOLD_ON = 1300;
 const QUIET_MS = 7000;
 
-const year = (r: Release) => (/^\d{4}/.exec(r.release_date ?? "")?.[0] ?? "").replace(/^0+$/, "");
+const year = (r: Release) => /^(?!0000|1900)\d{4}/.exec(r.release_date ?? "")?.[0] ?? "";
 
 export function CrateRoom({ ours }: { ours: readonly Release[] }) {
   const [pile, setPile] = useState<Pile | null>(null);

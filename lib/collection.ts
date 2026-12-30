@@ -12,7 +12,7 @@
  */
 
 import type { Release } from "./types";
-import { emit } from "./events";
+import { emit, request } from "./events";
 
 const FAV_KEY = "pulsar_favorites_v1";
 const PLAY_KEY = "pulsar_playlist_v1"; // legacy single playlist (migrated once)
@@ -42,9 +42,26 @@ function write(key: string, list: Release[]): boolean {
     window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
     return true;
   } catch {
-    return false;
+    return notKept();
   }
 }
+
+/** Never "Added to My Crate" about something that wasn't. */
+function notKept(): false {
+  request("pulsar-toast", "That couldn’t be kept: this browser has no room left for it, or won’t let sites keep anything.");
+  return false;
+}
+
+/**
+ * Another tab has changed something. Unheard, a heart that was empty here and
+ * full there took the record out of the favourites when it was pressed.
+ * Marked, so that only the tab it was done in sends it on (SyncBridge).
+ */
+export const ELSEWHERE = "elsewhere";
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || e.key === FAV_KEY || e.key === CRATES_KEY) window.dispatchEvent(new CustomEvent("pulsar-collection-change", { detail: ELSEWHERE }));
+  });
 
 // ── Favorites (single list) ──────────────────────────────────────
 export const getFavorites = () => read(FAV_KEY);
@@ -58,14 +75,14 @@ export function toggleFavorite(release: Release): boolean {
   const idx = list.findIndex((r) => r.id === release.id);
   if (idx >= 0) {
     list.splice(idx, 1);
-    write(FAV_KEY, list);
-    return false;
+    return !write(FAV_KEY, list);
   }
   list.unshift(release);
   // The listener's own act, so the quest engine hears it. Every favourite
   // added anywhere comes through here; the sync writes storage directly and,
   // rightly, doesn't.
-  if (write(FAV_KEY, list)) emit("pulsar-favorited", release);
+  if (!write(FAV_KEY, list)) return false;
+  emit("pulsar-favorited", release);
   return true;
 }
 
@@ -130,7 +147,7 @@ function writeCrates(crates: Crate[]): boolean {
     window.dispatchEvent(new CustomEvent("pulsar-collection-change"));
     return true;
   } catch {
-    return false;
+    return notKept();
   }
 }
 
@@ -191,20 +208,42 @@ export function deleteCrate(id: string): Undo {
   };
 }
 
+/**
+ * Take back a crate that was made for them out of `made`. What they have put in
+ * it since is theirs, and stays, in the crate: the answer is how many that is.
+ */
+export function takeBackCrate(id: string, made: readonly Release[]): number {
+  const crates = readCrates();
+  const crate = crates.find((c) => c.id === id);
+  if (!crate) return 0;
+  const given = new Set(made.map((r) => r.id));
+  const theirs = crate.releases.filter((r) => !given.has(r.id));
+  if (!theirs.length) deleteCrate(id);
+  else {
+    crate.releases = theirs;
+    writeCrates(crates);
+  }
+  return theirs.length;
+}
+
 export function inCrate(crateId: string, releaseId: string): boolean {
   return readCrates().find((c) => c.id === crateId)?.releases.some((r) => r.id === releaseId) ?? false;
 }
 
 const LAST_KEY = "pulsar_last_crate";
 
-/** Where a record goes when nobody says: the crate the last one went into, or the first. */
+/**
+ * Where a record goes when nobody says: the crate the last one went into, or the
+ * first. Having none at all is a legitimate state (a sync can leave them so),
+ * and then there is one.
+ */
 export function openCrate(): Crate {
   const crates = readCrates();
   let last: string | null = null;
   try {
     last = localStorage.getItem(LAST_KEY);
   } catch {}
-  return crates.find((c) => c.id === last) ?? crates[0];
+  return crates.find((c) => c.id === last) ?? crates[0] ?? createCrate("My Crate");
 }
 
 /** Is this release saved in ANY crate? (drives the tile "in crate" indicator) */
@@ -224,8 +263,7 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
   const idx = crate.releases.findIndex((r) => r.id === release.id);
   if (idx >= 0) {
     crate.releases.splice(idx, 1);
-    writeCrates(crates);
-    return false;
+    return !writeCrates(crates);
   }
   crate.releases.unshift(release);
   // Every user-initiated crate add funnels through here — the picker, a new
@@ -233,7 +271,8 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
   // togglePlaylist) — so this is the one place it's announced, once per add.
   // The sync (lib/sync-merge → SyncBridge) bypasses it on purpose:
   // records arriving from another device aren't the listener acting now.
-  if (writeCrates(crates)) emit("pulsar-crate-added", release);
+  if (!writeCrates(crates)) return false;
+  emit("pulsar-crate-added", release);
   try {
     localStorage.setItem(LAST_KEY, crateId);
   } catch {}
@@ -244,8 +283,9 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
  * Bring a playlist in as a crate, in its own order. A crate that already has
  * the name takes what it lacks, so doing it twice doesn't make two. No
  * "added to crate" is announced: nobody picked these records one by one.
+ * `added` is null when it couldn't be kept.
  */
-export function importCrate(name: string, releases: readonly Release[]): { crate: Crate; added: number } {
+export function importCrate(name: string, releases: readonly Release[]): { crate: Crate; added: number | null } {
   const crates = readCrates();
   const label = crateName((name || "").trim()) || "New Crate";
   let crate = crates.find((c) => c.name.toLowerCase() === label.toLowerCase());
@@ -253,8 +293,7 @@ export function importCrate(name: string, releases: readonly Release[]): { crate
   const have = new Set(crate.releases.map((r) => r.id));
   const fresh = releases.filter((r) => !have.has(r.id) && have.add(r.id));
   crate.releases.push(...fresh);
-  writeCrates(crates);
-  return { crate, added: fresh.length };
+  return { crate, added: writeCrates(crates) ? fresh.length : null };
 }
 
 /** A new crate with these in it, in this order. A name that is taken gets a number after it. */
@@ -317,21 +356,20 @@ export function getPlaylist(): Release[] {
 
 export const inPlaylist = (id: string) => inAnyCrate(id);
 
-/** Toggle in the first ("active") crate — the quick one-tap crate action. */
+/**
+ * One tap, on a key that is lit when the record is in any crate: so it comes
+ * out of whichever it is in, and otherwise goes in the one they are filling.
+ */
 export function togglePlaylist(release: Release): boolean {
-  const crates = readCrates();
-  // Zero crates is a legitimate state (the user deleted them all, or a sync
-  // pull emptied the list). `crates[0].id` then threw, so the one-tap add —
-  // and the Selector's "add all to crate" — died silently. Make one instead.
-  const target = crates[0] ?? createCrate("My Crate");
-  return toggleInCrate(target.id, release);
+  if (!inAnyCrate(release.id)) return toggleInCrate(openCrate().id, release);
+  removeFromPlaylist(release.id);
+  return inAnyCrate(release.id);
 }
 
-/** Remove a release from every crate. */
-export function removeFromPlaylist(id: string): void {
-  const crates = readCrates();
-  for (const c of crates) c.releases = c.releases.filter((r) => r.id !== id);
-  writeCrates(crates);
+/** Remove a release from every crate. The answer puts it back in each, in its place. */
+export function removeFromPlaylist(id: string): Undo {
+  const undo = cratesWith(id).map((crate) => removeFromCrate(crate, id));
+  return () => undo.forEach((back) => back());
 }
 
 /** Put a whole synced collection in place, saying so once. Never announces a favourite or an add. */

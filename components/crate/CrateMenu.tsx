@@ -11,12 +11,15 @@ export function CrateMenu({
   label,
   BackStep,
   focus = false,
+  onShut,
   children,
 }: {
   label: string;
   BackStep: SheetModule["BackStep"];
   /** Come back from something it started: the focus goes to its key. */
   focus?: boolean;
+  /** However it was shut: a question it had asked is not still being asked the next time. */
+  onShut?: () => void;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -33,6 +36,13 @@ export function CrateMenu({
     if (box.current?.contains(document.activeElement)) key.current?.focus();
     setOpen(false);
   };
+  const shut = useRef(onShut);
+  useEffect(() => {
+    shut.current = onShut;
+  });
+  useEffect(() => {
+    if (open) return () => shut.current?.();
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => {

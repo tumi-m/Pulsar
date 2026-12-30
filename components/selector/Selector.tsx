@@ -9,7 +9,7 @@ import { CrateIcon } from "@/components/CrateIcon";
 import { MiniPlayer } from "@/components/player/MiniPlayer";
 import { usePlayerActions } from "@/components/player/PlayerProvider";
 import { Portal } from "@/components/Portal";
-import { deleteCrate, getCrates, newCrate } from "@/lib/collection";
+import { getCrates, newCrate } from "@/lib/collection";
 import { byKeyword, finder, whoIsAsking } from "@/lib/dig/context";
 import { keepTalk, keptTalk } from "@/lib/dig/keep";
 import type { Deed, TalkOptions } from "@/lib/dig/talk";
@@ -25,6 +25,7 @@ import { useDialog } from "@/lib/useDialog";
 import { useIsDesktop } from "@/lib/useMediaQuery";
 import { useScrollLock } from "@/lib/useScrollLock";
 import { useSheetModule } from "@/lib/useSheetModule";
+import { takeBack } from "@/lib/dig/take-back";
 import type { AnswerActions } from "./Answer";
 import { Composer, type ComposerHandle } from "./Composer";
 import { Door, Prompts, SurveyDoor } from "./Door";
@@ -161,14 +162,17 @@ export function Selector() {
         setOpen(false);
         atHome(() => request("pulsar-open-release", r));
       },
-      onOpenCrates: () => go("crates"),
+      onOpenCrate: (crate) => {
+        setOpen(false);
+        atHome(() => request("pulsar-open-crate", crate ? { crate } : "playlist"));
+      },
       onAgain: () => void talk.again(),
       onUndo: (id: number, deed: Deed) => {
-        if (deed.act.kind === "crate" && deed.act.crateId) deleteCrate(deed.act.crateId);
+        takeBack(deed);
         talk.undo(id, deed);
       },
     }),
-    [ask, atHome, go, talk]
+    [ask, atHome, talk]
   );
 
   if (!mod) return ear;

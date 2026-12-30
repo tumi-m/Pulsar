@@ -55,7 +55,11 @@ export function FloatingDock({ onOpen, suggestions = [] }: FloatingDockProps) {
     window.addEventListener("pulsar-collection-change", h);
     // The navbar's Crate key and the sidebar. onRequest also takes a navbar
     // press made before this mounted (lib/events).
-    const offOpenCrate = onRequest("pulsar-open-crate", (which) => setPanel(which));
+    const offOpenCrate = onRequest("pulsar-open-crate", (which) => {
+      if (typeof which === "string") return setPanel(which);
+      setActiveCrateId(which.crate);
+      setPanel("playlist");
+    });
     return () => {
       window.removeEventListener("pulsar-collection-change", h);
       offOpenCrate();

@@ -15,6 +15,7 @@
 
 import { useEffect } from "react";
 import { onAuthChange, pushCollection, syncCollection, syncConfigured } from "@/lib/sync";
+import { ELSEWHERE } from "@/lib/collection";
 import { subscribeQuests } from "@/lib/quests/store";
 
 // Quest sync is only ever needed by a signed-in listener, so it's fetched on
@@ -42,9 +43,10 @@ export function SyncBridge() {
       againTimer = setTimeout(onReturn, AGAIN_MS);
     };
 
-    const onChange = () => {
+    const onChange = (e: Event) => {
       const uid = userId;
-      if (!uid) return; // signed out: nothing to push
+      // Signed out there is nothing to push, and what another tab changed it pushes itself.
+      if (!uid || (e as CustomEvent).detail === ELSEWHERE) return;
       clearTimeout(pushTimer);
       pushTimer = setTimeout(() => void pushCollection(uid).then(settle), DEBOUNCE_MS);
     };

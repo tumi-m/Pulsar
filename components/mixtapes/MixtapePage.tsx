@@ -71,7 +71,8 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
   const ours = Boolean(current && tape.songs.some((s) => s.id === current.id));
   const turning = ours && playing;
   const queue = useMemo<QueueInit>(() => ({ source: "playlist", label: tape.title, items: tape.songs, mode: "cont" }), [tape]);
-  const [kept, setKept] = useState(false);
+  /** The crate it is kept as, all of it. */
+  const [kept, setKept] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [exporting, setExporting] = useState(false);
   const sheet = useSheetModule();
@@ -81,7 +82,7 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
     const read = () => {
       const crate = getCrates().find((c) => c.name.toLowerCase() === tape.title.toLowerCase());
       const has = new Set(crate?.releases.map((r) => r.id));
-      setKept(tape.songs.every((s) => has.has(s.id)));
+      setKept(crate && tape.songs.every((s) => has.has(s.id)) ? crate.id : null);
     };
     read();
     window.addEventListener("pulsar-collection-change", read);
@@ -89,9 +90,9 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
   }, [tape]);
 
   const keep = () => {
-    if (kept) return home(() => request("pulsar-open-crate", "playlist"));
+    if (kept) return home(() => request("pulsar-open-crate", { crate: kept }));
     const { added } = importCrate(tape.title, tape.songs);
-    request("pulsar-toast", `${tape.title} is a crate now. ${added} songs added.`);
+    if (added) request("pulsar-toast", `${tape.title} is a crate now. ${added} ${added === 1 ? "song" : "songs"} added.`);
   };
   const share = async () => {
     const url = window.location.href;

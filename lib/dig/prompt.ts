@@ -86,7 +86,7 @@ const leaning = (w: Record<string, number> | undefined) =>
 
 /** How much of a crate this is. Left unsaid, records from the shop were talked of as if they were in it. */
 const held = ({ records, all }: SentCrate) =>
-  all ? `${all} records, and these are the first ${records.length}; you can't see the rest` : records.length === 1 ? "this one record, and nothing else" : `these ${records.length} records in this order, and nothing else`;
+  all ? `${all} records, and these are the first ${records.length}; you can't see the rest, and can't look it up: never offer to` : records.length === 1 ? "this one record, and nothing else" : `these ${records.length} records in this order, and nothing else`;
 
 /** Who is asking, and what is in front of them. */
 function notes(ask: DigAsk, numbers: Numbers): string {

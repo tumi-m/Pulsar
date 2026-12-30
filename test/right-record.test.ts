@@ -165,16 +165,17 @@ describe("the year", () => {
   const years = async () => {
     const { GET } = await import("@/app/api/artist/route");
     const res = await GET(ask("artist", { name: "The Beatles" }));
-    return [(await res.json()).releases[0].release_date, res.headers.get("cache-control")];
+    const { releases, more } = await res.json();
+    return [releases[0].release_date, res.headers.get("cache-control"), more];
   };
-  it("isn't the reissue's when nobody who knows was answering, and that is asked again in a minute", async () => {
+  it("isn't the reissue's when nobody who knows was answering, and the page is told to ask again", async () => {
     world((u) => deezer(u) ?? down());
-    expect(await years()).toEqual(["1900-01-01", "public, max-age=60"]);
+    expect(await years()).toEqual(["1900-01-01", "public, max-age=5", true]);
     world((u) => deezer(u) ?? (u.host.includes("itunes") ? { results: [{ artistName: "The Beatles", collectionName: "Abbey Road", releaseDate: "1969-09-26T07:00:00Z" }] } : down()));
-    expect(await years()).toEqual(["1969-09-26", "public, max-age=86400"]);
+    expect(await years()).toEqual(["1969-09-26", "public, max-age=86400", undefined]);
     // Nobody else has it, and they were asked: then it is Deezer's to say.
     world(deezer);
-    expect(await years()).toEqual(["2015-12-24", "public, max-age=86400"]);
+    expect(await years()).toEqual(["2015-12-24", "public, max-age=86400", undefined]);
   });
   it("is left out of a search the same way", async () => {
     const { wordsOutside } = await import("@/lib/lookup/records");

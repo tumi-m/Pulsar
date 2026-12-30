@@ -25,6 +25,15 @@ export function formatDate(dateStr: string): string {
   return dayMonthYear(new Date(dateStr + "T00:00:00Z"));
 }
 
+/**
+ * When a record came out, as far as is known: nothing when nobody knows, and the
+ * year alone when that is all there is, which is how a year is kept.
+ */
+export function releaseDate(date: string | null | undefined): string {
+  if (!date || !/^\d{4}-\d{2}-\d{2}/.test(date) || date.startsWith("1900") || date.startsWith("0000")) return "";
+  return date.slice(4, 10) === "-01-01" ? date.slice(0, 4) : formatDate(date.slice(0, 10));
+}
+
 /** A sentence with a machine's date in it, as somebody would say it: "out 2026-12-12" is out 12 December 2026. */
 export function plainDates(text: string): string {
   return text.replace(/\b(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g, (_, y: string, m: string, d: string) => {
