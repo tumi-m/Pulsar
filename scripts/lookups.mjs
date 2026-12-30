@@ -67,3 +67,39 @@ for (const [path, what] of [
   // The same address again is the CDN's to answer, and it says HIT.
   console.log(`  again: ${await timed(`${SITE}/api/${path}`, () => "")}`);
 }
+
+// When records came out, on the page of whoever made them. Each of these was once wrong, or had no year.
+const YEARS = {
+  Burial: { "Kindred EP": 2012, Truant: 2012, "Rival Dealer": 2013, Untrue: 2007 },
+  "Fela Kuti": { "Expensive Shit": 1975, Gentleman: 1973, "Yellow Fever": 1976, Zombie: 1977 },
+  Radiohead: { "Pablo Honey": 1993, "Hail To the Thief": 2003, "Kid A": 2000 },
+  "Nina Simone": { "Little Girl Blue": 1959, "Wild Is the Wind": 1966 },
+  "Black Coffee": { "Pieces Of Me": 2015 },
+};
+const letters = (s) => s.toLowerCase().replace(/\([^)]*\)|[^a-z0-9]/g, "");
+let wrong = 0;
+await Promise.all(
+  Object.entries(YEARS).map(async ([name, known], i) => {
+    let releases = [];
+    let whole = false;
+    for (let tries = 0; tries < 4 && !whole; tries++) {
+      await new Promise((r) => setTimeout(r, i * 1_500 + tries * 6_000));
+      const res = await fetch(`${SITE}/api/artist?${q({ name, ...(tries ? { again: Date.now() } : {}) })}`, { signal: AbortSignal.timeout(25_000) }).catch(() => null);
+      if (!res?.ok) continue;
+      releases = (await res.json()).releases;
+      // It says how long to keep it: a day when everybody was heard.
+      whole = /max-age=86400/.test(res.headers.get("cache-control") ?? "");
+    }
+    const year = (title) => releases.find((r) => letters(r.title) === letters(title))?.release_date?.slice(0, 4);
+    const said = Object.entries(known).map(([title, is]) => {
+      const y = year(title);
+      const right = Number(y) === is;
+      if (y && y !== "1900" && !right && whole) wrong++;
+      return `${title} ${!y ? "not there" : y === "1900" ? "no year" : right ? y : `${y}, WRONG, it is ${is}`}`;
+    });
+    const none = releases.filter((r) => r.release_date.startsWith("1900")).length;
+    console.log(`${name}: ${releases.length} records, ${none} without a year${whole ? "" : ", and somebody wasn't answering"}\n  ${said.join("; ")}`);
+  })
+);
+console.log(wrong ? `${wrong} years are wrong.` : "No year is wrong.");
+if (wrong) process.exitCode = 1;
