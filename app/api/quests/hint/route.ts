@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readBody } from "@/lib/body";
 import { questHint } from "@/lib/quests/agent";
 import { MAX_STEP_COUNT, MAX_STEPS, type QuestHintResponse, type QuestStepKind } from "@/lib/quests/types";
 import { QUEST_MOODS, QUEST_STEP_KINDS } from "@/lib/quests/validate";
@@ -63,11 +64,8 @@ function bad(error: string, status = 400) {
 }
 
 export async function POST(req: NextRequest) {
-  // The declared length turns a huge body away before it is read; the
-  // measured one catches a chunked body that declared nothing.
-  if (Number(req.headers.get("content-length")) > MAX_BODY_BYTES) return bad("Request body too large", 413);
-  const raw = await req.text().catch(() => "");
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return bad("Request body too large", 413);
+  const raw = await readBody(req, MAX_BODY_BYTES);
+  if (raw === null) return bad("Request body too large", 413);
   let body: unknown;
   try {
     body = JSON.parse(raw);
@@ -83,10 +81,7 @@ export async function POST(req: NextRequest) {
   if (!quest.steps.some((s) => s.id === stepId)) return bad("Unknown stepId");
 
   const limited = guard(req, "quests-hint", LIMIT);
-  if (limited) {
-    limited.headers.set("Cache-Control", "no-store");
-    return limited;
-  }
+  if (limited) return limited;
 
   const res: QuestHintResponse = await questHint({ quest, stepId, signal: req.signal });
   return NextResponse.json(res, { headers: noStore });

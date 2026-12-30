@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guard, LOOKUPS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -37,6 +38,9 @@ export async function GET(req: NextRequest) {
   if (!artist || !title) {
     return NextResponse.json({ error: "artist and title required" }, { status: 400 });
   }
+
+  const over = guard(req, "samples", LOOKUPS);
+  if (over) return over;
 
   const { samples, whole } = await sampleLinks(artist, title);
   return answer(samples, whole);

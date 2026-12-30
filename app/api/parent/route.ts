@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { artistMatches, nameKey, pickBestMatch } from "@/lib/match";
+import { guard, LOOKUPS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -20,12 +21,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "artist and title required", album: null }, { status: 400 });
   }
 
+  const over = guard(req, "parent", LOOKUPS);
+  if (over) return over;
+
   try {
     const res = await fetch(
       `https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${title}`)}&entity=song&limit=10`,
       { signal: AbortSignal.timeout(8000), next: { revalidate: 86400 } }
     );
-    if (!res.ok) return NextResponse.json({ album: null });
+    if (!res.ok) throw new Error(`itunes ${res.status}`);
     const data = await res.json();
     const results: Array<{
       artistName?: string;
@@ -67,6 +71,7 @@ export async function GET(req: NextRequest) {
       { headers: { "Cache-Control": "public, max-age=86400", "CDN-Cache-Control": "public, max-age=86400", "Netlify-Vary": "query" } }
     );
   } catch {
-    return NextResponse.json({ album: null });
+    // Not the same as not being on one.
+    return NextResponse.json({ error: "nobody answered", album: null }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

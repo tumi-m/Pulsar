@@ -47,14 +47,20 @@ async function runIngestResponse() {
     const { runIngest } = await import("@/agent/ingest");
     const result = await runIngest();
 
-    return NextResponse.json({
-      success: result.saved > 0,
-      releases_found: result.found,
-      releases_saved: result.saved,
-      releases_enriched: result.enriched,
-      errors: [],
-      run_at: new Date().toISOString(),
-    });
+    return NextResponse.json(
+      {
+        success: result.saved > 0,
+        releases_found: result.found,
+        releases_saved: result.saved,
+        releases_failed: result.failed,
+        releases_enriched: result.enriched,
+        ...(result.skipped ? { skipped: result.reason } : {}),
+        run_at: new Date().toISOString(),
+      },
+      // The scheduler's log shows a status and nothing else: a night that found
+      // records and could save none of them isn't a good one.
+      { status: result.found > 0 && result.saved === 0 ? 502 : 200, headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     console.error("Ingest trigger error:", err);
     // Generic body only — internal error text (Supabase/undici internals)

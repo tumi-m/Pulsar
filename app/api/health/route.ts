@@ -1,64 +1,46 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin, cleanUrl } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 
 export const runtime = "nodejs";
-export const revalidate = 0;
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/health
  *
- * Operational snapshot for monitoring: is Supabase configured and reachable,
- * how many releases are stored, and how stale the catalogue is (days since
- * the newest release_date). 200 even when degraded — the payload carries the
- * state; a monitor can alert on `status !== "ok"` or `stalenessDays > 3`.
+ * Whether the archive is there, how much is in it, and how long since anything
+ * was added: more than a day or two and the nightly job isn't doing its work.
+ * Always a 200, `status` says how it is. Asked as a visitor asks, with the
+ * public key, so it is the site's own view of it. Why something failed is in
+ * the server's log and not in the answer, which anybody can read.
  */
 export async function GET() {
-  const configured = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
-  );
+  const timestamp = new Date().toISOString();
+  const say = (body: Record<string, unknown>) =>
+    // A minute at the edge, so asking it over and over asks the database once.
+    NextResponse.json({ ...body, timestamp }, { headers: { "Cache-Control": "public, s-maxage=60" } });
 
-  if (!configured) {
-    return NextResponse.json({
-      status: "degraded",
-      supabase: false,
-      note: "Supabase env vars not configured — site runs on the live feed",
-      timestamp: new Date().toISOString(),
-    });
-  }
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
+    return say({ status: "degraded", supabase: false, note: "No archive is connected, so the site runs on the live feed." });
 
   try {
-    const db = supabaseAdmin();
-    const [countRes, latestRes] = await Promise.all([
-      db.from("releases").select("id", { count: "exact", head: true }),
-      db
-        .from("releases")
-        .select("release_date")
-        .order("release_date", { ascending: false })
-        .limit(1),
+    const [all, last, out] = await Promise.all([
+      supabase.from("releases").select("id", { count: "exact", head: true }),
+      supabase.from("releases").select("created_at").order("created_at", { ascending: false }).limit(1),
+      supabase.from("releases").select("release_date").order("release_date", { ascending: false }).limit(1),
     ]);
-
-    if (countRes.error) throw new Error(countRes.error.message);
-
-    const latest = (latestRes.data as { release_date: string }[] | null)?.[0]?.release_date ?? null;
-    const stalenessDays = latest
-      ? Math.floor((Date.now() - new Date(latest).getTime()) / 86_400_000)
-      : null;
-
-    return NextResponse.json({
+    const failed = all.error ?? last.error ?? out.error;
+    if (failed) throw new Error(failed.message || "no reason given");
+    const added = (last.data as { created_at: string }[] | null)?.[0]?.created_at ?? null;
+    return say({
       status: "ok",
       supabase: true,
-      origin: cleanUrl() || null,
-      releaseCount: countRes.count ?? 0,
-      latestReleaseDate: latest,
-      stalenessDays,
-      timestamp: new Date().toISOString(),
+      releaseCount: all.count ?? 0,
+      lastAdded: added,
+      stalenessDays: added ? Math.max(0, Math.floor((Date.now() - Date.parse(added)) / 86_400_000)) : null,
+      latestReleaseDate: (out.data as { release_date: string }[] | null)?.[0]?.release_date ?? null,
     });
   } catch (err) {
-    return NextResponse.json({
-      status: "degraded",
-      supabase: true,
-      note: err instanceof Error ? err.message : "Supabase query failed",
-      timestamp: new Date().toISOString(),
-    });
+    console.error("[health]", err instanceof Error ? err.message : err);
+    return say({ status: "degraded", supabase: true, note: "The archive isn't answering." });
   }
 }

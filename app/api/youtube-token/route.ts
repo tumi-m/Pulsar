@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/body";
 import { guard } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -40,15 +41,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { code?: string; verifier?: string; redirectUri?: string };
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Malformed request." }, { status: 400 });
-  }
+  const { body } = await readJson(req, 8_192);
+  if (typeof body !== "object" || !body) return NextResponse.json({ error: "Malformed request." }, { status: 400 });
 
-  const { code, verifier, redirectUri } = body;
-  if (!code || !verifier || !redirectUri) {
+  const { code, verifier, redirectUri } = body as Record<string, unknown>;
+  if (typeof code !== "string" || typeof verifier !== "string" || typeof redirectUri !== "string" || !code || !verifier || !redirectUri) {
     return NextResponse.json(
       { error: "code, verifier and redirectUri are all required." },
       { status: 400 }

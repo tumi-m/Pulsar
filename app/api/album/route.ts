@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { listenFor } from "@/lib/liner/book";
 import { tracklist } from "@/lib/lookup/album";
 import { previewCaching } from "@/lib/preview-match";
+import { guard, LOOKUPS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -21,6 +22,9 @@ export async function GET(req: NextRequest) {
   if (!artist || !title) {
     return NextResponse.json({ error: "artist and title required" }, { status: 400 });
   }
+
+  const over = guard(req, "album", LOOKUPS);
+  if (over) return over;
 
   let result;
   try {

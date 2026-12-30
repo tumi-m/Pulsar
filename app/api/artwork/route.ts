@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { coversFor } from "@/lib/covers";
 import { fetchBegun } from "@/lib/fetch-headers";
+import { guard } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -18,6 +19,9 @@ export const runtime = "nodejs";
  * keeps nothing, and every tile of every visit is a new search.
  */
 const VARY = { "Netlify-Vary": "query" };
+
+/** Pictures, and only those. An SVG is a page with scripts in it, and this would be serving it as our own. */
+const PICTURE = /^image\/(jpeg|png|webp|avif|gif)\b/i;
 
 function refused(status: number, error: string, seconds: number) {
   return NextResponse.json(
@@ -42,6 +46,9 @@ export async function GET(req: NextRequest) {
   const title = searchParams.get("title")?.trim().slice(0, 200);
   if (!artist || !title) return refused(400, "artist and title required", 0);
 
+  const over = guard(req, "artwork", { limit: 3_000, windowMs: 600_000 });
+  if (over) return over;
+
   const covers = coversFor(artist, title);
   let sure = false;
   try {
@@ -53,11 +60,12 @@ export async function GET(req: NextRequest) {
       }
       const image = await fetchBegun(next.value, 8000).catch(() => null);
       const type = image?.headers.get("content-type") ?? "";
-      if (!image?.ok || !image.body || !type.startsWith("image/")) continue;
+      if (!image?.ok || !image.body || !PICTURE.test(type)) continue;
       return new NextResponse(image.body, {
         headers: {
           ...VARY,
           "Content-Type": type,
+          "X-Content-Type-Options": "nosniff",
           "Cache-Control": "public, max-age=31536000, immutable",
           "CDN-Cache-Control": "public, max-age=31536000",
           // Kept in Netlify's durable (global) cache too.

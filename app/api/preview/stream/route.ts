@@ -29,8 +29,20 @@ const allowed = (url: URL) => url.protocol === "https:" && ALLOWED.some((re) => 
 
 /** One range, as a player asks for it: `bytes=0-1`, `bytes=4096-`, `bytes=-500`. */
 const RANGE = /^bytes=(\d*)-(\d*)$/;
-/** Thirty seconds of music is about half this. */
+/** Thirty seconds of music is about half this, and nothing longer comes through here. */
 const MOST = 4 * 1024 * 1024;
+
+/** Passed on as it comes, and cut off if it turns out to be more than it can be. */
+const upTo = (most: number) => {
+  let size = 0;
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(part, out) {
+      size += part.byteLength;
+      if (size > most) out.error(new Error("too long to be a preview"));
+      else out.enqueue(part);
+    },
+  });
+};
 
 /** The bytes asked for, out of `size`; null when there are none such. */
 function slice(range: string, size: number): [from: number, to: number] | null {
@@ -94,13 +106,18 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: `upstream ${upstream.status}` }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }
     const length = upstream.headers.get("content-length");
+    if (Number(length) > MOST) {
+      await upstream.body.cancel();
+      return NextResponse.json({ error: "too long to be a preview" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
+    const body = upstream.body.pipeThrough(upTo(MOST));
     const where = upstream.headers.get("content-range");
     if (upstream.status === 206 && where) {
-      return new NextResponse(upstream.body, { status: 206, headers: { ...headers, ...part, "Content-Range": where, ...(length ? { "Content-Length": length } : {}) } });
+      return new NextResponse(body, { status: 206, headers: { ...headers, ...part, "Content-Range": where, ...(length ? { "Content-Length": length } : {}) } });
     }
-    if (range && Number(length ?? 0) <= MOST) {
+    if (range) {
       // It sent everything: cut the part out here.
-      const all = new Uint8Array(await upstream.arrayBuffer());
+      const all = new Uint8Array(await new Response(body).arrayBuffer());
       const cut = slice(range, all.length);
       if (!cut) return new NextResponse(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${all.length}`, "Cache-Control": "no-store" } });
       const [from, to] = cut;
@@ -111,7 +128,7 @@ export async function GET(req: NextRequest) {
     }
     // fetch has already unpacked a compressed body, so its length is not ours.
     const packed = upstream.headers.get("content-encoding");
-    return new NextResponse(upstream.body, { headers: { ...headers, ...whole, ...(length && !packed ? { "Content-Length": length } : {}) } });
+    return new NextResponse(body, { headers: { ...headers, ...whole, ...(length && !packed ? { "Content-Length": length } : {}) } });
   } catch {
     return NextResponse.json({ error: "stream failed" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { modelCan } from "@/lib/ai/can";
 import { aiConfigured } from "@/lib/ai/config";
+import { readJson } from "@/lib/body";
 import { LIMITS, readAsk } from "@/lib/dig/ask";
 import { dig } from "@/lib/dig/run";
 import type { DigCan, DigEvent } from "@/lib/dig/types";
@@ -37,14 +38,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const raw = await req.text().catch(() => "");
-  if (raw.length > LARGEST) return only({ t: "end", how: "failed" }, 413);
-  let body: unknown = null;
-  try {
-    body = JSON.parse(raw);
-  } catch {
-    /* no question in it */
-  }
+  const { tooMuch, body } = await readJson(req, LARGEST);
+  if (tooMuch) return only({ t: "end", how: "failed" }, 413);
   const ask = readAsk(body);
   if (!ask) return only({ t: "end", how: "failed" }, 400);
   if (!aiConfigured()) return only({ t: "end", how: "off" });

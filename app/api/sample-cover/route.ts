@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { musicbrainz } from "@/lib/musicbrainz";
+import { guard, LOOKUPS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -23,6 +24,9 @@ export async function GET(req: NextRequest) {
   if (!mbid || !/^[a-f0-9-]{36}$/i.test(mbid)) {
     return NextResponse.json({ url: null }, { status: 400 });
   }
+
+  const over = guard(req, "sample-cover", LOOKUPS);
+  if (over) return over;
 
   try {
     // recording → release-groups

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJson } from "@/lib/body";
 import { guard } from "@/lib/rate-limit";
 import { cardBody } from "@/lib/cards/schema";
 import { renderCrateCard } from "@/lib/cards/crate-card";
@@ -40,18 +41,9 @@ export async function POST(req: NextRequest) {
     return bad("Send the card as application/json", 415);
   }
 
-  // The declared length turns a huge body away before it is read; the measured
-  // one catches a chunked body that declared nothing.
-  if (Number(req.headers.get("content-length")) > MAX_BODY_BYTES) return bad("Card request too large", 413);
-  const raw = await req.text().catch(() => "");
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return bad("Card request too large", 413);
-
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return bad("Body is not valid JSON");
-  }
+  const { tooMuch, body: json } = await readJson(req, MAX_BODY_BYTES);
+  if (tooMuch) return bad("Card request too large", 413);
+  if (json === undefined) return bad("Body is not valid JSON");
 
   const parsed = cardBody.safeParse(json);
   if (!parsed.success) {

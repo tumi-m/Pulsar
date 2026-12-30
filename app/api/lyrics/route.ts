@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { guard, LOOKUPS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -26,6 +27,9 @@ export async function GET(req: NextRequest) {
   if (!artist || !title) {
     return NextResponse.json({ error: "artist and title required" }, { status: 400 });
   }
+
+  const over = guard(req, "lyrics", LOOKUPS);
+  if (over) return over;
 
   /**
    * A 404 is a real answer (lyrics.ovh has no lyrics for the track); any

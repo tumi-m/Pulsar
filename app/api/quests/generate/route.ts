@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { readBody } from "@/lib/body";
 import { generateQuest } from "@/lib/quests/agent";
 import { tasteSummarySchema } from "@/lib/quests/tools";
 import type { GenerateQuestResponse } from "@/lib/quests/types";
@@ -41,11 +42,8 @@ function bad(error: string, status = 400) {
 }
 
 export async function POST(req: NextRequest) {
-  // The declared length turns a huge body away before it is read; the
-  // measured one catches a chunked body that declared nothing.
-  if (Number(req.headers.get("content-length")) > MAX_BODY_BYTES) return bad("Request body too large", 413);
-  const raw = await req.text().catch(() => "");
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) return bad("Request body too large", 413);
+  const raw = await readBody(req, MAX_BODY_BYTES);
+  if (raw === null) return bad("Request body too large", 413);
 
   let body: unknown = {};
   if (raw.trim()) {
@@ -64,10 +62,7 @@ export async function POST(req: NextRequest) {
 
   // Burst first: a request refused for bursting must not spend the day's allowance.
   const limited = guard(req, "quests-generate-burst", BURST) ?? guard(req, "quests-generate", DAILY);
-  if (limited) {
-    limited.headers.set("Cache-Control", "no-store");
-    return limited;
-  }
+  if (limited) return limited;
 
   const { quest, path, diagnostics } = await generateQuest({
     kind: "personal",

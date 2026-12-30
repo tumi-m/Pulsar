@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { readJson } from "@/lib/body";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { fromTheShelf, pickNext } from "@/lib/station/pick";
 import { readStation } from "@/lib/station/read";
@@ -16,13 +17,7 @@ const PER_HOUR = 40;
 const LARGEST = 60_000;
 
 export async function POST(req: NextRequest) {
-  const raw = await req.text().catch(() => "");
-  let body: unknown = null;
-  try {
-    if (raw.length <= LARGEST) body = JSON.parse(raw);
-  } catch {
-    /* nothing to start from */
-  }
+  const { body } = await readJson(req, LARGEST);
   const ask = readStation(body);
   if (!ask) return NextResponse.json({ error: "What does it start from?" }, { status: 400 });
   const headers = { "Cache-Control": "no-store" };

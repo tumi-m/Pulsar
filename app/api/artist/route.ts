@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { discography } from "@/lib/lookup/artist";
+import { guard, LOOKUPS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,9 @@ const unavailable = () => NextResponse.json({ releases: [], error: "unavailable"
 export async function GET(req: NextRequest) {
   const name = new URL(req.url).searchParams.get("name")?.slice(0, 200);
   if (!name) return NextResponse.json({ error: "name required", releases: [] }, { status: 400 });
+
+  const over = guard(req, "artist", LOOKUPS);
+  if (over) return over;
 
   const found = await discography(name).catch(() => null);
   if (!found) return unavailable();

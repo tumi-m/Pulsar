@@ -418,7 +418,7 @@ describe("daily store", () => {
     expect(await lookupDailyQuest(TODAY, { admin: true })).toEqual({ quest: null, status: "missing-table" });
     expect(await writeDailyQuest(await aQuest())).toBe(false);
     const lines = warn.mock.calls.map((c) => String(c[0]));
-    expect(lines.filter((l) => l.includes("0005_quests.sql"))).toHaveLength(2); // one for reads, one for writes
+    expect(lines.filter((l) => l.includes("supabase/schema.sql"))).toHaveLength(2); // one for reads, one for writes
   });
 
   it("tells a failure apart from a missing table, and waits no longer than a caller allows", async () => {
@@ -536,7 +536,7 @@ describe("POST /api/quests/generate", () => {
     expect(Number(burst.headers.get("Retry-After"))).toBeLessThanOrEqual(60);
     expect(burst.headers.get("Cache-Control")).toBe("no-store");
 
-    // Spread out past the burst window: six a day, then a long wait.
+    // Spread out past the burst window: six in a go, then one every four hours.
     for (let i = 0; i < 4; i++) {
       advance(61_000);
       expect((await generate({})).status).toBe(200);
@@ -544,7 +544,8 @@ describe("POST /api/quests/generate", () => {
     advance(61_000);
     const daily = await generate({});
     expect(daily.status).toBe(429);
-    expect(Number(daily.headers.get("Retry-After"))).toBeGreaterThan(20 * 3600);
+    expect(Number(daily.headers.get("Retry-After"))).toBeGreaterThan(3 * 3600);
+    expect(Number(daily.headers.get("Retry-After"))).toBeLessThanOrEqual(4 * 3600);
 
     // Someone else is unaffected.
     expect((await generate({}, undefined, "198.51.100.2")).status).toBe(200);
@@ -713,7 +714,7 @@ describe("daily quest job", () => {
     expect((await failing.run()).days.map((d) => d.outcome)).toEqual(["write-failed", "write-failed"]);
   });
 
-  it("pays for no generation, and skips cleanly, when migration 0005 isn't applied", async () => {
+  it("pays for no generation, and skips cleanly, when the database is behind", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("OLLAMA_BASE_URL", "https://ollama.example");
     vi.stubEnv("OLLAMA_API_KEY", "sk-job");
@@ -729,8 +730,8 @@ describe("daily quest job", () => {
     expect(await runDailyQuests(new Date(`${TODAY}T08:00:00.000Z`))).toEqual({ skipped: true, reason: "no-table", days: [] });
     expect(generate).not.toHaveBeenCalled();
     expect(calls.filter((c) => c.op === "upsert")).toHaveLength(0);
-    expect(logged()).toMatch(/daily_quests table doesn't exist yet — skipping daily quests[^]*0005_quests\.sql/);
+    expect(logged()).toMatch(/daily_quests table doesn't exist yet — skipping daily quests[^]*supabase\/schema\.sql/);
     // A warning on the Actions run, not a failure.
-    expect(logged()).toMatch(/^::warning title=Daily quests skipped::.*0005_quests\.sql$/m);
+    expect(logged()).toMatch(/^::warning title=Daily quests skipped::.*supabase\/schema\.sql$/m);
   });
 });

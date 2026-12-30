@@ -1,38 +1,33 @@
 /**
- * Pulsar — in-process sliding-window rate limiter.
+ * Pulsar — how much one visitor may ask for.
  *
- * Zero-dependency protection for the unauthenticated routes that do paid or
- * expensive work (Ollama chat, MusicBrainz BFS, Apple JWT minting, CDN
- * streaming proxy). Single-instance servers only — serverless replicas each
- * keep their own window, which still bounds per-instance abuse, and the CDN
- * cache absorbs most repeat traffic before the function runs.
+ * For the routes anybody can call that cost something: a model's time, other
+ * people's catalogues (which count the whole site as one caller), bandwidth.
+ * Each server counts for itself, so it is a brake and not a budget: the plan's
+ * own allowance is watched separately (lib/ai/allowance).
+ *
+ * One number is kept for each visitor and route: when their allowance would be
+ * whole again. Each request puts it off by one share of the window, and is
+ * refused if that would be more than a window away. So a full allowance can be
+ * spent at once, and comes back a request at a time and not all at the end.
  */
 
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-interface Bucket {
-  /** Timestamps (ms) of accepted hits inside the window. */
-  hits: number[];
-  /** Last time the bucket was touched — used to reap stale buckets. */
-  touched: number;
-}
+/** Whole again at, in ms. Whoever asked last is at the end. */
+const whole = new Map<string, number>();
 
-const buckets = new Map<string, Bucket>();
-
-/** Cap on tracked keys so long random IPs can't grow memory unbounded. */
-const MAX_BUCKETS = 10_000;
-
-/** Reap buckets idle for over an hour. */
-function reap(): void {
-  const cutoff = Date.now() - 3_600_000;
-  for (const [key, bucket] of buckets) {
-    if (bucket.touched < cutoff) buckets.delete(key);
-  }
+/** Past this many, the tenth of them unheard from for longest are forgotten. */
+const MOST = 20_000;
+function forget() {
+  let n = MOST / 10;
+  for (const key of whole.keys()) if (n-- > 0) whole.delete(key);
+  else break;
 }
 
 export interface RateLimitOptions {
-  /** Maximum hits per window. */
+  /** Requests in a window. */
   limit: number;
   /** Window length in milliseconds. */
   windowMs: number;
@@ -41,79 +36,62 @@ export interface RateLimitOptions {
 export interface RateLimitResult {
   ok: boolean;
   remaining: number;
-  /** Seconds until the oldest hit ages out of the window. */
+  /** Seconds until there is room for one more. 0 if there is. */
   retryAfter: number;
 }
 
-export function rateLimit(key: string, opts: RateLimitOptions): RateLimitResult {
+export function rateLimit(key: string, { limit, windowMs }: RateLimitOptions): RateLimitResult {
   const now = Date.now();
-  if (buckets.size > MAX_BUCKETS) reap();
-
-  let bucket = buckets.get(key);
-  if (!bucket) {
-    bucket = { hits: [], touched: now };
-    buckets.set(key, bucket);
-  }
-  bucket.touched = now;
-
-  const cutoff = now - opts.windowMs;
-  bucket.hits = bucket.hits.filter((t) => t > cutoff);
-
-  if (bucket.hits.length >= opts.limit) {
-    const oldest = bucket.hits[0];
-    return {
-      ok: false,
-      remaining: 0,
-      retryAfter: Math.max(1, Math.ceil((oldest + opts.windowMs - now) / 1000)),
-    };
-  }
-
-  bucket.hits.push(now);
-  return {
-    ok: true,
-    remaining: opts.limit - bucket.hits.length,
-    retryAfter: 0,
-  };
+  const share = windowMs / limit;
+  const at = Math.max(whole.get(key) ?? 0, now);
+  const next = at + share;
+  whole.delete(key); // so that it goes back in at the end
+  // Half a millisecond, for shares that aren't whole numbers.
+  const over = next - now - windowMs - 0.5;
+  whole.set(key, over > 0 ? at : next);
+  if (whole.size > MOST) forget();
+  if (over > 0) return { ok: false, remaining: 0, retryAfter: Math.max(1, Math.ceil(over / 1000)) };
+  return { ok: true, remaining: Math.floor((now + windowMs - next + 0.5) / share), retryAfter: 0 };
 }
 
 /**
- * Best-effort client identity: the x-forwarded-for chain's first hop (set by
- * Vercel/Netlify from the socket), falling back to x-real-ip, then a fixed
- * local key for bare dev runs.
+ * The part of an address that is one household's. A home's IPv6 line comes with
+ * eighteen billion billion addresses, all of them different and all of them its
+ * own: the first half is what they have in common.
  */
-export function clientKey(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) {
-    const first = fwd.split(",")[0].trim();
-    if (first) return first;
+export function household(ip: string): string {
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("%")[0].split("::");
+  const groups = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const after = tail ? tail.split(":") : [];
+    while (groups.length + after.length < 8) groups.push("0");
+    groups.push(...after);
   }
-  return req.headers.get("x-real-ip")?.trim() || "local";
+  return `${groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":")}::/64`;
+}
+
+/** Who is asking. The host says, in a header it writes itself; with no host in front, everybody is "local". */
+export function clientKey(req: NextRequest): string {
+  const ip = (process.env.NETLIFY && req.headers.get("x-nf-client-connection-ip")) || req.headers.get("x-forwarded-for")?.split(",")[0] || req.headers.get("x-real-ip");
+  return ip?.trim() ? household(ip.trim().slice(0, 60)) : "local";
 }
 
 /** 429 response with standard rate-limit headers. */
 export function tooMany(result: RateLimitResult): NextResponse {
   return NextResponse.json(
     { error: "Too many requests" },
-    {
-      status: 429,
-      headers: {
-        "Retry-After": String(result.retryAfter),
-        "X-RateLimit-Remaining": "0",
-      },
-    }
+    { status: 429, headers: { "Retry-After": String(result.retryAfter), "X-RateLimit-Remaining": "0", "Cache-Control": "no-store" } }
   );
 }
 
-/**
- * Rate-limit guard for a route handler. Returns a 429 response when the
- * caller is over budget, or null to continue.
- */
-export function guard(
-  req: NextRequest,
-  name: string,
-  opts: RateLimitOptions
-): NextResponse | null {
+/** A 429 when the caller is over, or null to carry on. */
+export function guard(req: NextRequest, name: string, opts: RateLimitOptions): NextResponse | null {
   const result = rateLimit(`${name}:${clientKey(req)}`, opts);
-  if (result.ok) return null;
-  return tooMany(result);
+  return result.ok ? null : tooMany(result);
 }
+
+/** For a look-up: far more than anybody browsing needs, and an end to a script. */
+export const LOOKUPS: RateLimitOptions = { limit: 400, windowMs: 600_000 };

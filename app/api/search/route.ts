@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { searchReleases } from "@/lib/supabase";
 import { labelFor } from "@/lib/labels";
+import { guard, LOOKUPS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -16,6 +17,9 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q") ?? "";
   if (!q.trim()) return NextResponse.json({ releases: [], count: 0 });
+
+  const over = guard(req, "search", LOOKUPS);
+  if (over) return over;
 
   try {
     // DB rows have no label column; the catalogue's label map fills it so a
