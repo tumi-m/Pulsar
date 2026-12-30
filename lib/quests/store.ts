@@ -61,6 +61,10 @@ export interface QuestState {
   badges: EarnedBadge[];
   /** The UTC day of the newest daily quest this listener has been given. */
   dailyDay?: string;
+  /** Given up here, and still to be taken off the server (lib/quests/sync). */
+  dropped?: string[];
+  /** Running here, and on the server when this device last heard. */
+  synced?: string[];
 }
 
 /** What components read. `ready` is false on the server and during hydration. */
@@ -226,12 +230,17 @@ export function normaliseQuestState(input: Partial<QuestState> | null | undefine
     .filter(isDay)
     .sort()
     .pop();
+  const listed = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))].slice(-50) : []);
+  const dropped = listed(input?.dropped).filter((id) => !active.some((q) => q.id === id));
+  const synced = listed(input?.synced);
   return {
     version: QUEST_SCHEMA_VERSION,
     active,
     progress,
     badges: badges.slice(0, MAX_BADGES),
     ...(dailyDay ? { dailyDay } : {}),
+    ...(dropped.length ? { dropped } : {}),
+    ...(synced.length ? { synced } : {}),
   };
 }
 
@@ -288,11 +297,11 @@ function current(): QuestState {
   return state;
 }
 
-function commit(next: QuestState): void {
+function commit(next: QuestState, quietly = false): void {
   // Module state on the server is shared by every request: never write it.
   if (typeof window === "undefined") return;
   state = next;
-  view = viewOf(next);
+  if (!quietly) view = viewOf(next);
   if (storageUsable) {
     try {
       const raw = JSON.stringify(next);
@@ -304,7 +313,14 @@ function commit(next: QuestState): void {
       storageUsable = false;
     }
   }
-  for (const fn of [...listeners]) fn();
+  if (!quietly) for (const fn of [...listeners]) fn();
+}
+
+/** What the server is known to have, and to be rid of. Nothing on the page changes, so nobody is told. */
+export function markQuests(mark: Pick<QuestState, "dropped" | "synced">): void {
+  const s = current();
+  const next = normaliseQuestState({ ...s, ...mark }, new Date());
+  if (JSON.stringify([next.dropped, next.synced]) !== JSON.stringify([s.dropped, s.synced])) commit({ ...s, dropped: next.dropped, synced: next.synced }, true);
 }
 
 /** Every committed change, in this tab or (via `storage`) another. */
@@ -398,7 +414,7 @@ export function abandonQuest(id: string): void {
   if (!s.active.some((q) => q.id === id)) return;
   const progress = { ...s.progress };
   delete progress[id];
-  commit({ ...s, active: s.active.filter((q) => q.id !== id), progress });
+  commit({ ...s, active: s.active.filter((q) => q.id !== id), progress, dropped: [...(s.dropped ?? []), id].slice(-50) });
 }
 
 /**

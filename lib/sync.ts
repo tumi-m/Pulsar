@@ -16,8 +16,9 @@
  */
 
 import type { Release } from "./types";
-import { collectionIntact, getCrates, getFavorites, replaceCollection, type Crate } from "./collection";
-import { changesSince, mergeCollections, type Collection, type SyncBase } from "./sync-merge";
+import { collectionIntact, crateName, getCrates, getFavorites, replaceCollection, type Crate } from "./collection";
+import { changesSince, mergeCollections, refusal, type Collection, type SyncBase } from "./sync-merge";
+import { pack, unpack, type Packed } from "./wire";
 
 /** Is the sync layer configured (Supabase present + auth available)? */
 export function syncConfigured(): boolean {
@@ -72,13 +73,40 @@ export async function signInWithEmail(email: string): Promise<boolean> {
   }
 }
 
+/** A last push gets this long before signing out goes ahead without it. */
+const PARTING_MS = 6_000;
+
+/**
+ * Signing out takes the collection off this browser: the next person to use it
+ * isn't them. What the account hasn't got yet is kept here, out of sight, for
+ * when they are back (lib/shelf).
+ */
 export async function signOut(): Promise<void> {
   if (!mayBeSignedIn()) return;
   try {
-    await (await accounts()).auth.signOut();
-  } catch {
-    /* noop */
+    const { auth } = await accounts();
+    const user = (await auth.getSession()).data.session?.user?.id;
+    if (user) await Promise.race([pushCollection(user), new Promise((r) => setTimeout(r, PARTING_MS))]);
+    await auth.signOut();
+    // Offline, the account library may keep the session, and then nobody has left.
+    if (user && !(await auth.getSession()).data.session) (await import("./shelf")).putAway(user);
+  } catch (err) {
+    console.warn("[sync] signing out didn't finish:", err instanceof Error ? err.message : err);
   }
+}
+
+/**
+ * Make sure of two things: that the one signed in is `user`, in whatever tab
+ * they did it, and that the collection in this browser is theirs.
+ */
+export async function shelfFor(user: string): Promise<void> {
+  const [client, shelf] = await Promise.all([accounts(), import("./shelf")]);
+  await sureItIs(user, client);
+  shelf.claimShelf(user);
+}
+async function sureItIs(user: string, client = loaded!.supabase): Promise<void> {
+  const { data } = await client.auth.getSession();
+  if (data.session?.user?.id !== user) throw new Error("somebody else is signed in");
 }
 
 /** Listen for auth state changes; returns an unsubscribe fn. */
@@ -134,7 +162,7 @@ export function onAuthChange(fn: (userId: string | null) => void): () => void {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const table = (name: string) => loaded!.supabase.from(name) as any;
 
-const BASE_KEY = "pulsar_sync_base_v1";
+const BASE_KEY = "pulsar_sync_base_v1"; // lib/shelf has it too
 /** The server hands out this many rows at most, whatever is asked for. */
 const PAGE = 1000;
 /** Ids in one delete: they travel in the URL. */
@@ -182,7 +210,7 @@ function chunked<T>(arr: readonly T[], size: number): T[][] {
 
 interface Answer<T> {
   data: T[] | null;
-  error: { message: string } | null;
+  error: Failure | null;
   count?: number | null;
 }
 
@@ -201,10 +229,38 @@ async function every<T>(page: (from: number, to: number) => PromiseLike<Answer<T
   }
 }
 
-async function sent(what: string, request: PromiseLike<{ error: { message: string } | null }>): Promise<void> {
-  const { error } = await request;
-  if (error) throw new Error(`${what}: ${error.message}`);
+interface Failure {
+  message: string;
+  /** Postgres's own, when it was Postgres that said no. */
+  code?: string;
 }
+
+/** The database looked at what was sent and won't have it. Asking again won't change that. */
+class Refused extends Error {
+  constructor(message: string, readonly full: boolean) {
+    super(message);
+  }
+}
+/** It isn't there, or isn't theirs any more. */
+class Denied extends Error {}
+
+/** Only with the key of the one it is for: somebody else may have signed in since the last. */
+async function sent(user: string, what: string, request: PromiseLike<{ error: Failure | null }>): Promise<void> {
+  await sureItIs(user);
+  const { error } = await request;
+  if (!error) return;
+  const code = error.code ?? "";
+  const said = `${what}: ${error.message}`;
+  if (/^(22|54|23502|23514)/.test(code)) throw new Refused(said, code.startsWith("54"));
+  if (/^(42501|23503)$/.test(code)) throw new Denied(said);
+  throw new Error(said);
+}
+
+/** What is in this browser, with no name longer than the server takes. */
+const here = (): Collection => ({ favorites: getFavorites(), crates: getCrates().map((c) => ({ ...c, name: crateName(c.name) })) });
+
+/** A record as it was kept: in full, before what can be worked out was left out (lib/wire). */
+const kept = (r: Release | Packed): Release => ("spotify" in r && !("l" in r) ? (r as Release) : unpack(r as Packed));
 
 /** What the server holds. Throws when it couldn't all be read. */
 async function pull(user: string): Promise<Collection> {
@@ -237,38 +293,65 @@ async function pull(user: string): Promise<Collection> {
         .order("id")
         .range(from, to)
     );
-    for (const i of items) byId.get(i.crate_id)?.releases.push(i.release);
+    for (const i of items) byId.get(i.crate_id)?.releases.push(kept(i.release));
   }
-  return { favorites: favs.map((r) => r.release), crates };
+  return { favorites: favs.map((r) => kept(r.release)), crates };
 }
 
 /**
  * Rows in the order they are shown. The server only knows order by time, and
- * a batch written together shares one, so each gets its own millisecond.
+ * a batch written together shares one, so each gets its own millisecond. Six
+ * search links in Japanese are six kilobytes, and nothing the record doesn't say.
  */
 const inOrder = (releases: readonly Release[], owner: Record<string, string>) => {
   const now = Date.now();
-  return releases.map((release, i) => ({ ...owner, release, added_at: new Date(now - i).toISOString() }));
+  return releases.map((release, i) => ({ ...owner, release: pack(release), added_at: new Date(now - i).toISOString() }));
 };
 
-/** Send what changed here since `base`, noting each piece as it lands. */
+/** Send rows a hundred at a time, and find the ones the database won't have by halves. */
+async function put<T>(user: string, name: string, rows: readonly T[], onConflict: string, land: (some: readonly T[]) => void, refuse: (some: readonly T[]) => void): Promise<void> {
+  const part = async (some: readonly T[]): Promise<void> => {
+    try {
+      await sent(user, name, table(name).upsert(some, { onConflict }));
+      land(some);
+    } catch (err) {
+      if (!(err instanceof Refused)) throw err;
+      // A full account is full for every one of them.
+      if (some.length === 1 || err.full) return refuse(some);
+      const half = Math.ceil(some.length / 2);
+      await part(some.slice(0, half));
+      await part(some.slice(half));
+    }
+  };
+  for (const some of chunked(rows, ROWS)) await part(some);
+}
+
+/** Send what changed here since `base`, noting each piece as it goes and as it lands. */
 async function send(user: string, base: SyncBase): Promise<void> {
-  const local = { favorites: getFavorites(), crates: getCrates() };
-  const { favorites, crates } = changesSince(base, local);
+  const { favorites, crates } = changesSince(base, here());
   const land = (step: () => void) => {
     step();
     saveBase(base);
   };
+  const refuse = (...keys: string[]) => land(() => (base.refused = [...new Set([...(base.refused ?? []), ...keys])]));
+  type Row = { release: Pick<Release, "id"> };
+  const idsOf = (rows: readonly Row[]) => rows.map((r) => r.release.id);
 
-  for (const some of chunked(inOrder(favorites.add, { user_id: user }), ROWS)) {
-    await sent("favorites", table("favorites").upsert(some, { onConflict: "user_id,release_id" }));
-    land(() => base.favorites.unshift(...some.map((r) => r.release.id)));
-  }
+  if (favorites.add.length) land(() => (base.sending = [...new Set([...(base.sending ?? []), ...favorites.add.map((r) => r.id)])]));
+  await put(
+    user,
+    "favorites",
+    inOrder(favorites.add, { user_id: user }),
+    "user_id,release_id",
+    (some) => land(() => base.favorites.unshift(...idsOf(some))),
+    (some) => refuse(...idsOf(some).map((id) => refusal(null, id)))
+  );
   for (const some of chunked(favorites.remove, IDS)) {
-    await sent("favorites", table("favorites").delete().eq("user_id", user).in("release_id", some));
+    await sent(user, "favorites", table("favorites").delete().eq("user_id", user).in("release_id", some));
     const gone = new Set(some);
     land(() => (base.favorites = base.favorites.filter((id) => !gone.has(id))));
   }
+  if (base.sending) land(() => delete base.sending);
 
   // One at a time, and each written down before it is asked for. An answer can
   // be lost when the crate was made, and asking again has to find that one.
@@ -277,44 +360,83 @@ async function send(user: string, base: SyncBase): Promise<void> {
     const id = asked ?? crypto.randomUUID();
     const at = (): SyncBase["crates"][number] => base.crates.find((b) => b.id === id)!;
     if (!asked) land(() => base.crates.push({ id, local: crate.id, name: crate.name, releases: [], making: true }));
-    await sent("crates", table("crates").upsert({ id, user_id: user, name: crate.name }, { onConflict: "id" }));
+    try {
+      await sent(user, "crates", table("crates").upsert({ id, user_id: user, name: crate.name }, { onConflict: "id" }));
+    } catch (err) {
+      if (!(err instanceof Refused)) throw err;
+      refuse(refusal(crate.id));
+      continue;
+    }
     land(() => (delete at().making, (at().name = crate.name)));
-    if (crate.releases.length) fill.push({ id, crate, remove: [] });
+    if (crate.releases.length) fill.push({ id, crate, add: crate.releases, remove: [], whole: true });
   }
   for (const { id, name } of crates.rename) {
-    await sent("crates", table("crates").update({ name }).eq("id", id).eq("user_id", user));
+    await sent(user, "crates", table("crates").update({ name }).eq("id", id).eq("user_id", user));
     land(() => (base.crates.find((b) => b.id === id)!.name = name));
   }
-  for (const { id, crate, remove } of fill) {
-    for (const some of chunked(inOrder(crate.releases, { crate_id: id }), ROWS))
-      await sent("crate_items", table("crate_items").upsert(some, { onConflict: "crate_id,release_id" }));
-    for (const some of chunked(remove, IDS))
-      await sent("crate_items", table("crate_items").delete().eq("crate_id", id).in("release_id", some));
-    land(() => (base.crates.find((b) => b.id === id)!.releases = crate.releases.map((r) => r.id)));
+  for (const { id, crate, add, remove, whole } of fill) {
+    const at = base.crates.find((b) => b.id === id)!;
+    if (add.length) land(() => (at.sending = [...new Set([...(at.sending ?? []), ...add.map((r) => r.id)])]));
+    const lost = new Set<string>();
+    await put(user, "crate_items", inOrder(whole ? crate.releases : add, { crate_id: id }), "crate_id,release_id", () => {}, (some) => {
+      idsOf(some).forEach((r) => lost.add(r));
+      refuse(...idsOf(some).map((r) => refusal(crate.id, r)));
+    });
+    for (const some of chunked(remove, IDS)) await sent(user, "crate_items", table("crate_items").delete().eq("crate_id", id).in("release_id", some));
+    land(() => {
+      at.releases = crate.releases.map((r) => r.id).filter((r) => !lost.has(r));
+      delete at.sending;
+    });
   }
   // Last, so records that moved out of a crate are safe before it goes.
   for (const some of chunked(crates.remove, IDS)) {
-    await sent("crates", table("crates").delete().eq("user_id", user).in("id", some));
+    await sent(user, "crates", table("crates").delete().eq("user_id", user).in("id", some));
     const gone = new Set(some);
     land(() => (base.crates = base.crates.filter((b) => !gone.has(b.id))));
   }
 }
 
-const quietly = async (what: string, work: () => Promise<void>): Promise<boolean> => {
+// ── What to say about it ───────────────────────────────────────────
+
+export interface SyncStatus {
+  /** `failed`: the last try didn't get through, and there will be another. */
+  state: "waiting" | "done" | "failed";
+  /** Records and crates the account won't take. They are still here. */
+  refused: number;
+}
+let status: SyncStatus = { state: "waiting", refused: 0 };
+const hearing = new Set<() => void>();
+const tell = (next: SyncStatus) => {
+  if (next.state === status.state && next.refused === status.refused) return;
+  status = next;
+  hearing.forEach((fn) => fn());
+};
+export const syncStatus = (): SyncStatus => status;
+export function onSyncStatus(fn: () => void): () => void {
+  hearing.add(fn);
+  return () => void hearing.delete(fn);
+}
+
+const quietly = async (what: string, user: string, work: () => Promise<void>): Promise<boolean> => {
   try {
     await work();
+    tell({ state: "done", refused: readBase(user)?.refused?.length ?? 0 });
     return true;
   } catch (err) {
     console.warn(`[sync] ${what} didn't finish; this device keeps its copy:`, err instanceof Error ? err.message : err);
+    tell({ ...status, state: "failed" });
     return false;
   }
 };
 
 async function both(user: string): Promise<void> {
   const remote = await pull(user);
+  // Asked with somebody else's key, every table looks empty, and that would
+  // read as "everything was deleted".
+  await shelfFor(user);
   // Read after the wait, so a record saved meanwhile is part of the merge.
   const known = readBase(user);
-  const local = { favorites: getFavorites(), crates: getCrates() };
+  const local = here();
   const { favorites, crates, base } = mergeCollections(local, remote, known);
   if (JSON.stringify({ favorites, crates }) !== JSON.stringify(local) && !replaceCollection(favorites, crates))
     throw new Error("this browser's storage is full");
@@ -326,17 +448,23 @@ async function both(user: string): Promise<void> {
 /** Pull, merge, and send back what the server lacks. False when it couldn't. */
 export async function syncCollection(user: string): Promise<boolean> {
   if (!syncConfigured()) return false;
-  return alone(() => quietly("sync", async () => void (await accounts(), await both(user))));
+  return alone(() => quietly("sync", user, async () => (await shelfFor(user), await both(user))));
 }
 
 /** Send what changed on this device. Pulls first if this device never has. */
 export async function pushCollection(user: string): Promise<boolean> {
   if (!syncConfigured()) return false;
   return alone(() =>
-    quietly("push", async () => {
-      await accounts();
+    quietly("push", user, async () => {
+      await shelfFor(user);
       const base = readBase(user);
-      return base ? send(user, base) : both(user);
+      // An order can only be written over what is there now.
+      if (!base || changesSince(base, here()).crates.fill.some((f) => f.whole)) return both(user);
+      return send(user, base).catch((err) => {
+        // A crate that has gone from the server since, say: look again, and merge.
+        if (err instanceof Denied) return both(user);
+        throw err;
+      });
     })
   );
 }

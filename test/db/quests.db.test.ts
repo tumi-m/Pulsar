@@ -92,4 +92,55 @@ describe("a quest on two devices", () => {
     const phone = await holding("s1");
     expect((await phone.on(() => phone.questSync.pullQuests(ME)))?.badges).toHaveLength(1500);
   });
+
+  /** The page, loaded again: everything it only remembered is gone. */
+  const reload = (d: Awaited<ReturnType<typeof device>>) => d.on(() => (d.quests._resetQuestStore(), d.questSync._resetQuestSync()));
+  const board = (d: Awaited<ReturnType<typeof device>>) => d.on(() => d.quests.getQuestState().active.map((q) => q.id));
+
+  it("stays given up, though the server didn't hear of it before the page was closed", async () => {
+    const phone = await holding("s1");
+    await phone.on(() => phone.questSync.pushQuests(ME));
+    await fault({ on: "/quest_progress", status: 503, times: 9 });
+    phone.on(() => phone.quests.abandonQuest(quest.id));
+    await phone.on(() => phone.questSync.pushQuests(ME));
+    expect(there()).toBeTruthy();
+    await calm();
+    reload(phone);
+    await phone.on(() => phone.questSync.syncQuestsOnSignIn(ME));
+    expect(board(phone)).toEqual([]);
+    expect(there()).toBeUndefined();
+  });
+
+  it("goes from the other device too, and isn't sent back up by it", async () => {
+    const phone = await holding("s1");
+    const laptop = await device(ME);
+    await phone.on(() => phone.questSync.pushQuests(ME));
+    await laptop.on(() => laptop.questSync.syncQuestsOnSignIn(ME));
+    expect(board(laptop)).toEqual([quest.id]);
+    phone.on(() => phone.quests.abandonQuest(quest.id));
+    await phone.on(() => phone.questSync.pushQuests(ME));
+    reload(laptop);
+    await laptop.on(() => laptop.questSync.pushQuests(ME));
+    expect([board(laptop), there()]).toEqual([[], undefined]);
+  });
+
+  it("isn't given up because the server couldn't say, and belongs to one person", async () => {
+    const phone = await holding("s1");
+    await phone.on(() => phone.questSync.pushQuests(ME));
+    await fault({ on: "/quest_progress", status: 503, times: 9 });
+    await phone.on(() => phone.questSync.syncQuestsOnSignIn(ME));
+    expect(board(phone)).toEqual([quest.id]);
+    await calm();
+    const YOU = "00000000-0000-0000-0000-0000000000b2";
+    person(YOU);
+    phone.as(YOU);
+    await phone.on(() => phone.sync.syncCollection(YOU));
+    await phone.on(() => phone.questSync.syncQuestsOnSignIn(YOU));
+    expect(board(phone)).toEqual([]);
+    expect(rows(`select count(*) from quest_progress where user_id = '${YOU}'`)).toEqual([["0"]]);
+    phone.as(ME);
+    await phone.on(() => phone.sync.syncCollection(ME));
+    await phone.on(() => phone.questSync.syncQuestsOnSignIn(ME));
+    expect(board(phone)).toEqual([quest.id]);
+  });
 });

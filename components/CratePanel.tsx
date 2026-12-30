@@ -281,6 +281,7 @@ export function CratePanel(props: CratePanelProps) {
                         <input
                           autoFocus
                           defaultValue={crate?.name}
+                          maxLength={100}
                           onFocus={(e) => e.currentTarget.select()}
                           aria-label="Crate name"
                           onBlur={(e) => {

@@ -85,6 +85,10 @@ export function removeFavorite(releaseId: string): Undo {
 }
 
 // ── Crates (many named lists) ────────────────────────────────────
+/** As long as a crate's name may be, here and in the database. */
+const NAME_MOST = 200;
+export const crateName = (s: string): string => (s.length <= NAME_MOST ? s : [...s].slice(0, NAME_MOST / 2).join("").trim());
+
 let idSeq = 0;
 function newId(): string {
   idSeq += 1;
@@ -152,7 +156,7 @@ export function createCrate(name = ""): Crate {
   const taken = new Set(crates.map((c) => c.name.toLowerCase()));
   let n = crates.length + 1;
   while (taken.has(`crate ${n}`)) n++;
-  const crate: Crate = { id: newId(), name: freeName(name.trim() || `Crate ${n}`, crates), releases: [] };
+  const crate: Crate = { id: newId(), name: freeName(crateName(name.trim()) || `Crate ${n}`, crates), releases: [] };
   crates.push(crate);
   writeCrates(crates);
   return crate;
@@ -161,7 +165,7 @@ export function createCrate(name = ""): Crate {
 export function renameCrate(id: string, name: string): void {
   const crates = readCrates();
   const c = crates.find((x) => x.id === id);
-  const want = (name || "").trim();
+  const want = crateName((name || "").trim());
   if (c && want && want !== c.name) {
     c.name = freeName(want, crates.filter((x) => x !== c));
     writeCrates(crates);
@@ -243,7 +247,7 @@ export function toggleInCrate(crateId: string, release: Release): boolean {
  */
 export function importCrate(name: string, releases: readonly Release[]): { crate: Crate; added: number } {
   const crates = readCrates();
-  const label = (name || "").trim() || "New Crate";
+  const label = crateName((name || "").trim()) || "New Crate";
   let crate = crates.find((c) => c.name.toLowerCase() === label.toLowerCase());
   if (!crate) crates.push((crate = { id: newId(), name: label, releases: [] }));
   const have = new Set(crate.releases.map((r) => r.id));

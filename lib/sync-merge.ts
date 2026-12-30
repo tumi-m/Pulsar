@@ -30,6 +30,8 @@ export interface BaseCrate {
    * before asking, so that asking again can't make a second one.
    */
   making?: true;
+  /** Records on their way, whose answer hasn't come. */
+  sending?: string[];
 }
 
 /** What the server held when this device last heard. */
@@ -37,7 +39,18 @@ export interface SyncBase {
   user: string;
   favorites: string[];
   crates: BaseCrate[];
+  /**
+   * Hearts on their way, written down before they are sent. An answer can be
+   * lost and the heart taken back: without this it would look like one that
+   * came from another device.
+   */
+  sending?: string[];
+  /** What the database wouldn't have, by `refusal`: not sent again until the next full sync. */
+  refused?: string[];
 }
+
+/** A record in the hearts (no crate) or in a crate, or a crate itself, for `refused`. */
+export const refusal = (crate: string | null, record = "") => `${crate ?? "♥"} ${record}`;
 
 export interface Collection {
   favorites: Release[];
@@ -55,19 +68,21 @@ const named = (s: string) => s.trim().toLowerCase();
 
 /**
  * One list from two. When only one side has changed, that side is the answer,
- * order and all; when both have, this device's order comes first.
+ * order and all; when both have, this device's order comes first. `sending` may
+ * have got there or not: there and not here, it was taken back.
  */
-function mergeList(mine: readonly Release[], theirs: readonly Release[], base?: readonly string[]): Release[] {
+function mergeList(mine: readonly Release[], theirs: readonly Release[], base?: readonly string[], sending: readonly string[] = []): Release[] {
   const local = once(mine);
   const remote = once(theirs);
-  if (base && same(ids(local), base)) return remote;
+  if (base && !sending.length && same(ids(local), base)) return remote;
   if (base && same(ids(remote), base)) return local;
   const was = new Set(base);
+  const asked = new Set(sending);
   const there = new Set(ids(remote));
   const here = new Set(ids(local));
   return [
     ...local.filter((r) => there.has(r.id) || !was.has(r.id)),
-    ...remote.filter((r) => !here.has(r.id) && !was.has(r.id)),
+    ...remote.filter((r) => !here.has(r.id) && !was.has(r.id) && !asked.has(r.id)),
   ];
 }
 
@@ -80,7 +95,7 @@ export function mergeCollections(
   remote: Collection,
   base: SyncBase | null = null
 ): Collection & { base: Omit<SyncBase, "user"> } {
-  const favorites = mergeList(local.favorites, remote.favorites, base?.favorites);
+  const favorites = mergeList(local.favorites, remote.favorites, base?.favorites, base?.sending);
 
   const crates: Crate[] = [];
   const links: BaseCrate[] = [];
@@ -104,12 +119,12 @@ export function mergeCollections(
       if (here) {
         // A name changed here is the newer wish; otherwise theirs stands.
         const name = here.name !== was.name ? here.name : r.name;
-        place(here, name, mergeList(here.releases, r.releases, was.releases));
+        place(here, name, mergeList(here.releases, r.releases, was.releases, was.sending));
         link.local = here.id;
         continue;
       }
       // Deleted here. It stays deleted unless someone has added to it since.
-      const before = new Set(was.releases);
+      const before = new Set([...was.releases, ...(was.sending ?? [])]);
       if (!r.releases.some((x) => !before.has(x.id))) continue;
       arrived.push({ id: r.id, name: r.name, releases: [...r.releases] });
       link.local = r.id;
@@ -165,40 +180,52 @@ export interface Changes {
     /** On this device only: to be made there. With an id if it has been asked for before. */
     create: { crate: Crate; id?: string }[];
     rename: { id: string; name: string }[];
-    /** Whole crates whose records or order changed. */
-    fill: { id: string; crate: Crate; remove: string[] }[];
+    /**
+     * Crates whose records changed: what went in at the front, and what came
+     * out. `whole` when the order did too, and every row has to be written
+     * again. Only straight after a pull: from an old tab, that would put back
+     * what another device has taken out.
+     */
+    fill: { id: string; crate: Crate; add: Release[]; remove: string[]; whole: boolean }[];
     /** Server ids. */
     remove: string[];
   };
 }
 
 export function changesSince(base: Omit<SyncBase, "user">, local: Collection): Changes {
-  const favorites = once(local.favorites);
+  const no = new Set(base.refused);
+  const favorites = once(local.favorites).filter((r) => !no.has(refusal(null, r.id)));
   const favHere = new Set(ids(favorites));
   const favThere = new Set(base.favorites);
   const out: Changes = {
     favorites: {
       add: favorites.filter((r) => !favThere.has(r.id)),
-      remove: base.favorites.filter((id) => !favHere.has(id)),
+      remove: [...new Set([...base.favorites, ...(base.sending ?? [])])].filter((id) => !favHere.has(id)),
     },
     crates: { create: [], rename: [], fill: [], remove: [] },
   };
   const byLocal = new Map(base.crates.filter((b) => b.local).map((b) => [b.local, b]));
   for (const c of local.crates) {
     const b = byLocal.get(c.id);
+    const releases = once(c.releases).filter((r) => !no.has(refusal(c.id, r.id)));
     if (!b || b.making) {
-      out.crates.create.push({ crate: { ...c, releases: once(c.releases) }, ...(b ? { id: b.id } : {}) });
+      if (!no.has(refusal(c.id))) out.crates.create.push({ crate: { ...c, releases }, ...(b ? { id: b.id } : {}) });
       continue;
     }
     if (b.name !== c.name) out.crates.rename.push({ id: b.id, name: c.name });
-    const releases = once(c.releases);
     const now = ids(releases);
-    if (!same(now, b.releases)) {
-      const here = new Set(now);
-      out.crates.fill.push({ id: b.id, crate: { ...c, releases }, remove: b.releases.filter((id) => !here.has(id)) });
+    const here = new Set(now);
+    const there = new Set(b.releases);
+    const remove = [...new Set([...b.releases, ...(b.sending ?? [])])].filter((id) => !here.has(id));
+    if (remove.length || !same(now, b.releases)) {
+      const add = releases.filter((r) => !there.has(r.id));
+      const whole = !same(now, [...ids(add), ...b.releases.filter((id) => here.has(id))]);
+      out.crates.fill.push({ id: b.id, crate: { ...c, releases }, add, remove, whole });
     }
   }
   const here = new Set(local.crates.map((c) => c.id));
   out.crates.remove = base.crates.filter((b) => !b.local || !here.has(b.local)).map((b) => b.id);
   return out;
 }
+
+export const nothingIn = ({ favorites: f, crates: c }: Changes): boolean => ![f.add, f.remove, c.create, c.rename, c.fill, c.remove].some((x) => x.length);

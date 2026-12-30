@@ -24,6 +24,8 @@ const questSync = () => import("@/lib/quests/sync");
 const DEBOUNCE_MS = 1200;
 /** Coming back to the tab asks the server again, but not on every glance away. */
 const STALE_MS = 120_000;
+/** Something didn't get through: another try, without waiting for them to do something. */
+const AGAIN_MS = 60_000;
 
 export function SyncBridge() {
   useEffect(() => {
@@ -32,12 +34,19 @@ export function SyncBridge() {
     let syncedAt = 0;
     let pushTimer: ReturnType<typeof setTimeout> | undefined;
     let questTimer: ReturnType<typeof setTimeout> | undefined;
+    let againTimer: ReturnType<typeof setTimeout> | undefined;
+    const settle = (ok: boolean) => {
+      clearTimeout(againTimer);
+      if (ok) return;
+      syncedAt = 0; // coming back tries at once
+      againTimer = setTimeout(onReturn, AGAIN_MS);
+    };
 
     const onChange = () => {
       const uid = userId;
       if (!uid) return; // signed out: nothing to push
       clearTimeout(pushTimer);
-      pushTimer = setTimeout(() => void pushCollection(uid), DEBOUNCE_MS);
+      pushTimer = setTimeout(() => void pushCollection(uid).then(settle), DEBOUNCE_MS);
     };
 
     const onQuestChange = () => {
@@ -55,7 +64,7 @@ export function SyncBridge() {
       const uid = userId;
       if (!uid) return;
       syncedAt = Date.now();
-      if (!(await syncCollection(uid))) syncedAt = 0; // the next chance tries again
+      settle(await syncCollection(uid));
       await questSync()
         .then((q) => q.syncQuestsOnSignIn(uid))
         .catch(() => {});
@@ -77,6 +86,7 @@ export function SyncBridge() {
       userId = uid;
       clearTimeout(pushTimer);
       clearTimeout(questTimer);
+      clearTimeout(againTimer);
       // The auth client holds its lock while it tells us; ask it for nothing until it's done.
       if (uid) setTimeout(() => void sync(), 0);
     });
@@ -89,6 +99,7 @@ export function SyncBridge() {
       unsub();
       clearTimeout(pushTimer);
       clearTimeout(questTimer);
+      clearTimeout(againTimer);
     };
   }, []);
 

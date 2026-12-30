@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AudioLines, Box, CassetteTape, Check, CloudUpload, Heart, ListChecks, Orbit, X } from "lucide-react";
 import { Segmented } from "./Segmented";
 import { useSheetModule } from "@/lib/useSheetModule";
@@ -15,7 +15,7 @@ import { FORMATS, loadFormat, saveFormat, type MediaFormat } from "@/lib/format"
 import { THEMES, loadTheme, saveTheme } from "@/lib/theme";
 import { getFavorites, getPlaylist } from "@/lib/collection";
 import { useSfxEnabled } from "@/lib/sfx";
-import { onAuthChange, signInWithEmail, signOut, syncConfigured } from "@/lib/sync";
+import { onAuthChange, onSyncStatus, signInWithEmail, signOut, syncConfigured, syncStatus } from "@/lib/sync";
 import {
   loadAiMode,
   saveAiMode,
@@ -63,6 +63,7 @@ export function Sidebar() {
   const [showType, setShowType] = useState<ShowType>("all");
   const [counts, setCounts] = useState({ fav: 0, crate: 0 });
   const [syncUser, setSyncUser] = useState<string | null>(null);
+  const synced = useSyncExternalStore(onSyncStatus, syncStatus, syncStatus);
   const [email, setEmail] = useState("");
   const [emailState, setEmailState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [sounds, setSounds] = useSfxEnabled();
@@ -296,11 +297,15 @@ export function Sidebar() {
                 {syncUser ? (
                   <div>
                     <p className="flex items-center gap-2 text-[15px] font-medium text-ink">
-                      <Check size={14} className="text-lilac" />
-                      Synced across devices
+                      {synced.state === "done" ? <Check size={14} className="text-lilac" /> : <CloudUpload size={14} className="text-peach" />}
+                      {synced.state === "done" ? "Synced across devices" : synced.state === "failed" ? "Not synced yet" : "Syncing…"}
                     </p>
                     <p className="mt-1 text-[14px] leading-relaxed text-ink/75">
-                      Your crates &amp; favorites mirror to your account.
+                      {synced.state === "failed"
+                        ? "Your account didn’t answer. Everything is safe in this browser, and it’ll try again by itself."
+                        : synced.refused
+                          ? `All but ${synced.refused}, which your account couldn’t take. ${synced.refused === 1 ? "It’s" : "They’re"} still in this browser.`
+                          : "Your crates and favorites are in your account. Signing out takes them off this browser."}
                     </p>
                     <button
                       onClick={() => signOut()}

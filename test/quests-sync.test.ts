@@ -37,6 +37,8 @@ const db = vi.hoisted(() => ({
   readError: null as unknown,
   writeError: null as unknown,
   throwOn: null as string | null,
+  /** Who is signed in, in this browser. */
+  who: "u1",
   /** When set, a real table: upserts and deletes change it, selects read it. */
   live: null as Map<string, Record<string, unknown>> | null,
   /** Holds back the ANSWER to the next select (the read itself happens at once), like a slow phone network. */
@@ -101,7 +103,7 @@ vi.mock("@/lib/supabase", () => {
     };
     return b;
   };
-  return { supabase: { from } };
+  return { supabase: { from, auth: { getSession: async () => ({ data: { session: { user: { id: db.who } } } }) } } };
 });
 
 /* ── fixtures ───────────────────────────────────────────────────── */
@@ -350,8 +352,8 @@ describe("pull / push", () => {
     expect(db.calls[0].filters).toContainEqual(["eq", "user_id", "u1"]);
   });
 
-  it("pull returns null for nothing stored, a missing table, or no network", async () => {
-    expect(await pullQuests("u1")).toBeNull();
+  it("pull tells nothing stored from a missing table or no network", async () => {
+    expect(await pullQuests("u1")).toMatchObject({ active: [], badges: [] });
     db.readError = { message: 'relation "public.quest_progress" does not exist' };
     expect(await pullQuests("u1")).toBeNull();
     db.throwOn = "from";

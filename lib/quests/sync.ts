@@ -19,13 +19,14 @@
  */
 
 import { supabase } from "../supabase";
-import { syncConfigured } from "../sync";
-import { isQuestComplete, startProgress } from "./progress";
+import { shelfFor, syncConfigured } from "../sync";
+import { mergeQuestProgress, mergeQuestStates, newestFirst } from "./merge";
+import { startProgress } from "./progress";
 import {
-  MAX_BADGES,
   dailyIdDay,
   getQuestState,
   isQuest,
+  markQuests,
   replaceQuestState,
   utcDay,
   type QuestState,
@@ -35,114 +36,9 @@ import {
   type EarnedBadge,
   type Quest,
   type QuestProgress,
-  type QuestStep,
-  type StepProgress,
 } from "./types";
 
-/* ── merge (pure) ────────────────────────────────────────────────
-   Two devices only ever ADD facts: a step one of them finished stays
-   finished, a record one of them counted stays counted. So every field merges
-   towards "more done", and nothing a device did is lost. */
-
-const earliest = (a?: string, b?: string) => (!a ? b : !b ? a : a < b ? a : b);
-const num = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? n : 0);
-const counted = (step?: QuestStep) => step?.kind === "listen_matching" || step?.kind === "crate_matching";
-/** A counted step's goal, read the way the reducer reads it. */
-const goal = (step: QuestStep) =>
-  step.kind === "listen_matching" || step.kind === "crate_matching" ? Math.max(1, Math.floor(step.count) || 1) : 1;
-
-function mergeStep(a: StepProgress | undefined, b: StepProgress | undefined, step?: QuestStep): StepProgress {
-  const seen = [...new Set([...(Array.isArray(a?.seen) ? a.seen : []), ...(Array.isArray(b?.seen) ? b.seen : [])])];
-  // Distinct records counted on either device: the union is the true count
-  // for a counted step (each device counted only what it saw).
-  const count = Math.max(num(a?.count), num(b?.count), counted(step) ? seen.length : 0);
-  const done = a?.done === true || b?.done === true || (!!step && counted(step) && count >= goal(step));
-  const doneAt = done ? earliest(a?.done ? a.doneAt : undefined, b?.done ? b.doneAt : undefined) : undefined;
-  return { count, done, seen, ...(doneAt ? { doneAt } : {}) };
-}
-
-/** One quest's progress from two devices, step by step. */
-export function mergeQuestProgress(
-  quest: Quest | undefined,
-  a: QuestProgress | undefined,
-  b: QuestProgress | undefined
-): QuestProgress | undefined {
-  if (!a || !b) return a ?? b;
-  const ids = new Set([
-    ...(quest?.steps.map((s) => s.id) ?? []),
-    ...Object.keys(a.steps ?? {}),
-    ...Object.keys(b.steps ?? {}),
-  ]);
-  const steps: Record<string, StepProgress> = {};
-  for (const id of ids) {
-    steps[id] = mergeStep(a.steps?.[id], b.steps?.[id], quest?.steps.find((s) => s.id === id));
-  }
-  const completedAt = earliest(a.completedAt, b.completedAt);
-  return {
-    questId: a.questId,
-    steps,
-    startedAt: earliest(a.startedAt, b.startedAt) ?? a.startedAt,
-    ...(completedAt ? { completedAt } : {}),
-  };
-}
-
-const newestFirst = (x: EarnedBadge, y: EarnedBadge) =>
-  x.completedAt < y.completedAt ? 1 : x.completedAt > y.completedAt ? -1 : 0;
-
-/** When the last step of finished progress was done. */
-const finishedAt = (p: QuestProgress) =>
-  p.completedAt ??
-  Object.values(p.steps ?? {}).reduce<string | undefined>(
-    (latest, s) => (s?.doneAt && (!latest || s.doneAt > latest) ? s.doneAt : latest),
-    undefined
-  ) ??
-  p.startedAt;
-
-/**
- * Combine this device's quests with the server's. Quests are a union by id
- * (this device's version and order first); badges are a union by quest id;
- * progress merges step-wise (see mergeQuestProgress). A quest one device
- * finished is finished everywhere, and one whose steps were finished between
- * two devices — the first two here, the last one there — is finished too.
- *
- * Pure: the store normalises the result (expiry, one daily, the cap on
- * running quests) when it is written.
- */
-export function mergeQuestStates(local: QuestState, remote: QuestState): QuestState {
-  const badges: EarnedBadge[] = [];
-  const earned = new Set<string>();
-  for (const b of [...(local.badges ?? []), ...(remote.badges ?? [])]) {
-    if (!b || earned.has(b.questId)) continue;
-    earned.add(b.questId);
-    badges.push(b);
-  }
-
-  const active: Quest[] = [];
-  const progress: Record<string, QuestProgress> = {};
-  const seen = new Set<string>();
-  for (const quest of [...(local.active ?? []), ...(remote.active ?? [])]) {
-    if (!quest || seen.has(quest.id) || earned.has(quest.id)) continue;
-    seen.add(quest.id);
-    const p = mergeQuestProgress(quest, local.progress?.[quest.id], remote.progress?.[quest.id]);
-    if (p && isQuestComplete(quest, p)) {
-      earned.add(quest.id);
-      badges.push({ questId: quest.id, title: quest.title, badge: quest.badge, completedAt: finishedAt(p) });
-      continue;
-    }
-    active.push(quest);
-    if (p) progress[quest.id] = p;
-  }
-
-  badges.sort(newestFirst);
-  const dailyDay = [local.dailyDay, remote.dailyDay].filter((d): d is string => !!d).sort().pop();
-  return {
-    version: QUEST_SCHEMA_VERSION,
-    active,
-    progress,
-    badges: badges.slice(0, MAX_BADGES),
-    ...(dailyDay ? { dailyDay } : {}),
-  };
-}
+export { mergeQuestProgress, mergeQuestStates };
 
 /* ── Supabase ────────────────────────────────────────────────────── */
 
@@ -169,23 +65,6 @@ function warnOnce(what: string, err: unknown) {
   if (warned) return;
   warned = true;
   console.warn(`[sync] quests ${what}:`, err instanceof Error ? err.message : (err as { message?: string })?.message ?? err);
-}
-
-/**
- * The quests this device has held while signed in as each user: merged in at
- * sign-in, or pushed up from here. A push deletes a running row only for one
- * of these that is gone here — abandoned, expired or replaced on THIS device.
- * Any other running row (bar a dead daily, see pushQuests) was started on
- * another device, after this one last merged or before it has merged at all
- * (SyncBridge pushes on the first change, and on a new day the daily quest
- * usually lands before the sign-in pull does), and deleting it would throw
- * that quest away for good.
- */
-const held = new Map<string, Set<string>>();
-function heldBy(userId: string): Set<string> {
-  let ids = held.get(userId);
-  if (!ids) held.set(userId, (ids = new Set()));
-  return ids;
 }
 
 /**
@@ -263,8 +142,8 @@ async function everyRow(userId: string, columns: string): Promise<{ rows: QuestR
 }
 
 /**
- * The server's quests for `userId`, or null when there are none (or no
- * table, or no network) — the caller then keeps the local copy untouched.
+ * The server's quests for `userId`, or null when it couldn't say (no table, no
+ * network) — the caller then keeps the local copy untouched.
  */
 export async function pullQuests(userId: string): Promise<QuestState | null> {
   if (!syncConfigured()) return null;
@@ -274,7 +153,7 @@ export async function pullQuests(userId: string): Promise<QuestState | null> {
       warnOnce("pull", error);
       return null;
     }
-    return rows.length ? rowsToQuestState(rows) : null;
+    return rowsToQuestState(rows);
   } catch (err) {
     warnOnce("pull", err);
     return null;
@@ -290,9 +169,13 @@ export async function pullQuests(userId: string): Promise<QuestState | null> {
  *  • a quest the server already has as finished is left finished;
  *  • finished rows are never deleted — a badge is earned for good, even when
  *    this device has never heard of it;
- *  • a running row is deleted only when this device held that quest and no
- *    longer does (see `held`) — the way lib/sync.ts reconciles crates removed
- *    on one device, minus the rows this device never saw;
+ *  • a running row is deleted only when it was given up here (`dropped`), or
+ *    was running here and on the server and no longer is here (`synced`): any
+ *    other was started on another device, and deleting it would throw that
+ *    quest away for good. Both are kept with the quests, so a reload before the
+ *    push has gone doesn't bring back a quest that was given up;
+ *  • one that was on the server and isn't was given up on another device, and
+ *    goes from here too;
  *  • …or when it is a daily older than this device's current day. Dailies
  *    retire at the end of their UTC day and a newer one replaces an older one,
  *    so every device drops such a row on its next load. It is deleted whoever
@@ -337,8 +220,10 @@ interface Outcome {
 
 /** False when another device had written in between, and it has to be done again. */
 async function pushOnce(userId: string): Promise<boolean> {
+  await shelfFor(userId);
   const s = getQuestState();
-  const mine = heldBy(userId);
+  const mine = new Set(s.synced);
+  const dropped = new Set(s.dropped);
   const { rows, error: readError } = await everyRow(userId, "quest_id, progress, completed_at, updated_at");
   if (readError) {
     warnOnce("read", readError);
@@ -355,7 +240,9 @@ async function pushOnce(userId: string): Promise<boolean> {
   };
   // A daily still on this board past its day (a tab open across midnight,
   // before any event retired it) isn't written back up as running.
-  const live = s.active.filter((q) => !retired(q.id));
+  const goneThere = new Set(s.active.filter((q) => mine.has(q.id) && !remote.has(q.id)).map((q) => q.id));
+  if (goneThere.size) replaceQuestState({ ...getQuestState(), active: getQuestState().active.filter((q) => !goneThere.has(q.id)) });
+  const live = s.active.filter((q) => !retired(q.id) && !goneThere.has(q.id));
 
   const news: Record<string, unknown>[] = [];
   const changed: { row: Record<string, unknown>; over: Omit<QuestRow, "quest"> }[] = [];
@@ -371,7 +258,6 @@ async function pushOnce(userId: string): Promise<boolean> {
     const here = s.progress[quest.id] ?? startProgress(quest, now);
     const theirs = isObj(there?.progress) && there.progress.questId === quest.id ? (there.progress as unknown as QuestProgress) : undefined;
     const progress = mergeQuestProgress(quest, here, theirs ?? here) ?? here;
-    mine.add(quest.id);
     if (theirs && plain(progress) === plain(theirs)) continue; // it has all of it
     put({ quest_id: quest.id, quest, progress, completed_at: null });
   }
@@ -389,13 +275,15 @@ async function pushOnce(userId: string): Promise<boolean> {
 
   const keep = new Set([...live.map((q) => q.id), ...s.badges.map((b) => b.questId)]);
   const stale = [...remote.values()]
-    .filter((r) => !r.completed_at && !keep.has(r.quest_id) && (mine.has(r.quest_id) || retired(r.quest_id)))
+    .filter((r) => !r.completed_at && !keep.has(r.quest_id) && (mine.has(r.quest_id) || dropped.has(r.quest_id) || retired(r.quest_id)))
     .map((r) => r.quest_id);
   if (stale.length) {
     // Still running, that is: another device may have finished it a moment ago.
     const { error } = await table().delete().eq("user_id", userId).in("quest_id", stale).is("completed_at", null);
-    if (error) warnOnce("delete", error);
-    else for (const id of stale) mine.delete(id);
+    if (error) {
+      warnOnce("delete", error);
+      return true;
+    }
   }
 
   let clean = true;
@@ -418,6 +306,8 @@ async function pushOnce(userId: string): Promise<boolean> {
     }
     if (!data?.length) clean = false;
   }
+  // Read again: somebody may have given one up while this was on its way.
+  if (clean) markQuests({ synced: live.map((q) => q.id), dropped: (getQuestState().dropped ?? []).filter((id) => !dropped.has(id)) });
   return clean;
 }
 
@@ -430,12 +320,14 @@ export function syncQuestsOnSignIn(userId: string): Promise<void> {
   return serial(async () => {
     const remote = await pullQuests(userId);
     if (remote) {
+      // Not before: what is here may be somebody else's until they are known to be the one signed in.
+      await shelfFor(userId);
       replaceQuestState(mergeQuestStates(getQuestState(), remote));
-      // Held from now on: only what the merge actually kept running here. A
-      // quest it couldn't fit (this board full) stays on the server for the
-      // next device rather than being deleted by this one's push.
-      const mine = heldBy(userId);
-      for (const q of getQuestState().active) mine.add(q.id);
+      // Only what the merge kept running here. A quest it couldn't fit (this
+      // board full) stays on the server for the next device rather than being
+      // deleted by this one's push.
+      const there = new Set(remote.active.map((q) => q.id));
+      markQuests({ synced: getQuestState().active.map((q) => q.id).filter((id) => there.has(id)) });
     }
     // Not pushQuests: that would queue behind this very step and wait forever.
     await pushNow(userId);
@@ -444,7 +336,6 @@ export function syncQuestsOnSignIn(userId: string): Promise<void> {
 
 /** Tests only: forget what this page has synced, as a fresh load would. */
 export function _resetQuestSync(): void {
-  held.clear();
   warned = false;
   queue = Promise.resolve();
   waiting.clear();

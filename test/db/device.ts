@@ -31,6 +31,8 @@ export type Device = {
   questSync: typeof import("@/lib/quests/sync");
   /** Do something on this device, with its storage. */
   on: <T>(what: () => T) => T;
+  /** Somebody signs in on it. */
+  as: (user: string) => void;
 };
 
 /** Whose storage it is follows the work, so two devices can be half way through something at once. */
@@ -51,7 +53,8 @@ export const person = (user: string) => sql(`insert into auth.users (id) values 
 export async function device(user: string): Promise<Device> {
   const shelf = new Shelf();
   const at = Math.floor(Date.now() / 1000) + 3600;
-  shelf.setItem("sb-127-auth-token", JSON.stringify({ access_token: key("authenticated", user), refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: at, user: { id: user } }));
+  const as = (user: string) => shelf.setItem("sb-127-auth-token", JSON.stringify({ access_token: key("authenticated", user), refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: at, user: { id: user } }));
+  as(user);
   const events = new EventTarget();
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", URL_);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", key("anon"));
@@ -73,6 +76,7 @@ export async function device(user: string): Promise<Device> {
     quests,
     questSync,
     on: (what) => using.run(shelf, what),
+    as,
   };
 }
 

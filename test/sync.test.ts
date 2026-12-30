@@ -10,6 +10,9 @@ const db = vi.hoisted(() => ({
   fail: new Set<string>(),
   log: [] as string[],
   seq: 0,
+  /** Who is signed in, in this browser. */
+  who: "me",
+  onRead: null as (() => void) | null,
 }));
 
 vi.mock("@/lib/supabase", () => {
@@ -24,6 +27,7 @@ vi.mock("@/lib/supabase", () => {
     const value = (r: Row, col: string) => (col === "release_id" ? rid(r) : r[col]);
     const answer = () => {
       db.log.push(`${name}.${op}`);
+      if (op === "select" && db.onRead) (db.onRead(), (db.onRead = null));
       if (db.fail.has("*") || db.fail.has(`${name}.${op}`)) return { data: null, error: { message: "network down" }, count: null };
       const rows = (db.tables[name] ??= []);
       const hit = rows.filter((r) => keep.every((k) => k(r)));
@@ -70,7 +74,11 @@ vi.mock("@/lib/supabase", () => {
     };
     return q;
   };
-  return { supabase: { from } };
+  const auth = {
+    getSession: async () => ({ data: { session: db.who ? { user: { id: db.who } } : null } }),
+    signOut: async () => ((db.who = ""), { error: null }),
+  };
+  return { supabase: { from, auth } };
 });
 
 import {
@@ -108,6 +116,7 @@ beforeEach(() => {
   current = "";
   db.tables = {};
   db.fail.clear();
+  db.who = "me";
   db.log.length = 0;
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://x.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
@@ -298,9 +307,71 @@ describe("when something goes wrong", () => {
     expect(db.tables.crate_items).toHaveLength(1);
   });
 
-  it("another listener on the same device is not taken for the first", async () => {
+  it("another listener on the same device gets a shelf of their own, and the first one's is there when they are back", async () => {
     await pair();
-    await syncCollection("you");
-    expect(serverFavs().filter((x) => x === "f1")).toHaveLength(2); // one each; nobody's was removed
+    toggleFavorite(r("mine"));
+    db.who = "you";
+    expect(await syncCollection("you")).toBe(true);
+    expect(favs()).toEqual([]);
+    toggleFavorite(r("yours"));
+    expect(await pushCollection("you")).toBe(true);
+    const of = (user: string) => db.tables.favorites.filter((x) => x.user_id === user).map((x) => (x.release as Release).id).sort();
+    expect(of("you")).toEqual(["yours"]);
+    expect(of("me")).toEqual(["f1", "f2"]);
+    db.who = "me";
+    expect(await syncCollection("me")).toBe(true);
+    // Hearted before the other signed in, and never sent until now.
+    expect(of("me")).toEqual(["f1", "f2", "mine"]);
+    expect(favs().sort()).toEqual(["f1", "f2", "mine"]);
+  });
+
+  it("does nothing for somebody who isn't the one signed in", async () => {
+    await pair();
+    db.who = "you";
+    db.log.length = 0;
+    expect(await syncCollection("me")).toBe(false);
+    expect(await pushCollection("me")).toBe(false);
+    expect(db.log).toEqual([]);
+    expect(favs().sort()).toEqual(["f1", "f2"]);
+  });
+
+  it("doesn't read a table asked with somebody else's key as everything deleted", async () => {
+    await pair();
+    db.log.length = 0;
+    // The other tab, once this one is on its way: RLS shows them nothing.
+    db.onRead = () => ((db.tables = {}), (db.who = "you"));
+    expect(await syncCollection("me")).toBe(false);
+    expect(favs().sort()).toEqual(["f1", "f2"]);
+  });
+
+  it("comes off the browser when they sign out, and nothing unsent is lost", async () => {
+    const { signOut } = await import("@/lib/sync");
+    await pair();
+    toggleFavorite(r("late"));
+    db.fail.add("*");
+    localStorage.setItem("sb-x-auth-token", "{}");
+    await signOut();
+    expect(favs()).toEqual([]);
+    expect(getCrates().map((c) => [c.name, c.releases.length])).toEqual([["My Crate", 0]]);
+    db.fail.clear();
+    // Somebody collects without an account, and then the first one is back.
+    toggleFavorite(r("between"));
+    db.who = "me";
+    expect(await syncCollection("me")).toBe(true);
+    expect(serverFavs()).toEqual(["between", "f1", "f2", "late"]);
+  });
+
+  it("says how it went", async () => {
+    const { onSyncStatus, syncStatus } = await import("@/lib/sync");
+    const heard: string[] = [];
+    const off = onSyncStatus(() => heard.push(syncStatus().state));
+    await syncCollection("me");
+    db.fail.add("*");
+    toggleFavorite(r("f9"));
+    await pushCollection("me");
+    db.fail.clear();
+    await pushCollection("me");
+    off();
+    expect(heard.slice(-2)).toEqual(["failed", "done"]);
   });
 });
