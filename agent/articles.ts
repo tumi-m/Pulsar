@@ -1,4 +1,4 @@
-import { articleOn } from "../lib/lookup/article";
+import { articleOn, worthReading } from "../lib/lookup/article";
 
 /**
  * `npm run tryout -- articles`: whether the encyclopedia answers, has the right
@@ -29,8 +29,9 @@ export async function articles(): Promise<void> {
     else {
       had++;
       const kept = got.text.replace(/\s+/g, " ");
-      const extract = ((JSON.parse(raw) as { query?: { pages?: { extract?: string }[] } }).query?.pages?.[0]?.extract ?? "").replace(/^=.*$/gm, "");
-      const gone = (extract.slice(0, 9_000).match(/[A-Z][^.!?]{40,}[.!?]/g) ?? []).filter((s) => !kept.includes(s.replace(/\s+/g, " ")));
+      // What the order filter took, and not the chart placings, which go before it.
+      const extract = worthReading((JSON.parse(raw) as { query?: { pages?: { extract?: string }[] } }).query?.pages?.[0]?.extract ?? "");
+      const gone = (extract.match(/[A-Z][^.!?\n]{20,}[.!?]/g) ?? []).filter((s) => !kept.includes(s.replace(/\s+/g, " ")));
       console.log(`ARTICLE ${title}: "${got.title}", ${got.text.length} letters${gone.length ? `, without: ${gone.slice(0, 3).join(" / ").slice(0, 400)}` : ""}`);
     }
     await new Promise((r) => setTimeout(r, 700));

@@ -21,6 +21,8 @@ interface Dated extends Named {
   date: string;
   /** The more of it, the likelier it is the one that is meant. */
   weight: number;
+  /** What MusicBrainz says it is: "Album", "EP", "Single". */
+  kind?: string;
 }
 
 async function apple(words: string, more: string, until = Date.now() + PATIENCE_MS): Promise<Dated[]> {
@@ -46,7 +48,7 @@ async function groups(query: string, limit: number, until = Date.now() + PATIENC
     if (!g.title || !isDay(date)) return [];
     // An album before a single, a demo or a live one of the same name.
     const plain = g["primary-type"] === "Album" && !g["secondary-types"]?.length;
-    return { artist: creditName(g["artist-credit"]) ?? "", title: g.title, date, weight: (plain ? 1000 : 0) + (g.count ?? 0) };
+    return { artist: creditName(g["artist-credit"]) ?? "", title: g.title, date, weight: (plain ? 1000 : 0) + (g.count ?? 0), kind: g["primary-type"] };
   });
 }
 
