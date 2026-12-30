@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       all:
-        description: 'Try everything that asks the model: 1, part of one name (station), or a record to write a sleeve for (Artist | Title)'
+        description: 'Try everything that asks the model: 1, part of one name (station), or a record to write a sleeve for (Artist | Title). lookups: only the catalogues, and no model'
         default: ''
 
 concurrency:
@@ -29,7 +29,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node scripts/lookups.mjs
+        if: inputs.all == 'lookups'
       - run: node scripts/ai/live.mjs
+        if: inputs.all != 'lookups'
         env:
           # A run by hand asks whatever is live now.
           SHA: ${{ github.event_name == 'push' && github.sha || '' }}
