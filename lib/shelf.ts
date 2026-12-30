@@ -14,6 +14,7 @@
  */
 
 import { getCrates, getFavorites, replaceCollection, type Crate } from "./collection";
+import { leaveServices } from "./connect/store";
 import { mergeQuestStates } from "./quests/merge";
 import { getQuestState, replaceQuestState, type QuestState } from "./quests/store";
 import { changesSince, mergeCollections, nothingIn, type SyncBase } from "./sync-merge";
@@ -67,6 +68,7 @@ export function putAway(owner: string): void {
   replaceQuestState(NO_QUESTS);
   localStorage.removeItem(BASE_KEY);
   localStorage.removeItem(OWNER_KEY);
+  leaveServices();
 }
 
 /** See to it that what is on the shelf is `user`'s. Only to be asked when they are the one signed in. */

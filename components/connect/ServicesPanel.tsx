@@ -316,7 +316,7 @@ function PlaylistView({
                 type="button"
                 onClick={() => {
                   const { added } = importCrate(playlist.name, songs);
-                  request("pulsar-toast", added ? `${playlist.name} is a crate now. ${added} songs added.` : `${playlist.name} is already a crate, and up to date.`);
+                  request("pulsar-toast", added ? `${playlist.name} is a crate now. ${added} ${added === 1 ? "song" : "songs"} added.` : `${playlist.name} is already a crate, and up to date.`);
                 }}
                 className="deck-key press-key flex h-11 items-center gap-2 px-4"
               >
@@ -324,6 +324,11 @@ function PlaylistView({
                 <span className="key-legend">Keep as a crate</span>
               </button>
             </div>
+            {(playlist.count ?? 0) > songs.length && songs.length >= 500 && (
+              <p className="mt-3 text-[14px] text-ink/75">
+                The first {songs.length} of {playlist.count} songs.
+              </p>
+            )}
             <ol className="-mx-2 mt-4">
               {songs.map((r, i) => (
                 <Song key={`${r.id}-${i}`} release={r} onPlay={() => playFrom(queue, i)} />

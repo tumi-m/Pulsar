@@ -37,6 +37,7 @@ import {
   setAuthError,
   takeAuthError,
 } from "./shared";
+import { GONE_AFTER, HttpError, inWords, isGone, notes, StopError, unsureNote, waitAsTold } from "./asking";
 
 // Build-time inline, overlaid at runtime by /api/dsp-config (see
 // ensureDspConfig in ./index.ts) so setting the env var works without a
@@ -106,7 +107,13 @@ export async function beginAuth() {
 }
 
 /** Fatal for the whole export — callers must stop rather than skip a track. */
-class YouTubeFatalError extends Error {}
+class YouTubeFatalError extends StopError {
+  constructor(message: string, readonly reason = "") {
+    super(message);
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function errorReason(res: Response): Promise<string> {
   try {
@@ -117,7 +124,7 @@ async function errorReason(res: Response): Promise<string> {
   }
 }
 
-export async function api(path: string, token: string, init?: RequestInit) {
+export async function api(path: string, token: string, init?: RequestInit, attempt = 0): Promise<Record<string, unknown> & { nextPageToken?: string; items?: unknown[]; id?: string }> {
   const res = await fetch(`https://www.googleapis.com/youtube/v3${path}`, {
     ...init,
     signal: within(WAIT.lookup, init?.signal),
@@ -134,13 +141,26 @@ export async function api(path: string, token: string, init?: RequestInit) {
           "Create one at youtube.com/create_channel, then export again."
       );
     }
+    // Kept, it was sent again until its hour was up, and refused every time.
+    clearToken("youtube");
     throw new YouTubeFatalError("YouTube session expired — reconnect to continue.");
+  }
+  if (res.status === 429 || (res.status === 403 && /rateLimit/i.test(await errorReason(res)))) {
+    await waitAsTold("YouTube", res, attempt);
+    return api(path, token, init, attempt + 1);
+  }
+  // 409 is YouTube's word for a song that arrived while it was still busy with
+  // the last one: nothing was done, so it can be sent again. Any other write
+  // that failed may have been carried out.
+  if (attempt < 2 && (res.status === 409 || (res.status >= 500 && (init?.method ?? "GET") === "GET"))) {
+    await sleep(700 * (attempt + 1));
+    return api(path, token, init, attempt + 1);
   }
   if (res.status === 403) {
     // The YouTube Data API is quota-metered: a search costs 100 units against
     // a 10,000/day default shared by the whole project.
     const reason = await errorReason(res);
-    if (/quota/i.test(reason)) {
+    if (/quota|dailyLimit/i.test(reason)) {
       throw new YouTubeFatalError(
         "YouTube's daily API quota is used up (about 65 records a day across everyone using " +
           "this Pulsar). It resets at midnight Pacific time; the owner can request more in Google Cloud."
@@ -154,10 +174,11 @@ export async function api(path: string, token: string, init?: RequestInit) {
     }
     throw new YouTubeFatalError(
       "YouTube refused the request. If the app isn't verified by Google yet, add this " +
-        "account as a test user on the OAuth consent screen."
+        "account as a test user on the OAuth consent screen.",
+      reason
     );
   }
-  if (!res.ok) throw new Error(`YouTube API ${res.status}`);
+  if (!res.ok) throw new HttpError(res.status, `YouTube API ${res.status}`);
   return res.json();
 }
 /**
@@ -183,6 +204,16 @@ export function rememberFound(r: Release, id: string) {
   }
 }
 
+function forgetFound(r: Release) {
+  try {
+    const all = JSON.parse(localStorage.getItem(FOUND_KEY) || "{}");
+    delete all[foundKey(r)];
+    localStorage.setItem(FOUND_KEY, JSON.stringify(all));
+  } catch {
+    /* ignore */
+  }
+}
+
 async function videoIdFor(r: Release, token: string): Promise<string | null> {
   const known = foundBefore(r);
   if (known) return known;
@@ -199,6 +230,8 @@ async function videoIdFor(r: Release, token: string): Promise<string | null> {
   return id;
 }
 
+const urlOf = (id: string) => `https://music.youtube.com/playlist?list=${id}`;
+
 export const youtubeProvider: DspProvider = {
   key: "youtube_music",
   label: "YouTube Music",
@@ -213,7 +246,7 @@ export const youtubeProvider: DspProvider = {
       // back to Google's consent screen, which is what made this a loop.
       const authErr = takeAuthError("youtube");
       if (authErr) throw new Error(authErr);
-      beginAuth();
+      await beginAuth();
       return "redirecting";
     }
     // Search and add as we go, creating the playlist at the FIRST match. The
@@ -225,97 +258,125 @@ export const youtubeProvider: DspProvider = {
     let playlistId: string | null = null;
     let trackCount = 0;
     let matchedReleases = 0;
-    let lookupErrors = 0;
     let insertFailures = 0;
-    let note: string | undefined;
     const unmatched: string[] = [];
     const added = new Set<string>();
     const counted = new Set<string>();
     let addedTracks = 0;
 
-    // This crate's playlist from last time, if it is still there. Reading it
-    // costs one unit a page.
+    /** What is in a playlist. Costs one unit a page. */
+    const read = async (id: string) => {
+      let page = "";
+      do {
+        const res = await api(
+          `/playlistItems?part=contentDetails&maxResults=50&playlistId=${encodeURIComponent(id)}${page ? `&pageToken=${page}` : ""}`,
+          token.access_token
+        );
+        for (const it of (res?.items ?? []) as { contentDetails?: { videoId?: string } }[]) {
+          if (it.contentDetails?.videoId) added.add(it.contentDetails.videoId);
+        }
+        page = res?.nextPageToken ?? "";
+      } while (page && added.size < 1000);
+    };
+
+    // This crate's playlist from last time, if it is still there.
     const made = options.fresh ? null : madePlaylist("youtube_music", name);
     if (made) {
       try {
-        let page = "";
-        do {
-          const res = await api(
-            `/playlistItems?part=contentDetails&maxResults=50&playlistId=${encodeURIComponent(made.id)}${page ? `&pageToken=${page}` : ""}`,
-            token.access_token
-          );
-          for (const it of (res?.items ?? []) as { contentDetails?: { videoId?: string } }[]) {
-            if (it.contentDetails?.videoId) added.add(it.contentDetails.videoId);
-          }
-          page = res?.nextPageToken ?? "";
-        } while (page && added.size < 1000);
+        await read(made.id);
         playlistId = made.id;
       } catch (e) {
-        if (e instanceof YouTubeFatalError) throw e;
-        forgetPlaylists("youtube_music", name); // deleted: make a new one
+        // Deleted, or another account's: make a new one. Not being able to read
+        // it just now is neither, and making another then leaves two.
+        if (!isGone(e) && !(e instanceof YouTubeFatalError && /playlist/i.test(e.reason))) {
+          throw e instanceof StopError ? e : new Error(`Couldn't read the playlist you made before. ${inWords(e as Error)}. Try again in a moment.`);
+        }
+        forgetPlaylists("youtube_music", name);
         added.clear();
       }
     }
 
-    for (let i = 0; i < releases.length; i++) {
+    const create = async (): Promise<string> => {
+      const playlist = await api("/playlists?part=snippet,status", token.access_token, {
+        method: "POST",
+        body: JSON.stringify({
+          // YouTube caps titles at 150 characters.
+          snippet: { title: name.slice(0, 150), description: "Made with Pulsar — music discovery." },
+          status: { privacyStatus: "private" },
+        }),
+      });
+      if (!playlist?.id) throw new Error("YouTube didn't return a playlist.");
+      // Before anything goes in, and whatever happens next: an export that is
+      // cancelled or breaks off carries on in this one, not in another.
+      rememberPlaylist("youtube_music", name, playlist.id, urlOf(playlist.id));
+      return playlist.id;
+    };
+
+    const unsure = new Set<number>();
+    let inARow = 0;
+    /** Find one record's video and see that it is in the playlist. */
+    const add = async (i: number) => {
       const r = releases[i];
       try {
         const videoId = await videoIdFor(r, token.access_token);
-        if (!videoId) {
-          unmatched.push(`${r.artist} — ${r.title}`);
-        } else if (added.has(videoId)) {
-          // Already in the playlist, from last time or from another record.
+        if (!videoId) unmatched.push(`${r.artist} — ${r.title}`);
+        else {
+          if (!added.has(videoId)) {
+            playlistId ??= await create();
+            try {
+              await api("/playlistItems?part=snippet", token.access_token, {
+                method: "POST",
+                body: JSON.stringify({
+                  snippet: { playlistId, resourceId: { kind: "youtube#video", videoId } },
+                }),
+              });
+            } catch (e) {
+              // Turned down, for this video: it is no use asking again.
+              if (!(e instanceof HttpError && e.status < 500)) throw e;
+              if (isGone(e)) forgetFound(r); // taken down since it was found
+              insertFailures++;
+              unsure.delete(i);
+              return;
+            }
+            added.add(videoId);
+            addedTracks++;
+          }
+          // In the playlist now, or already: from last time, or another record.
           matchedReleases++;
           if (!counted.has(videoId)) trackCount++;
           counted.add(videoId);
-        } else {
-          if (!playlistId) {
-            const playlist = await api("/playlists?part=snippet,status", token.access_token, {
-              method: "POST",
-              body: JSON.stringify({
-                // YouTube caps titles at 150 characters.
-                snippet: { title: name.slice(0, 150), description: "Made with Pulsar — music discovery." },
-                status: { privacyStatus: "private" },
-              }),
-            });
-            if (!playlist?.id) throw new Error("YouTube didn't return a playlist.");
-            playlistId = playlist.id as string;
-          }
-          try {
-            await api("/playlistItems?part=snippet", token.access_token, {
-              method: "POST",
-              body: JSON.stringify({
-                snippet: { playlistId, resourceId: { kind: "youtube#video", videoId } },
-              }),
-            });
-            added.add(videoId);
-            counted.add(videoId);
-            trackCount++;
-            addedTracks++;
-            matchedReleases++;
-          } catch (e) {
-            if (e instanceof YouTubeFatalError) throw e;
-            insertFailures++;
-          }
         }
+        unsure.delete(i);
+        inARow = 0;
       } catch (e) {
-        if (e instanceof YouTubeFatalError) {
-          // Keep what was built: the playlist exists and holds what was added.
-          if (playlistId && trackCount > 0) {
-            note = `Stopped after ${i} of ${releases.length} records: ${e.message}`;
-            break;
-          }
-          throw e;
-        }
-        lookupErrors++;
+        if (e instanceof StopError) throw e;
+        unsure.add(i);
+        if (++inARow >= GONE_AFTER) throw new StopError(`YouTube stopped answering. ${inWords(e as Error)}.`);
       }
-      onProgress?.(i + 1, releases.length);
+    };
+
+    let stopped: string | undefined;
+    let i = 0;
+    try {
+      for (; i < releases.length; i++) {
+        await add(i);
+        onProgress?.(Math.min(i + 1, releases.length - unsure.size), releases.length);
+      }
+      if (unsure.size) {
+        // One that went in without YouTube saying so mustn't go in twice.
+        if (playlistId) await read(playlistId).catch(() => {});
+        inARow = 0;
+        for (const again of [...unsure]) await add(again);
+      }
+      onProgress?.(releases.length, releases.length);
+    } catch (e) {
+      // Keep what was built: the playlist exists and holds what was added.
+      if (!(e instanceof StopError) || !playlistId || !trackCount) throw e;
+      stopped = `Stopped after ${i} of ${releases.length} records: ${e.message}`;
     }
 
     if (!playlistId || trackCount === 0) {
-      if (lookupErrors > 0 && unmatched.length === 0) {
-        throw new Error("Couldn't reach YouTube to look the records up. Check your connection and try again.");
-      }
+      if (unsure.size) throw new Error("Couldn't reach YouTube to look the records up. Check your connection and try again.");
       if (insertFailures > 0) {
         throw new Error("YouTube created the playlist but wouldn't add any videos to it. Try again in a moment.");
       }
@@ -323,10 +384,11 @@ export const youtubeProvider: DspProvider = {
         `None of the ${releases.length} record${releases.length === 1 ? "" : "s"} could be found on YouTube, so no playlist was created.`
       );
     }
-    if (!note && insertFailures > 0) {
-      note = `${insertFailures} video${insertFailures === 1 ? "" : "s"} couldn't be added.`;
-    }
-    const url = `https://music.youtube.com/playlist?list=${playlistId}`;
+    const note = stopped ?? notes(
+      insertFailures > 0 ? `${insertFailures} video${insertFailures === 1 ? "" : "s"} couldn't be added.` : undefined,
+      unsureNote("YouTube", [...unsure].map((n) => `${releases[n].artist} — ${releases[n].title}`))
+    );
+    const url = urlOf(playlistId);
     rememberPlaylist("youtube_music", name, playlistId, url);
     return {
       provider: "youtube_music",

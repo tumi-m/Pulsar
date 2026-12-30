@@ -60,7 +60,8 @@ for (const { name, viewport } of SIZES) {
       // The phone's full screen has a key for the list; the desk's menu names the next one.
       if (viewport.width < 768) {
         await page.getByRole("dialog", { name: /^Now playing/ }).getByRole("button", { name: "Up next" }).click();
-        await expect(page.getByRole("group", { name: "Up next" }).getByText(/^Song [5-9]$/).first()).toBeVisible();
+        // By its row: the lettering on a drawn sleeve this small is there and not shown.
+        await expect(page.getByRole("group", { name: "Up next" }).getByRole("button", { name: /^Play Song [5-9] by Band [5-9] now$/ }).first()).toBeVisible();
       } else await expect(page.getByText(/^Up next: Song [5-9]/)).toBeVisible();
     });
 

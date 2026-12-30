@@ -8,7 +8,8 @@
 
 import type { Release } from "../types";
 import { LISTEN_SCOPES, urisForRelease, spotifyApi, spotifyToken } from "../dsp/spotify";
-import { abortIf, finder, loadScript, ServiceError, type EngineEvents, type ListenEngine, type ServicePlaylist } from "./types";
+import { isGone } from "../dsp/asking";
+import { abortIf, finder, loadScript, MOST_PLAYLISTS, MOST_SONGS, ServiceError, type EngineEvents, type ListenEngine, type ServicePlaylist } from "./types";
 
 interface SdkState {
   paused: boolean;
@@ -106,24 +107,42 @@ export function spotifyEngine(): ListenEngine {
       ended = false;
       last = null;
       const body = JSON.stringify({ uris: [uri], position_ms: Math.max(0, Math.round(at * 1000)) });
-      const go = () => spotifyApi(`/me/player/play?device_id=${encodeURIComponent(id)}`, token, { method: "PUT", body, signal });
-      try {
-        await go();
-      } catch (e) {
-        if (signal.aborted) throw e;
-        // A device that has just appeared is unknown to the Web API for a
-        // moment: 404 "Device not found".
-        if (!/404/.test(String((e as { status?: number }).status ?? (e as Error).message))) throw e;
-        await new Promise((done) => setTimeout(done, 700));
-        abortIf(signal);
-        await go();
-      }
-      return true;
+      /** False when Spotify knows no such device. */
+      const go = (on: string) =>
+        spotifyApi(`/me/player/play?device_id=${encodeURIComponent(on)}`, token, { method: "PUT", body, signal }).then(
+          () => true,
+          (e) => {
+            if (signal.aborted || !isGone(e)) throw e;
+            return false;
+          }
+        );
+      if (await go(id)) return true;
+      // A device that has just appeared is unknown to the Web API for a moment.
+      await new Promise((done) => setTimeout(done, 700));
+      abortIf(signal);
+      if (await go(await connect())) return true;
+      // And one that has slept too long is forgotten for good, though nothing
+      // here says so: every song failed until the page was loaded again.
+      abortIf(signal);
+      letGo();
+      const next = await connect();
+      abortIf(signal);
+      if (await go(next)) return true;
+      throw new ServiceError("Spotify lost sight of this page. Reload it to hear whole songs again.");
     },
   };
 
+  function letGo() {
+    const old = player;
+    device = null;
+    player = null;
+    last = null;
+    old?.disconnect();
+  }
+
   function connect(): Promise<string> {
-    device ??= (async () => {
+    if (device) return device;
+    const mine = (async () => {
       if (!(await spotifyToken(LISTEN_SCOPES))) throw new ServiceError(SIGN_IN, true);
       await loadSdk();
       const p = new (window as SdkWindow).Spotify!.Player({
@@ -146,6 +165,8 @@ export function spotifyEngine(): ListenEngine {
         p.addListener("ready", ({ device_id }: { device_id: string }) => {
           clearTimeout(slow);
           resolve(device_id);
+          // Said again on coming back online, and not always with the same name.
+          if (player === p) device = Promise.resolve(device_id);
         });
         p.addListener("account_error", () => no((fatal = new ServiceError(PREMIUM))));
         p.addListener("authentication_error", () => no(new ServiceError(SIGN_IN, true)));
@@ -155,6 +176,7 @@ export function spotifyEngine(): ListenEngine {
         p.addListener("playback_error", () => wanted && engine.events.failed("Spotify couldn't play this song."));
         p.addListener("autoplay_failed", () => engine.events.playing(false));
         p.addListener("player_state_changed", (s: SdkState | null) => {
+          if (player !== p) return;
           if (!s) {
             // Playback moved to another device.
             if (last) engine.events.playing(false);
@@ -178,12 +200,9 @@ export function spotifyEngine(): ListenEngine {
         void p.connect().then((ok) => ok || no(new ServiceError("Spotify refused the connection.")));
       });
     })();
-    device.catch(() => {
-      device = null;
-      player?.disconnect();
-      player = null;
-    });
-    return device;
+    device = mine;
+    mine.catch(() => device === mine && letGo());
+    return mine;
   }
 
   return engine;
@@ -193,12 +212,19 @@ export function spotifyEngine(): ListenEngine {
 export async function spotifyPlaylists(): Promise<ServicePlaylist[]> {
   const token = await spotifyToken(LISTEN_SCOPES);
   if (!token) throw new ServiceError(SIGN_IN, true);
-  const page = (await spotifyApi("/me/playlists?limit=50", token)) as {
-    items?: ({ id?: string; name?: string; images?: { url: string }[] | null; items?: { total?: number }; tracks?: { total?: number } } | null)[];
-  };
-  return (page?.items ?? []).flatMap((p) =>
-    p?.id ? [{ id: p.id, name: p.name || "Untitled", count: p.items?.total ?? p.tracks?.total ?? null, artwork: p.images?.[0]?.url ?? null }] : []
-  );
+  const out: ServicePlaylist[] = [];
+  let path: string | null = "/me/playlists?limit=50";
+  while (path && out.length < MOST_PLAYLISTS) {
+    const page = (await spotifyApi(path, token)) as {
+      items?: ({ id?: string; name?: string; images?: { url: string }[] | null; items?: { total?: number }; tracks?: { total?: number } } | null)[];
+      next?: string | null;
+    };
+    for (const p of page.items ?? []) {
+      if (p?.id) out.push({ id: p.id, name: p.name || "Untitled", count: p.items?.total ?? p.tracks?.total ?? null, artwork: p.images?.[0]?.url ?? null });
+    }
+    path = page.next ? page.next.replace("https://api.spotify.com/v1", "") : null;
+  }
+  return out;
 }
 
 interface ApiTrack {
@@ -215,7 +241,7 @@ export async function spotifyPlaylistSongs(id: string): Promise<Release[]> {
   if (!token) throw new ServiceError(SIGN_IN, true);
   const out: Release[] = [];
   let path: string | null = `/playlists/${id}/items?limit=100`;
-  while (path && out.length < 500) {
+  while (path && out.length < MOST_SONGS) {
     let page: { items?: { item?: ApiTrack; track?: ApiTrack }[]; next?: string | null };
     try {
       page = (await spotifyApi(path, token)) as typeof page;

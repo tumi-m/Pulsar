@@ -69,6 +69,7 @@ import {
   authClient,
   checkOAuthState,
 } from "./shared";
+import { HttpError, inWords, isGone, matchAll, notes, StopError, unsureNote, waitAsTold } from "./asking";
 
 let CLIENT_ID = process.env.NEXT_PUBLIC_TIDAL_CLIENT_ID ?? "";
 export function setTidalClientId(id: string) {
@@ -177,7 +178,7 @@ async function beginAuth() {
 }
 
 /** Fatal for the whole export — callers must stop rather than skip a track. */
-class TidalAuthError extends Error {}
+class TidalAuthError extends StopError {}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -211,9 +212,8 @@ async function api(
     },
   });
 
-  if (res.status === 429 && attempt < 3) {
-    const wait = Number(res.headers.get("Retry-After") ?? "2");
-    await sleep(Math.min(Math.max(wait, 1), 10) * 1000);
+  if (res.status === 429) {
+    await waitAsTold("TIDAL", res, attempt);
     return api(path, token, init, attempt + 1);
   }
   if (res.status === 401) {
@@ -243,7 +243,7 @@ async function api(
     } catch {
       /* no JSON body */
     }
-    throw new Error(`TIDAL API ${res.status} at ${path}${detail ? ` — ${detail}` : ""}`);
+    throw new HttpError(res.status, `TIDAL API ${res.status} at ${path}${detail ? ` — ${detail}` : ""}`);
   }
   return res.status === 204 ? {} : ((await res.json()) as Record<string, unknown>);
 }
@@ -339,14 +339,6 @@ export async function trackIdsForRelease(
     }
     return depth === "songs" ? ids.slice(0, 1) : ids;
   };
-  if (direct?.kind === "album") {
-    try {
-      const ids = await albumItems(direct.id);
-      if (ids.length) return ids;
-    } catch (e) {
-      if (e instanceof TidalAuthError) throw e;
-    }
-  }
   const pick = async (kind: "tracks" | "albums") => {
     // By name first: only those are worth asking who made them.
     const hits = (await search(term, kind, token)).filter((n) => titleFit(plainTitle(r), n.attributes?.title ?? ""));
@@ -356,22 +348,25 @@ export async function trackIdsForRelease(
   };
 
   try {
+    if (direct?.kind === "album") {
+      const ids = await albumItems(direct.id).catch((e) => {
+        if (isGone(e)) return []; // taken down, or not in this country: search for it
+        throw e;
+      });
+      if (ids.length) return ids;
+    }
     if (r.type === "album" || r.type === "ep") {
-      try {
-        const album = await pick("albums");
-        if (album?.id) {
-          const ids = await albumItems(String(album.id));
-          if (ids.length) return ids;
-        }
-      } catch (e) {
-        if (e instanceof TidalAuthError) throw e;
-        /* fall back to a single verified track */
+      const album = await pick("albums");
+      if (album?.id) {
+        const ids = await albumItems(String(album.id));
+        if (ids.length) return ids;
       }
     }
     const track = await pick("tracks");
     return track?.id ? [String(track.id)] : [];
   } catch (e) {
-    if (e instanceof TidalAuthError) throw e;
+    if (e instanceof StopError) throw e;
+    // An album that couldn't be read isn't the one song that shares its name.
     onError?.(e instanceof Error ? e : new Error(String(e)));
     return [];
   }
@@ -402,38 +397,13 @@ export const tidalProvider: DspProvider = {
     }
     safeRemove(JUST_AUTHED);
 
-    const seen = new Set<string>();
-    const ids: string[] = [];
-    let addedReleases = 0;
-    const unmatched: string[] = [];
-    const lookup: { errors: number; last: Error | null } = { errors: 0, last: null };
-    for (let i = 0; i < releases.length; i++) {
-      const found = await trackIdsForRelease(releases[i], token, (e) => {
-        lookup.errors++;
-        lookup.last = e;
-      }, options.depth);
-      if (found.length) addedReleases++;
-      else unmatched.push(`${releases[i].artist} — ${releases[i].title}`);
-      for (const id of found) {
-        if (!seen.has(id)) {
-          seen.add(id);
-          ids.push(id);
-        }
-      }
-      onProgress?.(i + 1, releases.length);
-    }
-
-    // Every lookup failed outright: that's a broken search, not an empty
-    // catalogue — say what TIDAL said.
-    if (ids.length === 0 && lookup.errors > 0 && lookup.last) {
-      throw new Error(`TIDAL search failed — ${lookup.last.message}`);
-    }
     // Match first, then create — see the Spotify provider for why.
-    if (ids.length === 0) {
-      throw new Error(
-        `None of the ${releases.length} record${releases.length === 1 ? "" : "s"} could be found on TIDAL, so no playlist was created.`
-      );
-    }
+    const { ids, found: addedReleases, unmatched, unsure } = await matchAll(
+      "TIDAL",
+      releases,
+      (r, failed) => trackIdsForRelease(r, token, failed, options.depth),
+      onProgress
+    );
 
     /** Add songs 20 at a time; some in and then an error is a partial playlist, not a failure. */
     const add = async (id: string, list: string[]): Promise<{ added: number; stopped?: Error }> => {
@@ -456,7 +426,7 @@ export const tidalProvider: DspProvider = {
     const result = (id: string, extra: Partial<BuildResult>): BuildResult => {
       const url = `https://tidal.com/playlist/${id}`;
       rememberPlaylist("tidal", name, id, url);
-      return { provider: "tidal", url, name, addedReleases, totalReleases: releases.length, trackCount: ids.length, unmatched, ...extra };
+      return { provider: "tidal", url, name, addedReleases, totalReleases: releases.length, trackCount: ids.length, unmatched, ...extra, note: notes(extra.note, unsureNote("TIDAL", unsure)) };
     };
 
     const made = options.fresh ? null : madePlaylist("tidal", name);
@@ -471,8 +441,13 @@ export const tidalProvider: DspProvider = {
           const link = (page?.links as { next?: string } | undefined)?.next;
           next = link ? link.replace(API_BASE, "") : null;
         }
-      } catch {
-        have = null; // deleted, or another account's: make a new one
+      } catch (e) {
+        // Deleted, or another account's: make a new one. Not being able to read
+        // it just now is neither, and making another then leaves two.
+        if (!isGone(e) && !(e instanceof TidalAuthError && /\(403\)/.test(e.message))) {
+          throw e instanceof StopError ? e : new Error(`Couldn't read the playlist you made before. ${inWords(e as Error)}. Try again in a moment.`);
+        }
+        have = null;
       }
       if (have) {
         const todo = missingFrom(have, ids);
@@ -505,6 +480,8 @@ export const tidalProvider: DspProvider = {
     });
     const playlistId = (playlist?.data as { id?: string } | undefined)?.id;
     if (!playlistId) throw new Error("TIDAL didn't return a playlist id.");
+    // Before anything goes in: if nothing does, the next try fills this one.
+    rememberPlaylist("tidal", name, playlistId, `https://tidal.com/playlist/${playlistId}`);
     const r = await add(playlistId, ids);
     return result(playlistId, {
       trackCount: r.added,

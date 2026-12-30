@@ -378,6 +378,52 @@ describe("when something goes wrong", () => {
     expect(serverFavs()).toEqual(["between", "f1", "f2", "late"]);
   });
 
+  it("takes their Spotify with it: the next person would hear it, and export into it", async () => {
+    const { signOut } = await import("@/lib/sync");
+    const { rememberPlaylist, saveToken, readSession, madePlaylist } = await import("@/lib/dsp/shared");
+    const { listeningWith, setConnect } = await import("@/lib/connect/store");
+    await pair();
+    saveToken("spotify", "mine", 3600, { refresh_token: "r" });
+    rememberPlaylist("spotify", "Night", "pl", "https://x");
+    localStorage.setItem("music.ABCDE12345.media-user-token", "mine");
+    localStorage.setItem("pulsar_theme_v1", "stays");
+    setConnect({ service: "spotify", status: "on" });
+    localStorage.setItem("sb-x-auth-token", "{}");
+    await signOut();
+    expect(readSession("spotify")).toBeNull();
+    expect(madePlaylist("spotify", "Night")).toBeNull();
+    expect(localStorage.getItem("music.ABCDE12345.media-user-token")).toBeNull();
+    expect(listeningWith()).toBeNull();
+    expect(localStorage.getItem("pulsar_theme_v1")).toBe("stays");
+  });
+
+  it("still takes what it can where a browser refuses one of the two places things are kept", async () => {
+    const { claimShelf, putAway } = await import("@/lib/shelf");
+    claimShelf("me");
+    localStorage.setItem("pulsar_dsp_token_spotify", "mine");
+    toggleFavorite(r("f1"));
+    const refuses = vi.spyOn(globalThis, "sessionStorage", "get").mockImplementation(() => {
+      throw new DOMException("The operation is insecure.", "SecurityError");
+    });
+    try {
+      expect(() => putAway("me")).not.toThrow();
+    } finally {
+      refuses.mockRestore();
+    }
+    expect(localStorage.getItem("pulsar_dsp_token_spotify")).toBeNull();
+    expect(getFavorites()).toEqual([]);
+  });
+
+  it("takes it too when they leave before their collection was ever sent", async () => {
+    const { signOut } = await import("@/lib/sync");
+    localStorage.setItem("sb-x-auth-token", "{}");
+    localStorage.setItem("pulsar_dsp_token_spotify", "mine");
+    db.fail.add("*");
+    await signOut();
+    db.fail.clear();
+    expect(localStorage.getItem("pulsar_dsp_token_spotify")).toBeNull();
+  });
+
   it("says how it went", async () => {
     const { onSyncStatus, syncStatus } = await import("@/lib/sync");
     const heard: string[] = [];

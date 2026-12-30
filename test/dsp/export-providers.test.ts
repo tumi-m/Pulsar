@@ -475,7 +475,7 @@ describe("TIDAL (v2 JSON:API)", () => {
   it("reports a broken search as a failure, not as 'nothing found'", async () => {
     fakeFetch([[/\/searchResults/, () => json({ errors: [{ code: "INVALID_RESOURCE_ID", detail: "bad id" }] }, 400)]]);
     const p = await provider();
-    await expect(p.createPlaylist("Night", [rel("Burial", "Archangel")])).rejects.toThrow(/TIDAL search failed/);
+    await expect(p.createPlaylist("Night", [rel("Burial", "Archangel")])).rejects.toThrow(/Couldn't search TIDAL/);
   });
 });
 

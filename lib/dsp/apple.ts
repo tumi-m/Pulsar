@@ -26,6 +26,7 @@ import {
   type ExportDepth,
   type ProgressFn,
 } from "./shared";
+import { HttpError, inWords, isGone, matchAll, notes, StopError, unsureNote, waitAsTold } from "./asking";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -42,19 +43,25 @@ const MUSICKIT_SRC = "https://js-cdn.music.apple.com/musickit/v3/musickit.js";
 
 let musicKitReady: Promise<any> | null = null;
 
+/** Newer than the one MusicKit was started with, once that has run out. */
+let newerPass: string | null = null;
+async function developerToken(init?: RequestInit): Promise<string> {
+  const res = await fetch("/api/apple-token", { ...init, signal: within(WAIT.quick) });
+  if (!res.ok) throw new Error("Apple Music is not configured on the server.");
+  const { token } = await res.json();
+  if (!token) throw new Error("Apple Music developer token unavailable.");
+  return token;
+}
+
 /** The configured MusicKit instance: the export and the player share one. */
 export async function loadMusicKit(): Promise<any> {
   if (musicKitReady) return musicKitReady;
   musicKitReady = (async () => {
-    // Fetch the signed developer token from our server route.
-    const res = await fetch("/api/apple-token", { signal: within(WAIT.quick) });
-    if (!res.ok) throw new Error("Apple Music is not configured on the server.");
-    const { token } = await res.json();
-    if (!token) throw new Error("Apple Music developer token unavailable.");
+    const token = await developerToken();
 
     // Inject the MusicKit script once.
     if (!window.MusicKit) {
-      await new Promise<void>((resolve, reject) => {
+      const script = new Promise<void>((resolve, reject) => {
         const s = document.createElement("script");
         s.src = MUSICKIT_SRC;
         s.async = true;
@@ -62,6 +69,7 @@ export async function loadMusicKit(): Promise<any> {
         s.onerror = () => reject(new Error("Failed to load MusicKit."));
         document.head.appendChild(s);
       });
+      await withTimeout(script, WAIT.quick);
     }
     await window.MusicKit.configure({
       developerToken: token,
@@ -91,7 +99,7 @@ export function prepareAppleMusic(): void {
   });
 }
 
-class AppleFatalError extends Error {}
+class AppleFatalError extends StopError {}
 
 /** authorize() can wait forever on a popup the user abandoned; don't let it. */
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -104,20 +112,15 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 /** The instance whose user token a 401/403 should invalidate. */
 let currentMusic: any = null;
 
-class AppleHttpError extends Error {
-  constructor(readonly status: number) {
-    super(status === 429 ? "Apple Music is asking Pulsar to slow down" : `Apple Music API ${status}`);
-  }
-}
-
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function amApi(music: any, path: string, init?: RequestInit, attempt = 0): Promise<any> {
+  const pass = newerPass ?? music.developerToken;
   const res = await fetch(`https://api.music.apple.com${path}`, {
     ...init,
     signal: within(WAIT.lookup, init?.signal),
     headers: {
-      Authorization: `Bearer ${music.developerToken}`,
+      Authorization: `Bearer ${pass}`,
       // Catalogue reads work signed out; only library calls need the user.
       ...(music.musicUserToken ? { "Music-User-Token": music.musicUserToken } : {}),
       "Content-Type": "application/json",
@@ -126,15 +129,23 @@ export async function amApi(music: any, path: string, init?: RequestInit, attemp
   });
   // A big crate is a hundred quick searches. A 429 used to be swallowed as "not
   // on Apple Music", record after record.
-  if (res.status === 429 && attempt < 3) {
-    await sleep(Math.min(Math.max(Number(res.headers.get("Retry-After") ?? 0), 2 ** attempt), 10) * 1000);
+  if (res.status === 429) {
+    await waitAsTold("Apple Music", res, attempt);
     return amApi(music, path, init, attempt + 1);
   }
   if (res.status >= 500 && attempt < 2 && (init?.method ?? "GET") === "GET") {
     await sleep(600 * (attempt + 1));
     return amApi(music, path, init, attempt + 1);
   }
-  if (res.status === 401 || res.status === 403) {
+  // 401 is about Pulsar's own pass, which runs out in a page left open for
+  // days. It has nothing to do with the listener, who stays signed in.
+  if (res.status === 401) {
+    const current = () => newerPass ?? music.developerToken;
+    if (pass === current() && attempt < 2) newerPass = await developerToken({ cache: "reload" }).catch(() => pass);
+    if (pass !== current()) return amApi(music, path, init, attempt + 1);
+    throw new AppleFatalError("Apple Music rejected the developer token. Check APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY on the server.");
+  }
+  if (res.status === 403) {
     // MusicKit hands back a cached Music User Token from authorize(); if it was
     // revoked, every later export reused it and failed identically. Drop it so
     // the next attempt asks again.
@@ -143,21 +154,23 @@ export async function amApi(music: any, path: string, init?: RequestInit, attemp
     } catch {
       /* best effort */
     }
-    throw new AppleFatalError(
-      res.status === 401
-        ? "Apple Music rejected the developer token. Check APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY on the server."
-        : "Apple Music refused access. This account needs an active Apple Music subscription to create playlists."
-    );
+    throw new AppleFatalError("Apple Music refused access. This account needs an active Apple Music subscription.");
   }
-  if (!res.ok) throw new AppleHttpError(res.status);
+  if (!res.ok) throw new HttpError(res.status, `Apple Music API ${res.status}`);
   return res.status === 204 ? null : res.json();
 }
 
 const named = (x: any) => ({ artist: x?.attributes?.artistName, title: x?.attributes?.name });
 
 /** The songs of an album, or the one it is known by (Apple marks its popular tracks). */
-function songIds(tracks: any, depth: ExportDepth): string[] {
-  const songs = (tracks?.data ?? []).filter((t: any) => t?.type === "songs" && t?.id);
+async function songsOf(music: any, storefront: string, album: string, depth: ExportDepth): Promise<string[]> {
+  const songs: any[] = [];
+  let next: string | null = `/v1/catalog/${storefront}/albums/${album}/tracks?limit=100`;
+  while (next && songs.length < 300) {
+    const page: any = await amApi(music, next);
+    songs.push(...(page?.data ?? []).filter((t: any) => t?.type === "songs" && t?.id));
+    next = page?.next ?? null;
+  }
   if (depth === "songs") {
     const lead = songs.find((t: any) => t?.meta?.popularity >= 0.7) ?? songs[0];
     return lead ? [String(lead.id)] : [];
@@ -179,26 +192,23 @@ export async function songIdsFor(
   onError?: (e: Error) => void
 ): Promise<string[]> {
   const term = encodeURIComponent(searchTerm(r));
-  // Chart records link straight to their Apple album: use it rather than
-  // re-searching. Falls back to search if it isn't in this storefront.
-  const direct = catalogId(r, "apple_music");
-  if (direct) {
-    try {
-      if (direct.kind === "track") return [direct.id];
-      const tracks = await amApi(music, `/v1/catalog/${storefront}/albums/${direct.id}/tracks?limit=100`);
-      const ids = songIds(tracks, depth);
-      if (ids.length) return ids;
-    } catch (e) {
-      if (e instanceof AppleFatalError) throw e;
-    }
-  }
   try {
+    // Chart records link straight to their Apple album: use it rather than
+    // re-searching. Falls back to search if it isn't in this storefront.
+    const direct = catalogId(r, "apple_music");
+    if (direct?.kind === "track") return [direct.id];
+    if (direct) {
+      const ids = await songsOf(music, storefront, direct.id, depth).catch((e) => {
+        if (isGone(e)) return [];
+        throw e;
+      });
+      if (ids.length) return ids;
+    }
     if (r.type === "album" || r.type === "ep") {
       const found = await amApi(music, `/v1/catalog/${storefront}/search?types=albums&limit=5&term=${term}`);
       const album = pickFor<any>(r, found?.results?.albums?.data ?? [], named, true);
       if (album?.id) {
-        const tracks = await amApi(music, `/v1/catalog/${storefront}/albums/${album.id}/tracks?limit=100`);
-        const ids = songIds(tracks, depth);
+        const ids = await songsOf(music, storefront, album.id, depth);
         if (ids.length) return ids;
       }
     }
@@ -206,7 +216,7 @@ export async function songIdsFor(
     const song = pickFor<any>(r, found?.results?.songs?.data ?? [], named, true);
     return song?.id ? [String(song.id)] : [];
   } catch (e) {
-    if (e instanceof AppleFatalError) throw e;
+    if (e instanceof StopError) throw e;
     // A failed lookup is not "not on Apple Music": report it.
     onError?.(e instanceof Error ? e : new Error(String(e)));
     return [];
@@ -247,34 +257,13 @@ export const appleProvider: DspProvider = {
     const music = await authorizeApple();
     const storefront = music.storefrontId || "us";
 
-    const seen = new Set<string>();
-    const trackData: { id: string; type: "songs" }[] = [];
-    let addedReleases = 0;
-    const unmatched: string[] = [];
-    const lookup: { errors: number; last: Error | null } = { errors: 0, last: null };
-    for (let i = 0; i < releases.length; i++) {
-      const ids = await songIdsFor(music, storefront, releases[i], options.depth, (e) => {
-        lookup.errors++;
-        lookup.last = e;
-      });
-      if (ids.length) addedReleases++;
-      else unmatched.push(`${releases[i].artist} — ${releases[i].title}`);
-      for (const id of ids) {
-        if (seen.has(id)) continue;
-        seen.add(id);
-        trackData.push({ id, type: "songs" });
-      }
-      onProgress?.(i + 1, releases.length);
-    }
-    if (trackData.length === 0 && lookup.last) {
-      throw new Error(`Couldn't search Apple Music. ${lookup.last.message}. Try again in a moment.`);
-    }
-    // Nothing matched: say so rather than creating an empty playlist.
-    if (trackData.length === 0) {
-      throw new Error(
-        `None of the ${releases.length} record${releases.length === 1 ? "" : "s"} could be found on Apple Music, so no playlist was created.`
-      );
-    }
+    const { ids: wanted, found: addedReleases, unmatched, unsure } = await matchAll(
+      "Apple Music",
+      releases,
+      (r, failed) => songIdsFor(music, storefront, r, options.depth, failed),
+      onProgress
+    );
+    const trackData = wanted.map((id) => ({ id, type: "songs" as const }));
 
     const BATCH = 100;
     const append = async (id: string, list: typeof trackData): Promise<{ added: number; stopped?: Error }> => {
@@ -302,6 +291,7 @@ export const appleProvider: DspProvider = {
         trackCount: trackData.length,
         unmatched,
         ...extra,
+        note: notes(extra.note, unsureNote("Apple Music", unsure)),
       };
     };
 
@@ -322,12 +312,13 @@ export const appleProvider: DspProvider = {
           next = page?.next ?? null;
         }
       } catch (e) {
-        if (e instanceof AppleFatalError) throw e;
         // An empty library playlist answers 404 too, and so does a deleted one.
+        // Anything else says nothing about the playlist: making another because
+        // this one couldn't be read just now leaves two.
+        if (!isGone(e)) throw e instanceof StopError ? e : new Error(`Couldn't read the playlist you made before. ${inWords(e as Error)}. Try again in a moment.`);
         have = null;
       }
       if (have) {
-        const wanted = trackData.map((t) => t.id);
         const todo = new Set(missingFrom(have, wanted));
         const r = await append(made.id, trackData.filter((t) => todo.has(t.id)));
         const want = new Set(wanted);

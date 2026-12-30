@@ -69,6 +69,36 @@ export const listeningWith = (): ServiceId | null => {
   return s.status === "on" ? s.service : null;
 };
 
+/** Sign-ins, playlists made and exports waiting, wherever they are kept (lib/dsp/shared); and MusicKit's own. */
+const THEIRS = /^pulsar_(dsp|oauth|spotify|tidal|youtube)_|^music\./;
+
+/**
+ * Take every streaming account off this browser. Signing out of Pulsar used to
+ * leave them: whoever used it next heard the last one's Spotify, saw their
+ * playlists, and exported into them.
+ */
+export function leaveServices() {
+  if (current().service) {
+    setConnect(OFF);
+    void import("./index").then((m) => m.disconnect()).catch(() => {});
+  }
+  try {
+    const { MusicKit } = window as { MusicKit?: { getInstance?(): { unauthorize?(): Promise<void> } | undefined } };
+    void MusicKit?.getInstance?.()?.unauthorize?.()?.catch(() => {});
+  } catch {
+    /* it wasn't started */
+  }
+  // One at a time: a browser can refuse either, and putting a shelf away mustn't fail for it.
+  for (const which of ["localStorage", "sessionStorage"] as const) {
+    try {
+      const store = globalThis[which];
+      for (const key of Object.keys(store)) if (THEIRS.test(key)) store.removeItem(key);
+    } catch {
+      /* nothing can have been kept in it */
+    }
+  }
+}
+
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
   return () => void listeners.delete(fn);

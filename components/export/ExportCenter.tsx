@@ -97,8 +97,8 @@ export function ExportCenter() {
           job.name,
           job.releases,
           (done) => {
-            // Cancel takes effect at the next record: the service is still
-            // being searched, and nothing has been created yet.
+            // Cancel takes effect at the next record. Only YouTube has made
+            // anything by then: it adds each song as it finds it.
             if (!live()) throw new Cancelled();
             setBuild({ job, done, current: job.releases[done] ?? null });
           },
@@ -198,10 +198,11 @@ export function ExportCenter() {
   }, [run, say, router]);
 
   const cancel = () => {
+    const adding = build?.job.provider === "youtube_music" && build.done > 0;
     running.current++;
     busy.current = false;
     setBuild(null);
-    say("Export cancelled. Nothing was created.");
+    say(adding ? "Export cancelled. Songs already added stay in the playlist." : "Export cancelled. Nothing was created.");
   };
 
   const card = build ? "build" : failure ? "failure" : made ? "made" : null;

@@ -89,7 +89,11 @@ export async function signOut(): Promise<void> {
     if (user) await Promise.race([pushCollection(user), new Promise((r) => setTimeout(r, PARTING_MS))]);
     await auth.signOut();
     // Offline, the account library may keep the session, and then nobody has left.
-    if (user && !(await auth.getSession()).data.session) (await import("./shelf")).putAway(user);
+    if (user && !(await auth.getSession()).data.session) {
+      // Whether or not their collection ever got as far as being theirs here.
+      (await import("./connect/store")).leaveServices();
+      (await import("./shelf")).putAway(user);
+    }
   } catch (err) {
     console.warn("[sync] signing out didn't finish:", err instanceof Error ? err.message : err);
   }

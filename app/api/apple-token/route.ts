@@ -26,7 +26,7 @@ function b64url(input: Buffer | string): string {
 }
 
 export async function GET(req: NextRequest) {
-  // Mints 12-hour developer JWTs — strictly ration them.
+  // Mints developer JWTs — strictly ration them.
   const limited = guard(req, "apple-token", { limit: 10, windowMs: 3_600_000 });
   if (limited) return limited;
 
@@ -45,7 +45,10 @@ export async function GET(req: NextRequest) {
   const payload = {
     iss: teamId,
     iat: now,
-    exp: now + 60 * 60 * 12, // 12 hours (Apple allows up to 6 months)
+    // Apple allows six months. It was twelve hours, and MusicKit keeps the one
+    // it was started with: a tab left open overnight couldn't play a song. It
+    // opens nothing but Apple's catalogue, and anybody can ask here for one.
+    exp: now + 60 * 60 * 24 * 7,
   };
 
   const signingInput = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(payload))}`;

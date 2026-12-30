@@ -7,7 +7,7 @@
 import type { Release } from "../types";
 import { amApi, authorizeApple, loadMusicKit, songIdsFor } from "../dsp/apple";
 import { song } from "./spotify";
-import { abortIf, finder, ServiceError, type EngineEvents, type ListenEngine, type ServicePlaylist } from "./types";
+import { abortIf, finder, MOST_PLAYLISTS, MOST_SONGS, ServiceError, type EngineEvents, type ListenEngine, type ServicePlaylist } from "./types";
 
 /** MusicKit.PlaybackStates. */
 const PLAYING = 2;
@@ -83,20 +83,23 @@ const artworkUrl = (a: any): string | null => (a?.url ? String(a.url).replace("{
 
 export async function applePlaylists(): Promise<ServicePlaylist[]> {
   const music = await loadMusicKit();
-  const page = await amApi(music, "/v1/me/library/playlists?limit=100");
-  return (page?.data ?? []).map((p: any) => ({
-    id: String(p.id),
-    name: p.attributes?.name ?? "Untitled",
-    count: null,
-    artwork: artworkUrl(p.attributes?.artwork),
-  }));
+  const out: ServicePlaylist[] = [];
+  let next: string | null = "/v1/me/library/playlists?limit=100";
+  while (next && out.length < MOST_PLAYLISTS) {
+    const page: any = await amApi(music, next);
+    for (const p of page?.data ?? []) {
+      out.push({ id: String(p.id), name: p.attributes?.name ?? "Untitled", count: null, artwork: artworkUrl(p.attributes?.artwork) });
+    }
+    next = page?.next ?? null;
+  }
+  return out;
 }
 
 export async function applePlaylistSongs(id: string): Promise<Release[]> {
   const music = await loadMusicKit();
   const out: Release[] = [];
   let next: string | null = `/v1/me/library/playlists/${encodeURIComponent(id)}/tracks?limit=100`;
-  while (next && out.length < 500) {
+  while (next && out.length < MOST_SONGS) {
     const page: any = await amApi(music, next);
     for (const t of page?.data ?? []) {
       const a = t.attributes;

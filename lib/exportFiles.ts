@@ -55,7 +55,13 @@ export async function songRows(list: readonly Release[], depth: ExportDepth, sig
   return out.flat();
 }
 
-const cell = (v: string) => `"${(v ?? "").replace(/"/g, '""')}"`;
+/**
+ * A spreadsheet runs a cell that starts like a formula, and titles come from
+ * strangers' catalogues. Only what could do something is held back, by the
+ * apostrophe spreadsheets use for it: "=", "+" and "-" are albums.
+ */
+const RUNS = /^[=+\-@\t\r][\s\S]*[(|!]/;
+const cell = (v: string) => `"${(RUNS.test(v ?? "") ? `'${v}` : (v ?? "")).replace(/"/g, '""')}"`;
 
 export function toCsv(rows: readonly SongRow[]): string {
   return ["Title,Artist,Album", ...rows.map((r) => [r.title, r.artist, r.album].map(cell).join(","))].join("\r\n");

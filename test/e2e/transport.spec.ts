@@ -402,8 +402,11 @@ for (const L of LAYOUTS) {
         // The mouse goes to the key, as a hand does, and the tile wakes under it.
         // Hovering the middle of a big tile made the page glide it off the mouse,
         // and a tile nobody is on doesn't answer (app/styles/tiles.css).
-        await next.hover({ force: true });
-        await next.click();
+        // Should the wall settle in between, the hand goes after it.
+        await expect(async () => {
+          await next.hover({ force: true });
+          await next.click({ timeout: 1_500 });
+        }).toPass({ timeout: 15_000 });
         await open();
         await expect(panel.getByRole("button", { name: /^Play .* now$/ }).first()).toHaveAccessibleName(name);
       }

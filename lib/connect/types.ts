@@ -40,6 +40,10 @@ export interface ServicePlaylist {
   artwork: string | null;
 }
 
+/** As many of a listener's playlists as are fetched, and as many songs of one. */
+export const MOST_PLAYLISTS = 500;
+export const MOST_SONGS = 500;
+
 /** Can't play from this service at all, however often it is asked. */
 export class ServiceError extends Error {
   /** True when signing in again could fix it. */

@@ -13,6 +13,15 @@ export const squash = (x: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "");
 
+/** YouTube's search writes its titles in HTML: "Don&#39;t Stop", "Simon &amp; Garfunkel". */
+const NAMED: Record<string, string> = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
+export const plainText = (x: string) =>
+  x.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|quot|apos|lt|gt|nbsp));/gi, (all, dec, hex, word) => {
+    if (word) return NAMED[word.toLowerCase()];
+    const code = parseInt(dec ?? hex, dec ? 10 : 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+
 export interface Snippet {
   title?: string;
   channelTitle?: string;
@@ -24,9 +33,9 @@ export interface Snippet {
  * be taken whatever it was.
  */
 export function looksLikeSong(artist: string, title: string, snippet: Snippet | undefined): boolean {
-  const video = snippet?.title ?? "";
+  const video = plainText(snippet?.title ?? "");
   // "Artist - Topic", and "ArtistVEVO", which is run together.
-  const channel = (snippet?.channelTitle ?? "").replace(/\s*(- topic|vevo|official)$/i, "");
+  const channel = plainText(snippet?.channelTitle ?? "").replace(/\s*(- topic|vevo|official)$/i, "");
   if (!holds(video, title.replace(/\s*[([](?:feat|ft|with)\b[^)\]]*[)\]]/gi, ""))) return false;
   return holds(video, artist) || artistFit(artist, channel) > 0 || artistFit(squash(artist), channel) > 0;
 }
@@ -38,7 +47,7 @@ const LIVE = /\b(live|session|sessions|tiny desk|unplugged|in concert|performs?|
 
 /** The song played live by the people who made it, or null: a studio video isn't a performance. */
 export function liveHit<T extends { snippet?: Snippet }>(artist: string, title: string, hits: readonly T[]): T | null {
-  return hits.find((h) => LIVE.test((h.snippet?.title ?? "").toLowerCase().replace(title.toLowerCase(), "")) && !/\b(cover|karaoke|reaction|tutorial|lesson)\b/i.test(h.snippet?.title ?? "") && looksLikeSong(artist, title, h.snippet)) ?? null;
+  return hits.find((h) => LIVE.test(plainText(h.snippet?.title ?? "").toLowerCase().replace(title.toLowerCase(), "")) && !/\b(cover|karaoke|reaction|tutorial|lesson)\b/i.test(h.snippet?.title ?? "") && looksLikeSong(artist, title, h.snippet)) ?? null;
 }
 
 /** The hit to play: a match, preferring the artist's own upload of the song itself. */

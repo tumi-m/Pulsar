@@ -183,7 +183,9 @@ export function ExportSheet({ crateName, records, onStarted }: Props) {
                     <span className="block text-[16px] font-medium leading-snug text-ink">{p.label}</span>
                     <span className="block text-[14px] leading-snug text-ink/75">
                       {again
-                        ? "Updates the playlist you made before"
+                        ? p.key === "spotify"
+                          ? "Makes the playlist from last time match this one"
+                          : "Updates the playlist you made before"
                         : p.key === "youtube_music" && count > 60
                           ? "Makes a playlist. YouTube allows about 65 records a day"
                           : "Makes a playlist on your account"}

@@ -8,7 +8,8 @@
 import type { Release } from "../types";
 import { ensureDspConfig, providerConfigured, providerMissing } from "../dsp";
 import { saveTrip } from "../dsp/shared";
-import { spotifyCanListen, spotifySignIn, SpotifyAuthError } from "../dsp/spotify";
+import { StopError } from "../dsp/asking";
+import { spotifyCanListen, spotifySignIn } from "../dsp/spotify";
 import { beginAuth as googleSignIn } from "../dsp/youtube";
 import { applePlaylists, applePlaylistSongs, appleEngine, appleSignIn } from "./apple";
 import { WAIT, within } from "../net";
@@ -49,7 +50,7 @@ export async function readiness(): Promise<Record<ServiceId, Readiness>> {
 /** A sentence for the listener, whatever went wrong. */
 export function explain(e: unknown): { message: string; signIn: boolean } {
   if (e instanceof ServiceError) return { message: e.message, signIn: e.signIn };
-  if (e instanceof SpotifyAuthError) return { message: e.message, signIn: /expired/.test(e.message) };
+  if (e instanceof StopError) return { message: e.message, signIn: /expired/.test(e.message) };
   return { message: "That didn't work. Check your connection and try again.", signIn: false };
 }
 

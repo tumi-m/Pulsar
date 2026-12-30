@@ -17,7 +17,7 @@ import { api, foundBefore, rememberFound } from "../dsp/youtube";
 import { plainTitle, readToken } from "../dsp/shared";
 import { WAIT, within } from "../net";
 import { song } from "./spotify";
-import { abortIf, finder, ServiceError, type EngineEvents, type ListenEngine, type ServicePlaylist } from "./types";
+import { abortIf, finder, MOST_PLAYLISTS, MOST_SONGS, ServiceError, type EngineEvents, type ListenEngine, type ServicePlaylist } from "./types";
 
 const ENDED = 0;
 const PLAYING = 1;
@@ -180,15 +180,17 @@ const signedIn = () => {
 };
 
 export async function youtubePlaylists(): Promise<ServicePlaylist[]> {
-  const page = await api("/playlists?part=snippet,contentDetails&mine=true&maxResults=50", signedIn());
-  return ((page?.items ?? []) as { id: string; snippet?: { title?: string; thumbnails?: { medium?: { url: string } } }; contentDetails?: { itemCount?: number } }[]).map(
-    (p) => ({
-      id: p.id,
-      name: p.snippet?.title || "Untitled",
-      count: p.contentDetails?.itemCount ?? null,
-      artwork: p.snippet?.thumbnails?.medium?.url ?? null,
-    })
-  );
+  const token = signedIn();
+  const out: ServicePlaylist[] = [];
+  let next = "";
+  do {
+    const page = await api(`/playlists?part=snippet,contentDetails&mine=true&maxResults=50${next ? `&pageToken=${next}` : ""}`, token);
+    for (const p of (page?.items ?? []) as { id: string; snippet?: { title?: string; thumbnails?: { medium?: { url: string } } }; contentDetails?: { itemCount?: number } }[]) {
+      out.push({ id: p.id, name: p.snippet?.title || "Untitled", count: p.contentDetails?.itemCount ?? null, artwork: p.snippet?.thumbnails?.medium?.url ?? null });
+    }
+    next = page?.nextPageToken ?? "";
+  } while (next && out.length < MOST_PLAYLISTS);
+  return out;
 }
 
 /** "Artist - Topic" channels carry the bare song title; other uploads say "Artist - Song (Official Video)". */
@@ -223,6 +225,6 @@ export async function youtubePlaylistSongs(id: string): Promise<Release[]> {
       );
     }
     next = page?.nextPageToken ?? "";
-  } while (next && out.length < 500);
+  } while (next && out.length < MOST_SONGS);
   return out;
 }

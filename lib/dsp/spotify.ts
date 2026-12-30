@@ -40,6 +40,7 @@ import {
   authClient,
   checkOAuthState,
 } from "./shared";
+import { HttpError, isGone, leftAlone, matchAll, notes, StopError, unsureNote, waitAsTold } from "./asking";
 
 // Start from the build-time inline; /api/dsp-config overlays the live server
 // value at runtime (see ensureDspConfig in ./index.ts) so a client id set in
@@ -181,7 +182,7 @@ async function beginAuth(scopes: string) {
 }
 
 /** Thrown when the session is dead — callers must stop, not silently skip. */
-export class SpotifyAuthError extends Error {}
+export class SpotifyAuthError extends StopError {}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -214,13 +215,8 @@ interface ApiOpts {
    * retired /tracks endpoint, which sent even the app's owner to the dashboard.
    */
   allowlist403?: boolean;
-}
-
-/** An HTTP failure with its status, so callers can fall back on 404s. */
-class SpotifyHttpError extends Error {
-  constructor(readonly status: number, path: string) {
-    super(`Spotify API ${status} at ${path.split("?")[0]}`);
-  }
+  /** This request has already had a new token. */
+  renewed?: boolean;
 }
 
 export async function spotifyApi(
@@ -236,19 +232,24 @@ export async function spotifyApi(
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
 
-  // Rate limited — Spotify tells us exactly how long to wait. Honour it rather
-  // than failing the whole export (very common with a large crate).
-  if (res.status === 429 && attempt < 3) {
-    const wait = Number(res.headers.get("Retry-After") ?? "2");
-    await sleep(Math.min(Math.max(wait, 1), 10) * 1000);
+  // Rate limited — Spotify says how long to wait (very common with a large
+  // crate), which for an app that has used up its share can be most of a day.
+  if (res.status === 429) {
+    await waitAsTold("Spotify", res, attempt);
     return spotifyApi(path, token, init, opts, attempt + 1);
   }
   if (res.status === 401) {
-    // The token died early (a password change, a clock that is off). Renew it
-    // once, and carry on with the same request.
-    if (attempt === 0) {
+    // The token died early (a password change, a clock that is off). An earlier
+    // step may have renewed it already: whoever is exporting still holds the
+    // old one, and renewing at every step after spent a token each time.
+    const kept = readToken("spotify");
+    if (kept && kept.access_token !== token) return spotifyApi(path, kept.access_token, init, opts, attempt);
+    if (!opts.renewed) {
       const fresh = await renewToken("spotify", TOKEN_URL, CLIENT_ID);
-      if (fresh && fresh.access_token !== token) return spotifyApi(path, fresh.access_token, init, opts, attempt + 1);
+      if (fresh && fresh.access_token !== token) return spotifyApi(path, fresh.access_token, init, { ...opts, renewed: true }, attempt);
+      // Still there: Spotify wasn't asked, or didn't answer. That is the
+      // connection's doing, and no reason to make anybody sign in again.
+      if (readSession("spotify")?.refresh_token) throw new Error("Spotify couldn't be reached.");
     }
     clearToken("spotify");
     throw new SpotifyAuthError("Your Spotify sign-in has expired. Reconnect to carry on.");
@@ -278,7 +279,7 @@ export async function spotifyApi(
     await sleep(600 * (attempt + 1));
     return spotifyApi(path, token, init, opts, attempt + 1);
   }
-  if (!res.ok) throw new SpotifyHttpError(res.status, path);
+  if (!res.ok) throw new HttpError(res.status, `Spotify API ${res.status} at ${path.split("?")[0]}`);
   // 204 = no content (some POSTs) — callers only branch on `?.id` etc.
   // The player endpoints answer 200 and 202 with an empty or non-JSON body too.
   const text = res.status === 204 ? "" : await res.text();
@@ -318,19 +319,23 @@ export async function urisForRelease(
     searchTerm(r),
   ];
 
+  /** Every song of an album, however many pages of them, or only the first. */
+  const songsOf = async (album: string): Promise<string[]> => {
+    const uris: string[] = [];
+    let next: string | null = `/albums/${album}/tracks?limit=50`;
+    while (next && uris.length < 300) {
+      const page = await spotifyApi(next, token);
+      for (const t of (page?.items as { uri?: string }[] | undefined) ?? []) if (t?.uri) uris.push(t.uri);
+      if (depth === "songs" && uris.length) return [uris[0]];
+      const n = page?.next as string | null | undefined;
+      next = n ? n.replace("https://api.spotify.com/v1", "") : null;
+    }
+    return uris;
+  };
+
   // The release already names its Spotify item: use it.
   const direct = catalogId(r, "spotify");
   if (direct?.kind === "track") return [`spotify:track:${direct.id}`];
-  if (direct?.kind === "album" && depth === "albums") {
-    try {
-      const page = await spotifyApi(`/albums/${direct.id}/tracks?limit=50`, token);
-      const uris = ((page?.items as { uri?: string }[] | undefined) ?? []).map((t) => t.uri).filter(Boolean) as string[];
-      if (uris.length) return uris;
-    } catch (e) {
-      if (e instanceof SpotifyAuthError) throw e;
-      /* fall back to search */
-    }
-  }
 
   const search = async <T,>(q: string, type: "album" | "track"): Promise<T[]> => {
     // A 403 on search is the first sign of an account that isn't allow-listed.
@@ -341,44 +346,34 @@ export async function urisForRelease(
     return bucket?.items ?? [];
   };
 
-  // One song per record: Spotify ranks a field-filtered search by popularity,
-  // so the first song that is really on this album is the one people know.
-  if (wantAlbum && depth === "songs") {
-    try {
+  try {
+    if (direct?.kind === "album" && depth === "albums") {
+      const uris = await songsOf(direct.id).catch((e) => {
+        if (isGone(e)) return []; // taken down, or not in this country: search for it
+        throw e;
+      });
+      if (uris.length) return uris;
+    }
+
+    // One song per record: Spotify ranks a field-filtered search by popularity,
+    // so the first song that is really on this album is the one people know.
+    if (wantAlbum && depth === "songs") {
       const items = await search<SpotifyTrackItem>(`album:"${title}" artist:"${artist}"`, "track");
       const lead = pickFor(r, items, (t) => ({ artist: by(t.artists), title: t.album?.name }));
       if (lead?.uri) return [lead.uri];
-    } catch (e) {
-      if (e instanceof SpotifyAuthError) throw e;
     }
-  }
 
-  if (wantAlbum) {
-    try {
+    if (wantAlbum) {
       const seen: SpotifyAlbumItem[] = [];
       for (const [i, q] of queries("album").entries()) {
         seen.push(...(await search<SpotifyAlbumItem>(q, "album")));
         const album = pickFor(r, seen, (a) => ({ artist: by(a.artists), title: a.name }), i > 0);
         if (!album?.id) continue;
-        // Paged: albums over 50 tracks were cut off at 50.
-        const uris: string[] = [];
-        let next: string | null = `/albums/${album.id}/tracks?limit=50`;
-        while (next && uris.length < 300) {
-          const page = await spotifyApi(next, token);
-          for (const t of (page?.items as { uri?: string }[] | undefined) ?? []) if (t?.uri) uris.push(t.uri);
-          if (depth === "songs" && uris.length) return [uris[0]];
-          const n = page?.next as string | null | undefined;
-          next = n ? n.replace("https://api.spotify.com/v1", "") : null;
-        }
+        const uris = await songsOf(album.id);
         if (uris.length) return uris;
       }
-    } catch (e) {
-      if (e instanceof SpotifyAuthError) throw e;
-      /* fall through to a single-track match */
     }
-  }
 
-  try {
     const seen: SpotifyTrackItem[] = [];
     for (const [i, q] of queries("track").entries()) {
       seen.push(...(await search<SpotifyTrackItem>(q, "track")));
@@ -387,9 +382,9 @@ export async function urisForRelease(
     }
     return [];
   } catch (e) {
-    if (e instanceof SpotifyAuthError) throw e;
-    // A failed lookup isn't "not on Spotify". Report it, so a dropped network
-    // or exhausted rate limit can't masquerade as a list of missing records.
+    if (e instanceof StopError) throw e;
+    // A failed lookup isn't "not on Spotify", and an album whose songs couldn't
+    // be read isn't the one song that shares its name. Say that it failed.
     onError?.(e instanceof Error ? e : new Error(String(e)));
     return [];
   }
@@ -429,35 +424,12 @@ export const spotifyProvider: DspProvider = {
     // looking for tracks — so a crate where nothing matched, or a session that
     // died halfway through matching, left an empty "Made with Pulsar" playlist
     // on the user's account and still showed a success card.
-    const seen = new Set<string>();
-    const allUris: string[] = [];
-    let addedReleases = 0;
-    const unmatched: string[] = [];
-    const lookup: { errors: number; last: Error | null } = { errors: 0, last: null };
-    for (let i = 0; i < releases.length; i++) {
-      const uris = await urisForRelease(releases[i], token, (e) => {
-        lookup.errors++;
-        lookup.last = e;
-      }, options.depth);
-      if (uris.length) addedReleases++;
-      else unmatched.push(`${releases[i].artist} — ${releases[i].title}`);
-      // De-duplicate so the same track never lands twice.
-      for (const u of uris) {
-        if (!seen.has(u)) {
-          seen.add(u);
-          allUris.push(u);
-        }
-      }
-      onProgress?.(i + 1, releases.length);
-    }
-    if (allUris.length === 0 && lookup.errors > 0 && lookup.last) {
-      throw new Error(`Couldn't search Spotify — ${lookup.last.message}. Check your connection and try again.`);
-    }
-    if (allUris.length === 0) {
-      throw new Error(
-        `None of the ${releases.length} record${releases.length === 1 ? "" : "s"} in this crate could be found on Spotify, so no playlist was created.`
-      );
-    }
+    const { ids: allUris, found: addedReleases, unmatched, unsure } = await matchAll(
+      "Spotify",
+      releases,
+      (r, failed) => urisForRelease(r, token, failed, options.depth),
+      onProgress
+    );
 
     const body = JSON.stringify({
       name,
@@ -484,7 +456,7 @@ export const spotifyProvider: DspProvider = {
           try {
             await spotifyApi(path, token, init);
           } catch (e) {
-            if (!(e instanceof SpotifyHttpError && e.status === 404) || path.endsWith("/tracks")) throw e;
+            if (!isGone(e) || path.endsWith("/tracks")) throw e;
             path = `/playlists/${id}/tracks`;
             await spotifyApi(path, token, init);
           }
@@ -510,7 +482,7 @@ export const spotifyProvider: DspProvider = {
         trackCount: r.added,
         unmatched,
         updated,
-        note: r.stopped ? partialNote("Spotify", r.added, allUris.length, r.stopped.message) : undefined,
+        note: notes(r.stopped && partialNote("Spotify", r.added, allUris.length, r.stopped.message), unsureNote("Spotify", unsure)),
       };
     };
 
@@ -521,11 +493,12 @@ export const spotifyProvider: DspProvider = {
       // make a new one; when it won't say, try.
       const kept: unknown = await spotifyApi(`/playlists/${made.id}/followers/contains`, token).catch(() => null);
       if (!(Array.isArray(kept) && kept[0] === false)) {
+        // An update leaves the playlist holding these songs and no others.
+        if (unsure.length) throw new Error(leftAlone("Spotify", unsure));
         try {
           return finish(made.id, made.url, true, await fill(made.id, true));
         } catch (e) {
-          const gone =
-            (e instanceof SpotifyHttpError && e.status === 404) || (e instanceof SpotifyAuthError && /\(403\)/.test(e.message));
+          const gone = isGone(e) || (e instanceof SpotifyAuthError && /\(403\)/.test(e.message));
           if (!gone) throw e;
           /* deleted, or another account's: make a new one */
         }
@@ -537,7 +510,7 @@ export const spotifyProvider: DspProvider = {
     try {
       playlist = (await spotifyApi("/me/playlists", token, { method: "POST", body }, { allowlist403: true })) as SpotifyPlaylist;
     } catch (e) {
-      if (!(e instanceof SpotifyHttpError && (e.status === 404 || e.status === 405))) throw e;
+      if (!(e instanceof HttpError && (e.status === 404 || e.status === 405))) throw e;
       const me = (await spotifyApi("/me", token, undefined, { allowlist403: true })) as { id?: string };
       if (!me?.id) throw new Error("Spotify didn't say which account this is.");
       playlist = (await spotifyApi(
@@ -549,6 +522,9 @@ export const spotifyProvider: DspProvider = {
     }
     if (!playlist?.id) throw new Error("Spotify didn't return a playlist.");
     const url = playlist.external_urls?.spotify ?? `https://open.spotify.com/playlist/${playlist.id}`;
+    // Before anything goes in: if nothing does, the next try fills this one
+    // rather than leave it empty beside another.
+    rememberPlaylist("spotify", name, playlist.id, url);
     return finish(playlist.id, url, false, await fill(playlist.id, false));
   },
 
