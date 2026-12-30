@@ -31,6 +31,9 @@ on:
       look:
         description: 'Only say what the feed finds in so many minutes, and keep nothing: 9'
         default: ''
+      known:
+        description: 'Only ask the catalogues about records everybody knows, and keep nothing: 1 (agent/known.ts)'
+        default: ''
 
 # One at a time, the next one waiting: two would write about the same records, and
 # between them leave no turn at the model for whoever is on the site.
@@ -58,8 +61,33 @@ env:
   DATES: ${{ inputs.dates }}
 
 jobs:
+  # What Apple, Deezer and MusicBrainz say about records whose facts are known.
+  known:
+    name: Ask about known records (${{ matrix.part }})
+    if: inputs.known
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each on a machine of its own: the limits are by address.
+        part: ['1/3', '2/3', '3/3', shop, samples]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run -s known -- "$PART"
+        env:
+          PART: ${{ matrix.part }}
+
   ingest:
     name: Ingest new releases
+    if: ${{ !inputs.known }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.sleeves && 330 || 120 }}
 

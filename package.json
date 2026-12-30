@@ -23,6 +23,7 @@
     "sleeves": "tsx agent/sleeves.ts",
     "strays": "tsx agent/strays.ts",
     "dates": "tsx agent/dates.ts",
+    "known": "tsx agent/known.ts",
     "seed": "tsx scripts/seed-music.ts",
     "grammy": "tsx scripts/fetch-grammy-artists.ts",
     "motion:skills": "node scripts/motion/sync-agent-skills.mjs",
