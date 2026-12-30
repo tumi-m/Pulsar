@@ -19,7 +19,13 @@ export async function years(): Promise<void> {
     // Apple lets one address ask about twenty times a minute, and that was one.
     await new Promise((r) => setTimeout(r, 3_100));
     // MusicBrainz refuses an address it hears a lot from, and GitHub's are shared.
-    const [apple, book] = await bothBy(made?.artist ?? who, Date.now() + 45_000);
+    const by = made?.artist ?? who;
+    let [apple, book] = await bothBy(by, Date.now() + 20_000);
+    for (let tries = 1; tries <= 4 && (!apple || !book); tries++) {
+      await new Promise((r) => setTimeout(r, 4_000 * tries));
+      const again = await bothBy(by, Date.now() + 20_000);
+      [apple, book] = [apple ?? again[0], book ?? again[1]];
+    }
     if (!made?.artist || !apple || !book) console.log(`YEARS ${who}: ${!made ? "Deezer" : !apple ? "Apple" : !book ? "MusicBrainz" : "nobody"} didn't answer`);
     for (const r of made?.releases ?? []) {
       const [a, b] = [year(dayOf(r, apple ?? [])), year(dayOf(r, book ?? []))];
