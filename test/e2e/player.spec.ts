@@ -86,3 +86,27 @@ for (const [name, width, height] of [["small", 320, 568], ["turned on its side",
     }
   });
 }
+
+test("Up next hears Escape from the moment it is there", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/mixtapes/roller-rink");
+  await page.getByRole("button", { name: "Play Roller rink" }).click();
+  const bar = page.getByRole("region", { name: "Player" });
+  await expect(bar).toBeVisible({ timeout: 9000 });
+  // Pressed as soon as anything can run after it has appeared, which is quicker than a hand and no quicker than a slow phone.
+  await page.evaluate(() => {
+    new MutationObserver((_, seen) => {
+      if (!document.querySelector('[role=group][aria-label="Up next"]')) return;
+      seen.disconnect();
+      const soon = new MessageChannel();
+      soon.port1.onmessage = () => {
+        document.documentElement.dataset.pressed = "";
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      };
+      soon.port2.postMessage(0);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await bar.getByRole("button", { name: "Up next", exact: true }).click();
+  await expect(page.locator("html[data-pressed]")).toBeAttached();
+  await expect(page.getByRole("group", { name: "Up next" })).toBeHidden();
+});

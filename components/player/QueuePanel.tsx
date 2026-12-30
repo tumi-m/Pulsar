@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { RadioTower, Repeat1, Shuffle, X } from "lucide-react";
 import { DUR, EASE, SPRING, fadeUp, useReducedMotion } from "@/lib/motion";
@@ -37,7 +37,8 @@ export function QueuePanel({ onClose, opener, focus, place }: { onClose: () => v
     onClose();
   };
 
-  useEffect(() => {
+  // Before it is painted: with an effect of the later kind it was on the screen for a moment without hearing Escape.
+  useLayoutEffect(() => {
     const el = root.current;
     const from = opener.current;
     if (focus) el?.querySelector<HTMLElement>("button")?.focus();
