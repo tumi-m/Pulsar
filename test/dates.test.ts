@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cameOut, isGuess } from "@/agent/dates";
 import { _resetDeezer } from "@/lib/deezer";
+import { firstOut, properTitle } from "@/lib/lookup/dates";
 
 const cover = (c: string) => `https://cdn/images/cover/${c.repeat(32)}/1000x1000-000000-80-0-0.jpg`;
 const record = { artist: "Weezer", title: "Weezer", artwork_url: cover("b") };
@@ -35,5 +36,29 @@ describe("the day a record really came out", () => {
     expect(await cameOut(record, later())).toBeNull();
     says([{ id: 3, title: "Weezer", artist: { name: "Weezer" } }], { 3: "0000-00-00" });
     expect(await cameOut(record, later())).toBeNull();
+  });
+});
+
+describe("a name with what is on it after it", () => {
+  it.each([
+    ["Bob Marley & The Wailers", "Legend – The Best Of Bob Marley & The Wailers", "Legend"],
+    ["Bob Marley & The Wailers", "Legend: The Best of Bob Marley and the Wailers", "Legend"],
+    ["Bob Marley", "Legend (The Very Best of Bob Marley & The Wailers)", "Legend"],
+    // Somebody else's best, no name before it, or something else after it.
+    ["Various Artists", "Legend – The Best Of Bob Marley", "Legend – The Best Of Bob Marley"],
+    ["Bob Marley", "The Best of Bob Marley", "The Best of Bob Marley"],
+    ["Bob Marley & The Wailers", "Natural Mystic: The Legend Lives On", "Natural Mystic: The Legend Lives On"],
+    ["Sting", "Fields of Gold: The Best of Both Worlds", "Fields of Gold: The Best of Both Worlds"],
+  ])("%s, %s", (artist, title, is) => expect(properTitle({ artist, title })).toBe(is));
+
+  const shop = (...rows: [string, string][]) =>
+    vi.stubGlobal("fetch", async () => Response.json({ results: rows.map(([collectionName, releaseDate]) => ({ artistName: "The Act", collectionName, releaseDate: `${releaseDate}T07:00:00Z` })) }));
+  it("has the day of the record it is", async () => {
+    shop(["Legend – The Best of The Act", "1984-05-08"]);
+    expect((await firstOut({ artist: "The Act", title: "Legend" })).date).toBe("1984-05-08");
+  });
+  it("comes after the one that is called just that", async () => {
+    shop(["Legend – The Best of The Act", "1999-05-08"], ["Legend", "1971-01-02"]);
+    expect((await firstOut({ artist: "The Act", title: "Legend" })).date).toBe("1971-01-02");
   });
 });

@@ -125,8 +125,7 @@ describe("asked for a record everybody knows", () => {
     const { wrong, none } = await mark("finds", real, find);
     expect(wrong).toEqual([]);
     expect(none.sort()).toEqual([...NOWHERE, ...ABROAD].sort());
-    // MusicBrainz has another of that name, and Deezer had none of Apple's.
-    expect(years).toEqual(["Bob Marley & The Wailers | Legend 1984: 2008-01-01"]);
+    expect(years).toEqual([]);
     expect(known).toBeGreaterThan(90);
     expect((await mark("finds", NONE, find)).none).toHaveLength(NONE.length);
   });

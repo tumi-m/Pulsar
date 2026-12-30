@@ -1,4 +1,4 @@
-import { EDITION, fit, type Named, songTitle, titleFit } from "../identity";
+import { artistFit, EDITION, fit, type Named, songTitle, titleFit } from "../identity";
 import { creditName, musicbrainz, quoted } from "../musicbrainz";
 import { answerOf } from "./either";
 
@@ -50,13 +50,27 @@ async function groups(query: string, limit: number, until = Date.now() + PATIENC
   });
 }
 
-function dayOf(r: Named, among: readonly Dated[]): string | null {
+/**
+ * "Legend – The Best Of Bob Marley & The Wailers" is Legend: what follows says
+ * what is on it, and whose it is, and names no other record. Somebody else's
+ * name after it does.
+ */
+const SAYS_WHAT = /\s*(?:[-–—:]\s+|\()(?:the\s+)?(?:very\s+)?(?:best|greatest\s+hits)\s+of\s+(.+?)\)?\s*$/i;
+export const properTitle = ({ artist, title }: Named): string => {
+  const m = SAYS_WHAT.exec(title);
+  return m?.index && artistFit(artist, m[1]) >= 2 ? title.slice(0, m.index) : title;
+};
+
+function dayOf(asked: Named, among: readonly Dated[]): string | null {
+  const r = { artist: asked.artist, title: properTitle(asked) };
   let best: Dated | null = null;
   let top = 0;
   for (const d of among) {
     // A live album has a day of its own.
-    if (titleFit(r.title, d.title) < EDITION) continue;
-    const f = fit(r, d) + d.weight / 1e6;
+    const title = properTitle(d);
+    if (titleFit(r.title, title) < EDITION) continue;
+    // One that is called just that comes first, and one with more to it after.
+    const f = fit(r, { artist: d.artist, title }) - (title === d.title ? 0 : 0.02) + d.weight / 1e6;
     if (f > top) [best, top] = [d, f];
   }
   return best?.date ?? null;
