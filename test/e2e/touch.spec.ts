@@ -231,3 +231,90 @@ test("after a long-press, the next tap on the cover still opens the album", asyn
   await page.touchscreen.tap(t.cx - 60, t.cy + 60);
   await expect(page.locator("[role=dialog][aria-label*=' by ']")).toHaveCount(1, { timeout: 5000 });
 });
+
+/* ── a sheet, and the wall behind it ──────────────────────────── */
+
+/** A finger down at (x, y), moved by dy in steps, and lifted; `before` it lifts, held still. */
+async function drag(page: Page, x: number, y: number, dy: number, before?: () => Promise<void>) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", at?: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at === undefined ? [] : [{ x, y: at }] });
+  await send("touchStart", y);
+  for (let i = 1; i <= 10; i++) {
+    await send("touchMove", y + (dy * i) / 10);
+    await page.waitForTimeout(16);
+  }
+  if (before) {
+    await before();
+    // Long enough to be let go of and not thrown.
+    await page.waitForTimeout(250);
+  }
+  await send("touchEnd");
+}
+
+async function openOne(page: Page) {
+  await page.goto("/");
+  const tile = page.locator(".tile").nth(4);
+  await tile.waitFor({ timeout: 15000 });
+  await tile.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(600);
+  const y = await page.evaluate(() => scrollY);
+  expect(y).toBeGreaterThan(0);
+  const where = () => tile.evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  const at = await where();
+  await tile.locator(".tile-btn").tap();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toBeVisible();
+  return { sheet, where, at, y };
+}
+
+test("the wall keeps still behind a sheet, from the moment it sets off", async ({ page }) => {
+  const { sheet, where, at, y } = await openOne(page);
+  const fixed = () => page.evaluate(() => document.body.style.position === "fixed");
+  // On the way up, held by hand…
+  expect(await fixed()).toBe(false);
+  await drag(page, 200, 90, -70);
+  await drag(page, 200, 40, 90);
+  expect(await where()).toBe(at);
+  // …and once it is there, pinned.
+  await expect.poll(fixed).toBe(true);
+  await drag(page, 200, 90, -70);
+  expect(await where()).toBe(at);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  expect(await page.evaluate(() => scrollY)).toBe(y);
+  // And it is let go of: the wall moves again.
+  await drag(page, 200, 500, -200);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y + 100);
+});
+
+test("what is in the sheet scrolls while it is still arriving", async ({ page }) => {
+  await page.route("**/api/album?*", (r) => r.fulfill({ json: { tracks: Array.from({ length: 24 }, (_, i) => ({ number: i + 1, title: `Song ${i + 1}`, durationMs: 200_000, previewUrl: null })), releaseDate: null } }));
+  const { sheet, where, at } = await openOne(page);
+  await expect(sheet.getByText("Song 24")).toBeAttached();
+  const scroller = sheet.locator(".overflow-y-auto").first();
+  await drag(page, 200, 520, -200);
+  await expect.poll(() => scroller.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
+  expect(await where()).toBe(at);
+});
+
+test("a sheet is pulled down by its handle, and comes back from a small pull", async ({ page }) => {
+  const { sheet } = await openOne(page);
+  await page.waitForTimeout(900);
+  const top = async () => Math.round((await sheet.boundingBox())!.y);
+  const rest = await top();
+  await drag(page, 120, rest + 10, 70, async () => expect(await top()).toBeGreaterThan(rest + 50));
+  await expect.poll(top).toBe(rest);
+  await drag(page, 120, rest + 10, 420);
+  await expect(sheet).toHaveCount(0);
+});
+
+test("a sheet can be thrown back down before the page behind it is pinned", async ({ page }) => {
+  const { sheet, where, at, y } = await openOne(page);
+  // Nearly up. Slower than this and it would be the other case, so it says so.
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => document.body.style.position)).toBe("");
+  await drag(page, 120, Math.round((await sheet.boundingBox())!.y) + 10, 420);
+  await expect(sheet).toHaveCount(0);
+  expect(await where()).toBe(at);
+  expect(await page.evaluate(() => scrollY)).toBe(y);
+});

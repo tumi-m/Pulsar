@@ -14,6 +14,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   AnimatePresence,
   animate,
@@ -434,6 +435,11 @@ function PanelSurface({
   const sheet = shell === "sheet";
   const y = useMotionValue(0);
   const controls = useDragControls();
+  // Motion measures whatever can be dragged the moment it is there, which for a
+  // sheet was in the middle of the tap that opened it, with all of it still to
+  // be laid out. So it can be dragged from when a finger first takes hold of it.
+  const [held, setHeld] = useState(false);
+  if (held && !open) setHeld(false);
 
   // The layer is mounted while the panel is open or still leaving, and only
   // then: a closed panel leaves nothing in <body>.
@@ -477,6 +483,7 @@ function PanelSurface({
     const zone = target?.closest("[data-sheet-drag]");
     if (!zone || !e.currentTarget.contains(zone)) return;
     if (target?.closest(NOT_A_HANDLE)) return;
+    if (!held) flushSync(() => setHeld(true));
     controls.start(e);
   };
 
@@ -610,8 +617,9 @@ function PanelSurface({
                   aria-label={label}
                   data-panel={shell}
                   data-side={sheet ? undefined : side}
-                  drag={sheet && dragToDismiss ? "y" : false}
-                  dragControls={controls}
+                  drag={held ? "y" : false}
+                  // Having these is enough for Motion to measure it.
+                  dragControls={held ? controls : undefined}
                   dragListener={false}
                   dragConstraints={{ top: 0 }}
                   dragElastic={0}

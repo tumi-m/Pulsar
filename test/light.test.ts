@@ -135,6 +135,12 @@ describe("the height of the player reaches what stands on it", () => {
 describe("what a phone is spared", () => {
   const coarse = (sel: string) => rules.filter((r) => r.media.includes("pointer: coarse") && !r.media.startsWith("not") && r.selector.includes(sel));
 
+  it("a play key that moves as it fades, which had the rest of the wall drawn again round it", () => {
+    const key = coarse(".tile-ctrl-play").map((r) => r.rule.toString()).join();
+    expect(key).toMatch(/transform:\s*none/);
+    expect(key.match(/transition-property:([^;}]*)/)![1]).not.toContain("transform");
+  });
+
   it("a sheet of grain over every frame: it is painted into the sky and the panels instead", () => {
     expect(coarse(".noise-overlay")[0].rule.toString()).toMatch(/display:\s*none/);
     expect(coarse(".sky::after")[0].rule.toString()).toContain("var(--grain)");

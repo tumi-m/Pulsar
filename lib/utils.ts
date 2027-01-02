@@ -1,9 +1,11 @@
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { clsx } from "clsx";
 
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+/**
+ * Class names, joined. It used to settle quarrels between them as well
+ * (tailwind-merge), which takes its whole rule book to do: 30 ms of a phone's
+ * time, spent inside the first tap on a record, and nothing here quarrels.
+ */
+export const cn = clsx;
 
 /**
  * Making a date formatter costs far more than using one, and

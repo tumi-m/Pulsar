@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Disc } from "./Disc";
 import { usePlayerActions, usePlayerState, useTransport, type QueueInfo } from "./PlayerProvider";
+import { useAfterPaint } from "@/lib/afterPaint";
 import { sayBarHeight } from "@/lib/barHeight";
 import { serviceLabel, type ServiceId } from "@/lib/connect/store";
 import { Clock, Scrubber } from "./Scrubber";
@@ -206,24 +207,34 @@ export function NowPlayingBar() {
   // (or before the menu has finished leaving) still opens it on the right one.
   if (expanded && current && expanded.id !== current.id) setExpanded(current);
 
+  // The bar comes a frame after the press that brings it: what was pressed
+  // answers first, and that is often a record's whole sheet.
+  const up = current !== null && !away;
+  const here = useAfterPaint(up);
+
   // Publish the bar's real height: with the phone's tabs under it, that is
-  // --player-h (globals.css), which floating UI sits above.
-  // It changes with the safe-area inset and the breakpoint, so it is measured
-  // rather than assumed. It no longer changes on a skip or an error: status
-  // replaces the artist line instead of adding one.
+  // --player-h (globals.css), which floating UI sits above. It changes with the
+  // breakpoint, so it is measured rather than assumed; but until there is a bar
+  // to measure, what stands on it is told how tall the last one was, so that a
+  // sheet opened by the same press is laid out once. It doesn't change on a
+  // skip or an error: status replaces the artist line instead of adding one.
   const barRef = useRef<HTMLDivElement | null>(null);
+  const tall = useRef({ desk: 88, phone: 72 });
+  const kind = desktop ? "desk" : "phone";
+  useLayoutEffect(() => {
+    if (!up) return;
+    sayBarHeight(tall.current[kind]);
+    return () => sayBarHeight(0);
+  }, [up, kind]);
   useEffect(() => {
     const el = barRef.current;
-    if (!current || away || !el) return sayBarHeight(0);
-    const publish = () => sayBarHeight(Math.ceil(el.offsetHeight));
-    publish();
-    const ro = new ResizeObserver(publish);
+    if (!here || !el) return;
+    // The observer says it first too, once the page has been laid out anyway:
+    // asking here had it laid out on the spot, in the middle of the press.
+    const ro = new ResizeObserver(() => sayBarHeight((tall.current[kind] = Math.ceil(el.offsetHeight))));
     ro.observe(el);
-    return () => {
-      ro.disconnect();
-      sayBarHeight(0);
-    };
-  }, [current, away]);
+    return () => ro.disconnect();
+  }, [here, kind]);
 
   // Dismiss on a press anywhere outside the menu, or Escape. A document
   // listener: the bar's transform makes it the containing block for fixed
@@ -290,7 +301,7 @@ export function NowPlayingBar() {
   return (
     <>
       <AnimatePresence>
-        {current && !away && (
+        {current && here && (
           <motion.div
             ref={barRef}
             role="region"

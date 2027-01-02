@@ -362,7 +362,23 @@ describe("NowPlayingTitle", () => {
   });
 });
 
+/** The bar, which comes a frame after the press that brings it (lib/afterPaint). */
+async function mountBar() {
+  const view = render(<NowPlayingBar />);
+  await screen.findByRole("region", { name: "Player" });
+  return view;
+}
+
 describe("NowPlayingBar", () => {
+  it("lets what was pressed answer first, and tells it at once how tall the bar will be", async () => {
+    viewport(390);
+    render(<NowPlayingBar />);
+    expect(screen.queryByRole("region", { name: "Player" })).toBeNull();
+    expect(document.getElementById("bar-height")!.textContent).toContain("--bar-h:72px");
+    expect(await screen.findByRole("region", { name: "Player" })).toBeInTheDocument();
+    expect(document.getElementById("bar-height")!.textContent).toContain("--bar-h:72px");
+  });
+
   it("keeps the title block out of the first load, and preloads it when idle", async () => {
     const { preloadTransport } = await import("@/components/player/NowPlayingBar");
     const idle = vi.fn((cb: () => void) => (cb(), 1));
@@ -378,9 +394,9 @@ describe("NowPlayingBar", () => {
   // Content first: the bar used to fetch its title and keys as a lazy chunk
   // with empty slots, so on a slow network it slid in as a blank panel with
   // no pause key. The keys now ship with it; the title has a stand-in.
-  it.each([1280, 390])("%i: the title and the keys are there in the first frame — nothing waits on a chunk", (width) => {
+  it.each([1280, 390])("%i: the title and the keys are there in the first frame — nothing waits on a chunk", async (width) => {
     viewport(width);
-    render(<NowPlayingBar />);
+    await mountBar();
     const bar = screen.getByRole("region", { name: "Player" });
     // Synchronous queries: the first commit already holds them.
     expect(within(bar).getByRole("button", { name: "Previous track" })).toBeInTheDocument();
@@ -423,7 +439,7 @@ describe("NowPlayingBar", () => {
   it("one level meter, on the sleeve, at every width", async () => {
     for (const width of [800, 1024, 390]) {
       viewport(width);
-      const { container, unmount } = render(<NowPlayingBar />);
+      const { container, unmount } = await mountBar();
       const meters = await screen.findAllByTestId("meter");
       expect(meters).toHaveLength(1);
       expect(meters[0]).toHaveAttribute("data-bars", "5");
@@ -436,7 +452,7 @@ describe("NowPlayingBar", () => {
 
   it("desktop: the song runs between two clocks; the place in the list and repeat are in the menu", async () => {
     viewport(1280);
-    render(<NowPlayingBar />);
+    await mountBar();
     const bar = screen.getByRole("region", { name: "Player" });
     // The keys and the title block arrive lazily (off the home page's first load).
     await within(bar).findByRole("button", { name: "Next track" });
@@ -460,7 +476,7 @@ describe("NowPlayingBar", () => {
     viewport(1280);
     // The grid is listening for "Show on the wall" (see the test below for when it isn't).
     document.documentElement.setAttribute("data-show-in-grid", "");
-    render(<NowPlayingBar />);
+    await mountBar();
     const bar = screen.getByRole("region", { name: "Player" });
     fireEvent.click(within(bar).getByRole("button", { name: /open options/ }));
     expect(document.documentElement).toHaveAttribute("data-bar-menu");
@@ -491,7 +507,7 @@ describe("NowPlayingBar", () => {
 
   it("phone: title and keys on the bar, and the title opens the whole screen", async () => {
     viewport(390);
-    const { rerender } = render(<NowPlayingBar />);
+    const { rerender } = await mountBar();
     const bar = screen.getByRole("region", { name: "Player" });
     expect(within(bar).queryByRole("button", { name: "Close player" })).toBeNull();
     expect(bar.querySelector("[data-clock]")).toBeNull();
@@ -514,7 +530,7 @@ describe("NowPlayingBar", () => {
 
   it("Escape closes the menu, clears html[data-bar-menu] and hands focus back to the track", async () => {
     viewport(1280);
-    render(<NowPlayingBar />);
+    await mountBar();
     const track = screen.getByRole("button", { name: /open options/ });
     fireEvent.click(track);
     expect(document.documentElement).toHaveAttribute("data-bar-menu");
@@ -523,9 +539,9 @@ describe("NowPlayingBar", () => {
     expect(document.activeElement).toBe(track);
   });
 
-  it("a move to another record closes the menu, and coming back doesn't reopen it", () => {
+  it("a move to another record closes the menu, and coming back doesn't reopen it", async () => {
     viewport(1280);
-    const { rerender } = render(<NowPlayingBar />);
+    const { rerender } = await mountBar();
     fireEvent.click(screen.getByRole("button", { name: /open options/ }));
     expect(screen.getByLabelText("Track options")).toBeInTheDocument();
     // Shift+N from the keyboard, then Shift+P back.
@@ -538,9 +554,9 @@ describe("NowPlayingBar", () => {
     expect(screen.getByRole("button", { name: /open options/ })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("Show on the wall is offered only while the grid listens for it (html[data-show-in-grid])", () => {
+  it("Show on the wall is offered only while the grid listens for it (html[data-show-in-grid])", async () => {
     viewport(1280);
-    render(<NowPlayingBar />);
+    await mountBar();
     const track = screen.getByRole("button", { name: /open options/ });
     fireEvent.click(track);
     // No listener (no grid on this route, or not yet shipped): a row that
@@ -549,7 +565,7 @@ describe("NowPlayingBar", () => {
     expect(within(screen.getByLabelText("Track options")).getByRole("button", { name: /Full album/ })).toBeInTheDocument();
   });
 
-  it("Show on the wall emits pulsar-show-in-grid with the album's id", () => {
+  it("Show on the wall emits pulsar-show-in-grid with the album's id", async () => {
     viewport(1280);
     document.documentElement.setAttribute("data-show-in-grid", "");
     state = { ...base, current: { ...rel("alb"), id: "alb#3", title: "Track 3" } };
@@ -557,7 +573,7 @@ describe("NowPlayingBar", () => {
     const on = (e: Event) => seen.push((e as CustomEvent).detail);
     window.addEventListener("pulsar-show-in-grid", on);
     try {
-      render(<NowPlayingBar />);
+      await mountBar();
       fireEvent.click(screen.getByRole("button", { name: /open options/ }));
       fireEvent.click(screen.getByRole("button", { name: /Show on the wall/ }));
       expect(seen).toEqual([{ id: "alb" }]);
@@ -569,7 +585,7 @@ describe("NowPlayingBar", () => {
   it("an error lives on the artist line: one line, so the bar never changes height", async () => {
     viewport(1280);
     state = { ...base, error: "Network error loading the preview", hasAudio: false, playing: false };
-    render(<NowPlayingBar />);
+    await mountBar();
     const bar = screen.getByRole("region", { name: "Player" });
     expect(await within(bar).findByText("Network error loading the preview")).toBeInTheDocument();
     expect(within(bar).getByRole("button", { name: "Retry" })).toBeInTheDocument();
@@ -579,7 +595,7 @@ describe("NowPlayingBar", () => {
 
   it("a row that closes the menu hands keyboard focus back to the track button, not <body>", async () => {
     viewport(1280);
-    render(<NowPlayingBar />);
+    await mountBar();
     const track = screen.getByRole("button", { name: /open options/ });
     for (const row of [/Add to crate/, /Visualise/]) {
       track.focus();
@@ -598,7 +614,7 @@ describe("NowPlayingBar", () => {
 
   it("what is coming up can be jumped to, taken out and closed, with focus handed back", async () => {
     viewport(1280);
-    render(<NowPlayingBar />);
+    await mountBar();
     const track = screen.getByRole("button", { name: /open options/ });
     fireEvent.click(track);
     fireEvent.click(within(screen.getByLabelText("Track options")).getByRole("button", { name: /what is coming/ }));
@@ -616,9 +632,9 @@ describe("NowPlayingBar", () => {
     expect(document.activeElement).toBe(track);
   });
 
-  it("Shift+N moving the track while a menu row has focus hands focus back to the track button", () => {
+  it("Shift+N moving the track while a menu row has focus hands focus back to the track button", async () => {
     viewport(1280);
-    const { rerender } = render(<NowPlayingBar />);
+    const { rerender } = await mountBar();
     fireEvent.click(screen.getByRole("button", { name: /open options/ }));
     expect(screen.getByLabelText("Track options")).toContainElement(document.activeElement as HTMLElement);
     state = { ...base, current: rel("b"), lastMove: "next", moveSeq: 2 };
@@ -628,7 +644,7 @@ describe("NowPlayingBar", () => {
 
   it("Visualise opens the panel once the menu has gone", async () => {
     viewport(1280);
-    render(<NowPlayingBar />);
+    await mountBar();
     fireEvent.click(screen.getByRole("button", { name: /open options/ }));
     fireEvent.click(within(screen.getByLabelText("Track options")).getByRole("button", { name: /Visualise/ }));
     expect(await screen.findByTestId("visualizer")).toHaveTextContent("Title a");
@@ -636,7 +652,7 @@ describe("NowPlayingBar", () => {
 
   it("a reopen of the menu before it has gone cancels Visualise: a later close opens nothing", async () => {
     viewport(1280);
-    render(<NowPlayingBar />);
+    await mountBar();
     const track = screen.getByRole("button", { name: /open options/ });
     fireEvent.click(track);
     fireEvent.click(within(screen.getByLabelText("Track options")).getByRole("button", { name: /Visualise/ }));
@@ -654,7 +670,7 @@ describe("NowPlayingBar", () => {
 
   it("the visualiser follows ⏭, and after a stop it stays on the last record it showed", async () => {
     viewport(1280);
-    const { rerender } = render(<NowPlayingBar />);
+    const { rerender } = await mountBar();
     fireEvent.click(screen.getByRole("button", { name: "Open visualiser" }));
     expect(await screen.findByTestId("visualizer")).toHaveTextContent("Title a");
     state = { ...base, current: rel("b"), lastMove: "next", moveSeq: 2 };

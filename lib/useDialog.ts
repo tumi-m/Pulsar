@@ -70,14 +70,16 @@ const FOCUSABLE = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
+function canFocus(el: HTMLElement): boolean {
+  if (el.hasAttribute("inert") || el.closest("[inert]")) return false;
+  // A zero-size element is a visually-hidden control or one mid-animation;
+  // focusing it would look to the visitor like focus vanished.
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
 function focusables(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
-    if (el.hasAttribute("inert") || el.closest("[inert]")) return false;
-    // A zero-size element is a visually-hidden control or one mid-animation;
-    // focusing it would look to the visitor like focus vanished.
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  });
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(canFocus);
 }
 
 export interface DialogOptions {
@@ -153,7 +155,7 @@ export function useDialog<T extends HTMLElement = HTMLDivElement>(
         return;
       }
       if (panel.contains(document.activeElement)) return;
-      const first = focusables(panel)[0];
+      const first = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].find(canFocus);
       if (first) first.focus();
       else {
         // Nothing focusable yet (a panel still loading). Focus the panel itself

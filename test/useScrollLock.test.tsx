@@ -352,3 +352,156 @@ describe("useScrollLock marks <html> while it holds the page", () => {
     stop();
   });
 });
+
+/**
+ * On a phone. Pinning the page has the browser lay it out and draw all of it
+ * again, which used to happen inside the tap that opened the sheet. So it is
+ * held by hand until the sheet has arrived, and has to be held as firmly.
+ */
+describe("a phone's page is held by hand first, and pinned when the overlay has arrived", () => {
+  const setPhone = () => {
+    (window as unknown as { matchMedia: Mq }).matchMedia = ((query: string) =>
+      ({ matches: query.includes("coarse"), media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList) as Mq;
+  };
+  const pinned = () => document.body.style.position === "fixed";
+  const touch = (type: string, el: Element, ...at: [number, number][]) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "touches", { value: at.map(([clientX, clientY]) => ({ clientX, clientY })) });
+    el.dispatchEvent(e);
+    return e;
+  };
+  /** Was a drag of this far stopped from reaching the page? */
+  const refused = (el: Element, dx: number, dy: number) => {
+    touch("touchstart", el, [100, 300]);
+    const { defaultPrevented } = touch("touchmove", el, [100 + dx, 300 + dy]);
+    touch("touchend", el);
+    return defaultPrevented;
+  };
+  const list = (style: string, tall: number, at = 0) => {
+    const el = document.createElement("div");
+    el.style.cssText = style;
+    Object.defineProperties(el, { scrollHeight: { value: tall }, clientHeight: { value: 200 }, scrollWidth: { value: tall }, clientWidth: { value: 200 } });
+    el.scrollTop = at;
+    el.scrollLeft = at;
+    const row = el.appendChild(document.createElement("button"));
+    document.body.append(el);
+    return row;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    setPhone();
+    Object.defineProperty(window, "scrollTo", { configurable: true, value: vi.fn() });
+    Object.defineProperty(window, "scrollY", { configurable: true, value: 840 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  it("touches nothing in the press, and pins once it has settled", async () => {
+    const useScrollLock = await loadHook();
+    const { unmount } = render(<Lock use={useScrollLock} />);
+    expect(locked()).toBe(true);
+    expect(pinned()).toBe(false);
+    vi.advanceTimersByTime(700);
+    expect(pinned()).toBe(false);
+    vi.advanceTimersByTime(300);
+    expect(pinned()).toBe(true);
+    expect(document.body.style.top).toBe("-840px");
+    unmount();
+    expect(pinned()).toBe(false);
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 840);
+  });
+
+  it("shut before then, it has nothing to put back", async () => {
+    const useScrollLock = await loadHook();
+    const { unmount } = render(<Lock use={useScrollLock} />);
+    vi.advanceTimersByTime(300);
+    unmount();
+    vi.advanceTimersByTime(5000);
+    expect(pinned()).toBe(false);
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    expect(refused(document.body, 0, -60)).toBe(false);
+  });
+
+  it("refuses a drag that would reach the page, and no other", async () => {
+    const useScrollLock = await loadHook();
+    const scrim = document.body.appendChild(document.createElement("button"));
+    const long = list("overflow-y:auto", 900, 300);
+    const short = list("overflow-y:auto", 200);
+    const top = list("overflow-y:auto", 900, 0);
+    const kept = list("overflow-y:auto;overscroll-behavior-y:contain", 900, 0);
+    const row = list("overflow-x:auto", 900, 300);
+    render(<Lock use={useScrollLock} />);
+    expect(refused(scrim, 0, -60)).toBe(true);
+    expect(refused(long, 0, -60)).toBe(false);
+    expect(refused(long, 0, 60)).toBe(false);
+    expect(refused(short, 0, -60)).toBe(true);
+    // At its top already: pulled down it would take the page with it, unless it says it keeps to itself.
+    expect(refused(top, 0, 60)).toBe(true);
+    expect(refused(top, 0, -60)).toBe(false);
+    expect(refused(kept, 0, 60)).toBe(false);
+    expect(refused(row, 60, 4)).toBe(false);
+    expect(refused(row, 4, 60)).toBe(true);
+  });
+
+  it("lets a slider slide", async () => {
+    const useScrollLock = await loadHook();
+    const seek = document.body.appendChild(document.createElement("input"));
+    seek.type = "range";
+    render(<Lock use={useScrollLock} />);
+    expect(refused(seek, 60, 4)).toBe(false);
+    expect(refused(seek, 4, 60)).toBe(true);
+  });
+
+  it("waits for a finger to lift, and for the flick after it", async () => {
+    const useScrollLock = await loadHook();
+    const row = list("overflow-y:auto", 900, 300);
+    render(<Lock use={useScrollLock} />);
+    vi.advanceTimersByTime(600);
+    touch("touchstart", row, [100, 300]);
+    vi.advanceTimersByTime(2000);
+    expect(pinned()).toBe(false);
+    touch("touchend", row);
+    for (let i = 0; i < 4; i++) {
+      vi.advanceTimersByTime(200);
+      row.parentElement!.dispatchEvent(new Event("scroll"));
+    }
+    expect(pinned()).toBe(false);
+    vi.advanceTimersByTime(600);
+    expect(pinned()).toBe(true);
+  });
+
+  it.each([
+    ["a wheel", () => document.body.dispatchEvent(new Event("wheel", { bubbles: true }))],
+    ["a key that scrolls", () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }))],
+    ["a second finger", () => touch("touchstart", document.body, [1, 1], [200, 200])],
+    ["somewhere to type", () => document.body.appendChild(document.createElement("input")).focus()],
+  ])("%s pins it there and then", async (_, act) => {
+    const useScrollLock = await loadHook();
+    render(<Lock use={useScrollLock} />);
+    expect(pinned()).toBe(false);
+    act();
+    expect(pinned()).toBe(true);
+  });
+
+  it("Escape doesn't: it is about to shut", async () => {
+    const useScrollLock = await loadHook();
+    render(<Lock use={useScrollLock} />);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(pinned()).toBe(false);
+  });
+
+  it("one over another is still one hold, pinned once", async () => {
+    const useScrollLock = await loadHook();
+    const a = render(<Lock use={useScrollLock} />);
+    const b = render(<Lock use={useScrollLock} />);
+    vi.advanceTimersByTime(1000);
+    expect(pinned()).toBe(true);
+    b.unmount();
+    expect(pinned()).toBe(true);
+    a.unmount();
+    expect(pinned()).toBe(false);
+  });
+});

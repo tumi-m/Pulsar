@@ -20,10 +20,10 @@ const wav = (() => {
   return b;
 })();
 
-type Event = { name: string; args: { elementCount?: number } };
+type Event = { name: string; ts: number; dur?: number; args: { elementCount?: number; data?: { type?: string } } };
 
-/** The most elements the browser went over in one go while `act` was going on. */
-async function most(cdp: CDPSession, act: () => Promise<unknown>): Promise<number> {
+/** What the browser did while `act` was going on. */
+async function watch(cdp: CDPSession, act: () => Promise<unknown>): Promise<Event[]> {
   const events: Event[] = [];
   const take = (e: { value: unknown[] }) => void events.push(...(e.value as Event[]));
   cdp.on("Tracing.dataCollected", take);
@@ -33,8 +33,12 @@ async function most(cdp: CDPSession, act: () => Promise<unknown>): Promise<numbe
   await cdp.send("Tracing.end");
   await done;
   cdp.off("Tracing.dataCollected", take);
-  return Math.max(0, ...events.filter((e) => e.name === "UpdateLayoutTree").map((e) => e.args.elementCount ?? 0));
+  return events.sort((a, b) => a.ts - b.ts);
 }
+
+/** The most elements it went over in one go. */
+const most = async (cdp: CDPSession, act: () => Promise<unknown>): Promise<number> =>
+  Math.max(0, ...(await watch(cdp, act)).filter((e) => e.name === "UpdateLayoutTree").map((e) => e.args.elementCount ?? 0));
 
 /** The third tile's own play key. A finger has to hold the tile to see it, which isn't what is being counted. */
 async function play(page: Page) {
@@ -82,6 +86,29 @@ test("nor does a record, opening or closing", async ({ page }) => {
     await page.waitForTimeout(600);
   });
   expect(close).toBeLessThan(everything / 5);
+});
+
+test("a tapped record sets off at once: nothing is measured in the tap, and the page isn't pinned until it is up", async ({ page }) => {
+  const { cdp } = await wall(page);
+  const pinned = () => page.evaluate(() => document.body.style.position === "fixed");
+  const events = await watch(cdp, async () => {
+    await page.locator(".tile").nth(2).locator(".tile-btn").tap();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await pinned()).toBe(false);
+    await page.waitForTimeout(500);
+  });
+  // Between the click and the frame it makes, whatever script asks the size of
+  // is worked out on the spot, and again for everything that changes after it.
+  const click = events.find((e) => e.name === "EventDispatch" && e.args.data?.type === "click")!;
+  const frame = events.find((e) => e.name === "FireAnimationFrame" && e.ts > click.ts)!;
+  const script = events.filter((e) => /^(FunctionCall|EventDispatch|RunMicrotasks)$/.test(e.name) && e.ts >= click.ts && e.ts < frame.ts);
+  const asked = events.filter((e) => e.name === "UpdateLayoutTree" && script.some((s) => e.ts >= s.ts && e.ts < s.ts + (s.dur ?? 0)));
+  expect(asked.reduce((sum, e) => sum + (e.args.elementCount ?? 0), 0)).toBeLessThan(40);
+
+  await expect.poll(pinned).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await pinned()).toBe(false);
 });
 
 test("a tile is the same size before it is seen as after, so the wall never jumps", async ({ page }) => {

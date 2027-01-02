@@ -85,6 +85,12 @@ html[data-scrolling] .tile-btn:active {
   /* Keeps .press-key's own transitions, which this rule's would replace. */
   transition-property: opacity, transform, translate, box-shadow;
 }
+/* A phone's only fades. While a thing moves the browser can't tell what it might
+   cross, so everything on the wall after it is put in a layer of its own and
+   drawn again: for a tenth off the size of one key, at every press of play. */
+@media (pointer: coarse) {
+  .tile-ctrl-play { transform: none; transition-property: opacity, translate, box-shadow; }
+}
 .tile-quick {
   transform: translateY(-6px);
 }
