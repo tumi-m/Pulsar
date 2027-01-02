@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import { AudioEngine } from "@/lib/audio-engine";
 import type { Sound } from "@/lib/beat/ear";
 import { useReducedMotion } from "@/lib/motion";
+import { THIRTY } from "@/lib/orbit/pace";
+import { handheld } from "@/lib/orbit/page";
 
 /**
  * A live level meter for the transport bar: the bands of the song that is on,
@@ -85,17 +87,21 @@ export function LevelMeter({
     // The engine wants a real delta so motion is frame-rate independent —
     // passing a constant makes it run at different speeds on a 120Hz display.
     let last = performance.now();
+    const hand = handheld();
 
     const draw = (now: number) => {
       if (stopped) return;
       raf = requestAnimationFrame(draw);
 
+      // A phone gives a meter thirty frames a second: it is a few pixels of a bar.
+      if (hand && now - last < THIRTY) return;
       const dt = (now - last) / 1000;
       last = now;
 
       // A breakpoint-hidden instance (the bar mounts one meter per layout) is
-      // display:none — skip the analyser read and the paint entirely.
-      if (canvas.offsetParent === null) return;
+      // display:none, and the full player covers the bar: skip the analyser
+      // read and the paint entirely.
+      if (canvas.offsetParent === null || document.documentElement.hasAttribute("data-covered")) return;
 
       const frame = engine.update(getSound(), dt, playingRef.current);
       syntheticRef.current = frame.isSynthetic;

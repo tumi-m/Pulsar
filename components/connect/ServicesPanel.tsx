@@ -175,7 +175,7 @@ export function ServicesPanel() {
                     Is this your Pulsar? See what to set up
                     <ChevronDown size={15} aria-hidden className="transition-transform duration-fast [details[open]_&]:rotate-180" />
                   </summary>
-                  <ul className="space-y-3 pb-2 text-[14px] leading-relaxed text-ink/80">
+                  <ul className="grid auto-rows-max grid-cols-1 gap-3 pb-2 text-[14px] leading-relaxed text-ink/80">
                     {SERVICES.map((s) => {
                       const r = ready[s.id];
                       if (r.ok) return null;
@@ -380,7 +380,7 @@ function Song({ release, onPlay }: { release: Release; onPlay: () => void }) {
 
 function Waiting({ rows }: { rows: number }) {
   return (
-    <ul className="mt-2 space-y-1" aria-label="Loading">
+    <ul className="mt-2 grid auto-rows-max grid-cols-1 gap-1" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
         <li key={i} className="flex items-center gap-3.5 py-2">
           <span className="h-[52px] w-[52px] rounded-[10px] bg-white/[0.07]" />

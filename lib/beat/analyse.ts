@@ -146,6 +146,16 @@ function peakAt(v: Float32Array, i: number): number {
 const AHEAD = (SIZE * 0.62) / RATE;
 const timeOf = (frame: number) => frame * STEP + AHEAD;
 
+/** One channel at RATE, from however many at whatever the browser decoded them to. */
+export function mono(channels: readonly Float32Array[], rate: number): Float32Array {
+  const out = new Float32Array(channels[0]?.length ?? 0);
+  for (const ch of channels) for (let i = 0; i < out.length; i++) out[i] += ch[i] / channels.length;
+  if (Math.abs(rate - RATE) < 1) return out;
+  // An old browser that kept the file's own rate.
+  const k = rate / RATE;
+  return Float32Array.from({ length: Math.floor(out.length / k) }, (_, i) => out[Math.floor(i * k)]);
+}
+
 /** Lets go of the thread now and then: this is a tenth of a second on a phone. */
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 

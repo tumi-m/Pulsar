@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function MixtapesPage() {
   return (
-    <div className="min-h-screen pb-[calc(var(--page-foot)_+_72px)]">
+    <div className="page-foot min-h-screen pb-[calc(var(--page-foot)_+_72px)]">
       <header className="hero hero-page !pb-6 text-center">
         <div className="hero-dusk" aria-hidden />
         <h1 className="hero-title">Mixtapes</h1>

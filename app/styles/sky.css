@@ -16,7 +16,7 @@
 [data-sky="nebula"] {
   --planet: url("/sky/planet-nebula-wide.avif");
   /* What passes under the navbar and the search row goes into this first. */
-  --veil: color-mix(in oklab, var(--sky-top), var(--deck-900) 40%);
+  --veil: color-mix(in srgb, rgb(255 245 235) var(--grain-lift), color-mix(in oklab, var(--sky-top), var(--deck-900) 40%));
   --sky-top: #150f36;
   --sky-mid: #4a2f7a;
   --sky-low: #d9708f;
@@ -237,21 +237,50 @@ html[data-hidden] *::after {
   animation-play-state: paused !important;
 }
 
-html[data-scrolling] :is(.sky-cloud, .lamp-live, .animate-pulse, .animate-bounce),
+html[data-scrolling] :is(.lamp-live, .animate-pulse, .animate-bounce),
 html[data-scrolling] .skeleton::after,
 html[data-scrolling] .jcard-window::before,
 html[data-scrolling] .jcard-window::after {
   animation-play-state: paused;
 }
 
-html[data-overlay] :is(.sky-cloud, .lamp-live, .animate-pulse, .animate-bounce):not([role="dialog"] *),
+html[data-overlay] :is(.lamp-live, .animate-pulse, .animate-bounce):not([role="dialog"] *),
 html[data-overlay] .skeleton:not([role="dialog"] *)::after,
 html[data-overlay] .jcard-window:not([role="dialog"] *)::before,
 html[data-overlay] .jcard-window:not([role="dialog"] *)::after {
   animation-play-state: paused;
 }
+/* The clouds, except on a phone, where they don't move (below). There, being
+   told to pause is enough to paint the whole sky again, at both ends of every
+   scroll: its mask is a picture, and the browser makes a new one of it. */
+@media not all and (pointer: coarse) {
+  html:is([data-scrolling], [data-overlay]) .sky-cloud { animation-play-state: paused; }
+}
 @media (prefers-reduced-motion: reduce) {
   .sky-cloud { animation: none; }
+}
+/* On a phone the sky holds still. Each moving cloud is a mask one and a half
+   screens in size, put together again for every frame of every scroll: it was
+   two thirds of all the drawing there was, for a drift of under two pixels a
+   second. Still, the clouds and the stars are painted into one picture, once. */
+@media (pointer: coarse) {
+  .sky {
+    /* The tallest the window gets, so the address bar going away doesn't paint it again. */
+    bottom: auto;
+    height: 100vh;
+    height: 100lvh;
+    /* A layer of its own for good. Left to the browser it was put in with its
+       neighbours and taken out again, and painted each time, whenever the
+       header slid away or came back. */
+    will-change: transform;
+  }
+  .sky-cloud { animation: none; }
+  .sky-cloud-a { transform: scale(1.06) rotate(0.4deg); }
+  .sky-cloud-b { transform: scale(1.06); }
+  /* One brightness for the top of the page and for under the words: changing it would paint it all again. */
+  .sky-stars,
+  html[data-hero-out] .sky-stars { opacity: 0.5; transition: none; }
+  .sky::after { content: ""; position: absolute; inset: 0; background: var(--grain); }
 }
 
 /* ── Panels ────────────────────────────────────────────────
@@ -264,11 +293,13 @@ html[data-overlay] .jcard-window:not([role="dialog"] *)::after {
   inset: auto 0 0;
   height: var(--player-h, 0px);
   background:
+    var(--grain),
     linear-gradient(180deg, color-mix(in oklab, var(--sky-low) 24%, transparent), transparent 88%),
     rgb(var(--deck-800-rgb));
 }
 .panel-sky {
   background:
+    var(--grain),
     radial-gradient(130% 34% at 50% 108%, color-mix(in oklab, var(--sky-low) 34%, transparent), transparent 100%),
     radial-gradient(90% 30% at 88% -8%, color-mix(in oklab, var(--sky-mid) 75%, transparent), transparent 100%),
     rgb(var(--deck-800-rgb));

@@ -211,7 +211,7 @@ export function ExportCenter() {
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-3 bottom-[calc(var(--player-h,0px)+var(--well-h,0px)+16px)] z-toast flex justify-center sm:inset-x-auto sm:right-4 sm:justify-end">
+      <div className="on-bar pointer-events-none fixed inset-x-3 bottom-[calc(var(--player-h,0px)+var(--well-h,0px)+16px)] z-toast flex justify-center sm:inset-x-auto sm:right-4 sm:justify-end">
         {/* One card, and only what is in it changes: made to wait for the last
             state to leave, a quick export was over before it, and never said so. */}
         <AnimatePresence initial={false}>
@@ -316,7 +316,7 @@ export function ExportCenter() {
                         {made.unmatched.length} not found on {label}
                         <ChevronDown size={15} aria-hidden className="transition-transform duration-fast [details[open]_&]:rotate-180" />
                       </summary>
-                      <ul className="max-h-36 space-y-1 overflow-y-auto pb-1 text-[14px] leading-snug text-ink/75">
+                      <ul className="max-h-36 grid auto-rows-max grid-cols-1 gap-1 overflow-y-auto pb-1 text-[14px] leading-snug text-ink/75">
                         {made.unmatched.map((u) => (
                           <li key={u}>{u}</li>
                         ))}
@@ -402,7 +402,7 @@ export function ExportCenter() {
           free to move it. */}
       <div
         role="status"
-        className="toast-stand pointer-events-none fixed inset-x-0 bottom-[calc(var(--player-h,0px)+20px)] z-toast flex justify-center px-4"
+        className="toast-stand on-bar pointer-events-none fixed inset-x-0 bottom-[calc(var(--player-h,0px)+20px)] z-toast flex justify-center px-4"
       >
         <AnimatePresence>
           {toast && (

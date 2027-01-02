@@ -8,6 +8,8 @@ import { serviceLabel } from "@/lib/connect/store";
 import { request } from "@/lib/events";
 import { springTiming } from "@/lib/flipGrid";
 import { DUR, EASE, SPRING, useReducedMotion } from "@/lib/motion";
+import { THIRTY } from "@/lib/orbit/pace";
+import { handheld } from "@/lib/orbit/page";
 import { usePlatter } from "@/lib/physics";
 import { baseId } from "@/lib/queue";
 import { playSfx } from "@/lib/sfx";
@@ -90,6 +92,20 @@ function Screen({
   // Back and Escape put away what is over it first.
   useEffect(() => (over ? back.push(() => setOver(null)) : undefined), [over, back]);
 
+  // Once it is up, what it covers has a rest: a wall, a sky and a player nobody
+  // can see were drawn again under every frame of this. They are back before it
+  // can move off them, which is as soon as a finger is down.
+  const [touched, setTouched] = useState(0);
+  useLayoutEffect(() => {
+    if (!present) return;
+    const root = document.documentElement;
+    const t = setTimeout(() => root.setAttribute("data-covered", ""), 900);
+    return () => {
+      clearTimeout(t);
+      root.removeAttribute("data-covered");
+    };
+  }, [present, touched]);
+
   // Down puts it away; across is the next one or the last. Whichever it starts
   // as, it stays.
   const y = useMotionValue(0);
@@ -98,6 +114,7 @@ function Screen({
   const from = useRef<{ id: number; x: number; y: number; way: "x" | "y" | null } | null>(null);
   const hold = {
     onPointerDown: (e: React.PointerEvent) => {
+      document.documentElement.removeAttribute("data-covered");
       if (e.isPrimary && !(e.target as Element).closest("button, a")) from.current = { id: e.pointerId, x: e.clientX, y: e.clientY, way: null };
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
@@ -116,6 +133,7 @@ function Screen({
     onPointerCancel: (e: React.PointerEvent) => done(e, false),
   };
   function done(e: React.PointerEvent, counts: boolean) {
+    setTouched((n) => n + 1);
     const f = from.current;
     if (!f || f.id !== e.pointerId) return;
     from.current = null;
@@ -402,12 +420,16 @@ function Light({ playing }: { playing: boolean }) {
     let raf = 0;
     let last = performance.now();
     let lit = 0;
+    const hand = handheld();
     const step = (now: number) => {
       raf = requestAnimationFrame(step);
-      const f = engine.update(getSound(), (now - last) / 1000, true);
+      // It is most of the screen, and soft: thirty times a second is as good on a phone.
+      if (hand && now - last < THIRTY) return;
+      const dt = (now - last) / 1000;
+      const f = engine.update(getSound(), dt, true);
       last = now;
       const want = Math.min(1, (f.bands[0] ?? 0) * 0.6 + f.kick * 0.7);
-      lit += (want - lit) * (want > lit ? 0.4 : 0.07);
+      lit += (want - lit) * (1 - (want > lit ? 0.6 : 0.93) ** (dt * 60));
       el.style.opacity = (lit * 0.8).toFixed(3);
       el.style.transform = `scale(${(0.94 + lit * 0.1).toFixed(4)})`;
     };

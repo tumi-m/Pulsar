@@ -5,6 +5,7 @@
   inset: 0;
   z-index: 60;
 }
+html[data-covered] :is(main, .sky, .np-float, .tab-bar) { opacity: 0 !important; }
 .np-full-page {
   position: absolute;
   inset: 0;
@@ -12,7 +13,7 @@
   flex-direction: column;
   overflow: clip;
   color: rgb(var(--ink-rgb));
-  background: linear-gradient(180deg, var(--sky-top), rgb(var(--deck-900-rgb)) 78%);
+  background: var(--grain), linear-gradient(180deg, var(--sky-top), rgb(var(--deck-900-rgb)) 78%);
   animation: npFullIn var(--dur-base) var(--ease-out) backwards;
 }
 /* The room comes up round the sleeve, which is already on its way. */
@@ -89,7 +90,10 @@
   position: absolute;
   inset: 2%;
   background: url("/cards/vinyl.webp") center / contain no-repeat;
-  filter: drop-shadow(0 14px 20px rgb(4 2 16 / 0.55));
+  /* A round box's shadow and not a filter's: something turns in here, and a
+     filter is worked out again for every frame of it. */
+  border-radius: 50%;
+  box-shadow: 0 14px 40px rgb(4 2 16 / 0.55);
   transition: transform var(--spring-pop-ms) var(--spring-pop);
 }
 .np-full-record[data-out] .np-full-disc { transform: translateX(15.5%); }
@@ -97,18 +101,16 @@
    goes once a turn: from this side of the sleeve that is all you see of it. */
 .np-full-turn {
   position: absolute;
-  inset: 0;
+  inset: 2%;
   border-radius: 50%;
   background: conic-gradient(from 20deg, transparent, rgb(255 236 214 / 0.2) 9%, transparent 20% 48%, rgb(200 214 255 / 0.12) 60%, transparent 71%);
-  -webkit-mask-image: radial-gradient(closest-side, #000 95%, transparent 97%);
-  mask-image: radial-gradient(closest-side, #000 95%, transparent 97%);
   /* 33⅓. Started, stopped and brought up to speed by usePlatter (lib/physics.ts). */
   animation: discTurn 1.8s linear infinite;
   animation-play-state: paused;
 }
 .np-full-label {
   position: absolute;
-  inset: 32%;
+  inset: 31.25%;
   overflow: hidden;
   border-radius: 50%;
 }

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { plate, ring, rounded, screw, turned } from "./parts";
-import { canvas, colourTexture, drawLabel, glareTexture, LABEL, loadArt, SLOT, woundTexture } from "./textures";
+import { canvas, colourTexture, drawLabel, glareTexture, LABEL, loadArt, plain, readable, SLOT, woundTexture } from "./textures";
 import { sleeveFor } from "@/lib/sleeve";
 import { printSleeve } from "@/lib/sleeve/print";
 
@@ -59,7 +59,7 @@ function lay(ctx: CanvasRenderingContext2D, img: HTMLImageElement, size: number)
 export async function dressed(d: Drifter, size: number, words: boolean, show: (c: HTMLCanvasElement) => void): Promise<void> {
   const cover = coverOf(d);
   const quick = d.art?.length ? await Promise.race([cover, new Promise<undefined>((r) => setTimeout(() => r(undefined), 1100))]) : null;
-  const [c, ctx] = canvas(size, size);
+  const [c, ctx] = readable(size, size);
   if (quick) {
     lay(ctx, quick, size);
     return show(c);
@@ -89,8 +89,11 @@ function flatUv(g: THREE.BufferGeometry, w: number, h: number) {
 let card: THREE.BufferGeometry | null = null;
 let face: THREE.BufferGeometry | null = null;
 
-/** A twelve-inch sleeve, one unit square, its opening to the right. */
-export function buildSleeve(d: Drifter, size: number, ready: (cover: HTMLCanvasElement) => void): { group: THREE.Group; front: THREE.Mesh } {
+/** How many pixels across a cover's colours are read at. */
+export const SMALL = 32;
+
+/** A twelve-inch sleeve, one unit square, its opening to the right. `px` is its cover, SMALL across, or null where it can't be read. */
+export function buildSleeve(d: Drifter, size: number, ready: (cover: HTMLCanvasElement, px: Uint8ClampedArray | null) => void): { group: THREE.Group; front: THREE.Mesh } {
   card ??= plate(1, 1, 0.012, 0.022, { bevel: 0.006, bevels: 2, round: 4 });
   face ??= flatUv(new THREE.ShapeGeometry(rounded(0.99, 0.99, 0.009) as THREE.Shape, 4), 0.99, 0.99);
   const { ink } = sleeveFor(d.artist, d.title, d.genre);
@@ -98,7 +101,7 @@ export function buildSleeve(d: Drifter, size: number, ready: (cover: HTMLCanvasE
   const stock = new THREE.MeshStandardMaterial({ color: ink.stock, roughness: 0.82 });
   const body = new THREE.Mesh(card, stock);
   body.position.z = -0.011;
-  const print = new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.62, clearcoat: 0.18, clearcoatRoughness: 0.3 });
+  const print = new THREE.MeshPhysicalMaterial({ map: plain(), color: "#ffffff", roughness: 0.62, clearcoat: 0.18, clearcoatRoughness: 0.3 });
   print.color.set(ink.stock);
   const front = new THREE.Mesh(face, print);
   front.position.z = 0.0125;
@@ -107,20 +110,24 @@ export function buildSleeve(d: Drifter, size: number, ready: (cover: HTMLCanvasE
   back.position.z = -0.0125;
   group.add(body, front, back);
   void dressed(d, size, true, (c) => {
-    if (print.map) print.map.needsUpdate = true;
+    if (print.map && print.map !== plain()) print.map.needsUpdate = true;
     else print.map = colourTexture(c, 8);
     print.color.set("#ffffff");
-    print.needsUpdate = true;
-    // The board's cut edge shows what was printed round it, a little darker.
-    const [, dot] = canvas(1, 1);
+    let px: Uint8ClampedArray | null = null;
+    const [, dot] = readable(SMALL, SMALL);
+    dot.imageSmoothingQuality = "high";
     try {
-      dot.drawImage(c, 0, 0, 1, 1);
-      const [r, g, b] = dot.getImageData(0, 0, 1, 1).data;
-      stock.color.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace).multiplyScalar(0.7);
+      dot.drawImage(c, 0, 0, SMALL, SMALL);
+      px = dot.getImageData(0, 0, SMALL, SMALL).data;
+      // The board's cut edge shows what was printed round it, a little darker.
+      const sum = [0, 0, 0];
+      for (let i = 0; i < px.length; i++) if (i % 4 < 3) sum[i % 4] += px[i];
+      const [r, g, b] = sum.map((v) => v / (SMALL * SMALL * 255));
+      stock.color.setRGB(r, g, b, THREE.SRGBColorSpace).multiplyScalar(0.7);
     } catch {
       stock.color.set("#4a4358");
     }
-    ready(c);
+    ready(c, px);
   });
   return { group, front };
 }

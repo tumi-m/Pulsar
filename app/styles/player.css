@@ -266,8 +266,8 @@ html:has(.np-full) .video-well.is-docked { z-index: 61; }
 @media (max-width: 639px) {
   .video-well { right: 12px; left: 12px; width: auto; height: 210px; }
 }
-html[data-video-well] { --well-h: 216px; }
-@media (max-width: 639px) { html[data-video-well] { --well-h: 226px; } }
+html[data-video-well] .on-bar { --well-h: 216px; }
+@media (max-width: 639px) { html[data-video-well] .on-bar { --well-h: 226px; } }
 /* A word at the foot of the screen, and a quest's next step, keep off it: over it on a phone, beside it on anything wider. */
 @media (max-width: 639px) {
   html[data-video-well] .toast-stand { bottom: calc(var(--player-h, 0px) + var(--well-h) + 12px); }

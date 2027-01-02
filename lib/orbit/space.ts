@@ -8,13 +8,14 @@
  * it keeps only the few things near enough to be seen.
  */
 import * as THREE from "three";
-import { canvas, colourTexture } from "./textures";
+import { canvas, colourTexture, plain } from "./textures";
 import { sleeveFor } from "@/lib/sleeve";
 import type { Moment } from "@/lib/beat/ear";
 import { Spring } from "@/lib/beat/spring";
-import { buildSleeve, buildTape, type Drifter } from "./things";
+import { buildSleeve, buildTape, SMALL, type Drifter } from "./things";
 import { discGeometry, vinylMaterial } from "./vinyl";
 import type { SkyColours } from "./index";
+import { handheld } from "./page";
 
 /** What hangs at one stop of the feed. */
 export interface Stop {
@@ -30,8 +31,6 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 // ── Weather ──────────────────────────────────────────────────────
-
-const SMALL = 32;
 
 interface Mood {
   tex: THREE.DataTexture;
@@ -123,21 +122,23 @@ function moodOf(px: Uint8ClampedArray | null, spare: readonly string[]): Mood {
   return { tex, sun, low, cool };
 }
 
-const SKY_FRAG = /* glsl */ `
+/**
+ * The weather itself. It is fog: nothing in it is smaller than a thumb, so it is
+ * worked out for one pixel in many and stretched, and nobody can tell. At the
+ * screen's own size it was most of what a phone had to do.
+ */
+const FOG_FRAG = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D uA;
 uniform sampler2D uB;
 uniform float uMix;
 uniform float uTime;
-uniform float uLevel;
 uniform float uPos;
 uniform float uAspect;
-uniform vec2 uHeart;
 uniform vec3 uNight;
 uniform vec3 uMid;
 uniform vec3 uLow;
-uniform float uWide;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -178,7 +179,28 @@ vec3 weather(sampler2D t, vec2 p, float w) {
 void main() {
   vec2 p = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5) * 2.0;
   float k = smoothstep(0.0, 1.0, clamp(uMix + (vUv.y - 0.5) * -0.5 * (1.0 - abs(uMix * 2.0 - 1.0)), 0.0, 1.0));
-  vec3 c = mix(weather(uA, p, uPos), weather(uB, p, uPos), k);
+  // Between two covers it is both their weathers; otherwise only the one is worked out.
+  vec3 c = k < 0.999 ? weather(uA, p, uPos) : vec3(0.0);
+  if (k > 0.001) c = mix(c, weather(uB, p, uPos), k);
+  gl_FragColor = vec4(c, 1.0);
+}`;
+/** …and what is in front of it, as sharp as the screen is. */
+const SKY_FRAG = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uFog;
+uniform float uTime;
+uniform float uLevel;
+uniform float uPos;
+uniform float uAspect;
+uniform vec2 uHeart;
+uniform vec3 uNight;
+uniform float uWide;
+uniform float uLift;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main() {
+  vec2 p = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5) * 2.0;
+  vec3 c = texture2D(uFog, vUv).rgb;
   // The light behind the record.
   vec2 h = p - uHeart;
   float halo = exp(-dot(h, h) * 1.7);
@@ -200,6 +222,8 @@ void main() {
   // Grain: film, not noise. It also hides the steps in a slow gradient.
   float gr = hash(gl_FragCoord.xy + fract(uTime) * 0.0) - 0.5;
   c += gr * 0.028;
+  // What the sheet of grain over the page does to the dark, where there is no sheet.
+  c = mix(c, vec3(1.0, 0.96, 0.92), uLift);
   gl_FragColor = vec4(c, 1.0);
 }`;
 const FULL_VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -323,6 +347,11 @@ export class Space {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(FOV, 1, 1, 80);
   private backdrop: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** The weather, drawn small before everything else. */
+  private fog = new THREE.Scene();
+  private small = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false });
+  /** One of everything that can hang here, never shown: while it is kept, so are its shaders. */
+  private spare: THREE.Group | null = null;
   private motes: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private key = new THREE.DirectionalLight("#fff", 0.95);
   private rim = new THREE.DirectionalLight("#fff", 2.4);
@@ -363,23 +392,21 @@ export class Space {
     const r = new THREE.WebGLRenderer({ canvas: target, antialias: true, alpha: false, powerPreference: "low-power", preserveDrawingBuffer: o.preserve });
     r.setPixelRatio(o.dpr);
     r.toneMapping = THREE.NoToneMapping;
+    // Asking how each shader turned out means waiting for it.
+    r.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
     this.renderer = r;
     this.blank = moodOf(null, [sky.top, sky.mid, sky.low, sky.mid, sky.top]);
 
-    this.backdrop = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({
-        vertexShader: FULL_VERT,
-        fragmentShader: SKY_FRAG,
-        depthTest: false,
-        depthWrite: false,
-        uniforms: {
-          uA: { value: this.blank.tex }, uB: { value: this.blank.tex }, uMix: { value: 0 }, uTime: { value: 0 }, uLevel: { value: 0 }, uPos: { value: 0 },
-          uAspect: { value: 1 }, uHeart: { value: new THREE.Vector2(0, 0.25) }, uWide: { value: 0 },
-          uNight: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uLow: { value: new THREE.Color() },
-        },
-      })
-    );
+    const uniforms = {
+      uA: { value: this.blank.tex }, uB: { value: this.blank.tex }, uMix: { value: 0 }, uTime: { value: 0 }, uLevel: { value: 0 }, uPos: { value: 0 },
+      uAspect: { value: 1 }, uHeart: { value: new THREE.Vector2(0, 0.25) }, uWide: { value: 0 }, uLift: { value: handheld() ? 0.0275 : 0 }, uFog: { value: this.small.texture },
+      uNight: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uLow: { value: new THREE.Color() },
+    };
+    const flat = (fragmentShader: string) => new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: FULL_VERT, fragmentShader, depthTest: false, depthWrite: false, uniforms }));
+    this.backdrop = flat(SKY_FRAG);
+    const fog = flat(FOG_FRAG);
+    fog.frustumCulled = false;
+    this.fog.add(fog);
     this.setSky(sky);
     this.backdrop.renderOrder = -10;
     this.backdrop.frustumCulled = false;
@@ -442,9 +469,28 @@ export class Space {
     this.dirty = true;
   }
 
+  /**
+   * Everything's shaders, made ahead and off the page's own time where the
+   * browser can. Made when they were first wanted, the first tape to come up
+   * the feed stopped the swipe that brought it.
+   */
+  async prepare(): Promise<void> {
+    const nobody = { title: "", artist: "" };
+    const disc = new THREE.Mesh(discGeometry(112), vinylMaterial(96));
+    const label = new THREE.Mesh(new THREE.CircleGeometry(0.335, 8), new THREE.MeshStandardMaterial({ map: plain() }));
+    const hole = new THREE.Mesh(label.geometry, new THREE.MeshBasicMaterial());
+    this.spare = new THREE.Group().add(buildSleeve(nobody, 8, () => {}).group, buildTape(null, "#f4ead9", () => {}).group, disc, label, hole);
+    const made = (what: THREE.Object3D, on: THREE.Scene) => this.renderer.compileAsync(what, this.camera, on);
+    await Promise.race([
+      Promise.all([made(this.fog, this.fog), made(this.scene, this.scene), made(this.spare, this.scene)]).catch(() => null),
+      new Promise((r) => setTimeout(r, 4000)),
+    ]);
+  }
+
   // ── What hangs in it ───────────────────────────────────────
 
   set(stops: readonly Stop[]) {
+    if (stops === this.stops) return;
     for (const h of this.hung.values()) this.drop(h);
     this.hung.clear();
     this.stops = stops;
@@ -468,24 +514,19 @@ export class Space {
     root.add(body);
     const size = this.light ? 640 : 900;
     let label: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
-    const s = buildSleeve(who, size, (cover) => {
+    const s = buildSleeve(who, size, (cover, px) => {
       if (this.disposed || h.root.userData.gone) return;
       this.dirty = true;
-      const [, x] = canvas(SMALL, SMALL);
-      x.imageSmoothingQuality = "high";
-      try {
-        x.drawImage(cover, 0, 0, SMALL, SMALL);
+      // A cover the browser won't let us read still shows; the weather stays the sky's.
+      if (px) {
         h.mood[index]?.tex.dispose();
-        h.mood[index] = moodOf(x.getImageData(0, 0, SMALL, SMALL).data, []);
-      } catch {
-        // A cover the browser won't let us read still shows; the weather stays the sky's.
+        h.mood[index] = moodOf(px, []);
       }
-      if (label && !label.material.map) {
+      if (label && label.material.map === plain()) {
         const [c, y] = canvas(256, 256);
         y.drawImage(cover, 0, 0, 256, 256);
         label.material.map = colourTexture(c, 8);
         label.material.color.set("#ffffff");
-        label.material.needsUpdate = true;
       }
       const m = h.mood[index];
       if (m && p.wax) this.wax(p.wax, m);
@@ -513,7 +554,7 @@ export class Space {
       const disc = new THREE.Mesh(discGeometry(112), wax);
       disc.scale.setScalar(0.487);
       const { ink } = sleeveFor(who.artist, who.title, who.genre);
-      label = new THREE.Mesh(new THREE.CircleGeometry(0.335, 64), new THREE.MeshStandardMaterial({ color: ink.stock, roughness: 0.6 }));
+      label = new THREE.Mesh(new THREE.CircleGeometry(0.335, 64), new THREE.MeshStandardMaterial({ map: plain(), color: ink.stock, roughness: 0.6 }));
       label.position.z = 0.006;
       const hole = new THREE.Mesh(new THREE.CircleGeometry(0.022, 24), new THREE.MeshBasicMaterial({ color: "#0c0818" }));
       hole.position.z = 0.012;
@@ -619,6 +660,7 @@ export class Space {
   resize(w: number, h: number) {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
+    this.small.setSize(Math.ceil(w / 3), Math.ceil(h / 3));
     this.aspect = w / h;
     this.lying = h <= 500 && w > h;
     this.camera.aspect = this.aspect;
@@ -787,11 +829,22 @@ export class Space {
   }
 
   render() {
+    if (this.disposed) return;
+    this.renderer.setRenderTarget(this.small);
+    this.renderer.render(this.fog, this.camera);
+    this.renderer.setRenderTarget(null);
     this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
+    this.small.dispose();
+    for (const g of [this.fog, this.spare])
+      g?.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.dispose();
+      });
     for (const h of this.hung.values()) this.drop(h);
     this.hung.clear();
     this.blank.tex.dispose();

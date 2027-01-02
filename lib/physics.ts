@@ -73,17 +73,24 @@ export function knock(el: Element, px: number, delay = 0): void {
  */
 export function usePlatter(ref: RefObject<Element | null>, running: boolean): void {
   useEffect(() => {
-    const el = ref.current;
-    const turn = el?.getAnimations?.({ subtree: true }).find((a) => a instanceof CSSAnimation);
-    if (!turn) return;
     let raf = 0;
     let last = 0;
-    let rate = turn.playState === "paused" ? 0 : turn.playbackRate;
+    let rate = 0;
+    let turn: Animation;
     const goal = running ? 1 : 0;
-    if (running) {
-      turn.playbackRate = Math.max(rate, 0.001);
-      turn.play();
-    }
+    // With the next frame: asked for its animations now, the browser has to work
+    // out everything the same press has changed, and then work it out again.
+    const start = (now: number) => {
+      const found = ref.current?.getAnimations?.({ subtree: true }).find((a) => a instanceof CSSAnimation);
+      if (!found) return;
+      turn = found;
+      rate = turn.playState === "paused" ? 0 : turn.playbackRate;
+      if (running) {
+        turn.playbackRate = Math.max(rate, 0.001);
+        turn.play();
+      }
+      step(now);
+    };
     const step = (now: number) => {
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
       last = now;
@@ -97,7 +104,7 @@ export function usePlatter(ref: RefObject<Element | null>, running: boolean): vo
       turn.playbackRate = rate;
       raf = requestAnimationFrame(step);
     };
-    raf = requestAnimationFrame(step);
+    raf = requestAnimationFrame(start);
     return () => cancelAnimationFrame(raf);
   }, [ref, running]);
 }

@@ -14,6 +14,28 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   return [c, c.getContext("2d")!];
 }
 
+/** One that is read back. Kept by the processor: asked of the graphics chip, every frame waits for the answer. */
+export function readable(w: number, h: number): [HTMLCanvasElement, Ctx] {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext("2d", { willReadFrequently: true })!];
+}
+
+/**
+ * White, for a thing whose picture hasn't come yet. A material that gains a
+ * picture is a different shader, and making one stops everything: with this it
+ * has had one all along.
+ */
+let white: THREE.CanvasTexture | null = null;
+export function plain(): THREE.Texture {
+  if (white) return white;
+  const [c, x] = canvas(1, 1);
+  x.fillStyle = "#fff";
+  x.fillRect(0, 0, 1, 1);
+  return (white = colourTexture(c, 1));
+}
+
 export function colourTexture(c: HTMLCanvasElement, anisotropy = 8): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;

@@ -872,7 +872,7 @@ function AlbumSheet({ release, open, onClose, onOpen, onVisualize, takeFocus, Pa
               {tracks && tracks.length > 0 && <span className="album-h-count">{tracks.length}</span>}
             </h3>
             {tracksLoading && (
-              <div role="status" aria-label="Loading tracks" className="space-y-1">
+              <div role="status" aria-label="Loading tracks" className="grid auto-rows-max grid-cols-1 gap-1">
                 {[62, 48, 70, 54, 40].map((w) => (
                   <div key={w} className="flex h-11 items-center px-2.5">
                     <span className="skeleton h-3.5 rounded" style={{ width: `${w}%` }} />

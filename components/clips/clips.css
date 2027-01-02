@@ -37,6 +37,16 @@ html:has(.clips-space[data-on]) .sky { visibility: hidden; transition: visibilit
   outline: none;
 }
 .clips-feed::-webkit-scrollbar { display: none; }
+/* Each clip sees to its own going where the browser can tie that to the swipe.
+   The mask is a screenful put together again for every frame of the record
+   turning behind it, moving or not. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .clips-feed { -webkit-mask-image: none; mask-image: none; }
+    .clip-in { animation: clipLeave auto linear both; animation-timeline: view(); animation-range: exit 12% exit 50%; }
+  }
+}
+@keyframes clipLeave { to { opacity: 0; } }
 .clip {
   position: relative;
   height: 100%;

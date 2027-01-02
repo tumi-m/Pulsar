@@ -108,7 +108,7 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
   const sides = [tape.songs.slice(0, SIDE), tape.songs.slice(SIDE)];
 
   return (
-    <div className="min-h-screen pb-[calc(var(--page-foot)_+_72px)]">
+    <div className="page-foot min-h-screen pb-[calc(var(--page-foot)_+_72px)]">
       <section ref={plate} className="hero hero-page" aria-label={`${tape.title}, a mixtape`}>
         <div className="hero-dusk" aria-hidden />
         <div className="tape-hero">
@@ -149,7 +149,7 @@ export function MixtapePage({ tape, index, next }: { tape: Mixtape; index: numbe
             <h2 id={`side-${s}`} className="font-wide px-2.5 pb-3 text-[22px] font-light tracking-[-0.03em]">
               Side {s ? "B" : "A"}
             </h2>
-            <ol className="space-y-0.5">
+            <ol className="grid auto-rows-max grid-cols-1 gap-0.5">
               {songs.map((song, i) => (
                 <SongRow key={song.id} song={song} index={s * SIDE + i} queue={queue} />
               ))}

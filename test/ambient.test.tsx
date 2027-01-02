@@ -99,10 +99,16 @@ describe("sky.css", () => {
     // The ambient loops still defined in globals.css are on both lists.
     for (const flag of ["data-scrolling", "data-overlay"]) {
       const selectors = [...css.matchAll(new RegExp(`(html\\[${flag}\\][^{]*)\\{`, "g"))].map((m) => m[1]).join(" ");
-      for (const loop of [".sky-cloud", ".lamp-live", ".skeleton", ".jcard-window"]) {
+      for (const loop of [".lamp-live", ".skeleton", ".jcard-window"]) {
         expect(selectors, `${flag} ${loop}`).toContain(loop);
       }
     }
+    // The clouds are on them too, but not on a phone, where they don't drift:
+    // a rule that so much as names them has the whole sky painted again.
+    expect(css).toMatch(/@media not all and \(pointer: coarse\) \{\s*html:is\(\[data-scrolling\], \[data-overlay\]\) \.sky-cloud \{ animation-play-state: paused; \}/);
+    expect(css).toMatch(/html\[data-hidden\][^{]*\{[^}]*paused/);
+    const coarse = css.slice(css.indexOf("@media (pointer: coarse)"));
+    expect(coarse).toMatch(/\.sky-cloud[^{]*\{[^}]*animation: none/);
   });
 
   it("leaves loading indicators running while scrolling or under an overlay", () => {

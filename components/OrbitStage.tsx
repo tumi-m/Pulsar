@@ -6,7 +6,8 @@ import type { Release } from "@/lib/types";
 import { emit } from "@/lib/events";
 import { loadWithRetry } from "@/lib/lazyPanel";
 import { useReducedMotion } from "@/lib/motion";
-import { drifter, skyOf, welcome } from "@/lib/orbit/page";
+import { EVERY, Pace, steps, THIRTY } from "@/lib/orbit/pace";
+import { drifter, handheld, skyOf, welcome } from "@/lib/orbit/page";
 import { Ear } from "@/lib/beat/ear";
 import { Artwork } from "./Artwork";
 import { usePlayerActions, usePlayerState } from "./player/PlayerProvider";
@@ -34,7 +35,8 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
   const { getSound } = actions;
 
   const live = useRef<Orbit | null>(null);
-  const loop = useRef({ raf: 0, last: 0, seen: true, touched: 0, slow: 0, count: 0, dpr: 1, frozen: false });
+  const shown = useRef(false);
+  const loop = useRef({ raf: 0, pace: new Pace([1]), hand: false, seen: true, touched: 0, scrolled: 0, frozen: false });
   // The wave leaves the record as the drum lands.
   const [ear] = useState(() => new Ear(0.035));
   const still = useRef(reduced);
@@ -42,29 +44,29 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
   const wake = useCallback(() => {
     const l = loop.current;
     if (l.raf || !l.seen || document.hidden || !live.current) return;
-    l.last = 0;
+    l.pace.rest();
     const frame = (now: number) => {
       l.raf = 0;
       const o = live.current;
       if (!o) return;
       const held = document.documentElement.hasAttribute("data-overlay");
-      // Things adrift don't need more than thirty frames a second; a hand does, and so does a drum.
-      const gap = now - l.touched < 1600 || ear.now.running ? 0 : 30;
-      if (l.last && now - l.last < gap) {
+      // While a phone's page is moving, the page has all of the phone: the sky
+      // goes by as the picture it was, and carries on when the finger stops.
+      if (l.hand && now - l.scrolled < 160) {
+        l.pace.rest();
         l.raf = requestAnimationFrame(frame);
         return;
       }
-      const took = l.last ? now - l.last : 16;
-      l.last = now;
-      // If it can't keep up, first fewer pixels, then no movement of its own.
-      l.slow += took > 55 ? 1 : 0;
-      if (++l.count === 45) {
-        if (l.slow > 22) {
-          if (l.dpr > 1) o.setDpr((l.dpr = 1));
-          else l.frozen = true;
-        }
-        l.slow = l.count = 0;
+      // Things adrift don't need more than thirty frames a second; a hand does, and so does a drum where there is the power for it.
+      const took = l.pace.due(now, now - l.touched < 1600 || (ear.now.running && !l.hand) ? EVERY : THIRTY);
+      if (!took) {
+        l.raf = requestAnimationFrame(frame);
+        return;
       }
+      // If it can't keep up, first fewer pixels, then no movement of its own.
+      const verdict = l.pace.verdict();
+      if (verdict === "fewer") o.setDpr(l.pace.dpr);
+      else if (verdict === "beaten") l.frozen = true;
       const dt = Math.min(0.05, took / 1000);
       o.hear(ear.read(getSound(), took / 1000));
       const again = o.tick(dt);
@@ -88,17 +90,20 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
       const mod = await loadWithRetry(() => import("@/lib/orbit"), null);
       if (gone || !mod) return;
       const small = Math.min(window.innerWidth, window.innerHeight) < 700;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const l = loop.current;
+      l.hand = handheld();
+      l.pace = new Pace(steps(Math.min(window.devicePixelRatio || 1, l.hand ? 1.5 : 2), 1));
       let o: Orbit;
       try {
-        o = new mod.Orbit(cv, skyOf(), { dpr, light: small, still: Boolean(still.current) });
+        o = new mod.Orbit(cv, skyOf(), { dpr: l.pace.dpr, light: small, still: Boolean(still.current) });
       } catch {
         return; // No WebGL: the picture stays.
       }
       live.current = o;
-      loop.current.dpr = dpr;
       const fit = () => {
         o.resize(el.clientWidth, el.clientHeight);
+        // Nothing is shown before everything is in it.
+        if (!shown.current) return;
         // At once: setting a canvas's size clears it.
         o.tick(0);
         o.render();
@@ -106,10 +111,15 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
       fit();
       const ro = new ResizeObserver(fit);
       ro.observe(el);
-      const io = new IntersectionObserver((entries) => {
-        loop.current.seen = entries[entries.length - 1].isIntersecting;
-        wake();
-      });
+      const io = new IntersectionObserver(
+        (entries) => {
+          const e = entries[entries.length - 1];
+          // A sliver of it at the top of a phone isn't worth drawing all of it for.
+          l.seen = e.isIntersecting && (!l.hand || e.intersectionRatio > 0.15);
+          wake();
+        },
+        { threshold: [0, 0.15] }
+      );
       io.observe(el);
       const again = () => wake();
       const recolour = () => {
@@ -117,8 +127,9 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
         wake();
       };
       const scrolled = () => {
-        if (!loop.current.seen) return;
-        o.setScroll(window.scrollY / Math.max(1, el.clientHeight));
+        if (!l.seen) return;
+        if (l.hand) l.scrolled = performance.now();
+        else o.setScroll(window.scrollY / Math.max(1, el.clientHeight));
         wake();
       };
       const lost = (e: Event) => {
@@ -164,11 +175,15 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
   useEffect(() => {
     if (!orbit) return;
     let on = true;
-    void orbit.load(drifter(record), around.map(drifter)).then(() => {
-      if (!on) return;
-      wake();
-      setReady(true);
-    });
+    void orbit
+      .load(drifter(record), around.map(drifter))
+      .then(() => orbit.prepare())
+      .then(() => {
+        if (!on) return;
+        shown.current = true;
+        wake();
+        setReady(true);
+      });
     return () => {
       on = false;
     };
@@ -211,15 +226,17 @@ export function OrbitStage({ record, around }: { record: Release; around: readon
 
   return (
     <div ref={stage} className="hero-stage" data-ready={ready || undefined} aria-hidden>
-      {/* The one for the chosen sky is picked by CSS, before any script runs. */}
-      <span className="hero-poster" />
-      {/* The picture's label is blank: the record on it is laid over. Once the
-          live one is up, there is nothing under it to dress. */}
-      <span className="hero-label" data-turning={playing || undefined}>
-        <span className="hero-label-face">
-          <Artwork src={centre.artwork_url} artist={centre.artist} title={centre.sleeve_title ?? centre.title} genre={centre.genre} sizes="420px" />
+      <span className="hero-still">
+        {/* The one for the chosen sky is picked by CSS, before any script runs. */}
+        <span className="hero-poster" />
+        {/* The picture's label is blank: the record on it is laid over. Once the
+            live one is up, there is nothing under it to dress. */}
+        <span className="hero-label" data-turning={playing || undefined}>
+          <span className="hero-label-face">
+            <Artwork src={centre.artwork_url} artist={centre.artist} title={centre.sleeve_title ?? centre.title} genre={centre.genre} sizes="420px" />
+          </span>
+          <span className="hero-label-hole" />
         </span>
-        <span className="hero-label-hole" />
       </span>
       <canvas
         ref={canvas}

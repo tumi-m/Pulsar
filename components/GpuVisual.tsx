@@ -5,6 +5,7 @@ import type { Release } from "@/lib/types";
 import { usePlayer } from "./player/PlayerProvider";
 import type { VisualMode } from "./VisualCanvas";
 import { AudioEngine } from "@/lib/audio-engine";
+import { EVERY, Pace, steps } from "@/lib/orbit/pace";
 import { paletteOf, FALLBACK_PALETTE, type Palette } from "@/lib/palette";
 
 /**
@@ -301,9 +302,9 @@ export function GpuVisual({
 
     const isTouch =
       (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) || "ontouchstart" in window;
-    const maxDpr = isTouch ? 1.25 : 1.75;
+    const pace = new Pace(steps(Math.min(isTouch ? 1.25 : 1.75, window.devicePixelRatio || 1), 0.75));
     const resize = () => {
-      const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
+      const { dpr } = pace;
       const w = Math.max(1, Math.round((canvas.clientWidth || 1) * dpr));
       const h = Math.max(1, Math.round((canvas.clientHeight || 1) * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -326,8 +327,12 @@ export function GpuVisual({
       // Skip entirely while hidden: a background tab shouldn't burn the GPU.
       if (document.hidden) {
         last = now;
+        pace.rest();
         return;
       }
+      // Too much for this machine: fewer pixels, which is what resize() goes by.
+      pace.due(now, EVERY);
+      pace.verdict();
       const dt = (now - last) / 1000;
       last = now;
       resize();

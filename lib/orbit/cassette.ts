@@ -79,6 +79,10 @@ export class Cassette {
     this.pose();
   }
 
+  /** Fewer pixels, for a machine that is struggling. */
+  setDpr(dpr: number) {
+    this.renderer.setPixelRatio(dpr);
+  }
   resize(w: number, h: number) {
     if (w && h) this.renderer.setSize(w, h, false);
   }

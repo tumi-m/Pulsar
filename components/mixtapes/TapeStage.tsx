@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Cassette } from "@/lib/orbit/cassette";
 import { loadWithRetry } from "@/lib/lazyPanel";
 import { useReducedMotion } from "@/lib/motion";
-import { welcome } from "@/lib/orbit/page";
+import { EVERY, Pace, steps, THIRTY } from "@/lib/orbit/pace";
+import { handheld, welcome } from "@/lib/orbit/page";
 
 /**
  * The tape on its own page. A photograph of it is there from the first paint;
@@ -40,8 +41,10 @@ export function TapeStage({ slug, index, plastic, playing }: { slug: string; ind
       // Its own canvas each time: a disposed one cannot be drawn on again.
       const canvas = document.createElement("canvas");
       let deck: Cassette;
+      const hand = handheld();
+      const pace = new Pace(steps(Math.min(window.devicePixelRatio || 1, 2), 1));
       try {
-        deck = new mod.Cassette(canvas, Math.min(window.devicePixelRatio || 1, 2));
+        deck = new mod.Cassette(canvas, pace.dpr);
       } catch {
         return; // No WebGL: the photograph stays.
       }
@@ -53,23 +56,24 @@ export function TapeStage({ slug, index, plastic, playing }: { slug: string; ind
       });
       deck.show(index, plastic, label);
       deck.setPlaying(on.current);
-      const s = { raf: 0, last: 0, seen: true, touched: 0 };
+      const s = { raf: 0, seen: true, touched: 0 };
       const root = document.documentElement;
       const frame = (now: number) => {
         s.raf = 0;
         if (!s.seen || document.hidden || root.hasAttribute("data-overlay")) return;
         s.raf = requestAnimationFrame(frame);
-        // Drifting is slow enough for thirty frames a second; turning reels aren't.
-        const gap = on.current || now - s.touched < 1500 ? 0 : 30;
-        if (s.last && now - s.last < gap) return;
-        const dt = s.last ? Math.min(0.05, (now - s.last) / 1000) : 0;
-        s.last = now;
-        deck.tick(dt);
+        // While a phone's page is moving, the page has all of it.
+        if (hand && root.hasAttribute("data-scrolling")) return pace.rest();
+        // Drifting is slow enough for thirty frames a second. Turning reels aren't, where there is the power for more.
+        const took = pace.due(now, (on.current && !hand) || now - s.touched < 1500 ? EVERY : THIRTY);
+        if (!took) return;
+        if (pace.verdict() === "fewer") deck.setDpr(pace.dpr);
+        deck.tick(Math.min(0.05, took / 1000));
         deck.render();
       };
       const wake = () => {
         if (s.raf || gone) return;
-        s.last = 0;
+        pace.rest();
         s.raf = requestAnimationFrame(frame);
       };
       const fit = () => {

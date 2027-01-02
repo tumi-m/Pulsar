@@ -514,7 +514,7 @@ export function Quests() {
             </button>
           </div>
           <LayoutGroup>
-            <motion.div ref={scroller} layoutScroll className="min-h-0 flex-1 space-y-8 overflow-y-auto overscroll-contain px-4 pb-8 pt-4 sm:px-5">
+            <motion.div ref={scroller} layoutScroll className="grid auto-rows-max grid-cols-1 gap-8 min-h-0 flex-1 content-start overflow-y-auto overscroll-contain px-4 pb-8 pt-4 sm:px-5">
               {current && (
                 <JCard
                   key={current.id}
@@ -594,7 +594,7 @@ export function Quests() {
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10 }}
             transition={{ duration: DUR.base, ease: EASE.out }}
-            className="quest-strip lcd flex min-h-12 items-center gap-3 px-4 text-left font-mono"
+            className="quest-strip on-bar lcd flex min-h-12 items-center gap-3 px-4 text-left font-mono"
           >
             {strip.detail !== "New quest" && <Check size={17} strokeWidth={3} className="flex-shrink-0" aria-hidden />}
             <span className="truncate text-[14px] font-medium">{strip.text}</span>

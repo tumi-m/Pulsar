@@ -13,7 +13,7 @@ function Edges({ title, edges }: { title: string; edges: ArtistEdge[] }) {
   return (
     <div>
       <h3 className="text-[15px] font-medium text-ink/75">{title}</h3>
-      <ul className="mt-1.5 divide-y divide-white/[0.09]">
+      <ul className="ruled mt-1.5">
         {list.map((e) => (
           <li key={e.artist + e.title}>
             <Link href={`/samples?artist=${encodeURIComponent(e.artist)}&title=${encodeURIComponent(e.title)}`} prefetch={false} className="press-surface -mx-2 flex min-h-12 items-baseline gap-2.5 rounded-xl px-2 py-3">
@@ -34,7 +34,7 @@ export function RecordMore({ release }: { release: Release }) {
   const made = artistProfile(release.artist);
   const shelf = shelfFor(release);
   return (
-    <div className="mx-auto max-w-[1252px] px-5 pb-[calc(var(--page-foot)_+_56px)] pt-6 md:px-9 md:pt-10">
+    <div className="page-foot mx-auto max-w-[1252px] px-5 pb-[calc(var(--page-foot)_+_56px)] pt-6 md:px-9 md:pt-10">
       <div className="record-cols">
         {services.length > 0 && (
           <section>

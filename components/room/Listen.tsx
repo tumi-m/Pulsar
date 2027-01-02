@@ -180,7 +180,7 @@ export function Listen({ pool }: { pool: readonly Release[] }) {
   };
 
   return (
-    <div className="room" data-quiet={still ? "" : undefined} data-bar={current ? "" : undefined} data-ready={start ? "" : undefined} onPointerMove={stir} onFocusCapture={stir}>
+    <div className="room on-bar" data-quiet={still ? "" : undefined} data-bar={current ? "" : undefined} data-ready={start ? "" : undefined} onPointerMove={stir} onFocusCapture={stir}>
       <canvas ref={canvas} className="room-view" data-on={room.state === "live" ? "" : undefined} aria-hidden="true" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => (hand.current = null)} />
       {room.state === "flat" && (
         <picture key={act}>

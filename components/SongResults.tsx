@@ -40,7 +40,7 @@ export function SongResults({
   const Head = wide ? "h2" : "h3";
 
   return (
-    <div className="space-y-8" aria-busy={found.state === "looking" || undefined}>
+    <div className="grid auto-rows-max grid-cols-1 gap-8" aria-busy={found.state === "looking" || undefined}>
       {matches.length > 0 && (
         <section>
           <Head className="album-h">In Pulsar</Head>
@@ -68,7 +68,7 @@ export function SongResults({
               ? [58, 44, 66, 50].map((w) => (
                   <li key={w} className="flex items-center gap-3.5 p-2" aria-hidden>
                     <span className="skeleton h-14 w-14 flex-shrink-0" />
-                    <span className="min-w-0 flex-1 space-y-2">
+                    <span className="grid auto-rows-max grid-cols-1 gap-2 min-w-0 flex-1">
                       <span className="skeleton block h-3.5" style={{ width: `${w}%` }} />
                       <span className="skeleton block h-3" style={{ width: `${w * 0.6}%` }} />
                     </span>

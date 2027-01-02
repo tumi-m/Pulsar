@@ -13,7 +13,7 @@ import { discGeometry, vinylMaterial } from "./vinyl";
 import type { Moment } from "@/lib/beat/ear";
 import { Spring } from "@/lib/beat/spring";
 import { buildSleeve, buildTape, dressed, type Drifter } from "./things";
-import { colourTexture } from "./textures";
+import { colourTexture, plain } from "./textures";
 import { sequence } from "@/lib/sleeve";
 
 export type { Drifter } from "./things";
@@ -180,6 +180,29 @@ export interface OrbitOptions {
   light?: boolean;
 }
 
+/** Where the foot of it starts to go into the night, and where it has gone: of its height, from the top (.hero-still, chrome.css). */
+const FOOT = [0.82, 0.99];
+/** Drawn last over that strip, and takes away what is there by as much. */
+function foot(): THREE.Mesh {
+  const low = 1 - FOOT[0] * 2;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, low, 0, -1, -1, 0, 1, low, 0, 1, -1, 0], 3));
+  g.setIndex([0, 1, 2, 2, 1, 3]);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    vertexShader: "varying float vY; void main() { vY = 0.5 - position.y * 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: `varying float vY; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, clamp((${FOOT[1].toFixed(2)} - vY) / ${(FOOT[1] - FOOT[0]).toFixed(2)}, 0.0, 1.0)); }`,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.ZeroFactor,
+    blendDst: THREE.SrcAlphaFactor,
+  }));
+  m.frustumCulled = false;
+  m.renderOrder = 99;
+  return m;
+}
+
 export class Orbit {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -234,12 +257,14 @@ export class Orbit {
     const r = new THREE.WebGLRenderer({ canvas: target, antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: "low-power", preserveDrawingBuffer: o.preserve });
     r.setPixelRatio(o.dpr);
     r.toneMapping = THREE.NoToneMapping;
+    // Asking how each shader turned out means waiting for it.
+    r.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
     r.setClearColor(0, 0);
     this.renderer = r;
 
     this.wax = vinylMaterial(230);
     const disc = new THREE.Mesh(discGeometry(220), this.wax);
-    this.label = new THREE.Mesh(new THREE.CircleGeometry(0.325, 96), new THREE.MeshBasicMaterial({ color: "#f6d3bd" }));
+    this.label = new THREE.Mesh(new THREE.CircleGeometry(0.325, 96), new THREE.MeshBasicMaterial({ map: plain(), color: "#f6d3bd" }));
     this.label.position.z = 0.002;
     // The hole, and a pressed ring round it.
     const hole = new THREE.Mesh(new THREE.CircleGeometry(0.0145, 32), new THREE.MeshBasicMaterial({ color: "#120b22" }));
@@ -289,7 +314,7 @@ export class Orbit {
 
     this.rimLight.position.set(2, 7, -14);
     this.fill.position.set(-5, 6, 16);
-    this.scene.add(this.glow, this.planet, this.dust, this.rimLight, this.fill);
+    this.scene.add(this.glow, this.planet, this.dust, this.rimLight, this.fill, foot());
     this.setSky(sky);
     if (this.still) this.open = 1;
   }
@@ -363,6 +388,11 @@ export class Orbit {
     this.scene.environmentIntensity = 0.62;
   }
 
+  /** Its shaders, made ahead and off the page's own time where the browser can: otherwise the first frame stops the page until they are done. */
+  async prepare(): Promise<void> {
+    await Promise.race([this.renderer.compileAsync(this.scene, this.camera).catch(() => null), new Promise((r) => setTimeout(r, 4000))]);
+  }
+
   /** The record on the planet's label, and who drifts round it. */
   async load(centre: Drifter, others: readonly Drifter[]) {
     this.who = [...others];
@@ -376,9 +406,8 @@ export class Orbit {
       if (this.disposed || turn !== this.labelled) return;
       const m = this.label.material;
       m.map?.dispose();
-      m.map = colourTexture(c, 16);
+      m.map = colourTexture(c, this.light ? 8 : 16);
       m.color.set("#ffffff");
-      m.needsUpdate = true;
       this.dirty = true;
     });
   }

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Disc } from "./Disc";
 import { usePlayerActions, usePlayerState, useTransport, type QueueInfo } from "./PlayerProvider";
+import { sayBarHeight } from "@/lib/barHeight";
 import { serviceLabel, type ServiceId } from "@/lib/connect/store";
 import { Clock, Scrubber } from "./Scrubber";
 import { TrackMenu } from "./TrackMenu";
@@ -205,26 +206,22 @@ export function NowPlayingBar() {
   // (or before the menu has finished leaving) still opens it on the right one.
   if (expanded && current && expanded.id !== current.id) setExpanded(current);
 
-  // Publish the bar's real height as --bar-h: with the phone's tabs under it,
-  // that is --player-h (globals.css), which floating UI sits above.
+  // Publish the bar's real height: with the phone's tabs under it, that is
+  // --player-h (globals.css), which floating UI sits above.
   // It changes with the safe-area inset and the breakpoint, so it is measured
   // rather than assumed. It no longer changes on a skip or an error: status
   // replaces the artist line instead of adding one.
   const barRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const root = document.documentElement;
     const el = barRef.current;
-    if (!current || away || !el) {
-      root.style.removeProperty("--bar-h");
-      return;
-    }
-    const publish = () => root.style.setProperty("--bar-h", `${Math.ceil(el.offsetHeight)}px`);
+    if (!current || away || !el) return sayBarHeight(0);
+    const publish = () => sayBarHeight(Math.ceil(el.offsetHeight));
     publish();
     const ro = new ResizeObserver(publish);
     ro.observe(el);
     return () => {
       ro.disconnect();
-      root.style.removeProperty("--bar-h");
+      sayBarHeight(0);
     };
   }, [current, away]);
 
@@ -305,7 +302,7 @@ export function NowPlayingBar() {
             animate={{ transform: "translateY(0%)" }}
             exit={reduced ? { opacity: 0, transition: { duration: DUR.instant } } : { transform: "translateY(100%)" }}
             transition={SPRING}
-            className="np-float fixed inset-x-0 bottom-0 z-player"
+            className="np-float on-bar fixed inset-x-0 bottom-0 z-player"
           >
             <div className="np-dock" data-playing={playing}>
             <AnimatePresence

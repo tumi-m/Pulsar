@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { usePlayerActions } from "@/components/player/PlayerProvider";
 import { loadWithRetry } from "@/lib/lazyPanel";
-import { asked, insisted, skyOf, welcome } from "@/lib/orbit/page";
+import { EVERY, Pace, steps, THIRTY } from "@/lib/orbit/pace";
+import { asked, handheld, insisted, skyOf, welcome } from "@/lib/orbit/page";
 import type { ActName, Mark, Room } from "@/lib/room";
 
 export interface RoomHandle {
@@ -21,29 +22,31 @@ export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActNam
   const { getSound } = usePlayerActions();
   const live = useRef<Room | null>(null);
   const want = useRef({ act, still, onMarks, foot: 0, left: 0 });
-  const loop = useRef({ raf: 0, last: 0, slow: 0, count: 0, dpr: 1 });
+  const loop = useRef({ raf: 0, pace: new Pace([1]), hand: false, touched: 0 });
 
   const wake = useCallback(() => {
     const l = loop.current;
     if (l.raf || document.hidden || !live.current) return;
-    l.last = 0;
+    l.pace.rest();
     const frame = (now: number) => {
       l.raf = 0;
       const r = live.current;
       if (!r) return;
-      const took = l.last ? now - l.last : 16;
-      l.last = now;
-      if (took > 28) l.slow++;
-      if (++l.count === 50) {
-        // It can't keep up: fewer pixels, then fewer still. If even that isn't
-        // enough, a photograph of it is better than a slide show.
-        if (l.slow > 25 && l.dpr > 0.7) r.resize(r.renderer.domElement.clientWidth, r.renderer.domElement.clientHeight, (l.dpr = l.dpr > 1.5 ? 1.5 : l.dpr > 1 ? 1 : 0.7));
-        else if (l.slow > 40 && took > 60 && !insisted()) {
-          live.current = null;
-          r.dispose();
-          return setState("flat");
-        }
-        l.slow = l.count = 0;
+      // A phone draws it thirty times a second, unless there is a hand on it: one that
+      // runs hot after a minute of sixty gives you neither.
+      const took = l.pace.due(now, l.hand && now - l.touched > 1500 ? THIRTY : EVERY);
+      if (!took) {
+        l.raf = requestAnimationFrame(frame);
+        return;
+      }
+      // It can't keep up: fewer pixels, then fewer still. If even that isn't
+      // enough, a photograph of it is better than a slide show.
+      const verdict = l.pace.verdict();
+      if (verdict === "fewer") r.resize(r.renderer.domElement.clientWidth, r.renderer.domElement.clientHeight, l.pace.dpr);
+      else if (verdict === "beaten" && !insisted()) {
+        live.current = null;
+        r.dispose();
+        return setState("flat");
       }
       r.tick(getSound(), Math.min(0.05, took / 1000), Math.min(0.5, took / 1000));
       r.render();
@@ -67,16 +70,18 @@ export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActNam
       if (!mod) return setState("flat");
       const small = Math.min(window.innerWidth, window.innerHeight) < 700;
       // Everything here is soft or moving: past about two and a half million, more pixels only cost.
-      l.dpr = asked() === "low" ? 0.5 : Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.6e6 / Math.max(1, cv.clientWidth * cv.clientHeight)));
+      l.hand = handheld();
+      const finest = asked() === "low" ? 0.5 : Math.min(window.devicePixelRatio || 1, l.hand ? 1.5 : 2, Math.sqrt(2.6e6 / Math.max(1, cv.clientWidth * cv.clientHeight)));
+      l.pace = new Pace(steps(finest, 0.75));
       let r: Room;
       try {
-        r = new mod.Room(cv, skyOf(), want.current.act, { dpr: l.dpr, light: small, still: want.current.still });
+        r = new mod.Room(cv, skyOf(), want.current.act, { dpr: l.pace.dpr, light: small, still: want.current.still });
       } catch {
         return setState("flat"); // No WebGL here.
       }
       live.current = r;
       const fit = () => {
-        r.resize(cv.clientWidth, cv.clientHeight, l.dpr);
+        r.resize(cv.clientWidth, cv.clientHeight, l.pace.dpr);
         r.setFoot(want.current.foot, want.current.left);
         if (want.current.still) {
           r.tick(null, 0);
@@ -128,6 +133,7 @@ export function useRoom(canvas: RefObject<HTMLCanvasElement | null>, act: ActNam
   const does = useMemo(
     () => ({
       drag(dx: number, dy: number) {
+        loop.current.touched = performance.now();
         live.current?.drag(dx, dy);
         wake();
       },

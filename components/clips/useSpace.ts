@@ -5,7 +5,8 @@ import { usePlayerActions, usePlayerState } from "@/components/player/PlayerProv
 import type { Clip } from "@/lib/clips/feed";
 import { loadWithRetry } from "@/lib/lazyPanel";
 import { Ear } from "@/lib/beat/ear";
-import { drifter, insisted, skyOf, welcome } from "@/lib/orbit/page";
+import { EVERY, Pace, steps, THIRTY } from "@/lib/orbit/pace";
+import { drifter, handheld, insisted, skyOf, welcome } from "@/lib/orbit/page";
 import type { Space, Stop } from "@/lib/orbit/space";
 import { hash } from "@/lib/sleeve";
 
@@ -37,35 +38,32 @@ export function useSpace(canvas: RefObject<HTMLCanvasElement | null>, clips: rea
   const [ear] = useState(() => new Ear(0.06));
   const live = useRef<Space | null>(null);
   const want = useRef({ pos: 0, playing: false, still, halves: new Map<number, number>(), told: new Set<number>() });
-  const loop = useRef({ raf: 0, last: 0, slow: 0, count: 0, dpr: 1, touched: 0 });
+  const loop = useRef({ raf: 0, pace: new Pace([1]), hand: false, touched: 0 });
   const watcher = useRef<((c: HTMLCanvasElement) => void) | null>(null);
 
   const wake = useCallback(() => {
     const l = loop.current;
     if (l.raf || document.hidden || !live.current) return;
-    l.last = 0;
+    l.pace.rest();
     const frame = (now: number) => {
       l.raf = 0;
       const s = live.current;
       if (!s) return;
-      const busy = want.current.playing || now - l.touched < 1500 || watcher.current;
-      if (l.last && !busy && now - l.last < 30) {
+      // All it can for a swipe or a hand on the record. For a song, a phone gives it thirty a second.
+      const busy = now - l.touched < (l.hand ? 700 : 1500) || watcher.current || (want.current.playing && !l.hand);
+      const took = l.pace.due(now, busy ? EVERY : THIRTY);
+      if (!took) {
         l.raf = requestAnimationFrame(frame);
         return;
       }
-      const took = l.last ? now - l.last : 16;
-      l.last = now;
-      l.slow += took > 45 ? 1 : 0;
-      if (++l.count === 40) {
-        // It can't keep up: fewer pixels, twice. If that isn't enough the plain
-        // version is the better one, because its sleeve moves with the finger.
-        if (l.slow > 20 && l.dpr > 0.75) s.setDpr((l.dpr = l.dpr > 1 ? 1 : 0.75));
-        else if (l.slow > 20 && !insisted()) {
-          live.current = null;
-          s.dispose();
-          return setState("flat");
-        }
-        l.slow = l.count = 0;
+      // It can't keep up: fewer pixels. If that isn't enough the plain version is
+      // the better one, because its sleeve moves with the finger.
+      const verdict = l.pace.verdict();
+      if (verdict === "fewer") s.setDpr(l.pace.dpr);
+      else if (verdict === "beaten" && !insisted()) {
+        live.current = null;
+        s.dispose();
+        return setState("flat");
       }
       s.hear(ear.read(getSound(), took / 1000));
       const more = s.tick(Math.min(0.05, took / 1000));
@@ -91,21 +89,28 @@ export function useSpace(canvas: RefObject<HTMLCanvasElement | null>, clips: rea
       if (gone) return;
       if (!mod) return setState("flat");
       const small = Math.min(window.innerWidth, window.innerHeight) < 700;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const l = loop.current;
+      l.hand = handheld();
+      l.pace = new Pace(steps(Math.min(window.devicePixelRatio || 1, l.hand ? 1.75 : 2), 0.75));
       let s: Space;
       try {
-        s = new mod.Space(cv, skyOf(), { dpr, light: small, still: want.current.still });
+        s = new mod.Space(cv, skyOf(), { dpr: l.pace.dpr, light: small, still: want.current.still });
       } catch {
         return setState("flat"); // No WebGL here.
       }
+      undo.push(() => s.dispose());
+      s.resize(cv.clientWidth, cv.clientHeight);
+      s.set(stopsRef.current);
+      await s.prepare();
+      if (gone) return;
       live.current = s;
-      loop.current.dpr = dpr;
       const w = want.current;
       const fit = () => {
         s.resize(cv.clientWidth, cv.clientHeight);
         s.tick(0);
         s.render();
       };
+      // They may have changed while it was getting ready.
       s.set(stopsRef.current);
       s.setPos(w.pos);
       s.setPlaying(w.playing);
@@ -144,7 +149,6 @@ export function useSpace(canvas: RefObject<HTMLCanvasElement | null>, clips: rea
       undo.forEach((f) => f());
       cancelAnimationFrame(l.raf);
       l.raf = 0;
-      live.current?.dispose();
       live.current = null;
     };
   }, [canvas, wake]);

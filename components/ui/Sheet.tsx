@@ -499,7 +499,7 @@ function PanelSurface({
   // page. While a panel is open the other riders (toasts, the crate key, the
   // docked search) have moved or faded, so nothing rides beside it on the
   // other curve. Reduce makes --spring-ms 0ms: the panel steps with the bar.
-  const ride = "ride-bar duration-spring ease-spring";
+  const ride = "on-bar ride-bar duration-spring ease-spring";
   const base = sheet ? bottomSheetVariants(reduced) : sidePanelVariants(reduced, side);
   const slide = inPlace ? arriveInPlace(base) : base;
   const left = side === "left";
@@ -546,7 +546,7 @@ function PanelSurface({
             initial={inPlace ? false : "hidden"}
             animate="show"
             exit="exit"
-            className="sheet-foot"
+            className="sheet-foot on-bar"
           />
         )}
       </AnimatePresence>
@@ -562,7 +562,7 @@ function PanelSurface({
           // to rest at once and the compositor's frames overshoot. Where
           // `clip` isn't supported (Safari < 16) nothing clips: the sheet
           // passes over the bar's top edge on its way, and nothing scrolls.
-          className={cn("pointer-events-none fixed inset-0 overflow-clip", layer, rides && ride)}
+          className={cn("on-bar pointer-events-none fixed inset-0 overflow-clip", layer, rides && ride)}
           data-panel-layer={shell}
         >
           <AnimatePresence
@@ -589,6 +589,18 @@ function PanelSurface({
                 style={sheet ? undefined : { top, bottom: "var(--player-h, 0px)", width, maxWidth: "100vw" }}
                 data-panel-slide=""
               >
+                {/* Its shadow, on a piece of its own. On the dialog itself it was
+                    painted again, all of it, for every frame of anything that
+                    moved inside: four 3px bars cost more than the rest of the page. */}
+                <motion.div
+                  aria-hidden
+                  style={{ y }}
+                  className={cn(
+                    SHADOW,
+                    "pointer-events-none absolute rounded-[28px]",
+                    sheet ? "inset-0 rounded-b-none" : left ? "bottom-3 left-3 right-0 top-3" : "bottom-3 left-0 right-3 top-2"
+                  )}
+                />
                 {/* The dialog: the same element in both shells. A sheet drags it on its own `y`. */}
                 <motion.div
                   ref={dialogRef}
@@ -608,7 +620,7 @@ function PanelSurface({
                   onPointerDown={startDrag}
                   className={cn(
                     SURFACE,
-                    SHADOW,
+                    "relative",
                     sheet
                       ? "rounded-t-[28px] border border-b-0"
                       : "h-full rounded-[28px] border",

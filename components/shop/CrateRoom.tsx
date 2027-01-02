@@ -165,7 +165,7 @@ export function CrateRoom({ ours }: { ours: readonly Release[] }) {
         }`;
 
   return (
-    <div className="room shop" data-quiet={quiet && playing && !busy && !still && state === "live" ? "" : undefined} data-bar={current ? "" : undefined} data-flat={state === "flat" ? "" : undefined} onPointerMove={stir} onPointerDown={stir} onFocusCapture={stir}>
+    <div className="room shop on-bar" data-quiet={quiet && playing && !busy && !still && state === "live" ? "" : undefined} data-bar={current ? "" : undefined} data-flat={state === "flat" ? "" : undefined} onPointerMove={stir} onPointerDown={stir} onFocusCapture={stir}>
       {pile && state !== "flat" && n > 0 && (
         <Crate3D who={who} name={pile.own ? pile.name : "Pulsar"} still={still} gravity={on} held={held} playing={playing ? (current?.id ?? null) : null} frame={frame} moved={moved} onReady={ready} onFail={fail} onPick={pick} onTouch={setTouched} />
       )}

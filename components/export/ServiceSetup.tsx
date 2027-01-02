@@ -94,7 +94,7 @@ export function ServiceSetup() {
               </button>
             </div>
           )}
-          <ul className="mt-6 divide-y divide-white/10">
+          <ul className="ruled mt-6">
             {PLATFORMS.filter((p) => SETUP[p.key]).map((p) => {
               const ready = providerConfigured(p.key);
               const missing = providerMissing(p.key);
@@ -108,7 +108,7 @@ export function ServiceSetup() {
                   {!ready && (
                     <>
                       {missing.length > 0 && <p className="mt-1 font-mono text-[13px] text-butter [overflow-wrap:anywhere]">Missing {missing.join(", ")}</p>}
-                      <ol className="mt-2 list-decimal space-y-1 pl-5 text-[15px] leading-relaxed text-ink/80">
+                      <ol className="mt-2 grid auto-rows-max grid-cols-1 gap-1 list-decimal pl-5 text-[15px] leading-relaxed text-ink/80">
                         {setup.steps.map((s) => (
                           <li key={s}>{s}</li>
                         ))}

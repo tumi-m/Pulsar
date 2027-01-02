@@ -246,17 +246,7 @@ function ReleaseCardBase({ release, size = 0, forYou = false, lead = false, form
   const isFresh = isToday(release.release_date) || isYesterday(release.release_date);
   const big = size === 2;
 
-  const rootStyle: CSSProperties = {
-    contentVisibility: "auto",
-    // Reserve the tile's box so skipping paint never collapses the grid or
-    // makes the scrollbar jump.
-    containIntrinsicSize: "auto 320px",
-    // content-visibility implies paint containment, which clipped the hover
-    // scale, ring and glow exactly at the tile's edge. Let them spill, and let
-    // half a record out.
-    overflowClipMargin: "160px",
-  };
-  if (typeof enter === "number") (rootStyle as Record<string, string | number>)["--enter-i"] = Math.min(enter, 11);
+  const rootStyle = typeof enter === "number" ? ({ "--enter-i": Math.min(enter, 11) } as CSSProperties) : undefined;
 
   return (
     <div

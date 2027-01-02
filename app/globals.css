@@ -130,23 +130,29 @@
   --spring-pop-ms: 1017ms;
 
   /* What stands at the foot of the page: the phone's tabs (components/TabBar.tsx)
-     and the now-playing bar on top of them (--bar-h, set by NowPlayingBar from a
-     ResizeObserver; 0 when nothing is loaded). Under a panel the tabs step out
-     and the bar comes down (--tabs-h); the page keeps its room for them
-     (--page-foot), so nothing behind the panel moves. Anything that floats above the
-     bar offsets from this instead of hard-coding a guess — there were four
-     guesses (72, 76, 96, 200px), and when the status line showed they were
-     all wrong: the search strip sat 27px underneath the bar, half buried. */
+     and the now-playing bar on top of them (--bar-h, measured by NowPlayingBar;
+     0 when nothing is loaded). Under a panel the tabs step out and the bar comes
+     down (--tabs-h); the page keeps its room for them (--page-foot), so nothing
+     behind the panel moves. Anything that floats above the bar offsets from
+     this instead of hard-coding a guess — there were four guesses (72, 76, 96,
+     200px), and when the status line showed they were all wrong: the search
+     strip sat 27px underneath the bar, half buried. */
   --tabs: 0px;
   --tabs-h: 0px;
   --bar-h: 0px;
-  --player-h: calc(var(--tabs-h) + var(--bar-h));
-  --page-foot: calc(var(--tabs) + var(--bar-h));
 }
+/* …and only what needs to know is told. A property that changes on <html> is
+   handed down to every element there is, and the browser works every one of them
+   out again: a tenth of a second on a phone with a long wall, at the press of a
+   play key or the opening of a panel.
+   .on-bar     floats over the page, on top of the player: reads --player-h.
+   .page-foot  the last of a page, clear of it: reads --page-foot. */
+.on-bar { --player-h: calc(var(--tabs-h) + var(--bar-h)); }
+.page-foot { --page-foot: calc(var(--tabs) + var(--bar-h)); }
 @media (max-width: 1023.98px) {
   :root { --tabs: env(safe-area-inset-bottom, 0px); --tabs-h: env(safe-area-inset-bottom, 0px); }
-  :root:has(.tab-bar) { --tabs: calc(58px + env(safe-area-inset-bottom, 0px)); }
-  :root:has(.tab-bar):not([data-overlay]) { --tabs-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  :root:has(.tab-bar) { --tabs: calc(58px + env(safe-area-inset-bottom, 0px)); --tabs-h: var(--tabs); }
+  html[data-overlay] .on-bar { --tabs-h: env(safe-area-inset-bottom, 0px); }
 }
 
 /* Reduced motion keeps the destination and drops the path: everything that
@@ -190,6 +196,10 @@
   .press-key:active {
     translate: 0 1px;
   }
+
+  /* A list with a hair line between its rows. */
+  .ruled > li { border-top: 1px solid rgb(255 255 255 / 0.1); }
+  .ruled > li:first-child { border-top: 0; }
 
   .press-surface {
     transition: background-color var(--dur-instant) var(--ease-out);
@@ -258,8 +268,9 @@ html {
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
   /* What the bars cover isn't on show: whatever the page is scrolled to, or the
-     keyboard lands on, stops clear of the nav above and the player below. */
-  scroll-padding: calc(64px + env(safe-area-inset-top, 0px)) 0 calc(var(--player-h, 0px) + 14px);
+     keyboard lands on, stops clear of the nav above and the player below (which
+     lib/barHeight.ts adds to this). */
+  scroll-padding: calc(64px + env(safe-area-inset-top, 0px)) 0 calc(var(--tabs) + 14px);
 }
 
 body {
@@ -343,6 +354,16 @@ body {
   opacity: 0.055;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.96 0 0 0 0 0.92 0.6 0.6 0.6 0 -0.4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 256px 256px;
+}
+/* On a phone that is a second screenful to draw for every frame of every
+   scroll. There it is in the paint of what has the long gradients: the sky,
+   panels and the full player, which are each drawn once (--grain). */
+/* It also lifts the dark by a little under three parts in a hundred, which the
+   bars over the sky have to match or they show as bars (--grain-lift). */
+:root { --grain: none; --grain-lift: 0%; }
+@media (pointer: coarse) {
+  .noise-overlay::after { display: none; }
+  :root { --grain-lift: 2.75%; --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.96 0 0 0 0 0.92 0.033 0.033 0.033 0 -0.022'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 256px 256px; }
 }
 
 /* ─── Text gradient utility ─────────────────── */

@@ -142,7 +142,7 @@ function EmptyCrate({ tab, crateId, suggestions }: { tab: CrateTab; crateId?: st
       {suggestions.length > 0 && (
         <>
           <p className="eyebrow mb-1 mt-7 text-ink/75">Start with one of these</p>
-          <ul className="divide-y divide-white/[0.08]">
+          <ul className="ruled">
             {suggestions.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2.5">
                 <span className="relative h-14 w-14 flex-shrink-0 overflow-hidden rounded-[3px]">
@@ -492,7 +492,7 @@ export function CratePanel(props: CratePanelProps) {
               ) : n === 0 ? (
                 <EmptyCrate tab={shown} crateId={crate?.id} suggestions={suggestions} />
               ) : (
-                <ul className="space-y-0.5 px-3.5 pb-6">
+                <ul className="grid auto-rows-max grid-cols-1 gap-0.5 px-3.5 pb-6">
                   {items.map((r, i) => (
                     <CrateRow
                       key={r.id}

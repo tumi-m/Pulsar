@@ -27,6 +27,14 @@
    selection, which also cancels the touch, and iOS's image callout — would
    otherwise take it over. */
 .tile {
+  /* One that isn't on the screen is neither styled, laid out nor painted. The
+     room it is given until then has to be the room it takes: it was a flat
+     320px, a phone's are 218, and every row that came into view pulled the
+     whole wall up by the difference. */
+  content-visibility: auto;
+  contain-intrinsic-height: auto var(--unseen, calc(var(--tile-w, 274px) + var(--name-h, 46px)));
+  /* That clips at the tile's edge: let the glow, the ring and half a record out. */
+  overflow-clip-margin: 160px;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
@@ -266,8 +274,10 @@ html:is([data-hidden], [data-overlay], [data-scrolling]) .tile[data-playing] :is
 .tile-cap > .tile-who { font-size: var(--cap-who, inherit); line-height: var(--cap-who-line, inherit); font-weight: 420; color: rgb(var(--ink-rgb) / 0.72); }
 /* Pinched in, there is no room to say it in. */
 html[data-compact] .tile-cap { display: none; }
+html[data-compact] .release-grid { --name-h: 0px; }
 @media (max-width: 639.98px) {
   html[data-cols]:not([data-cols="1"]):not([data-cols="2"]) .tile-cap { display: none; }
+  html[data-cols]:not([data-cols="1"]):not([data-cols="2"]) .release-grid { --name-h: 0px; }
 }
 /* ── Show in grid ──────────────────────────────────────────────
    One ring pulse when the track menu's "Show in grid" lands on a tile: it

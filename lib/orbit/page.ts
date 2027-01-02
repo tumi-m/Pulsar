@@ -3,6 +3,9 @@ import type { Release } from "@/lib/types";
 import type { SkyColours } from "./index";
 import type { Drifter } from "./things";
 
+/** Held in a hand: a finger rather than a pointer, a battery, and a chip that slows down as it warms up. */
+export const handheld = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 /** The chosen sky's colours, off the page. */
 export const skyOf = (): SkyColours => {
   const css = getComputedStyle(document.documentElement);

@@ -99,7 +99,7 @@ export function SearchBar({ query, onQuery, genres, filters, filtering }: Search
   };
 
   return (
-    <div ref={root} className="search-bar" data-up={up || undefined}>
+    <div ref={root} className="search-bar on-bar" data-up={up || undefined}>
       <div className="search-strip">
         <label className="search-well">
           <Search size={17} strokeWidth={2.4} className="flex-shrink-0 text-ink/70" aria-hidden />

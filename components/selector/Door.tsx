@@ -10,7 +10,7 @@ import { QUIZ } from "@/lib/taste";
 /** Things to ask, as ruled lines: one tap asks it. */
 export function Prompts({ list, onAsk, className = "" }: { list: readonly string[]; onAsk: (q: string) => void; className?: string }) {
   return (
-    <ul className={`divide-y divide-white/[0.1] border-y border-white/[0.1] ${className}`}>
+    <ul className={`ruled border-y border-white/[0.1] ${className}`}>
       {list.map((s) => (
         <li key={s}>
           <button

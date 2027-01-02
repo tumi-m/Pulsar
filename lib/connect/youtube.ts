@@ -137,7 +137,7 @@ export function youtubeEngine(): ListenEngine {
     ready ??= (async () => {
       if (!(await loadYouTubeApi())) throw new ServiceError("YouTube's player couldn't load. A content blocker may be stopping it.");
       well = document.createElement("div");
-      well.className = "video-well";
+      well.className = "video-well on-bar";
       well.setAttribute("role", "region");
       well.setAttribute("aria-label", "YouTube video");
       const mount = document.createElement("div");

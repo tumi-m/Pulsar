@@ -2,6 +2,11 @@ import type { Config } from "tailwindcss";
 
 const config: Config = {
   darkMode: ["class"],
+  // `space-y-*` and `divide-*` are written against "anything that isn't hidden,
+  // after anything that isn't hidden", which could be any element: with one of
+  // them on the site, adding a panel or a toast to the page makes the browser
+  // work the whole page out again. Use a gap, or .ruled (globals.css).
+  corePlugins: { space: false, divideWidth: false, divideColor: false, divideStyle: false, divideOpacity: false },
   content: [
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./components/**/*.{js,ts,jsx,tsx,mdx}",

@@ -930,7 +930,7 @@ export function SamplePage({
     list.length > 0 && (
       <>
         <h3 className="album-h mt-8">{label}</h3>
-        <div className="space-y-7">
+        <div className="grid auto-rows-max grid-cols-1 gap-7">
           {list.map((s, i) => (
             <SampleCard
               key={`${keyPrefix}-${i}`}

@@ -168,7 +168,7 @@ export function CanonPanel({ artists, decades }: { artists: ArtistRow[]; decades
     <div className="grid grid-cols-1 gap-10 md:grid-cols-2 md:gap-12">
       <section className="min-w-0">
         <h2 className="album-h">Most sampled artists</h2>
-        <ol className="divide-y divide-white/10">
+        <ol className="ruled">
           {artists.map((row) => (
             <li key={row.artist} className="flex items-baseline gap-4 py-3">
               <span className="min-w-0 flex-1 truncate text-[17px] font-medium text-ink">{row.artist}</span>
@@ -183,7 +183,7 @@ export function CanonPanel({ artists, decades }: { artists: ArtistRow[]; decades
       <section className="min-w-0">
         <h2 className="album-h">Where the samples come from</h2>
         <p className="mb-4 text-[15px] text-ink/75">Sampled records by the decade they came out.</p>
-        <ol className="space-y-2.5">
+        <ol className="grid auto-rows-max grid-cols-1 gap-2.5">
           {decades.map((d) => (
             <li key={d.decade} className="grid grid-cols-[58px_1fr_28px] items-center gap-3 text-[15px] tabular-nums">
               <span className="font-medium text-ink">{d.decade}</span>

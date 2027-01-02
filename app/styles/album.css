@@ -93,6 +93,25 @@
 [data-playing="true"] .eq-bar {
   animation-play-state: running;
 }
+/* On a phone they go in steps, all on the same beat, like the lights on a deck's
+   meter: seven changes a second to draw and not sixty. */
+@media (pointer: coarse) {
+  .eq-bar { animation: eqStep 1.12s steps(1) infinite; animation-play-state: paused; }
+  .eq-bar:nth-child(2) { animation-delay: -0.28s; }
+  .eq-bar:nth-child(3) { animation-delay: -0.7s; }
+  .eq-bar:nth-child(4) { animation-delay: -0.98s; }
+}
+@keyframes eqStep {
+  0% { transform: scaleY(0.4); }
+  12.5% { transform: scaleY(0.8); }
+  25% { transform: scaleY(1); }
+  37.5% { transform: scaleY(0.6); }
+  50% { transform: scaleY(0.8); }
+  62.5% { transform: scaleY(0.4); }
+  75% { transform: scaleY(0.6); }
+  87.5% { transform: scaleY(0.2); }
+  100% { transform: scaleY(0.4); }
+}
 
 /* Held while the tab is hidden (ambient.css also holds everything then) or
    the page is scrolling. These outrank the running rule above. */

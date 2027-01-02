@@ -53,8 +53,13 @@ html {
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   /* Ungrouped: the taste spans (2×1, 2×2) with dense packing. */
   grid-auto-flow: row dense;
-  gap: 20px 14px;
-  padding: 14px 16px;
+  --pad: 16px;
+  --gap: 14px;
+  gap: 20px var(--gap);
+  padding: 14px var(--pad);
+  /* How wide one record is, and how much room its name takes (.tile, tiles.css). */
+  --tile-w: calc((100vw - 2 * var(--pad) - (var(--cols) - 1) * var(--gap)) / var(--cols));
+  --name-h: 46px;
   /* One-finger scroll stays the browser's; two-finger pinch is the grid's
      (the page itself never pinch-zooms over the grid). */
   touch-action: pan-y;
@@ -67,6 +72,8 @@ html {
 }
 @media (min-width: 768px) {
   .release-grid {
+    --pad: 28px;
+    --gap: 28px;
     gap: 28px;
     padding: 28px;
   }
@@ -98,7 +105,9 @@ html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .tile,
 html[data-group="year"] .sec-h[data-level="year"] + .sec-h + .sec-h + .tile {
   grid-column: span 2 !important;
   grid-row: span 2 !important;
+  --unseen: calc(2 * var(--tile-w) + var(--gap) + 70px);
 }
+html[data-group="none"] .release-grid > .tile.col-span-2 { --unseen: calc(2 * var(--tile-w) + var(--gap) + var(--name-h)); }
 @media (min-width: 640px) {
   html[data-group="day"] .sec-h[data-level="day"] + .tile,
   html[data-group="month"] .sec-h[data-level="month"] + .tile,

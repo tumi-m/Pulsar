@@ -103,7 +103,9 @@
 /* Answered, or not now: decided before the first paint (lib/prepaint.ts). */
 html[data-tasted] .taste-invite { display: none; }
 
-html:is([data-hidden], [data-scrolling]) .mood :is(img, *),
+/* Named, not `*`: a flag on <html> with a `*` under it restyles the whole page,
+   every record on the wall, each time a scroll starts and each time it stops. */
+html:is([data-hidden], [data-scrolling]) .mood img,
 html:is([data-hidden], [data-scrolling]) .mood::after { animation-play-state: paused; }
 html[data-overlay] .taste-invite .mood img,
 html[data-overlay] .taste-invite .mood::after { animation-play-state: paused; }
