@@ -206,3 +206,41 @@ test("a sample is heard before what was made of it, however far into its song it
   await page.evaluate(() => (window as unknown as { ahead(s: number): void }).ahead(11));
   await expect.poll(async () => (await loaded()).length).toBe(n + 1);
 });
+
+test("nor is it passed over when it is the first thing played", async ({ page }) => {
+  await withYouTube(page);
+  // Taken from 23 seconds into the one, heard 21 into the other.
+  await page.goto("/clips?c=flip:lil-wayne:dr-carter:holy-thursday");
+  const now = page.locator(".clip:not([inert])");
+  await expect(now.getByRole("button", { name: /Holy Thursday/ }).first()).toBeVisible();
+  const loaded = () => page.evaluate(() => ((window as unknown as { loaded?: { at: number }[] }).loaded ?? []).map((l) => l.at));
+  await now.click({ position: { x: 30, y: 200 } });
+  await expect.poll(loaded).toEqual([23.4]);
+  await page.waitForTimeout(1_000);
+  await page.evaluate(() => (window as unknown as { ahead(s: number): void }).ahead(11));
+  await expect.poll(loaded).toEqual([23.4, 20.6]);
+});
+
+test("a tap to play a clip doesn't stop it for having just started by itself", async ({ page }) => {
+  await withYouTube(page);
+  let answer = () => {};
+  const wanted = new Promise<void>((r) => (answer = r));
+  let asked = 0;
+  await page.route("**/api/ytvideo?*", async (r) => {
+    asked++;
+    await wanted;
+    await r.fulfill({ json: { videoId: "aaaaaaaaaaa", reason: "ok" } });
+  });
+  await page.goto("/clips");
+  await page.getByRole("button", { name: "Samples", exact: true }).tap();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await page.waitForTimeout(600);
+  const touch = page.locator(".clip:not([inert]) .clip-touch");
+  await expect(touch).toHaveAccessibleName(/^Play /);
+  // It is found while the tap is waiting to see whether it is one of two.
+  await touch.click({ position: { x: 30, y: 200 } });
+  answer();
+  await expect(touch).toHaveAccessibleName(/^Pause /);
+  await page.waitForTimeout(700);
+  await expect(touch).toHaveAccessibleName(/^Pause /);
+});

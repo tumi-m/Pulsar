@@ -205,6 +205,12 @@ function Touch({ armed, active, mine, onStart, onScrub, onLove, label }: Props &
   useEffect(() => () => clearTimeout(tap.current?.t), []);
 
   const press = () => (mine ? toggle() : onStart());
+  // A tap waits to see whether it is the first of two. A clip that started by
+  // itself meanwhile is doing what was asked, and isn't to be stopped for it.
+  const late = useRef({ on, mine, press });
+  useEffect(() => {
+    late.current = { on, mine, press };
+  });
   const point = (e: { clientX: number; clientY: number; currentTarget: Element }) => {
     const b = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - b.left, y: e.clientY - b.top };
@@ -255,7 +261,7 @@ function Touch({ armed, active, mine, onStart, onScrub, onLove, label }: Props &
           }
           // The first press is what lets a browser make any sound at all: it can't wait.
           if (!armed) return onStart();
-          tap.current = { ...p, t: setTimeout(() => { tap.current = null; press(); }, DOUBLE_MS) };
+          tap.current = { ...p, t: setTimeout(() => { tap.current = null; if (late.current.on === on && late.current.mine === mine) late.current.press(); }, DOUBLE_MS) };
         }}
       />
       {pull !== null && (
@@ -292,7 +298,8 @@ function Captions({
   const { progress, elapsed } = useTransport();
   const { hasAudio, loading, service } = usePlayerState();
   // A service plays it from the moment that was taken, minutes in; a preview starts at nought.
-  const turn = elapsed - (service && clip.kind === "flip" ? clip.at?.[1] ?? 0 : 0);
+  // While it is being looked for there is only where it will start, and that is not time it has had.
+  const turn = hasAudio ? elapsed - (service && clip.kind === "flip" ? clip.at?.[1] ?? 0 : 0) : 0;
   const silent = useSilence(active && mine && !hasAudio && !loading);
   const flip = clip.kind === "flip";
   const at = !mine ? 0 : silent !== null ? silent : flip && half === 0 ? Math.max(0, Math.min(1, turn / FLIP_AFTER_S)) : progress;
