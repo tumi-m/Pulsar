@@ -357,13 +357,14 @@ body {
 }
 /* On a phone that is a second screenful to draw for every frame of every
    scroll. There it is in the paint of what has the long gradients: the sky,
-   panels and the full player, which are each drawn once (--grain). */
+   panels and the full player, which are each drawn once (--grain). As a picture
+   and not the filter above: that was a tenth of a second of every panel opening. */
 /* It also lifts the dark by a little under three parts in a hundred, which the
    bars over the sky have to match or they show as bars (--grain-lift). */
 :root { --grain: none; --grain-lift: 0%; }
 @media (pointer: coarse) {
   .noise-overlay::after { display: none; }
-  :root { --grain-lift: 2.75%; --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.96 0 0 0 0 0.92 0.033 0.033 0.033 0 -0.022'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") 0 0 / 256px 256px; }
+  :root { --grain-lift: 2.75%; --grain: url("/sky/grain.png") 0 0 / 128px 128px; }
 }
 
 /* ─── Text gradient utility ─────────────────── */

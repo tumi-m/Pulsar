@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import postcss, { type AtRule, type Declaration, type Rule } from "postcss";
 import tailwind from "tailwindcss";
@@ -138,6 +138,10 @@ describe("what a phone is spared", () => {
   it("a sheet of grain over every frame: it is painted into the sky and the panels instead", () => {
     expect(coarse(".noise-overlay")[0].rule.toString()).toMatch(/display:\s*none/);
     expect(coarse(".sky::after")[0].rule.toString()).toContain("var(--grain)");
+    // A picture, never a filter: the filter was done again for every panel that opened.
+    const grain = coarse(":root").map((r) => r.rule.toString()).join();
+    expect(grain).toContain('--grain: url("/sky/grain.png")');
+    expect(statSync(join(ROOT, "public/sky/grain.png")).size).toBeLessThan(40_000);
     for (const name of [".panel-sky", ".sheet-foot", ".np-full-page"]) {
       expect(rules.filter((r) => r.selector === name).map((r) => r.rule.toString()).join(), name).toContain("var(--grain)");
     }
